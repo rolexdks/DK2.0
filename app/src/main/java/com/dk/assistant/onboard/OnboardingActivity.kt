@@ -65,6 +65,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, backCb)
         page = (savedInstanceState?.getInt("page") ?: Prefs.str(this, STEP_KEY, "").toIntOrNull() ?: 0).coerceIn(0, OnboardingRules.PAGES - 1)
         val frame = FrameLayout(this).apply { setBackgroundColor(k.bg) }
         // बाकी DK (Settings / Control Center) वाली ही पृष्ठभूमि
@@ -137,9 +138,11 @@ class OnboardingActivity : AppCompatActivity() {
 
     override fun onPause() { super.onPause(); if (!waitingSettings) { GuideVoice.stop(); voiceState(false) } }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (page > 0) { saveStep(); page--; show() } else moveTaskToBack(true)   // सेटअप पूरा किए बिना ऐप के अंदर नहीं
+    // पीछे: एक कदम पीछे; पहले पन्ने पर ऐप पीछे चला जाए (सेटअप पूरा किए बिना ऐप के अंदर नहीं)
+    private val backCb = object : androidx.activity.OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            if (page > 0) { saveStep(); page--; show() } else moveTaskToBack(true)
+        }
     }
 
     // ------------------------------------------------------------------ आगे / बाद में
