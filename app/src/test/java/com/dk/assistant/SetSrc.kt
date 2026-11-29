@@ -29,7 +29,6 @@ object SetSrc {
         "SettingsNew.kt",
         "SettingsAppLock.kt",
         "SettingsLiveWall.kt",
-        "SettingsCore.kt",
     )
 
     private fun dir(): File {

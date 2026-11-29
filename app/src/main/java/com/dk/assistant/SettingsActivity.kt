@@ -129,7 +129,7 @@ class SettingsActivity : AppCompatActivity() {
             // 22 नवंबर 2026 (मालिक): DK लाइव के अंदर लाइव वॉलपेपर (होम + लॉक स्क्रीन, इंटरनेट से डाउनलोड)
             "livewall" -> { title.text = "लाइव वॉलपेपर"; secLiveWall() }
             "st3" -> { title.text = "आवाज़ें (Supertonic 3)"; secSt3() }
-            "orb" -> { title.text = "ओर्ब और चेहरा"; secOrb(); secIsland(); secCore() }   // 29 नवंबर 2026: DK Core (3D कण)
+            "orb" -> { title.text = "ओर्ब और चेहरा"; secOrb(); secIsland() }   // 29 नवंबर 2026: DK Core की अलग सेटिंग हटी - Core ORB "ओर्ब का आकार" में
             "ui" -> { title.text = "दिखावट"; secTheme(); secUi() }   // 25 नवंबर 2026: Theme भी यहीं (सबसे ऊपर)
             "theme" -> { title.text = "Theme"; secTheme() }   // 23 नवंबर 2026: Soft Clay की 8 थीम
             "access" -> { title.text = "Accessibility"; secAccess(); secPayGuard(); secDriving(); secEvents() }

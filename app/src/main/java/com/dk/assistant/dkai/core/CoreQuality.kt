@@ -5,10 +5,11 @@ package com.dk.assistant.dkai.core
  * Android import नहीं - JVM test ([CoreQualityTest]).
  */
 enum class CoreQuality(val key: String, val label: String, val particles: Int, val ringPoints: Int) {
-    LOW("low", "कम (पुराने फ़ोन)", 2_400, 160),
-    MEDIUM("medium", "मध्यम", 5_000, 260),
-    HIGH("high", "ऊँची", 9_000, 360),
-    ULTRA("ultra", "सबसे ऊँची", 14_000, 480);
+    // 29 नवंबर 2026 (मालिक: "Core बहुत लैग कर रहा है"): कण पहले से ~3 गुना कम (2.4k/5k/9k/14k थे) - रूप वही, बोझ बहुत कम
+    LOW("low", "कम (पुराने फ़ोन)", 1_200, 90),
+    MEDIUM("medium", "मध्यम", 2_000, 120),
+    HIGH("high", "ऊँची", 3_000, 160),
+    ULTRA("ultra", "सबसे ऊँची", 4_000, 200);
 
     fun down(): CoreQuality = entries[(ordinal - 1).coerceAtLeast(0)]
     fun up(): CoreQuality = entries[(ordinal + 1).coerceAtMost(entries.size - 1)]

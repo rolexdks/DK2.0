@@ -49,7 +49,7 @@ object DkSelf {
         "crossing rings; its colours change with what DK is doing (blue/cyan idle, blue-violet listening, cyan-gold thinking, " +
         "gold speaking, purple-magenta working, violet memory, ice-blue secure). The user can pick a glowing blue orb with " +
         "sound-wave bars, an artwork orb with \"DK\" in it or a cartoon character/avatar instead - Settings › दिखावट › \"DKAI का orb\" " +
-        "or Settings › ओर्ब और चेहरा › \"DK Core (3D कण)\".\n" +
+        "or Settings › ओर्ब और चेहरा › \"ओर्ब का आकार\" (7 particle \"Core\" orbs at the top: DK Core, Thinking, Golden, Listening, Nebula, Active, Secure; the DK Core itself has no extra settings).\n" +
         "- Bottom: a floating 5-tab bar: होम, स्कैन (camera = DK लेंस), a big round blue Mic button in the middle (DK लाइव), Chat, Memory " +
         "(labels may also be in Hindi: माइक, चैट, मेमोरी).\n" +
         "- Chat screen: header \"DK Chat\" with a back arrow, a \"Voice too\" switch and a line like \"Chat only • Phone control off\"; " +

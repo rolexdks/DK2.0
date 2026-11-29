@@ -47,7 +47,7 @@ object StateOrbs {
     /** "sx_nova|2" -> "sx_nova" */
     fun base(style: String): String? {
         val b = style.substringBefore('|')
-        return if (STYLES.any { it.first == b }) b else null
+        return if (STYLES.any { it.first == b } || CoreOrbs.has(b)) b else null
     }
 
     fun state(mode: Mode): Int = when (mode) {
@@ -64,6 +64,8 @@ object StateOrbs {
     private const val LOTUS_F = 9; private const val RIPPLE = 10; private const val INFINITY = 11; private const val SHELLS = 12
     private const val CUBE = 13; private const val WAVEGRID = 14; private const val NESTCUBE = 15; private const val EQ_CYL = 16
     private const val PLANET = 17; private const val INWAVE = 18; private const val SWARM = 19; private const val WAVESPHERE = 20
+    // 29 नवंबर 2026: [CoreOrbs] के 7 DK Core ORB - चारों हालत में एक ही डॉट, सिर्फ़ चाल + रंग अलग
+    private const val CORE_IDLE = 21; private const val CORE_LISTEN = 22; private const val CORE_THINK = 23; private const val CORE_SPEAK = 24
 
     private val TABLE = mapOf(
         AURORA to intArrayOf(CRYSTAL, RINGS, GYRO, EQ_RING),
@@ -71,7 +73,7 @@ object StateOrbs {
         LOTUS to intArrayOf(LOTUS_F, RIPPLE, INFINITY, SHELLS),
         CYBER to intArrayOf(CUBE, WAVEGRID, NESTCUBE, EQ_CYL),
         SATURN to intArrayOf(PLANET, INWAVE, SWARM, WAVESPHERE),
-    )
+    ) + CoreOrbs.STYLES.associate { it.first to intArrayOf(CORE_IDLE, CORE_LISTEN, CORE_THINK, CORE_SPEAK) }
 
     private fun shapeOf(key: String): Int = TABLE[base(key)]?.get(stateOf(key)) ?: SPHERE
 
@@ -83,6 +85,7 @@ object StateOrbs {
      * पहला = मुख्य रंग (चमक), दूसरा = चमकते डॉट.
      */
     fun colors(style: String, st: Int): IntArray {
+        CoreOrbs.colors(base(style), st)?.let { return it }
         val p = PALETTE[base(style)] ?: PALETTE.getValue(NOVA)
         val i = st.coerceIn(0, 3) * 2
         return intArrayOf(p[i], p[i + 1])
@@ -106,6 +109,7 @@ object StateOrbs {
         val c = Cloud(n)
         val r = Random(500 + shapeOf(key))
         when (shapeOf(key)) {
+            CORE_IDLE, CORE_LISTEN, CORE_THINK, CORE_SPEAK -> CoreOrbs.build(c, base(key))
             CRYSTAL -> crystal(c, r); RINGS -> rings(c, r); GYRO -> gyro(c, r); EQ_RING -> eqRing(c, r)
             SPHERE -> sphere(c, r); VORTEX -> vortex(c, r); HELIX -> helix(c, r); SPIKES -> spikes(c, r)
             LOTUS_F -> lotus(c, r); RIPPLE -> ripple(c, r); INFINITY -> infinity(c, r); SHELLS -> shells(c, r)
@@ -419,6 +423,7 @@ object StateOrbs {
     fun move(code: Int, i: Int, x: Float, y: Float, z: Float, a: Float, t: Float, amp: Float, out: FloatArray) {
         out[0] = x; out[1] = y; out[2] = z; out[3] = 1f
         when (code - 100) {
+            CORE_IDLE, CORE_LISTEN, CORE_THINK, CORE_SPEAK -> CoreOrbs.move(code - 100 - CORE_IDLE, x, y, z, a, t, amp, out)
             CRYSTAL -> {
                 val s = if (a <= -1.5f) 1f + 0.18f * sin(t * 2.4f) else 1f + 0.03f * sin(t * 1.2f)
                 out[0] = x * s; out[1] = y * s; out[2] = z * s
