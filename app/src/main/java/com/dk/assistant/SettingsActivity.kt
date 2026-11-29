@@ -147,6 +147,7 @@ class SettingsActivity : AppCompatActivity() {
             "reels" -> { title.text = "रील गिनती और लिमिट"; secReels() }
             "autoreply" -> { title.text = "ऑटो रिप्लाई"; secAutoReply() }
             "about" -> { title.text = "ऐप के बारे में"; secAbout() }
+            "privacy" -> { title.text = "निजता (Privacy)"; secPrivacyPage() }   // 29 नवंबर 2026: ऐप के अंदर, GitHub पर नहीं
         }
         // 15 नवंबर 2026: नई सुविधाएँ अपने पुराने section के नीचे (पुरानी लाइनें वैसी ही)
         when (section) { "ui" -> secHomeTabs(); "computer" -> if (planKeys()) secEmail(); "autoreply" -> secGroupReport() }

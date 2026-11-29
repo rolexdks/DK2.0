@@ -313,14 +313,22 @@ internal fun SettingsActivity.secAbout() {
     // 16 नवंबर 2026 (मालिक: "असली डेटा कहाँ है, privacy पेज में लिखो") - पूरा: docs/PRIVACY.md
     card("निजता (Privacy)", "आपका डेटा असल में कहाँ जाता है") { box ->
         PrivacyText.LINES.forEach { hint(box, it) }
+        // 29 नवंबर 2026 (मालिक): "निजता GitHub पर नहीं खुलनी चाहिए" - पूरा पन्ना ऐप के अंदर, इसी DK वाले रूप में
         row(box, button("पूरा निजता पेज") {
-            try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PrivacyText.URL))) } catch (_: Exception) { toast(PrivacyText.URL) }
+            startActivity(android.content.Intent(this, SettingsActivity::class.java).putExtra("section", "privacy"))
         })
     }
     card("और विकल्प", null) { box ->
         row(box,
             button("परिचय दोबारा देखें") { startActivity(android.content.Intent(this, com.dk.assistant.onboard.OnboardingActivity::class.java)) },
             button("परमिशन") { startActivity(android.content.Intent(this, SettingsActivity::class.java).putExtra("section", "perms")) })
+    }
+}
+
+/** 29 नवंबर 2026 (मालिक): पूरा निजता पेज ऐप के अंदर ([PrivacyText.PAGE]) - Settings वाले card, बाहर का link नहीं */
+internal fun SettingsActivity.secPrivacyPage() {
+    PrivacyText.PAGE.forEach { part ->
+        card(part.title, part.sub, startOpen = true) { box -> part.lines.forEach { hint(box, it) } }
     }
 }
 
