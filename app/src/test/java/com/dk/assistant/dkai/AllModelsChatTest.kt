@@ -103,16 +103,31 @@ class AllModelsChatTest {
         assertTrue(t, t.contains("Fastest DK AI model: $fast (measured: first word in about 180 ms)"))
         assertTrue(t.contains("Many more new DK AI models are coming soon"))
         assertTrue(t.contains("UNLIMITED for everyone") && t.contains("10 minutes"))
-        assertTrue(t.contains("only in Premium and Boss"))
+        // 29 नवंबर 2026 (मालिक): Paid सिर्फ़ Boss के लिए (Premium भी नहीं)
+        assertTrue(t.contains("ONLY for DK's owner (Boss"))
+        assertFalse(t.contains("only in Premium and Boss"))
         assertTrue(t.contains("answer truthfully about them"))
         assertTrue(t.contains(DkaiUltra.NAME))
-        assertFalse("free प्लान को paid नाम नहीं", t.contains("Opus") || t.contains("Astra") || t.contains(DkAiModels.PAID_TAG + ","))
+        // 29 नवंबर 2026 (मालिक): "DK को पता सब होना चाहिए - कौन-कौन Paid है और कौन नॉर्मल" = हर प्लान में Paid के नाम भी
+        // (सिर्फ़ जानकारी - picker में Boss के सिवा नहीं, [freePlansSeeAllFreeModelsWithoutPaid])
+        val all = DkAiNames.rank(list)
+        for (r in all) assertTrue(r.label, t.contains(r.label))
+        for (r in all.filter { (it.provider to it.model) in paid }) assertTrue(r.label, t.contains(r.label + DkAiModels.PAID_TAG + " - Paid, Boss only"))
+        assertTrue(t.contains("The current user is NOT Boss"))
+        assertTrue(t.contains("Totals: 7 DK AI models = 5 free (normal) + 2 Paid (Boss only)"))
+        assertTrue("A to Z", t.contains("ALL DK AI models A to Z"))
+        val az = t.substringAfter("ALL DK AI models A to Z (name - category): ").substringBefore(".\n").split("; ").map { it.substringBefore(" - ") }
+        assertEquals(all.size, az.size)
+        assertEquals(az.sortedBy { it.lowercase() }, az)
+        assertTrue("3-4 पर मत रुको", t.contains("do not stop at 3 or 4"))
+        assertTrue(t.contains("By category") && t.contains("Paid (Boss only): "))
         for (r in rows) assertTrue(r.label, t.contains(r.label))
         // असली ids / कंपनियाँ नहीं
         for (b in listOf("llama-3.1", "gemini-3.8", "claude-opus", "gpt-6")) assertFalse(b, t.contains(b))
 
         val boss = DkAiModels.infoOf(list, paid, paidOk = true, ms = ms)
         assertTrue(boss.contains(DkAiModels.PAID_TAG))
+        assertTrue(boss.contains("The current user IS Boss"))
         assertTrue("paid सबसे तेज़ में नहीं गिना", boss.contains("Fastest DK AI model: $fast"))
 
         // कुछ नापा नहीं = सबसे हल्का; सूची खाली = सच्चा जवाब, नाम नहीं गढ़ना
@@ -147,5 +162,24 @@ class AllModelsChatTest {
         val cfg = repo("backend/src/config.js")
         assertTrue(cfg.contains("export const FREE_CHAT_UNLIMITED = true;"))
         assertTrue("आवाज़ की सीमा वैसी", cfg.contains("export const FREE_VOICE_SECONDS = 600;"))
+    }
+
+    // 29 नवंबर 2026 (मालिक): "पेड वाला सिर्फ़ मैं (Boss) यूज़ कर सकता हूँ, बाकी किसी में शो नहीं; पर DK को A-Z सब पता हो"
+    @Test fun paidOnlyForBossButNamesKnown() {
+        val body = """{"server_ai":true,"models":[{"provider":"gemini","model":"gemini-3.8-flash"}],""" +
+            """"paid_names":[{"provider":"oneai","model":"claude-opus-5-5","paid":true},{"provider":"openai","model":"gpt-6-astra"},{"provider":"","model":"x"}]}"""
+        val full = BackendWire.serverModelsFull(body)
+        assertEquals(3, full.size)
+        assertTrue(full.filter { it.provider != "gemini" }.all { it.paid })
+        val g = DkAiModels.groupOf(full.map { it.provider to it.model }, full.filter { it.paid }.map { it.provider to it.model }.toSet(), paidOk = false)!!
+        assertEquals("picker में सिर्फ़ मुफ़्त", 1, g.entries.size)
+        val m = src("dkai/DkAiModels.kt")
+        assertTrue("सिर्फ़ Boss", m.contains("fun paidAllowed(c: Context): Boolean = com.dk.assistant.backend.BackendSession.owner(c)"))
+        assertTrue("पहले चुना Paid = Auto", m.contains("?.takeIf { paidAllowed(c) || it !in paidSet(c) }"))
+        assertTrue(src("backend/BackendWire.kt").contains("o?.optString(\"need\") == \"owner\""))
+        assertTrue("ऐप खुलते ही सूची", src("DKApp.kt").contains("com.dk.assistant.dkai.DkAiModels.refresh(this)"))
+        val idx = repo("backend/src/index.js")
+        assertTrue(idx.contains("const boss = lv.level === \"owner\";") && idx.contains("paid_names"))
+        assertTrue(repo("backend/src/ai.js").contains("const base = boss ? all : all.filter((c) => !PAID_PROVIDERS.includes(c.id));"))
     }
 }
