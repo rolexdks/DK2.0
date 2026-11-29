@@ -208,7 +208,7 @@ class BrainManager(private val ctx: Context) {
             DKLog.d("चैट: अपनी keys से नहीं (${e.message?.take(60)}) - DK सर्वर")
             try {
                 val text = AiRouter.client(ctx, if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT)
-                    .stream(buildChatStreamPrompt(), chatHist(), prompt, onDelta)
+                    .stream(buildChatStreamPrompt() + DkSelf.forQuestion(prompt), chatHist(), prompt, onDelta)
                 if (text.isBlank()) throw AiException(0, "khali jawab")
                 lastUsed = AiRouter.LABEL; lastGround = null
                 remember(if (note.isNotBlank()) note else "USER SAYS: $prompt", text)
@@ -227,7 +227,7 @@ class BrainManager(private val ctx: Context) {
         lastGround = null
         DKLog.d("चैट: ऑल-राउंडर चालू - सिर्फ़ DK सर्वर")
         val text = BackendAiClient(ctx, AiRouter.Task.CHAT, chatChain = true)
-            .stream(buildChatStreamPrompt(), chatHist(), prompt, onDelta)
+            .stream(buildChatStreamPrompt() + DkSelf.forQuestion(prompt), chatHist(), prompt, onDelta)
         if (text.isBlank()) throw AiException(0, "khali jawab")
         lastUsed = AiRouter.LABEL
         remember(if (note.isNotBlank()) note else "USER SAYS: $prompt", text)
@@ -244,7 +244,7 @@ class BrainManager(private val ctx: Context) {
     private suspend fun streamChatOwn(prompt: String, note: String, onDelta: (String) -> Unit): String = withContext(Dispatchers.IO) {
         syncEpoch()
         lastGround = null
-        val system = buildChatStreamPrompt()
+        val system = buildChatStreamPrompt() + DkSelf.forQuestion(prompt)   // 29 नवंबर 2026: DK के बारे में सवाल = नाम / प्लान / दिखावट
         // purane JSON jawab ko saada text bana ke bhejo (AI saada text hi likhe)
         val hist = history.takeLast(CHAT_TURNS).map { t ->
             if (t.role == "model" && t.text.trimStart().startsWith("{"))
@@ -382,7 +382,8 @@ class BrainManager(private val ctx: Context) {
     suspend fun next(prompt: String, imageB64: String?, memoryNote: String, chat: Boolean = false): JSONObject =
         withContext(Dispatchers.IO) {
             syncEpoch()
-            val system = if (chat) buildChatPrompt() else buildSystemPrompt()
+            val system = (if (chat) buildChatPrompt() else buildSystemPrompt()) +
+                (if (chat) DkSelf.forQuestion(prompt, imageB64 != null) else "")   // 29 नवंबर 2026: DK के बारे में सवाल / तस्वीर (फ़ोन के काम में नहीं)
             var lastError: Exception? = null
             // limit/galti wali key ko peeche karo (warna har baar wahi pehle fail hoti hai = der)
             // 15 नवंबर 2026 (मालिक): एक key में फ़ोन के काम की अपनी लेन - उसकी limit (429) बातचीत को \"limit खत्म\" न बताए
