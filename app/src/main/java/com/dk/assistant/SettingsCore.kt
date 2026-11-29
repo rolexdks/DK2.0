@@ -123,7 +123,7 @@ internal fun SettingsActivity.coreCard(box: LinearLayout) {
     row(box, button("सब शुरुआती पर") {
         CoreSettings.reset(this)
         for ((s, sb) in bars) sb.progress = 100 - s.min
-        g.check(7700)
+        (g.getChildAt(0) as? android.widget.RadioButton)?.isChecked = true
         UiLang.toast(this, "DK Core की सेटिंग शुरुआती पर", android.widget.Toast.LENGTH_SHORT).show()
     })
     hint(box, "सब कुछ फ़ोन के GPU पर (OpenGL ES 3.0) — कोई इंटरनेट, तस्वीर या वीडियो नहीं। ऐप पीछे जाए या स्क्रीन बंद = Core रुक जाता है (बैटरी नहीं खाता)। " +
