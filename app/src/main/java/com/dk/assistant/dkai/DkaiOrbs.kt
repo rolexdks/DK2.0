@@ -29,7 +29,7 @@ object DkaiOrbs {
     /** key to नाम (मेनू में यही दिखता) */
     val ORBS: List<Pair<String, String>> = listOf(
         FLUID to "Fluid (नीला-बैंगनी)",
-        CORE to "DK Core (3D कण, GPU) — नया",
+        CORE to "DK Core (3D कण, GPU) — डिफ़ॉल्ट",
         AURORA to "Aurora (हरा-फ़िरोज़ी)",
         SUNSET to "Sunset (नारंगी-गुलाबी)",
         REACTOR to "Arc Reactor (घूमते छल्ले)",
@@ -54,7 +54,10 @@ object DkaiOrbs {
 
     fun spirit(c: Context): String? = spirit(get(c), try { com.dk.assistant.Prefs.orbStyle(c) } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null })
 
-    fun valid(k: String?): String = if (ORBS.any { it.first == k }) k!! else FLUID
+    /** 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / अनजाना = DK Core (3D कण). GLES 3 न हो तो होम खुद 2D पर लौटता है */
+    const val DEFAULT = CORE
+
+    fun valid(k: String?): String = if (ORBS.any { it.first == k }) k!! else DEFAULT
 
     fun label(k: String?): String = ORBS.first { it.first == valid(k) }.second
 
@@ -103,6 +106,6 @@ object DkaiOrbs {
     private fun toast(a: android.app.Activity, s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun prefs(c: Context) = c.getSharedPreferences("dk_prefs", Context.MODE_PRIVATE)
-    fun get(c: Context): String = valid(try { prefs(c).getString(PREF, FLUID) } catch (_: Exception) { FLUID })
+    fun get(c: Context): String = valid(try { prefs(c).getString(PREF, DEFAULT) } catch (_: Exception) { DEFAULT })
     fun set(c: Context, k: String) { prefs(c).edit().putString(PREF, valid(k)).apply() }
 }

@@ -184,4 +184,14 @@ class CoreEngineTest {
         assertTrue(com.dk.assistant.dkai.DkaiOrbs.ORBS.any { it.first == com.dk.assistant.dkai.DkaiOrbs.CORE })
         assertEquals(com.dk.assistant.dkai.DkaiOrbs.CORE, com.dk.assistant.dkai.DkaiOrbs.valid("core"))
     }
+
+    @Test fun coreIsTheDefaultOrb() {
+        // मालिक (29 नवंबर 2026): "Core को default orb बना दो" - नया फ़ोन / कुछ न चुना = होम पर DK Core
+        assertEquals(com.dk.assistant.dkai.DkaiOrbs.CORE, com.dk.assistant.dkai.DkaiOrbs.DEFAULT)
+        assertEquals(com.dk.assistant.dkai.DkaiOrbs.CORE, com.dk.assistant.dkai.DkaiOrbs.valid(null))
+        assertEquals(null, com.dk.assistant.dkai.HomeAvatars.shownId(null))
+        assertTrue(src("dkai/DkaiOrbs.kt").contains("prefs(c).getString(PREF, DEFAULT)"))
+        // GLES 3 न मिले = 2D orb पर लौटना (crash नहीं)
+        assertTrue(src("dkai/DkaiScreen.kt").contains("val core = DkaiOrbs.get(c) == DkaiOrbs.CORE && !coreFailed"))
+    }
 }
