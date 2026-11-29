@@ -3,6 +3,7 @@
 
 import {
   CHARS_PER_TOKEN, CHAT_CHAIN, DK_HEAVY_WORDS, DK_LLM, DK_LLM_MAX_CHARS, DK_LLM_MAX_CONTEXT, DK_LLM_PERSONA, DK_LLM_TASKS, MODEL_TIMEOUT_MS, ONEAI,
+  PAID_PROVIDERS,
 } from "./config.js";
 import { isBanned, isFree, oneaiKeys, oneaiRequest, oneaiTask, rankedModels } from "./oneai.js";
 import { load, note, orderPlan } from "./speed.js";
@@ -217,10 +218,14 @@ export function withTimeout(p, ms, onTimeout) {
  * @returns {{provider, model, tried, first, rest: AsyncIterator<string>, abort}}
  * tried = [{provider, model, ok, error}]
  */
-export async function openChain(env, { system, messages, chain, lane, task = "chat", first, model, paid = false }, opts = {}) {
+export async function openChain(env, { system, messages, chain, lane, task = "chat", first, model, paid = false, boss = true }, opts = {}) {
   const timeout = opts.timeoutMs ?? MODEL_TIMEOUT_MS;
   const now0 = opts.now?.() ?? Date.now();
-  const base = planChain(env, chain, lane);
+  // 29 नवंबर 2026 (मालिक: "पेड वाला मॉडल सिर्फ़ मैं यूज़ कर सकता हूँ"): Boss (owner) नहीं = paid key वाली कंपनियाँ
+  // (PAID_PROVIDERS) कड़ी में भी नहीं - न चुनकर, न अपने-आप वाले fallback में. index.js `boss` भेजता है
+  const all = planChain(env, chain, lane);
+  const base = boss ? all : all.filter((c) => !PAID_PROVIDERS.includes(c.id));
+  if (all.length && !base.length) throw new HttpError(503, CODES.NOT_CONFIGURED, "अभी कोई मुफ़्त मॉडल नहीं चल रहा - थोड़ी देर में फिर कोशिश करें");
   if (!base.length) throw new HttpError(503, CODES.NOT_CONFIGURED, "बैकएंड में कोई AI key नहीं डली");
   // 21 नवंबर 2026: सबसे तेज़ पहले (ऐप ने अपना क्रम भेजा = वही क्रम, बस आराम वाले पीछे). DK LLM वाला रास्ता = DK LLM फिर भी सबसे आगे
   await load(env, now0);

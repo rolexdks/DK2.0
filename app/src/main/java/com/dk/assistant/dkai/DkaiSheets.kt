@@ -21,7 +21,7 @@ object DkaiSheets {
         lateinit var layer: DkaiUi.Layer
         // 20 नवंबर 2026 (मालिक): कंपनी के हिसाब से group, सबसे नया ऊपर; सिर्फ़ उन्हीं कंपनियों के जिनकी key ऐप में सेव है.
         // 20 नवंबर 2026 (मालिक): सिर्फ़ फ्री मॉडल ([ModelCatalog.onlyFree]); Gemini के paid तभी जब "मेरी Gemini key paid है" चालू
-        // 29 नवंबर 2026 (मालिक): Premium / Boss में DK सर्वर के "(Paid)" मॉडल भी ([DkAiModels.paidAllowed])
+        // 29 नवंबर 2026 (मालिक): सिर्फ़ Boss (मालिक के लॉगिन) में DK सर्वर के "(Paid)" मॉडल भी ([DkAiModels.paidAllowed]) - Premium में नहीं
         val sub = if (DkAiModels.paidAllowed(c)) "फ्री + (Paid) मॉडल • कंपनी के हिसाब से • सबसे नया ऊपर" else "सिर्फ़ फ्री मॉडल • कंपनी के हिसाब से • सबसे नया ऊपर"
         val (card, body) = DkaiUi.sheet(c, "Select AI Model", sub) { DkaiUi.close(s.root, layer) }
         val rows = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }

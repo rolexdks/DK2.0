@@ -41,7 +41,7 @@ object BackendWire {
         val msg = o?.optString("error").orEmpty().ifBlank { "सर्वर से जवाब नहीं मिला ($status)" }
         val say = when (code) {
             LICENSE_REQUIRED, NEED_OWN_KEY -> o?.optString("say").orEmpty().ifBlank { msg }
-            NEED_PREMIUM -> if (o?.optString("need") == "basic") msg else PREMIUM_HI
+            NEED_PREMIUM -> if (o?.optString("need") == "basic" || o?.optString("need") == "owner") msg else PREMIUM_HI
             else -> msg
         }
         return BackendException(status, code, msg, say)
@@ -93,14 +93,27 @@ object BackendWire {
         if (!o.optBoolean("server_ai", true)) emptyList()
         else {
             val a = o.optJSONArray("models") ?: JSONArray()
-            (0 until a.length()).mapNotNull { i ->
+            ((0 until a.length()).mapNotNull { i ->
                 val m = a.optJSONObject(i) ?: return@mapNotNull null
                 val p = m.optString("provider").trim(); val id = m.optString("model").trim()
                 val ms = if (m.has("ms") && !m.isNull("ms")) m.optInt("ms", -1).takeIf { it >= 0 } else null
                 if (p.isBlank() || id.isBlank()) null else ServerModel(p, id, m.optBoolean("paid", false), ms)
-            }.distinctBy { it.provider to it.model }
+            } + paidNames(o)).distinctBy { it.provider to it.model }
         }
     } catch (_: Exception) { emptyList() }
+
+    /**
+     * 29 नवंबर 2026 (मालिक): Boss नहीं = सर्वर Paid मॉडल के सिर्फ़ नाम (`paid_names`) भेजता है - DK को A-Z पता रहे कौन Paid है.
+     * हमेशा paid = true (picker में [com.dk.assistant.dkai.DkAiModels.groupOf] इन्हें Boss के सिवा छिपाता है)
+     */
+    private fun paidNames(o: JSONObject): List<ServerModel> {
+        val a = o.optJSONArray("paid_names") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            val m = a.optJSONObject(i) ?: return@mapNotNull null
+            val p = m.optString("provider").trim(); val id = m.optString("model").trim()
+            if (p.isBlank() || id.isBlank()) null else ServerModel(p, id, true, null)
+        }
+    }
 
     fun serverModels(body: String): List<Pair<String, String>> = try {
         val o = JSONObject(body)

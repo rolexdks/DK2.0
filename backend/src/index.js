@@ -3,7 +3,7 @@
 import { available, cleanMessages, collect, dkReady, openChain, pickLane, planChain, streamResponse } from "./ai.js";
 import { authenticate } from "./auth.js";
 import { chatStepState, openChatFallback, orderSteps } from "./chatfallback.js";
-import { CHAT_CHAIN, CHAT_FALLBACK, DK_LLM, KEEP_DAYS, LEVELS, PAID_PROVIDERS, SEARCH_CHAIN } from "./config.js";
+import { CHAT_CHAIN, CHAT_FALLBACK, DK_LLM, KEEP_DAYS, PAID_PROVIDERS, SEARCH_CHAIN } from "./config.js";
 import { countUse, health as speedHealth, load as speedLoad, persist, settings as speedSettings, stat as speedState, utcDay } from "./speed.js";
 import { Db } from "./db.js";
 import {
@@ -69,9 +69,9 @@ function isUniqueError(e) {
   return /unique|constraint/i.test(String(e?.message ?? ""));
 }
 
-/** Paid मॉडल माँगा पर स्तर Premium से नीचे */
+/** Paid मॉडल माँगा पर Boss (owner) नहीं. 29 नवंबर 2026 (मालिक): "पेड वाला सिर्फ़ मैं (Boss के ईमेल से लॉगिन) यूज़ कर सकता हूँ" */
 function paidOnly(level) {
-  return new HttpError(403, CODES.NEED_PREMIUM, "Paid मॉडल सिर्फ़ Premium और Boss (All-rounder) प्लान में मिलते हैं।", { need: "premium", level });
+  return new HttpError(403, CODES.NEED_PREMIUM, "Paid मॉडल सिर्फ़ DK के मालिक (Boss) के लिए हैं - Auto (DKAI Ultra) या कोई मुफ़्त DK AI मॉडल चुनें।", { need: "owner", level });
 }
 
 async function onChat(req, env, ctx, ident, opts, via = null) {
@@ -103,15 +103,15 @@ async function onChat(req, env, ctx, ident, opts, via = null) {
       add.chat = 1;
     }
   }
-  // Paid मॉडल (One AI का बिना :free वाला / paid key वाली कंपनी) सिर्फ़ Premium और Boss (owner) के लिए
-  const high = (LEVELS[lv.level] ?? 0) >= LEVELS.premium;
+  // Paid मॉडल (One AI का बिना :free वाला / paid key वाली कंपनी) सिर्फ़ Boss (owner) के लिए - 29 नवंबर 2026 (मालिक), Premium भी नहीं
+  const boss = lv.level === "owner";
 
   // /oneai/chat: One AI पहले (DK LLM नहीं), ऐप का चुना :free मॉडल (मना वाले / पैसे वाले नहीं)
   // 28 नवंबर 2026 (मालिक): चिप में चुना "DK AI ..." मॉडल = body.first (कड़ी की id) सबसे पहले, न चले = चुपचाप बाकी कड़ी
   const pickId = via ?? (typeof body.first === "string" && CHAT_CHAIN.some((c) => c.id === body.first) ? body.first : undefined);
   // 28 नवंबर 2026 (मालिक): ऐप की चैट स्क्रीन (chat_chain = true) = सिर्फ़ DK चैट वाली fallback कड़ी (chatfallback.js).
   // आवाज़ / Live / One AI / चिप का चुना मॉडल / ऐप का अपना क्रम / दूसरे काम (कोडिंग, खोज, डीप रिसर्च) = पुरानी कड़ी जैसी की तैसी
-  if (pickId && PAID_PROVIDERS.includes(pickId) && !high) throw paidOnly(lv.level);
+  if (pickId && PAID_PROVIDERS.includes(pickId) && !boss) throw paidOnly(lv.level);
   // 29 नवंबर 2026 (मालिक): चिप में DK चैट-कड़ी का कोई चरण ("groq-llama-8b" ...) या DK का अपना मॉडल ("dk") भी चुना जा सकता है
   const step = !via && !pickId && typeof body.first === "string" && CHAT_FALLBACK.steps.some((c) => c.id === body.first) ? body.first : undefined;
   const dkPick = !via && !pickId && body.first === DK_LLM.id && dkReady(env);
@@ -119,7 +119,7 @@ async function onChat(req, env, ctx, ident, opts, via = null) {
   const lane = chatOnly ? "chat" : dkPick ? "dk" : pickId ? "big" : pickLane({ task, messages, chain: body.chain, dk: body.dk });
   const model = pickId === "oneai" && typeof body.model === "string" ? body.model : undefined;
   let paid = !!model && !isFree(model) && !isBanned(model);
-  if (paid && !high) throw paidOnly(lv.level);
+  if (paid && !boss) throw paidOnly(lv.level);
   // Paid मॉडल सिर्फ़ तब जब One AI की असली सूची में हो (अनजान नाम = अपने-आप वाला मुफ़्त)
   if (paid) {
     let list = [];
@@ -134,7 +134,7 @@ async function onChat(req, env, ctx, ident, opts, via = null) {
   try {
     open = chatOnly
       ? await openChatFallback(env, { system, messages }, { now: opts.now, stepTimeoutMs: opts.chatStepTimeoutMs, log: opts.chatLog, first: step })
-      : await openChain(env, { system, messages, chain: via === "oneai" ? undefined : body.chain, lane, task, first: pickId, model, paid }, opts);
+      : await openChain(env, { system, messages, chain: via === "oneai" ? undefined : body.chain, lane, task, first: pickId, model, paid, boss }, opts);
   } catch (e) {
     // सब फेल: रफ़्तार/आराम का हिसाब फिर भी D1 में (ऐप को सिर्फ़ साफ़ हिंदी संदेश)
     for (const m of e?.marks ?? []) later(ctx, () => saveMark(env, m, now));
@@ -184,14 +184,23 @@ async function onOneaiModels(env, ident, opts) {
  * 28 नवंबर 2026 (मालिक): ऐप के मॉडल-चिप के लिए सर्वर पर चलने लायक सारे मॉडल (keys नहीं, सिर्फ़ कड़ी की id + मॉडल).
  * 29 नवंबर 2026 (मालिक): हर प्लान को (Basic, Premium, Boss, बिना लाइसेंस की वाला भी) - चैट सबके लिए असीमित.
  * क्रम: DK का अपना मॉडल (DK LLM) → बड़ी कड़ी (CHAT_CHAIN) → DK चैट-कड़ी के चरण (CHAT_FALLBACK) → One AI के मुफ़्त.
- * Paid (One AI का बिना :free वाला, paid key वाली कंपनी) = सिर्फ़ Premium / Boss को, `paid: true` के साथ.
+ * Paid (One AI का बिना :free वाला, paid key वाली कंपनी) = सिर्फ़ Boss को `models` में (`paid: true`); बाकी को सिर्फ़ `paid_names`.
  * `ms` = पहला शब्द आने का नापा हुआ औसत समय (पता हो तभी) - ऐप इसी से "सबसे तेज़" बताता है. एक ही मॉडल दो बार नहीं.
  * बंद कंपनियाँ (AI_OFF) नहीं.
  */
 async function onServerModels(env, ident, opts) {
   const now = opts.now?.() ?? Date.now();
   const lv = ident.owner ? { level: "owner" } : await levelFor(new Db(env.DB), ident, now);
-  const high = (LEVELS[lv.level] ?? 0) >= LEVELS.premium;
+  // 29 नवंबर 2026 (मालिक): Paid सिर्फ़ Boss के picker में (Premium भी नहीं). बाकी को `paid_names` = सिर्फ़ नाम (DK को A-Z पता रहे
+  // कि कौन-कौन से Paid हैं), picker / इस्तेमाल में नहीं - /ai/chat खुद रोकता है
+  const boss = lv.level === "owner";
+  const paidNames = [];
+  const paidSeen = new Set();
+  const notePaid = (provider, model) => {
+    if (!model || paidSeen.has(model)) return;
+    paidSeen.add(model);
+    paidNames.push({ provider, model, paid: true });
+  };
   const chat = chatUnlimited(env);
   if (!chat && !serverAiOn(env, lv.level)) return json({ ok: true, level: lv.level, server_ai: false, models: [] });
   const off = speedSettings(env).off;
@@ -212,7 +221,10 @@ async function onServerModels(env, ident, opts) {
     if (off.has(c.id)) continue;
     if (c.kind !== "oneai") {
       const paid = PAID_PROVIDERS.includes(c.id);
-      if (paid && !high) continue;
+      if (paid && !boss) {
+        notePaid(c.id, c.model);
+        continue;
+      }
       add(c.id, c.model, { ...(paid ? { paid: true } : {}), ...ms(speedState(env, c.id).ewma_ms) });
       continue;
     }
@@ -225,16 +237,16 @@ async function onServerModels(env, ident, opts) {
     for (const m of ranked) add(c.id, m);
   }
   for (const c of orderSteps(env, now)) add(c.id, c.model, ms(chatStepState(env, c.id).ms));
-  if (high && oneaiKeys(env).length && !off.has("oneai")) {
+  if (oneaiKeys(env).length && !off.has("oneai")) {
     let list = [];
     try {
       list = (await listModels(env, now)) ?? [];
     } catch {
       list = [];
     }
-    for (const m of list) if (!isFree(m) && !isBanned(m)) add("oneai", m, { paid: true });
+    for (const m of list) if (!isFree(m) && !isBanned(m)) (boss ? add("oneai", m, { paid: true }) : notePaid("oneai", m));
   }
-  return json({ ok: true, level: lv.level, server_ai: true, chat, models });
+  return json({ ok: true, level: lv.level, server_ai: true, chat, models, ...(boss ? {} : { paid_names: paidNames.filter((p) => !seen.has(p.model)) }) });
 }
 
 /** One AI के मॉडल परखो (cron रोज़ + मालिक माँगे तब). हर अनुरोध आज की गिनती (100) में */
