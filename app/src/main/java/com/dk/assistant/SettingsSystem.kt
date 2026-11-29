@@ -328,7 +328,7 @@ internal fun SettingsActivity.secAbout() {
 /** 29 नवंबर 2026 (मालिक): पूरा निजता पेज ऐप के अंदर ([PrivacyText.PAGE]) - Settings वाले card, बाहर का link नहीं */
 internal fun SettingsActivity.secPrivacyPage() {
     PrivacyText.PAGE.forEach { part ->
-        card(part.title, part.sub, startOpen = true) { box -> part.lines.forEach { hint(box, it) } }
+        card(part.title, part.sub) { box -> part.lines.forEach { hint(box, it) } }
     }
 }
 
