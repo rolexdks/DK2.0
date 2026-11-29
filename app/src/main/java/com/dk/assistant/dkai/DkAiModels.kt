@@ -126,8 +126,10 @@ object DkAiModels {
             if (rows.isEmpty()) append("- The model list has not loaded yet (DK server not reached) - say that honestly, do not invent names.\n")
             else {
                 append("- Totals: ${rows.size} DK AI models = ${free.size} free (normal) + ${paidRows.size} Paid (Boss only).\n")
-                append("- Most powerful / best (biggest) DK AI model: ${name(rows.first())}")
-                if (rows.first() != free.firstOrNull()) free.firstOrNull()?.let { append("; most powerful free one: ${it.label}") }
+                val top = if (paidOk) rows.first() else free.firstOrNull() ?: rows.first()
+                append("- Most powerful (biggest) DK AI model: ${name(top)} - the best one")
+                if (top != rows.first()) append("; best overall incl. Paid (Boss only): ${name(rows.first())}")
+                else if (top != free.firstOrNull()) free.firstOrNull()?.let { append("; most powerful free one: ${it.label}") }
                 append(".\n")
                 fastest(free, ms)?.let { (r, t) ->
                     append("- Fastest DK AI model: ${r.label}")
