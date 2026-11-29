@@ -20,7 +20,7 @@ class CoreOrbsTest {
         val keys = Shapes.STYLES.map { it.first }
         for (k in CORES) { assertTrue(k in keys); assertEquals(k, Shapes.valid(k)); assertTrue(StateOrbs.has(k)); assertTrue(StateOrbs.code(k) > 100) }
         assertEquals("नाम अलग", keys.size, keys.toSet().size)
-        assertEquals(CoreOrbs.DK, CORES[0])
+        assertEquals(CoreOrbs.DK, CORES[0]); assertEquals("सूची में सबसे ऊपर", CORES, keys.take(7))
         assertTrue(CoreOrbs.STYLES[0].second.contains("DK Core"))
         // पुराने 5 हालत वाले ORB वैसे ही
         assertEquals(5, StateOrbs.STYLES.size)

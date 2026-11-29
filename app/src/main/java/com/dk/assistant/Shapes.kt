@@ -46,7 +46,8 @@ object Shapes {
     /** Settings me dikhne wale naam */
     const val NEON = "neon"
 
-    val STYLES = listOf(
+    // 29 नवंबर 2026 (मालिक): DK Core जैसे 7 हल्के 3D कण ORB सूची में सबसे ऊपर (GPU नहीं)
+    val STYLES = CoreOrbs.STYLES + listOf(
         // v4: Premium Neon Glass - चमकदार नीला-बैंगनी परतों वाला गोला (होम पर बीच में माइक). नए फ़ोन पर शुरुआती
         NEON to "नियॉन ओर्ब (नीला-बैंगनी)",
         "earth" to "पृथ्वी (सैटेलाइट के साथ)",
@@ -61,8 +62,7 @@ object Shapes {
         "knot" to "क्वांटम गाँठ (ट्रेफ़ॉइल)",
         "dyson" to "डायसन कवच (जाली + कोर)"
     ) + FutureOrbs.STYLES +     // v4.x: नए futuristic ORB - हर एक का अपना चलता एनीमेशन
-        StateOrbs.STYLES +          // v4.x: सुनना / सोचना / बोलना पर अलग आकार + अलग रंग
-        CoreOrbs.STYLES             // 29 नवंबर 2026: DK Core जैसे 7 हल्के 3D कण ORB (GPU नहीं)
+        StateOrbs.STYLES            // v4.x: सुनना / सोचना / बोलना पर अलग आकार + अलग रंग
 
     /** v3.65: मालिक के कहने पर पूरी तरह हटाए गए आकार - पहले चुने हों तो पृथ्वी */
     val REMOVED = setOf("dna", "tesseract", "wormhole", "sphere3d")
