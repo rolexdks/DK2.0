@@ -18,11 +18,13 @@ class OnboardingTest {
         assertFalse(OnboardingRules.shouldShow(onboarded = true, freshInstall = true, hasUserName = false))
     }
 
-    @Test fun fourPagesThenDone() {
-        assertEquals(4, OnboardingRules.PAGES)
+    // 29 नवंबर 2026 (मालिक का नया नियम): 4 की जगह 6 कदम - परिचय, Google लॉगिन, जानकारी, इजाज़तें, API key, DK कैसे चलाएँ
+    @Test fun sixStepsThenDone() {
+        assertEquals(6, OnboardingRules.PAGES)
         assertEquals(1, OnboardingRules.next(0))
         assertEquals(3, OnboardingRules.next(2))
-        assertNull(OnboardingRules.next(3))
+        assertEquals(5, OnboardingRules.next(4))
+        assertNull(OnboardingRules.next(5))
     }
 
     @Test fun greetingByTime() {

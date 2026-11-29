@@ -12,6 +12,7 @@ import {
 import { onImage, onImageStatus } from "./image.js";
 import { onLiveToken } from "./live.js";
 import { onVoiceGrant } from "./voice.js";
+import { onGuideVoice } from "./guide.js";
 import { autoOk, bench as oneaiBench, isBanned, isFree, listModels, oneaiKeys, rankTable, rankedModels } from "./oneai.js";
 import { PROVIDERS as SEARCH_PROVIDERS, read, search } from "./search.js";
 import { readAudio, transcribe } from "./stt.js";
@@ -368,6 +369,8 @@ export async function handle(req, env, ctx, opts = {}) {
 
   if (path === "/health" && M === "GET") return onHealth(req, env, opts);
   if (path === "/webhook/build" && M === "POST") return onWebhook(req, env, opts);
+  // 29 नवंबर 2026 (मालिक): पहली बार वाली सेटअप-गाइड की आवाज़ - बिना लॉगिन, सिर्फ़ तय लाइनें, cache 30 दिन (guide.js)
+  if (path === "/guide/voice" && M === "GET") return onGuideVoice(req, env, ctx, opts);
 
   // DK चैट: लॉगिन जाँच का नतीजा कुछ मिनट याद (auth.js). बाकी रास्ते हर बार पूरी जाँच, पहले जैसे
   const ident = await authenticate(req, env, path === "/ai/chat" && M === "POST" ? { ...opts.auth, cache: true } : opts.auth);
