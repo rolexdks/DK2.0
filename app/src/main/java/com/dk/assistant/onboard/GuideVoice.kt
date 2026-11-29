@@ -61,11 +61,17 @@ object GuideVoice {
         }
     } catch (e: Exception) { DKLog.caught("GuideVoice.download", e); false }
 
+    private fun finishIfMine(my: Int, onState: (Boolean) -> Unit) {
+        if (my != turn) return
+        release()
+        onState(false)
+    }
+
     private fun start(f: File, my: Int, onState: (Boolean) -> Unit): Boolean = try {
         val mp = MediaPlayer()
         mp.setDataSource(f.absolutePath)
-        mp.setOnCompletionListener { if (my == turn) { release(); onState(false) } }
-        mp.setOnErrorListener { _, _, _ -> if (my == turn) { release(); onState(false) }; true }
+        mp.setOnCompletionListener { finishIfMine(my, onState) }
+        mp.setOnErrorListener { _, _, _ -> finishIfMine(my, onState); true }
         mp.prepare(); mp.start()
         player = mp
         true
