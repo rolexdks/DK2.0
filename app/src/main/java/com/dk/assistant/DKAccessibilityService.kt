@@ -1361,10 +1361,13 @@ class DKAccessibilityService : AccessibilityService() {
                     if (m == GuardModes.Mode.NORMAL) "SAID: ठीक है, टच मोड अब नॉर्मल रूप में।"
                     else "SAID: ${m.hi} चुना। " + Guard.arm(this, a.optInt("minutes", 0).coerceIn(0, 24 * 60), "आवाज़ (${m.hi})")
                 }
-                "lock" -> if (Build.VERSION.SDK_INT >= 28) global(GLOBAL_ACTION_LOCK_SCREEN) else NativeActionEngine.lockOld()
+                // 29 नवंबर 2026 (मालिक): लॉक हुआ तो "क्लिक-ठक" साउंड (LockSound)
+                "lock" -> if (Build.VERSION.SDK_INT >= 28) global(GLOBAL_ACTION_LOCK_SCREEN).also { LockSound.play(this, LockSound.forLock(it)) } else NativeActionEngine.lockOld()
                 "screenshot_save" -> if (Build.VERSION.SDK_INT >= 28) global(GLOBAL_ACTION_TAKE_SCREENSHOT) else "ERROR"
                 "power_menu" -> global(GLOBAL_ACTION_POWER_DIALOG)
-                "unlock", "wake" -> unlock()
+                // 29 नवंबर 2026 (मालिक): आवाज़ से फ़ोन सच में खुला तो "टिंग-टिंग" साउंड (LockSound) - पहले से खुला / न खुला = नहीं.
+                // सिर्फ़ इसी कमांड वाले रास्ते पर: DK पीछे से काम के लिए स्क्रीन जगाए (WakeForWork) तो साउंड नहीं
+                "unlock", "wake" -> unlock().also { LockSound.play(this, LockSound.forUnlock(it)) }
                 "answer_call" -> answerCall(a.optBoolean("speaker", false))
                 "end_call" -> endCall()
                 "speaker" -> setSpeaker(a.optBoolean("on", true))
