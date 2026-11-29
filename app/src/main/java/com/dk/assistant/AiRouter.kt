@@ -35,11 +35,12 @@ object AiRouter {
     fun backendFirst(task: String): Boolean = false
 
     /**
-     * 28 नवंबर 2026 (मालिक): "All with one key (all-rounder)" चालू = DK चैट की हर बातचीत सिर्फ़ DK सर्वर से
-     * (सर्वर की चैट वाली fallback कड़ी, body.chat_chain). ऐप में डाली Gemini key से चैट बिल्कुल नहीं.
-     * बंद = पहले जैसा (अपनी keys पहले). सर्वर वाला build ही न हो = पहले जैसा. DK Live / आवाज़ / कोडिंग पर असर नहीं.
+     * 29 नवंबर 2026 (मालिक: "बैकएंड वाला वो सेक्शन हटाओ - चैट पहले फ़ोन में डली API से, चाहे ऑल-राउंडर हो या अलग-अलग"):
+     * 28 नवंबर वाला "ऑल-राउंडर चालू = चैट सिर्फ़ DK सर्वर से" हटा. अब हर प्लान, हर key-मोड में पहले अपनी key(s) का सबसे अच्छा
+     * टेक्स्ट मॉडल; न चले = तुरंत DK सर्वर ([chatFallback]), और कुछ देर सीधे सर्वर ([OwnKeyRest]). यह सिर्फ़ test के लिए बचा.
      */
-    fun chatServerOnly(c: Context): Boolean = chatServerOverride ?: (Prefs.oneKeyOn(c) && backendReady())
+    @Suppress("UNUSED_PARAMETER")
+    fun chatServerOnly(c: Context): Boolean = chatServerOverride ?: false
 
     /** test बदल सके */
     @Volatile var chatServerOverride: Boolean? = null

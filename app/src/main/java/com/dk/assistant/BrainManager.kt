@@ -198,15 +198,28 @@ class BrainManager(private val ctx: Context) {
      * = DK का सर्वर. आधा जवाब आ चुका हो तो वहीं (दोबारा शुरू नहीं).
      */
     suspend fun streamChat(prompt: String, note: String, onDelta: (String) -> Unit): String = withContext(Dispatchers.IO) {
-        // 28 नवंबर 2026 (मालिक): "All with one key (all-rounder)" चालू = DK चैट सिर्फ़ DK सर्वर से (ऐप की Gemini key से नहीं).
-        // DK Live से आई बात = पहले जैसी. बंद = नीचे वाला पुराना रास्ता जैसा का तैसा
+        // 29 नवंबर 2026 (मालिक: "चैट पहले फ़ोन में डली API से - ऑल-राउंडर हो या अलग-अलग keys, हर प्लान में; न चले तो तुरंत
+        // बैकएंड"): 28 नवंबर वाला "ऑल-राउंडर चालू = सिर्फ़ सर्वर" हटा. अपनी keys अभी आराम में ([OwnKeyRest] - limit / गलत key के
+        // बाद कुछ मिनट) = बिना अटकी key को मारे सीधे DK सर्वर; समय पूरा होते ही अगला संदेश फिर अपनी key से
         if (!fromLive && AiRouter.chatServerOnly(ctx)) return@withContext serverOnlyChat(prompt, note, onDelta)
+        if (!fromLive && OwnKeyRest.resting() && AiRouter.backendReady() && AiRouter.serverChatOk()) {
+            DKLog.d("चैट: अपनी keys आराम में (${OwnKeyRest.leftMs() / 1000}s बचे) - सीधे DK सर्वर")
+            var heard = false
+            try {
+                return@withContext serverOnlyChat(prompt, note) { d -> heard = true; onDelta(d) }
+            } catch (b: kotlinx.coroutines.CancellationException) { throw b
+            } catch (b: Exception) {
+                if (heard) throw b
+                DKLog.d("DK सर्वर नहीं चला (${b.message?.take(60)}) - फिर अपनी keys")      // सर्वर भी नहीं = अपनी key एक बार और
+            }
+        }
         var said = false
         try {
-            streamChatOwn(prompt, note) { d -> said = true; onDelta(d) }
+            streamChatOwn(prompt, note) { d -> said = true; onDelta(d) }.also { if (!fromLive) OwnKeyRest.ok() }
         } catch (e: Exception) {
             if (said || !(if (fromLive) AiRouter.fallback(e) else AiRouter.chatFallback(e))) throw e
-            DKLog.d("चैट: अपनी keys से नहीं (${e.message?.take(60)}) - DK सर्वर")
+            val rest = if (fromLive) 0L else OwnKeyRest.fail(e)
+            DKLog.d("चैट: अपनी keys से नहीं (${e.message?.take(60)}) - DK सर्वर" + (if (rest > 0) ", अगले ${rest / 60_000} मिनट सीधे सर्वर" else ""))
             try {
                 val text = AiRouter.client(ctx, if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT)
                     .stream(buildChatStreamPrompt() + DkSelf.forQuestion(prompt), chatHist(), prompt, onDelta)
