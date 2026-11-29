@@ -140,6 +140,7 @@
 - Crash reports are opt-in
 
 Full details: [Privacy page (docs/PRIVACY.md)](docs/PRIVACY.md)
+Permissions and AI prompt-injection risk (every permission, what a tricked AI could do with it, and the guards in code): [docs/PERMISSIONS_AUDIT.md](docs/PERMISSIONS_AUDIT.md)
 
 ---
 
