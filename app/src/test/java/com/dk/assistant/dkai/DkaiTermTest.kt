@@ -27,8 +27,10 @@ class DkaiTermTest {
         assertEquals(keys.size, keys.toSet().size)
         assertTrue(keys.size >= 8)
         for (k in listOf("aurora", "sunset", "reactor", "solar", "crystal", "swarm", "classic")) assertTrue(k, k in keys)
-        assertEquals(DkaiOrbs.FLUID, DkaiOrbs.valid("बेकार"))
-        assertEquals(DkaiOrbs.FLUID, DkaiOrbs.valid(null))
+        // 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): पहले FLUID था, अब DK Core
+        assertEquals(DkaiOrbs.CORE, DkaiOrbs.valid("बेकार"))
+        assertEquals(DkaiOrbs.CORE, DkaiOrbs.valid(null))
+        assertEquals(DkaiOrbs.FLUID, DkaiOrbs.valid("fluid"))                     // जिसने Fluid खुद चुना उसका वही
         assertEquals("reactor", DkaiOrbs.valid("reactor"))
         for (k in keys) assertEquals(3, DkaiOrbs.palette(k).size)
         assertEquals(0x80123456.toInt(), DkaiOrbs.a(0xFF123456.toInt(), 0x80))

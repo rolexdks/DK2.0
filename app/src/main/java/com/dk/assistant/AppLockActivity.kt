@@ -61,6 +61,8 @@ class AppLockActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         pkg = intent?.getStringExtra(EXTRA_PKG).orEmpty()
         if (pkg.isEmpty() || !AppLockStore.hasPin(this)) { finish(); return }
+        // 29 नवंबर 2026 (3D Core): ताला खोलने की असली जाँच = Core पर SECURE; सफल चमक सिर्फ़ ok() (सच में खुला) पर
+        coreTok = com.dk.assistant.dkai.core.DKCoreStateManager.begin(com.dk.assistant.dkai.core.CoreState.SECURE, System.currentTimeMillis())
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)   // ताले की स्क्रीन का screenshot / रिकॉर्डिंग नहीं
         val pm = packageManager
         val ai = try { pm.getApplicationInfo(pkg, 0) } catch (_: Exception) { null }
@@ -209,6 +211,7 @@ class AppLockActivity : AppCompatActivity() {
         if (done) return
         done = true
         AppLock.unlocked(this, pkg)
+        coreEnd(true)
         DKLog.d("ऐप लॉक: $label खुला ($how)")
         say("✓ ACCESS GRANTED", HoloScanView.OK)
         stopFace()
@@ -368,7 +371,14 @@ class AppLockActivity : AppCompatActivity() {
         if (!done && !sysAuth && !isChangingConfigurations) { AppLock.dismissed(pkg); finish() }
     }
 
+    private var coreTok = 0
+    private fun coreEnd(ok: Boolean) {
+        if (coreTok != 0) com.dk.assistant.dkai.core.DKCoreStateManager.end(coreTok, System.currentTimeMillis(), ok)
+        coreTok = 0
+    }
+
     override fun onDestroy() {
+        coreEnd(false)
         cancel?.cancel()
         stopFace()
         work.shutdown()

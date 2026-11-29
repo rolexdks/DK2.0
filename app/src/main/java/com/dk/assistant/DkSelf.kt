@@ -45,8 +45,11 @@ object DkSelf {
         "- Theme: dark navy-blue screens, soft rounded glassy cards, blue/cyan glow.\n" +
         "- Home: top-left a round ☰ menu button, a small sound-wave logo and the word \"DKAI\"; top-right a gear (Settings). " +
         "Below: an orange-dot \"SETUP\" pill and a greeting like \"Good evening, <name>\"; sometimes a green \"Software update Ready — install\" strip. " +
-        "Center: a big glowing blue glass orb with white-blue sound-wave bars inside that pulse when DK talks (the user can pick an " +
-        "artwork orb with \"DK\" in it or a cartoon character/avatar instead - Settings › दिखावट › \"DKAI का orb\").\n" +
+        "Center (default): the DK Core - a sphere made of thousands of tiny glowing 3D particles with a bright nucleus and thin " +
+        "crossing rings; its colours change with what DK is doing (blue/cyan idle, blue-violet listening, cyan-gold thinking, " +
+        "gold speaking, purple-magenta working, violet memory, ice-blue secure). The user can pick a glowing blue orb with " +
+        "sound-wave bars, an artwork orb with \"DK\" in it or a cartoon character/avatar instead - Settings › दिखावट › \"DKAI का orb\" " +
+        "or Settings › ओर्ब और चेहरा › \"DK Core (3D कण)\".\n" +
         "- Bottom: a floating 5-tab bar: होम, स्कैन (camera = DK लेंस), a big round blue Mic button in the middle (DK लाइव), Chat, Memory " +
         "(labels may also be in Hindi: माइक, चैट, मेमोरी).\n" +
         "- Chat screen: header \"DK Chat\" with a back arrow, a \"Voice too\" switch and a line like \"Chat only • Phone control off\"; " +

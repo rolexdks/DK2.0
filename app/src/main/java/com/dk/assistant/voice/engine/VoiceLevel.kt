@@ -40,10 +40,16 @@ object VoiceLevel {
     fun clear() { synchronized(this) { n = 0; head = 0; lastAt = 0L }; smooth = 0f }
 
     /** अभी बजती आवाज़ का ज़ोर (0..1). null = कोई नापी हुई आवाज़ नहीं (तब पुराना अंदाज़ा चले) */
-    fun mouth(now: Long = System.currentTimeMillis()): Float? {
+    fun mouth(now: Long = System.currentTimeMillis()): Float? = level(now).takeIf { it >= 0f }
+
+    /**
+     * 29 नवंबर 2026 (3D Core): [mouth] जैसा ही, पर primitive float - कोई नापी हुई आवाज़ नहीं = -1.
+     * Core हर frame (GL thread) पढ़ता है - `Float?` हर बार box बनाता, यह नहीं.
+     */
+    fun level(now: Long = System.currentTimeMillis()): Float {
         val raw: Float
         synchronized(this) {
-            if (n == 0 || now > lastAt + 250) return null
+            if (n == 0 || now > lastAt + 250) return -1f
             // पुराने frames हटाओ, अभी वाला खोजो
             while (n > 1 && at[(head + 1) % KEEP] <= now) { head = (head + 1) % KEEP; n-- }
             raw = if (at[head] <= now && now < at[head] + FRAME_MS * 2) lv[head] else 0f

@@ -52,11 +52,13 @@ class HomeCharacterNov23Test {
 
     @Test fun defaultIsDkWaveOrb_oldAvatarRemoved() {
         assertEquals("orb_art_dk_wave", HomeAvatars.DEFAULT_ID)
-        assertEquals("orb_art_dk_wave", HomeAvatars.shownId(null))                    // कुछ न चुना = DK वेव ऑर्ब
-        assertEquals("orb_art_dk_wave", HomeAvatars.shownId("avatar:dk_girl"))       // हटाया गया = डिफ़ॉल्ट
+        // 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / हटाया गया = ORB (होम पर DK Core)
+        assertNull(HomeAvatars.shownId(null))                                         // कुछ न चुना = ORB (DK Core)
+        assertNull(HomeAvatars.shownId("avatar:dk_girl"))                             // हटाया गया = डिफ़ॉल्ट (ORB)
+        assertEquals("orb_art_dk_wave", HomeAvatars.shownId("avatar:orb_art_dk_wave")) // वेव ऑर्ब खुद चुनी = वही
         assertNull(HomeAvatars.shownId(HomeAvatars.ORB))                              // ORB चुना = ORB ही
         assertEquals("dk_art_sleepy", HomeAvatars.shownId("avatar:dk_art_sleepy"))
-        assertEquals(HomeAvatars.prefFor("orb_art_dk_wave"), HomeAvatars.choiceOf(null))
+        assertEquals(HomeAvatars.ORB, HomeAvatars.choiceOf(null))
         assertEquals(HomeAvatars.ORB, HomeAvatars.choiceOf(HomeAvatars.ORB))
         assertFalse(HomeAvatars.merge(emptyList()).any { it.id == "dk_girl" })
         val idx = listOf(File("avatars/index.json"), File("../avatars/index.json")).first { it.exists() }.readText()

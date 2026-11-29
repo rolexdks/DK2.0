@@ -19,10 +19,17 @@ object DkaiOrbs {
     /** 26 नवंबर 2026 (मालिक की तस्वीर): ethereal महिला / पुरुष कैरेक्टर ([SpiritCharacterHost]) - ORB की जगह */
     const val SPIRIT_FEMALE = "spirit_female"
     const val SPIRIT_MALE = "spirit_male"
+    /**
+     * 29 नवंबर 2026 (मालिक: "DK AI - 3D Particle Core"): GPU (OpenGL ES 3.0) से हज़ारों असली 3D कणों का Core
+     * ([com.dk.assistant.dkai.core.DKCoreView]) - होम के बीच में. छोटी पट्टी / आवाज़ वाली स्क्रीन के 2D orb में
+     * इसकी जगह कणों वाला Particle Swarm (वहाँ GPU Core नहीं).
+     */
+    const val CORE = "core"
 
     /** key to नाम (मेनू में यही दिखता) */
     val ORBS: List<Pair<String, String>> = listOf(
         FLUID to "Fluid (नीला-बैंगनी)",
+        CORE to "DK Core (3D कण, GPU) — डिफ़ॉल्ट",
         AURORA to "Aurora (हरा-फ़िरोज़ी)",
         SUNSET to "Sunset (नारंगी-गुलाबी)",
         REACTOR to "Arc Reactor (घूमते छल्ले)",
@@ -47,7 +54,10 @@ object DkaiOrbs {
 
     fun spirit(c: Context): String? = spirit(get(c), try { com.dk.assistant.Prefs.orbStyle(c) } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null })
 
-    fun valid(k: String?): String = if (ORBS.any { it.first == k }) k!! else FLUID
+    /** 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / अनजाना = DK Core (3D कण). GLES 3 न हो तो होम खुद 2D पर लौटता है */
+    const val DEFAULT = CORE
+
+    fun valid(k: String?): String = if (ORBS.any { it.first == k }) k!! else DEFAULT
 
     fun label(k: String?): String = ORBS.first { it.first == valid(k) }.second
 
@@ -59,6 +69,7 @@ object DkaiOrbs {
         SOLAR -> intArrayOf(0xFFFACC15.toInt(), 0xFFF97316.toInt(), 0xFFFDE68A.toInt())
         CRYSTAL -> intArrayOf(0xFFA78BFA.toInt(), 0xFF6366F1.toInt(), 0xFF67E8F9.toInt())
         SWARM -> intArrayOf(0xFF22D3EE.toInt(), 0xFF8B5CF6.toInt(), 0xFFF472B6.toInt())
+        CORE -> intArrayOf(0xFF22D3EE.toInt(), 0xFF1E3A8A.toInt(), 0xFFE8B54A.toInt())       // Core की IDLE हालत के रंग
         SPIRIT_FEMALE, SPIRIT_MALE -> intArrayOf(0xFF8CE8F5.toInt(), 0xFF38BDF8.toInt(), 0xFFE0FAFF.toInt())   // छोटी पट्टी का orb उन्हीं रंगों में
         else -> intArrayOf(0xFF00E5FF.toInt(), 0xFF3B82F6.toInt(), 0xFFA855F7.toInt())
     }
@@ -95,6 +106,6 @@ object DkaiOrbs {
     private fun toast(a: android.app.Activity, s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_SHORT).show()
 
     private fun prefs(c: Context) = c.getSharedPreferences("dk_prefs", Context.MODE_PRIVATE)
-    fun get(c: Context): String = valid(try { prefs(c).getString(PREF, FLUID) } catch (_: Exception) { FLUID })
+    fun get(c: Context): String = valid(try { prefs(c).getString(PREF, DEFAULT) } catch (_: Exception) { DEFAULT })
     fun set(c: Context, k: String) { prefs(c).edit().putString(PREF, valid(k)).apply() }
 }

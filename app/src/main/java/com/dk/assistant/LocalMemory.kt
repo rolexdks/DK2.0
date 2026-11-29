@@ -160,6 +160,9 @@ object LocalMemory {
         val ctx = c?.applicationContext ?: return
         val t = LocalRecall.storable(text) ?: return
         io.execute {
+            // 29 नवंबर 2026 (3D Core): असली सेव के दौरान Core पर MEMORY_SAVING; ok = सच में लिखा गया
+            val core = com.dk.assistant.dkai.core.DKCoreStateManager.begin(com.dk.assistant.dkai.core.CoreState.MEMORY_SAVING, System.currentTimeMillis())
+            var saved = false
             try {
                 val d = db(ctx)
                 val n = LocalRecall.norm(t)
@@ -170,7 +173,9 @@ object LocalMemory {
                     d.delete("dropped", "norm=?", arrayOf(n))
                     blockCache = 0L to ""
                 }
+                saved = true
             } catch (e: Exception) { DKLog.d("याददाश्त: पक्की याद सेव नहीं हुई - ${e.message}") }
+            finally { com.dk.assistant.dkai.core.DKCoreStateManager.end(core, System.currentTimeMillis(), saved) }
         }
     }
 
@@ -235,14 +240,15 @@ object LocalMemory {
 
     /** याद वाले सवाल का जवाब - पूरा फ़ोन पर (कोई API/इंटरनेट नहीं). पूरी याद (शुरू से) की बातें, फिर सार */
     suspend fun answer(c: Context, question: String): String = withContext(dispatcher) {
-        try {
+        // 29 नवंबर 2026 (3D Core): असली खोज के दौरान Core पर MEMORY_RETRIEVING (कण अंदर की ओर)
+        com.dk.assistant.dkai.core.DKCoreStateManager.during(com.dk.assistant.dkai.core.CoreState.MEMORY_RETRIEVING) { try {
             val now = System.currentTimeMillis()
             val q = LocalRecall.parse(question, now)
             val d = db(c)
             val h = LocalRecall.search(q, turnsFor(d, q), allPoints(d))
             DKLog.d("याददाश्त खोज: \"${question.take(40)}\" → ${h.turns.size} बातें, ${h.points.size} सार (${q.label.ifBlank { "पूरी याद" }}, शब्द: ${q.words})")
             LocalRecall.answer(q, h, now)
-        } catch (e: Exception) { DKLog.d("याददाश्त खोज गड़बड़: ${e.message}"); LocalRecall.NOT_FOUND }
+        } catch (e: Exception) { DKLog.d("याददाश्त खोज गड़बड़: ${e.message}"); LocalRecall.NOT_FOUND } }
     }
 
     /**
@@ -255,7 +261,10 @@ object LocalMemory {
             val t0 = System.nanoTime()
             val now = System.currentTimeMillis()
             val req = HistoryOnDemand.request(query, fromDate, toDate, limit, now)
-            val rows = try { historyRows(db(c), req) } catch (e: Exception) { DKLog.d("पुरानी खोज गड़बड़: ${e.message}"); emptyList() }
+            // 29 नवंबर 2026 (3D Core): असली खोज के दौरान Core पर MEMORY_RETRIEVING
+            val rows = com.dk.assistant.dkai.core.DKCoreStateManager.during(com.dk.assistant.dkai.core.CoreState.MEMORY_RETRIEVING) {
+                try { historyRows(db(c), req) } catch (e: Exception) { DKLog.d("पुरानी खोज गड़बड़: ${e.message}"); emptyList() }
+            }
             val hits = HistoryOnDemand.rank(rows, req, current)
             val ms = (System.nanoTime() - t0) / 1_000_000
             DKLog.d("पुरानी खोज: ${req.words.ifEmpty { listOf("(हाल की बातें)") }.joinToString(" ")}${if (req.label.isNotBlank()) " [${req.label}]" else ""}, ${hits.size} नतीजे, $ms ms")

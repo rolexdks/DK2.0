@@ -44,6 +44,8 @@ class BossCheckActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 29 नवंबर 2026 (3D Core): असली सुरक्षा जाँच चल रही = Core पर SECURE; "सफल" वाली चमक सिर्फ़ PASS पर (finishWith)
+        coreTok = com.dk.assistant.dkai.core.DKCoreStateManager.begin(com.dk.assistant.dkai.core.CoreState.SECURE, System.currentTimeMillis())
         mode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_VERIFY
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val d = resources.displayMetrics.density
@@ -159,8 +161,14 @@ class BossCheckActivity : AppCompatActivity() {
     }
 
     private var result: Boolean? = null
+    private var coreTok = 0
+    private fun coreEnd(ok: Boolean) {
+        if (coreTok != 0) com.dk.assistant.dkai.core.DKCoreStateManager.end(coreTok, System.currentTimeMillis(), ok)
+        coreTok = 0
+    }
     private fun finishWith(ok: Boolean, why: String) {
         if (result == null) { result = ok; pending?.complete(ok to why) }
+        coreEnd(ok && why == "OK")
         done = true
         runOnUiThread { if (!isFinishing) finish() }
     }
@@ -169,6 +177,7 @@ class BossCheckActivity : AppCompatActivity() {
         try { cam?.stop() } catch (e: Exception) { Quiet.note(e) }
         work.shutdown()
         if (result == null) { result = false; pending?.complete(false to "CANCELLED") }
+        coreEnd(false)
         super.onDestroy()
     }
 

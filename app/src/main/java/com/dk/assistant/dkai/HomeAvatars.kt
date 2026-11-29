@@ -146,10 +146,12 @@ object HomeAvatars {
     /** ऐप के अंदर वाले पहले, फिर डाउनलोड वाले नए (एक id एक बार; हटाए गए कभी नहीं) */
     fun merge(net: List<Avatar>): List<Avatar> = (DEFAULTS + net).filter { it.id !in REMOVED }.distinctBy { it.id }
 
-    /** pref का मान -> दिखने वाला id: कुछ न चुना = डिफ़ॉल्ट ऑर्ब; हटाया गया अवतार = डिफ़ॉल्ट; ORB = null */
+    /** pref का मान -> दिखने वाला id: कुछ न चुना / हटाया गया अवतार / ORB = null (होम पर चुना हुआ orb - डिफ़ॉल्ट DK Core) */
+    // 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / हटाया गया = ORB (होम पर DK Core). DK वेव ऑर्ब
+    // ([DEFAULT_ID] वाली तस्वीर) अब भी चुन सकते हैं - जिसने खुद चुनी थी उसकी वही रहती है
     fun shownId(pref: String?): String? = when {
-        pref == null -> DEFAULT_ID
-        else -> idOf(pref)?.let { if (it in REMOVED) DEFAULT_ID else it }
+        pref == null -> null
+        else -> idOf(pref)?.let { if (it in REMOVED) null else it }
     }
 
     /** pref का मान -> अवतार id (ORB = null) */

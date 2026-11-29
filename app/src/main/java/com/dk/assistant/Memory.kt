@@ -52,7 +52,8 @@ object Memory {
         list.add(f)
         // नवंबर 2026 (मालिक: "एक भी बात नहीं भूलेगी"): छोटी सूची भरी = पुरानी बात मिटती नहीं, फ़ोन की पक्की याद में चली जाती है
         while (list.size > MAX_FACTS) LocalMemory.keepPoint(c, list.removeAt(0))
-        writeArr(c, "dk_facts.json", JSONArray(list))
+        // 29 नवंबर 2026 (3D Core): असली सेव के दौरान Core पर MEMORY_SAVING (कण बाहर की ओर)
+        com.dk.assistant.dkai.core.DKCoreStateManager.during(com.dk.assistant.dkai.core.CoreState.MEMORY_SAVING) { writeArr(c, "dk_facts.json", JSONArray(list)) }
         return true
     }
 
