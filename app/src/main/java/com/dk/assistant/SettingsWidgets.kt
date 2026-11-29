@@ -75,6 +75,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "update" -> R.drawable.ic_s_update
     "debug" -> R.drawable.ic_s_debug
     "about" -> R.drawable.ic_s_about
+    "privacy" -> R.drawable.ic_s_privacy   // 29 नवंबर 2026: पूरा निजता पन्ना (ऐप के अंदर)
     "livewall" -> R.drawable.ic_s_wallpaper
     else -> if ('_' in id) settingsIcon(id.substringBefore('_')) else R.drawable.ic_s_debug
 }
@@ -93,7 +94,7 @@ internal fun settingsTint(id: String): Int = when (id) {
     "cat_security" -> 0xFF34D399.toInt()
     "cat_social" -> 0xFFFBBF24.toInt()
     "cat_data" -> 0xFF38BDF8.toInt()
-    "profile", "about" -> 0xFF22D3EE.toInt()
+    "profile", "about", "privacy" -> 0xFF22D3EE.toInt()
     "voice", "templates", "brain_live", "st3" -> 0xFFA855F7.toInt()
     "autoreply" -> 0xFF22C55E.toInt()
     "brain", "auto", "coder", "brain_chat", "brain_coder" -> 0xFF6366F1.toInt()
