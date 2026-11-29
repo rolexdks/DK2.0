@@ -119,6 +119,10 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private var cardDrop = DkaiHomeCore.CARD_DROP_MIN
     /** होम के बीच: ORB (चुना हुआ) या 3D अवतार - Settings › दिखावट › "DKAI का orb" */
     private lateinit var centerOrb: FluidOrbView
+    /** 29 नवंबर 2026: GPU वाला 3D Particle Core (orb में "DK Core" चुना हो तभी बनता है) */
+    private var centerCore: com.dk.assistant.dkai.core.DKCoreView? = null
+    /** इस फ़ोन पर GLES 3 वाला Core नहीं चला = 2D orb (Particle Swarm) */
+    private var coreFailed = false
     private lateinit var centerClassic: com.dk.assistant.OrbView
     /** 26 नवंबर 2026: ethereal महिला / पुरुष कैरेक्टर (ORB की जगह) - सिर्फ़ चुनने पर बनता */
     private var centerSpirit: SpiritCharacterHost? = null
@@ -1231,6 +1235,15 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             else -> 0f
         }
     }
+    /**
+     * 29 नवंबर 2026 (3D Core): माइक और DK की आवाज़ अलग-अलग - मालिक: "दोनों आवाज़ें मिलाओ मत".
+     * माइक = सिर्फ़ जब Live चालू, माइक खुला और DK ख़ुद नहीं बोल रहा. DK की आवाज़ = सिर्फ़ बोलते समय, सच में बजती आवाज़
+     * का नापा हुआ ज़ोर ([com.dk.assistant.voice.engine.VoiceLevel]) - न मिले तो NONE (कोई अंदाज़े वाला ज़ोर नहीं).
+     * GL thread से हर frame - primitive float, कोई allocation नहीं.
+     */
+    private fun coreMic(): Float = if (DKState.live && !DKState.micMuted && DKState.mode != Mode.SPEAKING) DKState.level else 0f
+    private fun coreTts(): Float = if (DKState.mode == Mode.SPEAKING) com.dk.assistant.voice.engine.VoiceLevel.level()
+        else com.dk.assistant.dkai.core.DKCoreView.NONE
     private val homeActive: () -> Boolean = { DKState.live && (DKState.mode == Mode.SPEAKING || !DKState.micMuted) }
     private var homeCallNow = DkaiCore.Status.READY
     /** ORB / अवतार की हालत: सुन रहा / सोच रहा / बोल रहा (glow का रंग इसी से) */
@@ -1318,7 +1331,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             landTried = av.land
             HomeAvatars.fetchLand(c, av) { ok -> if (ok && !activity.isDestroyed) { centerSig = ""; renderCenter() } }
         }
-        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}"
+        val core = DkaiOrbs.get(c) == DkaiOrbs.CORE && !coreFailed
+        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core"
         val look = OrbLook.sig(c)                              // Settings › ORB / कैरेक्टर का साइज़ और रंग
         if (sig == centerSig && look == centerLook) return
         centerSig = sig; centerLook = look
@@ -1379,9 +1393,24 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         val sh = com.dk.assistant.ui.ClayTheme.scrim(if (overArt) 0.7f else 0f)
         for (tv in listOf(greetTxt, nameTxt)) if (overArt) tv.setShadowLayer(d(6f).toFloat(), 0f, d(1f).toFloat(), sh) else tv.setShadowLayer(0f, 0f, 0f, 0)
         renderBack()
-        centerOrb.visibility = if (!showAv && !classic && !showSpirit && !full) View.VISIBLE else View.GONE
+        // 29 नवंबर 2026 (मालिक: 3D Particle Core): Core चुना = उसी ORB वाली जगह, उसी साइज़ में (बीच में, खिंचा नहीं).
+        // Core के अंदर कोई लिखावट / लोगो / बटन नहीं - इसलिए DK लोगो छुपा (बीच का चमकता nucleus ही Core का दिल)
+        val showCore = !showAv && core && !classic && !showSpirit && !full
+        if (showCore && centerCore == null) {
+            centerCore = com.dk.assistant.dkai.core.DKCoreView(c).apply {
+                mic = com.dk.assistant.dkai.core.DKCoreView.Level { coreMic() }
+                tts = com.dk.assistant.dkai.core.DKCoreView.Level { coreTts() }
+                onFail = { why -> coreFailed = true; centerSig = ""; DKLog.d("DK Core: 2D orb पर लौटा - $why"); renderCenter() }
+            }
+            (centerGlow as? FrameLayout)?.addView(centerCore, 0, FrameLayout.LayoutParams(orbPx, orbPx, Gravity.CENTER))
+        }
+        centerCore?.let { v ->
+            v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
+            v.visibility = if (showCore) View.VISIBLE else View.GONE
+        }
+        centerOrb.visibility = if (!showAv && !classic && !showSpirit && !full && !showCore) View.VISIBLE else View.GONE
         centerClassic.visibility = if (!showAv && classic && !showSpirit && !full) View.VISIBLE else View.GONE
-        centerLogo.visibility = if (showAv || showSpirit || full) View.GONE else View.VISIBLE
+        centerLogo.visibility = if (showAv || showSpirit || full || showCore) View.GONE else View.VISIBLE
         // 26 नवंबर 2026 (मालिक): ethereal महिला / पुरुष = ORB वाली जगह पर, आवाज़ की हालत के साथ चमक
         if (showSpirit && centerSpirit == null) {
             centerSpirit = SpiritCharacterHost(c)
@@ -1464,10 +1493,12 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         ui.removeCallbacks(eyesTick); ui.post(eyesTick)
         DKState.listen(stateL); com.dk.assistant.LiveVision.listen(visionL)
         renderModel(); render()
+        centerCore?.resume()
     }
 
     fun onPause() {
         resumed = false
+        centerCore?.pause()          // ऐप पीछे = Core के frame बंद (GPU / बैटरी का कोई काम नहीं)
         scanPanel?.hide()           // ऐप पीछे = कैमरा बंद (टैब वही रहता है, लौटते ही फिर)
         DKState.unlisten(stateL); com.dk.assistant.LiveVision.unlisten(visionL)
         if (dictation != null) finishDictation(send = false)      // ऐप से बाहर = माइक छोड़ो, लिखा हुआ डिब्बे में रहे
@@ -1499,6 +1530,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             readyAnim.state = if (thinkAnim) com.dk.assistant.WorkState.THINKING else com.dk.assistant.WorkState.IDLE
         }
         homeCallNow = st
+        // 29 नवंबर 2026 (3D Core): Core की आधार हालत = यही असली voice status (कोई टाइमर नहीं)
+        com.dk.assistant.dkai.core.DKCoreStateManager.setBase(com.dk.assistant.dkai.core.DKCoreStateManager.fromStatus(st.name))
         renderGreeting()
         renderCenter()
         renderLive(st)
