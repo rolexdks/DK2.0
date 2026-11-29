@@ -85,7 +85,8 @@ class PlanVoiceGateTest {
         assertFalse(OnboardingRules.askKey(hasKey = true, owner = false))
         assertFalse(OnboardingRules.askKey(hasKey = false, owner = true))
         val o = src("onboard/OnboardingActivity.kt")
-        assertTrue(o.contains("Google से लॉगिन (चाहें तो)"))
+        // 29 नवंबर 2026 (मालिक का नया नियम): Google लॉगिन अब सेटअप का अपना कदम ("चाहें तो" वाला बटन नहीं)
+        assertTrue(o.contains("Google से लॉगिन करें"))
         assertTrue(o.contains("BackendSession.displayName"))
         assertTrue(o.contains("EXTRA_FOCUS_KEY"))
     }
