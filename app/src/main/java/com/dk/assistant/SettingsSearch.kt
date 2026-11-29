@@ -27,7 +27,7 @@ object SettingsSearch {
         ACT_AUTO to "ऑटोनोमस मोड", ACT_TEMPLATES to "टेम्पलेट कमांड", ACT_CONNECTORS to "कनेक्टर", ACT_STORY to "स्टोरी राइटर एजेंट", ACT_BACKUP to "बैकअप",
         // नवंबर 2026: ऑटो रिप्लाई (ऑटोनोमस मोड के बाद - "ऑटो" खोजने पर पहले ऑटोनोमस मोड ही आए)
         "autoreply" to "ऑटो रिप्लाई",
-        "update" to "अपडेट", "debug" to "डिबग लॉग", "about" to "ऐप के बारे में",
+        "update" to "अपडेट", "debug" to "डिबग लॉग", "about" to "ऐप के बारे में", "privacy" to "निजता (Privacy)",
         // 17 नवंबर 2026: DK बैकएंड का लाइसेंस
         "license" to "लाइसेंस की",
         // 19 नवंबर 2026: फ़ोन पर बनने वाली नई आवाज़ें (Supertonic 3) - "आवाज़" के कार्ड से भी खुलता है
@@ -90,6 +90,7 @@ object SettingsSearch {
         "license" to "license लाइसेंस की key चाबी premium प्रीमियम basic बेसिक free मुफ़्त whatsapp व्हाट्सएप login लॉगिन google गूगल admin मालिक",
         "debug" to "debug log लॉग गलती error",
         "about" to "about privacy निजता version",
+        "privacy" to "privacy प्राइवेसी निजता डेटा data कहाँ जाता सुरक्षित safe लीक leak server सर्वर पूरा पन्ना",
         "livewall" to "live wallpaper लाइव वॉलपेपर wallpaper वॉलपेपर वालपेपर background बैकग्राउंड होम स्क्रीन लॉक स्क्रीन lock screen home sunrise sunset सूर्योदय सूर्यास्त सूरज चाँद चांद moon तारे stars आसमान sky",
         "st3" to "supertonic सुपरटोनिक आवाज़ें voices महिला female offline ऑफ़लाइन फ़ोन पर tts डाउनलोड download f1 टेस्ट वाक्य"
     )
@@ -228,6 +229,12 @@ object SettingsSearch {
         E("computer", "तय किए काम", "रिमाइंडर और बाद में चलने वाले काम — फ़ोन restart होने पर भी याद रहते हैं"),
         E("about", "निजता (Privacy)", "आपका डेटा कहाँ जाता है"),
         E("about", "और विकल्प", ""),
+        // 29 नवंबर 2026: पूरा निजता पन्ना ऐप के अंदर (GitHub पर नहीं)
+        E("privacy", "आपका डेटा आपका है", "बातचीत, याद, प्रोफ़ाइल सिर्फ़ फ़ोन में"),
+        E("privacy", "फ़ोन में ही रहता है", "keys, PIN, आवाज़ की पहचान, चेहरा"),
+        E("privacy", "बाहर जाता है - सिर्फ़ जब आप वह काम करें", "कब, क्या, किसे"),
+        E("privacy", "सुरक्षा के नियम", ""),
+        E("privacy", "डेटा मिटाना", ""),
     )
 
     /** हिंदी लिखावट के छोटे फ़र्क मिटाओ (ज़/ज, ँ/ं, ो/ॉ...) ताकि बोलकर/जल्दी लिखा भी मिले */
