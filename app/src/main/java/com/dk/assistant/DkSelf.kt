@@ -57,7 +57,28 @@ object DkSelf {
         "होम स्क्रीन है / चैट है\", even when it is running on another phone, and explain what that screen does. If you are not sure, " +
         "say it looks like DK. Never claim to see it when you do not."
 
-    fun full(): String = "ABOUT DK ITSELF (true facts - answer questions about yourself from this):\n$NAME\n$PLANS\n$LOOK"
+    fun full(): String = "ABOUT DK ITSELF (true facts - answer questions about yourself from this):\n$NAME\n$PLANS\n$LOOK" +
+        modelsText().let { if (it.isBlank()) "" else "\n$it" }
+
+    /**
+     * 29 नवंबर 2026 (मालिक): "DK को अपने सारे मॉडल पता हों - सबसे तेज़ / सबसे ताकतवर कौन, नए मॉडल आने वाले हैं".
+     * ताज़ा सूची ऐप भरता है (DKApp: [com.dk.assistant.dkai.DkAiModels.info]); JVM test में खाली.
+     */
+    @Volatile var models: () -> String = { "" }
+
+    private fun modelsText(): String = try { models() } catch (_: Exception) { "" }
+
+    private val ASK_MODELS = listOf(
+        "model", "मॉडल", "मोडल", "माडल", "fastest", "सबसे तेज़", "सबसे तेज", "तेज़ कौन", "तेज कौन", "powerful", "ताकतवर", "ताक़तवर",
+        "सबसे बड़ा", "biggest", "dk ai", "डीके एआई", "ultra", "अल्ट्रा", "chatgpt", "gemini", "जेमिनी", "claude", "llama",
+        "gpt", "grok", "deepseek", "कौन सा ai", "कौनसा ai", "kaun sa ai", "which ai", "कौन सी ai", "paid",
+    )
+
+    /** यह सवाल DK AI के मॉडल / दूसरी कंपनियों के AI के बारे में है? */
+    fun asksAboutModels(q: String): Boolean {
+        val t = q.lowercase()
+        return t.isNotBlank() && ASK_MODELS.any { t.contains(it) }
+    }
 
     private val ASK = listOf(
         "लाइसेंस", "लायसेंस", "license", "licence", "लाइसेन्स", "प्रीमियम", "premium", "बेसिक", "basic", "प्लान", "plan", "सब्सक्रिप्शन",
@@ -77,5 +98,7 @@ object DkSelf {
 
     /** लिखी चैट के prompt में जोड़ने को: DK के बारे में सवाल या तस्वीर साथ = पूरी जानकारी, वरना कुछ नहीं */
     fun forQuestion(q: String, withImage: Boolean = false): String =
-        if (withImage || asksAboutSelf(q)) "\n" + full() else ""
+        if (withImage || asksAboutSelf(q)) "\n" + full()
+        else if (asksAboutModels(q)) modelsText().let { if (it.isBlank()) "" else "\n$it" }
+        else ""
 }

@@ -14,6 +14,12 @@ export const WARN_SECONDS_LEFT = 60;
  * लाइसेंस वाले और मालिक पर इसका कोई असर नहीं.
  */
 export const FREE_SERVER_AI = false;
+/**
+ * 29 नवंबर 2026 (मालिक): "चैट सबके लिए असीमित - बिना लाइसेंस की वाले के लिए भी; सीमा सिर्फ़ आवाज़ (10 मिनट) पर".
+ * true = टेक्स्ट चैट (/ai/chat, task chat, mode voice/live नहीं) हर स्तर पर सर्वर की AI से, बिना गिनती.
+ * आवाज़ / DK Live / STT पर इसका कोई असर नहीं - वे ऊपर वाले FREE_SERVER_AI और FREE_VOICE_SECONDS से ही.
+ */
+export const FREE_CHAT_UNLIMITED = true;
 
 /** स्तर - बड़ा अंक = ज़्यादा सुविधा */
 export const LEVELS = { free: 0, basic: 1, premium: 2, owner: 3 };

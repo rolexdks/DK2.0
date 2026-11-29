@@ -4,7 +4,7 @@
 import {
   CHARS_PER_TOKEN, CHAT_CHAIN, DK_HEAVY_WORDS, DK_LLM, DK_LLM_MAX_CHARS, DK_LLM_MAX_CONTEXT, DK_LLM_PERSONA, DK_LLM_TASKS, MODEL_TIMEOUT_MS, ONEAI,
 } from "./config.js";
-import { oneaiKeys, oneaiRequest, oneaiTask, rankedModels } from "./oneai.js";
+import { isBanned, isFree, oneaiKeys, oneaiRequest, oneaiTask, rankedModels } from "./oneai.js";
 import { load, note, orderPlan } from "./speed.js";
 import { CODES, HttpError } from "./util.js";
 
@@ -217,7 +217,7 @@ export function withTimeout(p, ms, onTimeout) {
  * @returns {{provider, model, tried, first, rest: AsyncIterator<string>, abort}}
  * tried = [{provider, model, ok, error}]
  */
-export async function openChain(env, { system, messages, chain, lane, task = "chat", first, model }, opts = {}) {
+export async function openChain(env, { system, messages, chain, lane, task = "chat", first, model, paid = false }, opts = {}) {
   const timeout = opts.timeoutMs ?? MODEL_TIMEOUT_MS;
   const now0 = opts.now?.() ?? Date.now();
   const base = planChain(env, chain, lane);
@@ -230,7 +230,8 @@ export async function openChain(env, { system, messages, chain, lane, task = "ch
   // One AI: काम के हिसाब से सबसे ऊपर वाला मॉडल (D1 रैंकिंग). कोई चलने लायक नहीं = यह कड़ी छोड़ो
   if (plan.some((c) => c.kind === "oneai")) {
     const ranked = await rankedModels(env, task, now0);
-    const pick = model && ranked.includes(model) ? model : ranked[0];
+    // 29 नवंबर 2026 (मालिक): Premium / Boss ने खुद "Paid" मॉडल चुना (paid = true, index.js जाँचता है) = वही; बाकी सिर्फ़ :free
+    const pick = model && (ranked.includes(model) || (paid && !isFree(model) && !isBanned(model))) ? model : ranked[0];
     plan = plan.flatMap((c) => (c.kind !== "oneai" ? [c] : pick ? [{ ...c, model: pick, task: oneaiTask(task) }] : []));
   }
   // /oneai/chat: One AI पहले, बाकी पीछे (चुपचाप)

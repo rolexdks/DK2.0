@@ -74,7 +74,9 @@ internal fun statusText(s: BackendWire.Status, now: Long): String = buildString 
     }
     s.quota?.let { q ->
         if (q.voiceLeft >= 0) append("\nआज बातचीत का समय बचा: ").append(q.voiceLeft / 60).append(" मिनट ").append(q.voiceLeft % 60).append(" सेकंड")
-        if (q.chatLeft >= 0) append("\nआज के संदेश बचे: ").append(q.chatLeft)
+        // 29 नवंबर 2026 (मालिक): चैट सबके लिए असीमित - तब "संदेश बचे" नहीं, साफ़ "असीमित"
+        if (s.chatUnlimited) append("\nलिखकर चैट: असीमित")
+        else if (q.chatLeft >= 0) append("\nआज के संदेश बचे: ").append(q.chatLeft)
     }
 }
 

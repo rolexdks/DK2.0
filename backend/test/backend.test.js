@@ -226,9 +226,10 @@ describe("/ai/chat", () => {
     assert.ok(!JSON.stringify(fx.calls).includes("USER-KEY"));
   });
 
-  it(`मुफ़्त: ${FREE_CHAT_MESSAGES} संदेश, फिर LICENSE_REQUIRED; अगले भारतीय दिन फिर`, async () => {
+  // 29 नवंबर 2026 (मालिक): चैट अब सबके लिए असीमित (FREE_CHAT_UNLIMITED). पुराना 30 वाला नियम FREE_CHAT_UNLIMITED = "0" पर वैसा ही
+  it(`मुफ़्त (FREE_CHAT_UNLIMITED = "0"): ${FREE_CHAT_MESSAGES} संदेश, फिर LICENSE_REQUIRED; अगले भारतीय दिन फिर`, async () => {
     fx = aiOk();
-    const e = env();
+    const e = env({ FREE_CHAT_UNLIMITED: "0" });
     const t = await token({ sub: "uid-free" });
     const day = istDay();
     e.DB.db.run("INSERT INTO usage VALUES (?, ?, 0, ?)", ["uid-free", day, FREE_CHAT_MESSAGES - 1]);
@@ -241,6 +242,25 @@ describe("/ai/chat", () => {
     assert.equal((await body(r)).code, "LICENSE_REQUIRED");
     const tomorrow = { now: () => Date.now() + 86_400_000 };
     assert.equal((await call(e, req("/ai/chat", { method: "POST", tok: t, body: { messages: [{ role: "user", content: "hi" }] } }), tomorrow)).status, 200);
+  });
+
+  it(`मुफ़्त: टेक्स्ट चैट असीमित - ${FREE_CHAT_MESSAGES} के बाद भी जवाब, गिनती नहीं बढ़ती, chat_left = -1`, async () => {
+    fx = aiOk();
+    const e = env();
+    const t = await token({ sub: "uid-free-unl" });
+    const day = istDay();
+    e.DB.db.run("INSERT INTO usage VALUES (?, ?, 0, ?)", ["uid-free-unl", day, FREE_CHAT_MESSAGES + 5]);
+    for (let i = 0; i < 3; i++) {
+      const c = ctx();
+      const r = await call(e, req("/ai/chat", { method: "POST", tok: t, body: { messages: [{ role: "user", content: "hi" }] } }), { ctx: c });
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get("x-dk-chat-left"), null);
+      const s = await readSse(r);
+      assert.equal(s.done.quota.chat_left, -1);
+      await c.flush();
+    }
+    const row = await e.DB.prepare("SELECT chat_count FROM usage WHERE uid = ? AND day = ?").bind("uid-free-unl", day).first();
+    assert.equal(row.chat_count, FREE_CHAT_MESSAGES + 5);
   });
 
   it("मुफ़्त: कोडिंग/DK Computer = NEED_PREMIUM; basic: खोज हाँ, कोडिंग नहीं", async () => {

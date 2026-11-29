@@ -81,7 +81,8 @@ class DkAiModelsTest {
         assertTrue(sheet.contains("listOfNotNull(com.dk.assistant.OneAi.group(c))"))
         assertTrue(sheet.contains("if (com.dk.assistant.OneAi.hasKey(c) &&"))
         assertTrue(sheet.contains("DkAiModels.refresh(c)"))
-        assertTrue(src("dkai/DkAiModels.kt").contains("Prefs.oneKeyOn(c) && AiRouter.backendReady() && AiRouter.serverAiOk()"))
+        // 29 नवंबर 2026 (मालिक): हर प्लान में (बिना लाइसेंस की भी) - बस DK सर्वर चालू हो
+        assertTrue(src("dkai/DkAiModels.kt").contains("fun show(c: Context): Boolean = AiRouter.backendReady()"))
         val bm = src("BrainManager.kt")
         assertTrue(bm.contains("com.dk.assistant.dkai.DkAiModels.picked(ctx)"))
         assertTrue(bm.contains("ch.p.id == AiRouter.PROVIDER_ID) return"))

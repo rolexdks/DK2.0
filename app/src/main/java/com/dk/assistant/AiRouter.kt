@@ -66,6 +66,21 @@ object AiRouter {
     /** test बदल सके (true = मुफ़्त वाला) */
     @Volatile var freeOverride: Boolean? = null
 
+    /**
+     * 29 नवंबर 2026 (मालिक): "चैट सबके लिए असीमित - Basic, Premium, Boss और बिना लाइसेंस की वाला भी; सीमा सिर्फ़ आवाज़ पर".
+     * लिखी चैट (task chat) = हर प्लान में DK सर्वर से (सर्वर का `chat_unlimited`, [Plan.chatUnlimited]). आवाज़ / Live = [serverAiOk] जैसा.
+     */
+    fun serverChatOk(): Boolean = serverAiOk() || (chatUnlimitedOverride ?: app?.let { Plan.chatUnlimited(it) } ?: true)
+
+    /** test बदल सके */
+    @Volatile var chatUnlimitedOverride: Boolean? = null
+
+    /** लिखी चैट के लिए [fallback]: अपनी keys नहीं/फ़ेल = DK सर्वर (हर प्लान में) */
+    fun chatFallback(e: Throwable?): Boolean = (backendReady() && serverChatOk() || oneAiReady()) && when (e) {
+        is kotlinx.coroutines.CancellationException, is LoserException, is BackendException -> false
+        else -> true
+    }
+
     private fun isFree(): Boolean = freeOverride ?: app?.let { Plan.level(it) == Plan.Level.FREE } ?: false
 
     /** दोनों गलतियों में से कौन सी बताएँ: लाइसेंस वाली हमेशा; key नहीं थी = backend की; वरना अपनी key वाली (ज़्यादा काम की) */
@@ -109,6 +124,8 @@ object AiRouter {
     fun client(c: Context, task: String): AiClient {
         val server = BackendAiClient(c.applicationContext, task)
         val one = OneAi.client(c, task) ?: return server
+        // 29 नवंबर 2026: लिखी चैट हर प्लान में सर्वर तक ([serverChatOk])
+        if (task == Task.CHAT) return OneAiThenServer(one) { server.takeIf { backendReady() && serverChatOk() } }
         return OneAiThenServer(one) { server.takeIf { backendReady() && serverAiOk() } }
     }
 
