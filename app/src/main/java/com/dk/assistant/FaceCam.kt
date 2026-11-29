@@ -62,8 +62,7 @@ class FaceCam(
                         val rot = img.imageInfo.rotationDegrees
                         if (rot != 0) b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
                         onFrame(b)
-                    } catch (_: Throwable) {
-                    } finally { img.close() }
+                    } catch (ex: Throwable) { DKLog.caught("FaceCam.start", ex) } finally { img.close() }
                 }
                 val ic = if (capture) ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() else null
                 if (ic != null) try {

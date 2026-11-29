@@ -37,7 +37,7 @@ class St3Synth private constructor(
 
     /** एक आवाज़ (F1...) के style अंक */
     class Style internal constructor(val id: String, internal val ttl: OnnxTensor, internal val dp: OnnxTensor) : AutoCloseable {
-        override fun close() { try { ttl.close() } catch (ignored: Exception) {}; try { dp.close() } catch (ignored: Exception) {} }
+        override fun close() { try { ttl.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Synth.close", ex) }; try { dp.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Synth.close/2", ex) } }
     }
 
     data class Files(val dp: File, val enc: File, val vec: File, val voc: File, val cfg: File, val indexer: File)
@@ -136,7 +136,7 @@ class St3Synth private constructor(
             val keep = (sampleRate * dur).toInt().coerceIn(0, wav.size)
             return Out(if (keep == wav.size) wav else wav.copyOf(keep), dur, stage)
         } finally {
-            for (x in opened.asReversed()) try { x.close() } catch (ignored: Exception) {}
+            for (x in opened.asReversed()) try { x.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Synth.lap", ex) }
         }
     }
 
@@ -146,7 +146,7 @@ class St3Synth private constructor(
     }
 
     override fun close() {
-        for (s in listOf(dp, enc, vec, voc)) try { s.close() } catch (ignored: Exception) {}
+        for (s in listOf(dp, enc, vec, voc)) try { s.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Synth.close/3", ex) }
     }
 
     companion object {
@@ -172,7 +172,7 @@ class St3Synth private constructor(
             try {
                 for (m in listOf(f.dp, f.enc, f.vec, f.voc)) sessions.add(env.createSession(m.path, opts()))
             } catch (e: Throwable) {
-                sessions.forEach { try { it.close() } catch (ignored: Exception) {} }
+                sessions.forEach { try { it.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Synth.opts", ex) } }
                 throw e
             }
             return St3Synth(env, sessions[0], sessions[1], sessions[2], sessions[3], idx,

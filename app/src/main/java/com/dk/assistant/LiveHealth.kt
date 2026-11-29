@@ -129,7 +129,7 @@ object ModeTrack {
     @Volatile var switches = 0
         private set
 
-    private fun log(s: String) { try { sink?.invoke(s) } catch (_: Throwable) {} }
+    private fun log(s: String) { try { sink?.invoke(s) } catch (ex: Throwable) { Quiet.note(ex) } }
 
     @Synchronized fun call(ch: Ch, what: String = "") { stats.getValue(ch).calls++; if (what.isNotBlank()) log("${ch.tag} कॉल: $what") }
     @Synchronized fun ok(ch: Ch) { stats.getValue(ch).ok++ }

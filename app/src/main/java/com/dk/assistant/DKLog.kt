@@ -26,7 +26,7 @@ object DKLog {
 
     @Synchronized
     fun d(msg: String) {
-        if (toLogcat) try { Log.d("DK", msg) } catch (_: Throwable) {}
+        if (toLogcat) try { Log.d("DK", msg) } catch (ex: Throwable) { Quiet.note(ex) }
         val line = fmt.format(java.util.Date()) + " " + msg
         lines.addLast(line)
         // नवंबर 2026: DK Inspector के लिए फ़ाइल में भी (ऐप बंद होने पर भी बचे) - key/बातचीत छिपाकर, अलग thread पर
@@ -34,6 +34,38 @@ object DKLog {
         while (lines.size > 300) lines.removeFirst()
         if (listener != null && !postQueued) { postQueued = true; main?.postDelayed(emit, 100) }
     }
+
+    /**
+     * 29 नवंबर 2026 (मालिक: "खाली catch blocks में DKLog.d जोड़कर errors को log करो").
+     * पहले कुछ जगह खाली catch (बिना body) था - गलती बिना निशान गायब. अब वहाँ `DKLog.caught("फ़ाइल.काम", e)`:
+     * काम पहले जैसा ही चलता है (यह कभी कुछ नहीं फेंकता), पर गलती [Quiet] में गिनी जाती है और डिबग लॉग /
+     * Inspector फ़ाइल में एक लाइन आती है. रुकवाया गया काम (CancellationException / Interrupted) गलती नहीं - चुप.
+     * कैमरा frame जैसी बार-बार वाली जगहें लॉग न भर दें: हर [where] की लाइन [CAUGHT_GAP_MS] में एक बार.
+     */
+    fun caught(where: String, e: Throwable) {
+        try {
+            if (e is kotlinx.coroutines.CancellationException || e is InterruptedException) return
+            Quiet.note(e)
+            if (!caughtDue(where, System.currentTimeMillis())) return
+            val m = e.message?.let { ": " + com.dk.assistant.inspector.InspectorCore.redact(it.take(160)) } ?: ""
+            d("catch $where: ${e.javaClass.simpleName}$m")
+        } catch (ignore: Throwable) { /* लॉग खुद कभी न टूटे */ }
+    }
+
+    const val CAUGHT_GAP_MS = 5_000L
+    private const val CAUGHT_MAX = 300
+    private val caughtAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** इस जगह की लाइन अभी लिखनी है? (pure - JVM test) */
+    internal fun caughtDue(where: String, now: Long): Boolean {
+        val last = caughtAt[where]
+        if (last != null && now - last in 0 until CAUGHT_GAP_MS) return false
+        if (last == null && caughtAt.size >= CAUGHT_MAX) caughtAt.clear()
+        caughtAt[where] = now
+        return true
+    }
+
+    internal fun caughtReset() = caughtAt.clear()
 
     @Synchronized
     fun clear() { lines.clear(); main?.post { listener?.invoke("") } }

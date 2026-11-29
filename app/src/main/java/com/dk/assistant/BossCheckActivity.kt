@@ -113,8 +113,7 @@ class BossCheckActivity : AppCompatActivity() {
                     BossGate.State.FAIL -> fail(v.why)
                     else -> if (now - lastUi > 400) { lastUi = now; ui(v.why.ifBlank { liveness.hint() }) }
                 }
-            } catch (_: Throwable) {
-            } finally { copy.recycle(); busy = false }
+            } catch (ex: Throwable) { DKLog.caught("BossCheckActivity.onFrame", ex) } finally { copy.recycle(); busy = false }
         }
     }
 

@@ -747,7 +747,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         connPersona = DkPersona.liveKey(svc)
         connChat = try { com.dk.assistant.dkai.Dkai.chatNo(svc) } catch (_: Exception) { 0 }
         val chosen = engines.active(svc)
-        try { liveVoiceName = if (JarvisMode.on(svc)) JarvisMode.voice(svc) else com.dk.assistant.voice.engine.VoiceEngines.byId(com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE)?.voice(svc).orEmpty() } catch (_: Throwable) {}
+        try { liveVoiceName = if (JarvisMode.on(svc)) JarvisMode.voice(svc) else com.dk.assistant.voice.engine.VoiceEngines.byId(com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE)?.voice(svc).orEmpty() } catch (ex: Throwable) { DKLog.caught("GeminiLive.planSplit", ex) }
         if (chosen != null && chosen.split && System.currentTimeMillis() < splitOffUntil) {
             connSplit = false; connText = false; splitEngine = null
             log("आवाज़ इंजन ${chosen.title} अभी चुप रहा था - ${SilentVoice.OFF_MS / 60_000} मिनट तक Gemini Live की अपनी आवाज़ (ताकि DK की आवाज़ आती रहे)")

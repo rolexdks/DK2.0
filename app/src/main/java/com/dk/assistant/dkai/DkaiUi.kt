@@ -60,7 +60,7 @@ object DkaiUi {
         val st = stacks[root] ?: return
         if (!st.remove(l)) return
         l.view.animate().alpha(0f).setDuration(110).withEndAction { root.removeView(l.view) }.start()
-        try { l.onClose?.invoke() } catch (_: Throwable) {}
+        try { l.onClose?.invoke() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("DkaiUi.close", ex) }
     }
 
     /** back: सबसे ऊपर वाली परत बंद (true = संभाला) */

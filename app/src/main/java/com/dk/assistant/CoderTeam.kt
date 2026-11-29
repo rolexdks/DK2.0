@@ -78,7 +78,7 @@ object CoderTeam {
             // merge हो गया: यह काम (और "काम चल रहा है") यहीं ख़त्म, अगला काम तुरंत; release की खबर आते ही चैट + आवाज़ में
             say("s", MergeBg.note(base))
             deployJob?.cancel()
-            deployJob = CoderSession.scope.launch { try { release(c, a, p, sha, mergedMs, false) } catch (_: CancellationException) {} }
+            deployJob = CoderSession.scope.launch { try { release(c, a, p, sha, mergedMs, false) } catch (_: CancellationException) { DKLog.d("CoderTeam.mergeAndRelease: काम रुकवाया गया (रद्द)") } }
             return true
         }
         return release(c, a, p, sha, mergedMs, true)

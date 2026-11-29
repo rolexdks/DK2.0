@@ -51,7 +51,7 @@ class St3Player(private val rate: Int = St3Config.SAMPLE_RATE, private val usage
     fun stop() {
         stopped = true
         val t = track; track = null
-        try { t?.pause(); t?.flush(); t?.stop() } catch (ignored: Exception) {}
-        try { t?.release() } catch (ignored: Exception) {}
+        try { t?.pause(); t?.flush(); t?.stop() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Player.stop", ex) }
+        try { t?.release() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Player.stop/2", ex) }
     }
 }

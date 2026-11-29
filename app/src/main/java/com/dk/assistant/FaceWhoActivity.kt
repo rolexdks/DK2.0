@@ -75,8 +75,7 @@ class FaceWhoActivity : AppCompatActivity() {
                 runOnUiThread { tv.text = UiLang.s(say(ws)) }
                 // 2 बार एक जैसा पक्का नतीजा = बस
                 if (n >= 2) finishWith(result(ws))
-            } catch (_: Throwable) {
-            } finally { copy.recycle(); busy = false }
+            } catch (ex: Throwable) { DKLog.caught("FaceWhoActivity.onFrame", ex) } finally { copy.recycle(); busy = false }
         }
     }
 
