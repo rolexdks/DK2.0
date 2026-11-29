@@ -253,6 +253,23 @@ object IslandCore {
     /** "सब साफ़ करें" के बाद फ़ोन में क्या बचता है: चलते (ongoing - जैसे चलती कॉल / download) Android हटाने नहीं देता */
     fun afterClearAll(all: List<Notif>): List<Notif> = all.filter { it.ongoing }
 
+    /**
+     * 29 नवंबर 2026 (मालिक): "सब साफ़ करें" पर क्रॉस (✕) का निशान; एक बार टैप = साफ़ होते ही वही बटन सही (✓) में बदले,
+     * और मिटाने वाली अलग आवाज़ ([IslandClearSound]). ✓ थोड़ी देर ([CLEAR_DONE_MS]) दिखकर बटन चला जाए (सब साफ़).
+     */
+    enum class ClearPill(val label: String, val color: Int) {
+        CROSS("✕  सब साफ़ करें", 0xFFB91C1C.toInt()),
+        TICK("✓  सब साफ़ हो गया", 0xFF15803D.toInt())
+    }
+    const val CLEAR_DONE_MS = 1_800L
+
+    /** अभी कौन-सा बटन: अभी-अभी साफ़ किया = ✓ (भले सूची खाली हो); कुछ हटाने लायक हो = ✕; वरना कोई नहीं */
+    fun clearPill(hasItems: Boolean, clearedAt: Long, now: Long): ClearPill? = when {
+        clearedAt > 0L && now - clearedAt in 0 until CLEAR_DONE_MS -> ClearPill.TICK
+        hasItems -> ClearPill.CROSS
+        else -> null
+    }
+
     // ------------------------------------------------------------ चार्जिंग
     /** 65 मिनट -> "पूरा होने में 1 घंटा 5 मिनट" */
     fun chargeLeft(ms: Long, full: Boolean = false): String = when {

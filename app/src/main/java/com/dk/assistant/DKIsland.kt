@@ -684,6 +684,7 @@ object DKIsland {
 
     private fun sig(sn: IslandCore.Snap, now: Long): String = buildString {
         append(IslandCore.lead(sn, now)); append('|')
+        append("x${IslandCore.clearPill(true, clearedAt, System.currentTimeMillis())}|")   // 29 नवंबर 2026: ✓ -> बटन हटे तो दोबारा बनाओ
         IslandCore.allCalls(sn).forEach { append("c${it.key}${it.who}${it.ringing}${it.video}") }; append('|')
         sn.live?.let { append("l${it.mode}${it.muted}") }; append('|')
         sn.tasks.forEach { append("t${it.id}${it.state}${it.steps}${it.last.hashCode()}${IslandCore.justEnded(it, now)}") }; append('|')
@@ -883,8 +884,9 @@ object DKIsland {
                 text = UiLang.s("🔔 सूचनाएँ (${sn.notifs.size}) • स्लाइड करके हटाएँ"); setPadding(px(s, 2f), px(s, 12f), 0, px(s, 4f)) })
             sn.notifs.forEach { n -> list.addView(notifRow(s, n)) }
         }
-        if (sn.notifs.isNotEmpty() || sn.locked.isNotEmpty()) {
-            list.addView(pill(s, "🧹 सब साफ़ करें", 0xFFB91C1C.toInt()) { IslandFeed.clearAll() },
+        // 29 नवंबर 2026 (मालिक): ✕ "सब साफ़ करें" -> एक टैप = साफ़ होते ही उसी पल ✓ "सब साफ़ हो गया" + मिटाने वाली आवाज़
+        IslandCore.clearPill(sn.notifs.isNotEmpty() || sn.locked.isNotEmpty(), clearedAt, System.currentTimeMillis())?.let { cp ->
+            list.addView(clearPill(s, cp),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(s, 10f) })
         }
         val scroll = ScrollView(s).apply { isVerticalScrollBarEnabled = false; tag = "island_scroll"; addView(list) }
@@ -909,6 +911,32 @@ object DKIsland {
         background = GradientDrawable().apply { cornerRadius = px(c, 16f).toFloat(); setColor(bg) }
         isClickable = true
         setOnClickListener { touchedAt = SystemClock.uptimeMillis(); try { onTap() } catch (e: Exception) { DKLog.d("island बटन: ${e.message}") }; mediaAt = 0L; main.postDelayed({ mediaAt = 0L; poke() }, 400L); poke() }
+    }
+
+    /** "सब साफ़ करें" कब दबाया (✓ दिखाने के लिए); 0 = नहीं */
+    @Volatile private var clearedAt = 0L
+
+    /** ✕ बटन: टैप पर बटन वहीं (ढाँचा दोबारा बनने का इंतज़ार किए बिना) ✓ हरा बने, आवाज़ बजे, फिर सब साफ़ */
+    private fun clearPill(c: Context, cp: IslandCore.ClearPill): TextView {
+        val v = pill(c, cp.label, cp.color) {}
+        v.textSize = 13.5f * k
+        if (cp == IslandCore.ClearPill.TICK) { v.isClickable = false; v.setOnClickListener(null); return v }
+        v.setOnClickListener {
+            touchedAt = SystemClock.uptimeMillis()
+            if (clearedAt > 0L && System.currentTimeMillis() - clearedAt < IslandCore.CLEAR_DONE_MS) return@setOnClickListener   // दो बार टैप = एक बार
+            clearedAt = System.currentTimeMillis()
+            val done = IslandCore.ClearPill.TICK
+            v.text = UiLang.s(done.label)
+            (v.background as? GradientDrawable)?.setColor(done.color)
+            v.isClickable = false
+            v.animate().scaleX(1.06f).scaleY(1.06f).setDuration(120L).withEndAction { v.animate().scaleX(1f).scaleY(1f).setDuration(140L).start() }.start()
+            IslandClearSound.play(c)
+            try { IslandFeed.clearAll() } catch (e: Exception) { DKLog.caught("DKIsland.clearAll", e) }
+            // ✓ थोड़ी देर दिखे, फिर बटन चला जाए (सूची खाली)
+            main.postDelayed({ poke() }, IslandCore.CLEAR_DONE_MS + 60L)
+            poke()
+        }
+        return v
     }
 
     private fun buttons(c: Context, vararg v: View) = LinearLayout(c).apply {
