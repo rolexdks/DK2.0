@@ -108,9 +108,9 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
     private inner class Loop : Choreographer.FrameCallback {
         val frame = CoreRenderer.Frame()
         private val r = CoreRenderer()
-        private var dpy: EGLDisplay = EGL14.EGL_NO_DISPLAY
-        private var ctx: EGLContext = EGL14.EGL_NO_CONTEXT
-        private var surf: EGLSurface = EGL14.EGL_NO_SURFACE
+        private var dpy: EGLDisplay? = EGL14.EGL_NO_DISPLAY
+        private var ctx: EGLContext? = EGL14.EGL_NO_CONTEXT
+        private var surf: EGLSurface? = EGL14.EGL_NO_SURFACE
         private var ready = false
         private var running = false
         private var lastNs = 0L

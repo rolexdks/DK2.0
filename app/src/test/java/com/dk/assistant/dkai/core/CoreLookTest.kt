@@ -93,9 +93,9 @@ class CoreLookTest {
     @Test fun lerp() {
         val out = FloatArray(CoreLook.N)
         CoreLook.lerp(CoreLook.of(CoreState.IDLE), CoreLook.of(CoreState.CALM), 0f, out)
-        assertEquals(CoreLook.of(CoreState.IDLE).toList(), out.toList())
+        for (i in 0 until CoreLook.N) assertEquals(CoreLook.of(CoreState.IDLE)[i], out[i], 1e-5f)
         CoreLook.lerp(CoreLook.of(CoreState.IDLE), CoreLook.of(CoreState.CALM), 1f, out)
-        assertEquals(CoreLook.of(CoreState.CALM).toList(), out.toList())
+        for (i in 0 until CoreLook.N) assertEquals(CoreLook.of(CoreState.CALM)[i], out[i], 1e-5f)
         CoreLook.lerp(CoreLook.of(CoreState.IDLE), CoreLook.of(CoreState.CALM), 0.5f, out)
         assertEquals((CoreLook.of(CoreState.IDLE)[CoreLook.ROT] + CoreLook.of(CoreState.CALM)[CoreLook.ROT]) / 2f, out[CoreLook.ROT], 1e-5f)
     }

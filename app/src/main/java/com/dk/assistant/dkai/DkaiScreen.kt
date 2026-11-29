@@ -1408,9 +1408,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
             v.visibility = if (showCore) View.VISIBLE else View.GONE
         }
-        centerOrb.visibility = if (!showAv && !classic && !showSpirit && !full && !showCore) View.VISIBLE else View.GONE
+        centerOrb.visibility = if (!showAv && !classic && !showSpirit && !full) View.VISIBLE else View.GONE
+        if (showCore) centerOrb.visibility = View.GONE          // 3D Core अपनी जगह पर (2D orb छिपा)
         centerClassic.visibility = if (!showAv && classic && !showSpirit && !full) View.VISIBLE else View.GONE
-        centerLogo.visibility = if (showAv || showSpirit || full || showCore) View.GONE else View.VISIBLE
+        centerLogo.visibility = if (showAv || showSpirit || full) View.GONE else View.VISIBLE
+        if (showCore) centerLogo.visibility = View.GONE
         // 26 नवंबर 2026 (मालिक): ethereal महिला / पुरुष = ORB वाली जगह पर, आवाज़ की हालत के साथ चमक
         if (showSpirit && centerSpirit == null) {
             centerSpirit = SpiritCharacterHost(c)
