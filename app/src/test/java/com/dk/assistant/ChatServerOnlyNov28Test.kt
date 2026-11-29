@@ -73,7 +73,8 @@ class ChatServerOnlyNov28Test {
         assertFalse(fn.contains("chipPick"))
         assertFalse(fn.contains("Prefs.getKey"))
         // बंद वाला पुराना रास्ता जैसा का तैसा
-        assertTrue(bm.contains("if (said || !AiRouter.fallback(e)) throw e"))
+        // 29 नवंबर 2026: लिखी चैट का बैकअप हर प्लान में सर्वर तक (chatFallback), DK Live से आई बात = पुराना fallback
+        assertTrue(bm.contains("if (said || !(if (fromLive) AiRouter.fallback(e) else AiRouter.chatFallback(e))) throw e"))
         assertTrue(bm.contains("AiRouter.client(ctx, if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT)"))
     }
 

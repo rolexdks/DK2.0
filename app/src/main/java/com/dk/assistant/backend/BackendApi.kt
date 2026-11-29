@@ -97,6 +97,8 @@ object BackendApi {
 
     /** 28 नवंबर 2026: सर्वर पर चलने लायक चैट मॉडल (कड़ी की id + मॉडल) - चिप की "DK AI ..." सूची */
     fun serverModels(c: Context): List<Pair<String, String>> = BackendWire.serverModels(getJson(c, "/ai/models"))
+    /** 29 नवंबर 2026: वही सूची + paid / रफ़्तार (ms) */
+    fun serverModelsFull(c: Context): List<BackendWire.ServerModel> = BackendWire.serverModelsFull(getJson(c, "/ai/models"))
 
     /** [deep] = डीप रिसर्च: सर्वर Google वाली खोज नहीं करता (सिर्फ़ Tavily/Exa/Linkup/Firecrawl). [only] = सिर्फ़ यह एक कंपनी */
     fun search(c: Context, q: String, deep: Boolean, only: String = ""): String =
@@ -116,6 +118,7 @@ object BackendApi {
         WelcomeBoss.noteStatus(c, wasOwner, BackendSession.owner(c))
         Plan.note(c, it.level, it.expiresAt)
         Plan.noteServerAi(c, it.serverAi)
+        Plan.noteChatUnlimited(c, it.chatUnlimited)
     }
 
     fun activate(c: Context, key: String): BackendWire.Status {

@@ -71,7 +71,8 @@ class BrainManager(private val ctx: Context) {
         if (override != null) return null
         // 28 नवंबर 2026 (मालिक): चिप में "DK AI ..." (DK सर्वर का मॉडल) = सर्वर पर वही पहले; सर्वर इस user के लिए नहीं = Auto जैसा
         com.dk.assistant.dkai.DkAiModels.picked(ctx)?.let { (first, model) ->
-            if (!(AiRouter.backendReady() && AiRouter.serverAiOk())) return null
+            // 29 नवंबर 2026 (मालिक): लिखी चैट हर प्लान में (बिना लाइसेंस की भी) सर्वर के चुने मॉडल से
+            if (!(AiRouter.backendReady() && (if (fromLive) AiRouter.serverAiOk() else AiRouter.serverChatOk()))) return null
             return Chip(AiRouter.provider, BackendAiClient(ctx, if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT, first, model), model)
         }
         val r = SelectedModel.resolve(ctx) ?: return null
@@ -204,7 +205,7 @@ class BrainManager(private val ctx: Context) {
         try {
             streamChatOwn(prompt, note) { d -> said = true; onDelta(d) }
         } catch (e: Exception) {
-            if (said || !AiRouter.fallback(e)) throw e
+            if (said || !(if (fromLive) AiRouter.fallback(e) else AiRouter.chatFallback(e))) throw e
             DKLog.d("चैट: अपनी keys से नहीं (${e.message?.take(60)}) - DK सर्वर")
             try {
                 val text = AiRouter.client(ctx, if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT)
@@ -425,7 +426,7 @@ class BrainManager(private val ctx: Context) {
                 }
             }
             // 17 नवंबर 2026 ([AiRouter]): अपनी keys नहीं/फ़ेल = DK का सर्वर (फ़ोन के काम = premium; बातचीत = मुफ़्त सीमा में)
-            if (AiRouter.fallback(lastError)) {
+            if (if (chat && !fromLive) AiRouter.chatFallback(lastError) else AiRouter.fallback(lastError)) {
                 try {
                     val answer = AiRouter.client(ctx, if (chat) (if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT) else AiRouter.Task.COMPUTER)
                         .complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(PHONE_TURNS), prompt, null)
@@ -956,7 +957,7 @@ class BrainManager(private val ctx: Context) {
                 lastError = e
             }
         }
-        if (AiRouter.fallback(lastError)) {
+        if (AiRouter.chatFallback(lastError)) {
             try {
                 return@withContext AiRouter.client(ctx, AiRouter.Task.CHAT).complete(system, emptyList(), prompt, null)
                     .ifBlank { throw AiException(0, "khali jawab") }.also { lastUsed = AiRouter.LABEL }
@@ -992,7 +993,7 @@ class BrainManager(private val ctx: Context) {
 
     /** छोटे काम (सारांश, कहानी): अपनी keys न चलें तो DK का सर्वर; वह भी न चले = null (पहले जैसा) */
     private fun routerText(system: String, prompt: String, onText: ((String) -> Unit)?): String? {
-        if (!AiRouter.fallback(null)) return null
+        if (!AiRouter.chatFallback(null)) return null
         return try {
             val sb = StringBuilder(); onText?.invoke("")
             AiRouter.client(ctx, AiRouter.Task.CHAT).stream(system, emptyList(), prompt) { d -> sb.append(d); onText?.invoke(sb.toString()) }

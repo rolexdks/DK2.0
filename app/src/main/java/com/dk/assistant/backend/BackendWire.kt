@@ -82,6 +82,26 @@ object BackendWire {
     }
 
     /** GET /ai/models -> (कड़ी की id, मॉडल). server_ai false / गड़बड़ = खाली */
+    /**
+     * 29 नवंबर 2026 (मालिक): सर्वर का एक मॉडल - [paid] = One AI का paid / paid key वाली कंपनी (सिर्फ़ Premium / Boss को आता है),
+     * [ms] = पहला शब्द आने का नापा हुआ औसत समय (पता न हो = null).
+     */
+    data class ServerModel(val provider: String, val model: String, val paid: Boolean = false, val ms: Int? = null)
+
+    fun serverModelsFull(body: String): List<ServerModel> = try {
+        val o = JSONObject(body)
+        if (!o.optBoolean("server_ai", true)) emptyList()
+        else {
+            val a = o.optJSONArray("models") ?: JSONArray()
+            (0 until a.length()).mapNotNull { i ->
+                val m = a.optJSONObject(i) ?: return@mapNotNull null
+                val p = m.optString("provider").trim(); val id = m.optString("model").trim()
+                val ms = if (m.has("ms") && !m.isNull("ms")) m.optInt("ms", -1).takeIf { it >= 0 } else null
+                if (p.isBlank() || id.isBlank()) null else ServerModel(p, id, m.optBoolean("paid", false), ms)
+            }.distinctBy { it.provider to it.model }
+        }
+    } catch (_: Exception) { emptyList() }
+
     fun serverModels(body: String): List<Pair<String, String>> = try {
         val o = JSONObject(body)
         if (!o.optBoolean("server_ai", true)) emptyList()
@@ -128,13 +148,14 @@ object BackendWire {
     }
 
     /** [serverAi] = मुफ़्त वाले को भी सर्वर की AI (21 नवंबर 2026). पुराना सर्वर (field नहीं) = सिर्फ़ लाइसेंस वाले */
-    data class Status(val level: String, val expiresAt: Long, val owner: Boolean, val quota: Quota?, val serverAi: Boolean = false)
+    data class Status(val level: String, val expiresAt: Long, val owner: Boolean, val quota: Quota?, val serverAi: Boolean = false,
+        val chatUnlimited: Boolean = true)
 
     fun status(body: String): Status {
         val o = JSONObject(body)
         val level = o.optString("level", "free")
         return Status(level, if (o.isNull("expires_at")) 0L else o.optLong("expires_at"), o.optBoolean("owner"),
-            quota(o.optJSONObject("quota")), o.optBoolean("server_ai", level != "free"))
+            quota(o.optJSONObject("quota")), o.optBoolean("server_ai", level != "free"), o.optBoolean("chat_unlimited", true))
     }
 
     fun levelHi(level: String): String = when (level) {

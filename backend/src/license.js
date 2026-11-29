@@ -1,7 +1,7 @@
 // लाइसेंस, स्तर और रोज़ की मुफ़्त सीमा - सब यहीं तय होता है (ऐप पर भरोसा नहीं).
 
 import {
-  FREE_CHAT_MESSAGES, FREE_SERVER_AI, FREE_VOICE_SECONDS, LEVEL_CACHE_MS, LEVELS, TASK_LEVEL, VOICE_TICKET_MS, WARN_SECONDS_LEFT,
+  FREE_CHAT_MESSAGES, FREE_CHAT_UNLIMITED, FREE_SERVER_AI, FREE_VOICE_SECONDS, LEVEL_CACHE_MS, LEVELS, TASK_LEVEL, VOICE_TICKET_MS, WARN_SECONDS_LEFT,
 } from "./config.js";
 import { CODES, HttpError, hmac, istDay, isLicenseKeyShape, newLicenseKey, normalizeKey, safeEqual, sha256Hex } from "./util.js";
 
@@ -65,6 +65,11 @@ export function requireServerAi(env, level) {
 /** मुफ़्त वाले को सर्वर की AI मिलती है? (ऐप /license/status में `server_ai` देखकर तय करता है कि बिना key सर्वर से चले) */
 export function serverAiOn(env, level) {
   return level !== "free" || FREE_SERVER_AI || env?.FREE_SERVER_AI === "1";
+}
+
+/** टेक्स्ट चैट (आवाज़ नहीं) सबके लिए असीमित? (config FREE_CHAT_UNLIMITED). env.FREE_CHAT_UNLIMITED = "0" से बंद (test / मालिक) */
+export function chatUnlimited(env) {
+  return FREE_CHAT_UNLIMITED && env?.FREE_CHAT_UNLIMITED !== "0";
 }
 
 export function quota(usage) {

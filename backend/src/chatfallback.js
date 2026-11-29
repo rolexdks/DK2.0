@@ -93,7 +93,9 @@ export async function openChatFallback(env, { system, messages }, opts = {}) {
   const timeout = opts.stepTimeoutMs ?? cfg.stepTimeoutMs;
   const log = opts.log ?? ((line) => console.log(line));
   const s = stateOf(env);
-  const plan = orderSteps(env, clock(), cfg);
+  let plan = orderSteps(env, clock(), cfg);
+  // 29 नवंबर 2026 (मालिक): चिप में चुना "DK AI ..." चरण (opts.first = चरण id) सबसे पहले, न चले = चुपचाप बाकी चरण
+  if (opts.first) plan = [...plan.filter((c) => c.id === opts.first), ...plan.filter((c) => c.id !== opts.first)];
   if (!plan.length) throw new HttpError(503, CODES.ALL_FAILED, cfg.failMessage, { tried: [] });
   const msgs = lastMessages(messages, cfg.historyMessages);
   const tried = [];

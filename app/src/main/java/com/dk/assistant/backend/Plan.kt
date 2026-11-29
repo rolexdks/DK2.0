@@ -31,6 +31,7 @@ object Plan {
     private const val LEVEL = "plan_level"
     private const val UNTIL = "plan_until"
     private const val SERVER_AI = "plan_server_ai"
+    private const val CHAT_UNLIMITED = "plan_chat_unlimited"
 
     /** test बदल सके */
     @Volatile var override: Level? = null
@@ -68,6 +69,16 @@ object Plan {
 
     fun noteServerAi(c: Context, on: Boolean) {
         if (serverAi(c) != on) Prefs.edit(c) { putBoolean(SERVER_AI, on) }
+    }
+
+    /**
+     * 29 नवंबर 2026 (मालिक): "चैट सबके लिए असीमित - बिना लाइसेंस की वाला भी; सीमा सिर्फ़ आवाज़ (10 मिनट) पर".
+     * सर्वर (/license/status का `chat_unlimited`) बताता है. पहली बार (अभी पूछा नहीं) = हाँ.
+     */
+    fun chatUnlimited(c: Context): Boolean = Prefs.bool(c, CHAT_UNLIMITED, true)
+
+    fun noteChatUnlimited(c: Context, on: Boolean) {
+        if (chatUnlimited(c) != on) Prefs.edit(c) { putBoolean(CHAT_UNLIMITED, on) }
     }
 
     /** सिर्फ़ स्तर (बिना मियाद, जैसे /voice/grant से) - बदला हो तभी लिखो; मियाद अगली /license/status से */

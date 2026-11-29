@@ -34,9 +34,10 @@ describe("मुफ़्त = अपनी key (सर्वर की AI न�
     assert.equal(FREE_SERVER_AI, false);
   });
 
-  it("/ai/chat, /stt, /live/token: मुफ़्त वाले को 402 NEED_OWN_KEY, किसी AI कंपनी को बुलावा नहीं", async () => {
+  // 29 नवंबर 2026 (मालिक): टेक्स्ट चैट अब सबके लिए (FREE_CHAT_UNLIMITED). पुराना नियम FREE_CHAT_UNLIMITED = "0" पर वैसा ही
+  it("/ai/chat (FREE_CHAT_UNLIMITED = \"0\"), /stt, /live/token: मुफ़्त वाले को 402 NEED_OWN_KEY, किसी AI कंपनी को बुलावा नहीं", async () => {
     fx = mockFetch(async () => new Response("{}"));
-    const e = own();
+    const e = own({ FREE_CHAT_UNLIMITED: "0" });
     const tok = await token();
     for (const [p, body] of [["/ai/chat", { messages: [{ role: "user", content: "नमस्ते" }] }], ["/stt", new Uint8Array(10)], ["/live/token", undefined]]) {
       const r = await call(e, req(p, { method: "POST", tok, body }));
@@ -47,6 +48,29 @@ describe("मुफ़्त = अपनी key (सर्वर की AI न�
     }
     assert.equal(fx.calls.length, 0);
     assert.equal(await used(e, "uid-guest"), 0);
+  });
+
+  it("असीमित चैट: टेक्स्ट /ai/chat सर्वर से; आवाज़ वाली /ai/chat (mode voice / live), /stt, /live/token अब भी NEED_OWN_KEY", async () => {
+    fx = mockFetch(async (url) => (url.includes("generativelanguage")
+      ? new Response('data: {"candidates":[{"content":{"parts":[{"text":"जी"}]}}]}\n\n', { status: 200 })
+      : new Response("{}")));
+    const e = own();
+    const tok = await token();
+    const ok = await call(e, req("/ai/chat", { method: "POST", tok, body: { messages: [{ role: "user", content: "नमस्ते" }] } }));
+    assert.equal(ok.status, 200);
+    await ok.text();
+    const n = fx.calls.length;
+    for (const [p, body] of [
+      ["/ai/chat", { mode: "voice", messages: [{ role: "user", content: "नमस्ते" }] }],
+      ["/ai/chat", { mode: "live", messages: [{ role: "user", content: "नमस्ते" }] }],
+      ["/stt", new Uint8Array(10)],
+      ["/live/token", undefined],
+    ]) {
+      const r = await call(e, req(p, { method: "POST", tok, body }));
+      assert.equal(r.status, 402, p);
+      assert.equal((await r.json()).code, "NEED_OWN_KEY", p);
+    }
+    assert.equal(fx.calls.length, n);
   });
 
   it("मालिक पर कोई रोक नहीं (सर्वर की keys से)", async () => {

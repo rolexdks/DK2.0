@@ -37,6 +37,17 @@ object DkAiNames {
         "openrouter" to 65.0,
     )
 
+    /**
+     * 29 नवंबर 2026: सर्वर की DK चैट-कड़ी के चरण ("groq-llama-8b", "cloudflare-llama", "openrouter-free", "gemini-flash-lite")
+     * और DK का अपना मॉडल ("dk") - नाम/ताकत के लिए उनकी कंपनी वाली पंक्ति.
+     */
+    internal fun family(provider: String): String = when {
+        provider in BASE -> provider
+        provider == "dk" -> "dk"
+        provider == "gemini-flash-lite" -> "gemini-lite"
+        else -> provider.substringBefore('-')
+    }
+
     private val YEAR_TAIL = Regex("-\\d{2}-\\d{4}$")
     private val SIZE = Regex("^(\\d+(?:\\.\\d+)?)b$")
     private val ACTIVE = Regex("^a\\d+b$")
@@ -45,7 +56,7 @@ object DkAiNames {
     /** "DK AI 3.8 Flash" जैसा नाम */
     fun label(provider: String, model: String): String {
         val core = words(model).joinToString(" ") { pretty(it) }
-        val name = core.ifBlank { EMPTY_NAME[provider] ?: "Core" }
+        val name = core.ifBlank { EMPTY_NAME[family(provider)] ?: "Core" }
         return "$BRAND $name"
     }
 
@@ -78,7 +89,7 @@ object DkAiNames {
     fun power(provider: String, model: String): Double {
         val t = model.lowercase().substringAfterLast('/').split('-', '_', ':', ' ', '.').filter { it.isNotBlank() }.toSet()
         fun has(vararg w: String) = w.any { it in t }
-        var p = BASE[provider] ?: 70.0
+        var p = BASE[family(provider)] ?: (if (provider == "dk") 75.0 else 70.0)
         if (has("ultra", "opus")) p += 8
         if (has("pro")) p += 6
         if (has("plus", "max")) p += 4
@@ -101,7 +112,7 @@ object DkAiNames {
         return sorted.mapIndexed { i, (p, m) ->
             var name = label(p, m)
             if (!used.add(name.lowercase())) {
-                name = "$name ${TAG[p] ?: "Plus"}"
+                name = "$name ${TAG[family(p)] ?: (if (p == "dk") "Self" else "Plus")}"
                 var n = 2
                 while (!used.add(name.lowercase())) { name = "${label(p, m)} ${n++}" }
             }

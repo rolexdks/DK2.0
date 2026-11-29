@@ -123,12 +123,25 @@ describe("/oneai/chat और कड़ी", () => {
     assert.equal(JSON.parse(c.init.body).stream, true);
   });
 
-  it("ऐप का चुना :free मॉडल; पैसे वाला / मना वाला चुना = अपने-आप वाला", async () => {
+  // 29 नवंबर 2026 (मालिक): Premium / Boss (owner) खुद Paid मॉडल चुन सकते हैं - वही चलता है. अनजान / मना वाला = अपने-आप वाला
+  it("ऐप का चुना :free मॉडल; Boss का चुना Paid = वही; अनजान paid / मना वाला चुना = अपने-आप वाला", async () => {
     fx = mockFetch((url) => (url.endsWith("/v1/models") ? models() : new Response(sse([oai("ok"), "[DONE]"]), { status: 200 })));
     await readSse(await call(oneEnv(), await oneChat({ model: "z-ai-glm-5.3-flash:free" })));
     await readSse(await call(oneEnv(), await oneChat({ model: "claude-opus-5-5" })));
+    await readSse(await call(oneEnv(), await oneChat({ model: "made-up-paid-model" })));
     await readSse(await call(oneEnv(), await oneChat({ model: "roleplay-chat:free" })));
-    assert.deepEqual(chatBody(fx.calls).map((b) => b.model), ["z-ai-glm-5.3-flash:free", "deepseek-deepseek-v4.1-flash:free", "deepseek-deepseek-v4.1-flash:free"]);
+    assert.deepEqual(chatBody(fx.calls).map((b) => b.model), [
+      "z-ai-glm-5.3-flash:free", "claude-opus-5-5", "deepseek-deepseek-v4.1-flash:free", "deepseek-deepseek-v4.1-flash:free",
+    ]);
+  });
+
+  it("मुफ़्त वाला Paid मॉडल चुने = 403 NEED_PREMIUM, किसी AI कंपनी को बुलावा नहीं", async () => {
+    fx = mockFetch((url) => (url.endsWith("/v1/models") ? models() : new Response(sse([oai("ok"), "[DONE]"]), { status: 200 })));
+    const tok = await token({ sub: "u-free-paid" });
+    const r = await call(oneEnv(), req("/oneai/chat", { method: "POST", tok, body: { messages: [{ role: "user", content: "hi" }], model: "claude-opus-5-5" } }));
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).code, "NEED_PREMIUM");
+    assert.equal(chatBody(fx.calls).length, 0);
   });
 
   for (const [name, res] of [
