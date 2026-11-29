@@ -15,8 +15,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * 28 नवंबर 2026 (मालिक): "All with one key (all-rounder)" चालू = DK चैट सिर्फ़ DK सर्वर की चैट वाली fallback कड़ी से
- * (body.chat_chain = true), ऐप की Gemini key से बिल्कुल नहीं. बंद = पुराना रास्ता जैसा का तैसा. DK Live / कोडिंग पर असर नहीं.
+ * 28 नवंबर 2026: "All with one key (all-rounder)" चालू = चैट सिर्फ़ DK सर्वर से था.
+ * 29 नवंबर 2026 (मालिक का नया नियम): हटा - हर हाल में पहले अपनी key, फिर DK सर्वर ([OwnKeyRest]).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -36,14 +36,14 @@ class ChatServerOnlyNov28Test {
     }
     private fun read(n: String) = File(src(), n).readText()
 
+    // 29 नवंबर 2026 (मालिक का नया नियम: "बैकएंड वाला वो सेक्शन हटाओ - चैट पहले फ़ोन में डली API से, ऑल-राउंडर हो या अलग-अलग;
+    // उसके मॉडल जवाब न दें तो तुरंत बैकएंड"): ऑल-राउंडर चालू होने पर भी चैट पहले अपनी key से
     @Test fun oneKeyOnAndBackendReady_onlyThenServerOnly() {
         AiRouter.readyOverride = true
         Prefs.edit(c) { putBoolean(ApiScopes.ONE_KEY_ON, true) }
-        assertTrue(AiRouter.chatServerOnly(c))
+        assertFalse("ऑल-राउंडर चालू = फिर भी अपनी key पहले", AiRouter.chatServerOnly(c))
         Prefs.edit(c) { putBoolean(ApiScopes.ONE_KEY_ON, false) }
         assertFalse(AiRouter.chatServerOnly(c))
-        // सर्वर वाला build ही नहीं = पहले जैसा (अपनी key)
-        Prefs.edit(c) { putBoolean(ApiScopes.ONE_KEY_ON, true) }
         AiRouter.readyOverride = false
         assertFalse(AiRouter.chatServerOnly(c))
         AiRouter.chatServerOverride = true
@@ -54,7 +54,8 @@ class ChatServerOnlyNov28Test {
 
     @Test fun ruleIsOneKeyAndBackend() {
         val r = read("AiRouter.kt")
-        assertTrue(r.contains("fun chatServerOnly(c: Context): Boolean = chatServerOverride ?: (Prefs.oneKeyOn(c) && backendReady())"))
+        assertTrue(r.contains("fun chatServerOnly(c: Context): Boolean = chatServerOverride ?: false"))
+        assertFalse(r.contains("Prefs.oneKeyOn(c) && backendReady()"))
         // chat_chain सिर्फ़ चैट के काम पर, आवाज़ के टिकट वाले अनुरोध पर नहीं
         assertTrue(r.contains("if (chatChain && task == AiRouter.Task.CHAT && ticket == null) put(\"chat_chain\", true)"))
         assertTrue(r.contains("private val chatChain: Boolean = false"))
@@ -65,16 +66,18 @@ class ChatServerOnlyNov28Test {
         val start = bm.indexOf("suspend fun streamChat(")
         assertTrue(start > 0)
         val head = bm.substring(start, bm.indexOf("var said = false", start))
-        // ऑल-राउंडर चालू + DK Live से नहीं = सीधे सर्वर; अपनी keys (streamChatOwn) तक पहुँचता ही नहीं
-        assertTrue(head.contains("if (!fromLive && AiRouter.chatServerOnly(ctx)) return@withContext serverOnlyChat(prompt, note, onDelta)"))
+        // अपनी keys आराम में (limit के बाद कुछ मिनट) = सीधे सर्वर की चैट वाली कड़ी; सर्वर भी न चले = अपनी keys फिर
+        assertTrue(head.contains("if (!fromLive && OwnKeyRest.resting() && AiRouter.backendReady() && AiRouter.serverChatOk()) {"))
+        assertTrue(head.contains("return@withContext serverOnlyChat(prompt, note) { d -> heard = true; onDelta(d) }"))
         val fn = bm.substring(bm.indexOf("private suspend fun serverOnlyChat("), bm.indexOf("private fun chatHist()"))
         assertTrue(fn.contains("BackendAiClient(ctx, AiRouter.Task.CHAT, chatChain = true)"))
         assertFalse(fn.contains("streamChatOwn"))
         assertFalse(fn.contains("chipPick"))
         assertFalse(fn.contains("Prefs.getKey"))
-        // बंद वाला पुराना रास्ता जैसा का तैसा
-        // 29 नवंबर 2026: लिखी चैट का बैकअप हर प्लान में सर्वर तक (chatFallback), DK Live से आई बात = पुराना fallback
+        // अपनी keys पहले; न चलें = तुरंत सर्वर (हर प्लान में chatFallback), DK Live से आई बात = पुराना fallback
+        assertTrue(bm.contains("streamChatOwn(prompt, note) { d -> said = true; onDelta(d) }.also { if (!fromLive) OwnKeyRest.ok() }"))
         assertTrue(bm.contains("if (said || !(if (fromLive) AiRouter.fallback(e) else AiRouter.chatFallback(e))) throw e"))
+        assertTrue(bm.contains("val rest = if (fromLive) 0L else OwnKeyRest.fail(e)"))
         assertTrue(bm.contains("AiRouter.client(ctx, if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT)"))
     }
 
