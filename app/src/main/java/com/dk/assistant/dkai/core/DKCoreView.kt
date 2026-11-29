@@ -49,7 +49,6 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
     @Volatile var shown: CoreState = CoreState.IDLE; private set
 
     private val lowRam = try { (c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.lowRam", e); false }
-    private val app = c.applicationContext
     private var thread: HandlerThread? = null
     private var gl: Handler? = null
     private val ui = Handler(Looper.getMainLooper())
@@ -81,11 +80,24 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         thread = t
         val handler = Handler(t.looper)
         gl = handler
+        buffer(st, w, h)
         handler.post { loop.open(st, w, h) }
         kick()
     }
 
-    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) { gl?.post { loop.frame.w = w.coerceAtLeast(1); loop.frame.h = h.coerceAtLeast(1) } }
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+        val bw = scaled(w); val bh = scaled(h)
+        buffer(st, w, h)
+        gl?.post { loop.frame.w = bw; loop.frame.h = bh }
+    }
+
+    /**
+     * 29 नवंबर 2026 (मालिक: "बहुत लैग कर रहा है"): GPU पूरे view के हर pixel पर नहीं - [RES] गुना छोटे buffer पर बनाता है,
+     * TextureView उसे view के बराबर फैला देता है (glow / कण वैसे ही दिखते हैं, GPU का काम ~2.8 गुना कम).
+     */
+    private fun buffer(st: SurfaceTexture, w: Int, h: Int) {
+        try { st.setDefaultBufferSize(scaled(w), scaled(h)) } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.buffer", e) }
+    }
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
         val h = gl
@@ -118,8 +130,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private var target = CoreLook.copy(CoreState.IDLE)
         private var lastState: CoreState? = null
         private var audio = 0f
-        private var vals = CoreSettings.Values()
-        private var seenVer = -1
+        private var vals = CoreSettings.FIXED
         private var gov: CoreQuality.Governor? = null
         private var builtQ: CoreQuality? = null
         private var builtCount = -1
@@ -127,11 +138,12 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private var fpsMs = 0f
         private var fps = 0f
         private var detected = CoreQuality.MEDIUM
+        private var odd = false
         val startR = Runnable { start() }
         val stopR = Runnable { stop() }
 
         fun open(st: SurfaceTexture, w: Int, h: Int) {
-            frame.w = w.coerceAtLeast(1); frame.h = h.coerceAtLeast(1)
+            frame.w = scaled(w); frame.h = scaled(h)
             CoreLook.of(CoreState.IDLE).copyInto(frame.look)
             val why = try { egl(st) } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.egl", e); e.message ?: "EGL" }
             if (why != null) { fail(why); return }
@@ -195,6 +207,11 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         override fun doFrame(ns: Long) {
             if (!running || !ready) return
             Choreographer.getInstance().postFrameCallback(this)
+            // 29 नवंबर 2026 (लैग): खाली / सोचते समय हर दूसरा vsync (~30 FPS) - धीमी चाल में फ़र्क नहीं दिखता, बैटरी / GPU आधा.
+            // सुनते / बोलते समय (आवाज़ से हिलता) पूरा ~60 FPS
+            val fast = lastState == CoreState.LISTENING || lastState == CoreState.SPEAKING
+            if (!fast) { odd = !odd; if (odd && lastNs != 0L) return }
+            val step = if (fast) 1f else 2f
             val work0 = SystemClock.elapsedRealtimeNanos()
             val intervalMs = if (lastNs == 0L) 0f else (ns - lastNs) / 1e6f
             lastNs = ns
@@ -224,7 +241,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             r.draw(frame)
             val workMs = (SystemClock.elapsedRealtimeNanos() - work0) / 1e6f
             EGL14.eglSwapBuffers(dpy, surf)
-            if (gov?.frame(intervalMs, workMs) == true) rebuild()
+            if (gov?.frame(intervalMs / step, workMs) == true) rebuild()      // आधी रफ़्तार जानबूझकर - उसे "धीमा फ़ोन" न समझे
             fpsFrames++; fpsMs += intervalMs
             if (fpsMs >= 2000f) {
                 fps = fpsFrames * 1000f / fpsMs; fpsFrames = 0; fpsMs = 0f
@@ -236,11 +253,10 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private fun safeMic(): Float = try { mic.get() } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.mic", e); 0f }
         private fun safeTts(): Float = try { tts.get() } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.tts", e); NONE }
 
-        /** Settings बदली हो तभी (हर frame सिर्फ़ एक int की तुलना) */
+        /** एक ही बार (Core की अब कोई Settings नहीं - तय रूप) */
         private fun settings() {
-            if (seenVer == CoreSettings.version && gov != null) return
-            seenVer = CoreSettings.version
-            vals = CoreSettings.load(app)
+            if (gov != null) return
+            vals = CoreSettings.FIXED
             val ceiling = vals.pick(detected)
             gov = CoreQuality.Governor(ceiling, ceiling, adaptive = vals.adaptive)
             rebuild()
@@ -260,5 +276,8 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         /** EGL_OPENGL_ES3_BIT_KHR (EGL14 में नाम नहीं) */
         const val EGL_OPENGL_ES3_BIT = 0x40
         const val NONE = -1f
+        /** buffer का आकार view का इतना गुना (0.6 = ~36% pixel) */
+        const val RES = 0.6f
+        fun scaled(px: Int): Int = (px * RES).toInt().coerceAtLeast(1)
     }
 }

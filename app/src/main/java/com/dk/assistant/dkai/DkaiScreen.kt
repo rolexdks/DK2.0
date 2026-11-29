@@ -66,6 +66,8 @@ object Dkai {
 
 /** अभिवादन को बीच से कितना ऊपर (dp) - ऊपर की पट्टी छोटी हुई तो थोड़ा ऊपर */
 private const val GREET_LIFT_DP = 56f
+/** होम के बीच वाले हिस्से (ORB / कैरेक्टर) की जाँच ज़्यादा से ज़्यादा इतनी बार (लैग फ़िक्स) */
+private const val CENTER_EVERY_MS = 1000L
 
 /**
  * DK होम: State 1 (होम + चैट, Perplexity जैसा नीचे "Ask anything" डिब्बा), State 2 (पूरी आवाज़), State 3 (छोटी तैरती पट्टी).
@@ -148,6 +150,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private var tabsGlass: android.graphics.drawable.Drawable? = null
     private lateinit var centerLogo: Logo3D
     private var centerSig = ""
+    private var centerAt = 0L
     /** होम का लाइव टेक्स्ट बॉक्स (यूज़र की बात -> DK की बात) */
     private lateinit var liveBox: LinearLayout
     private lateinit var liveDot: PulseDot
@@ -1404,9 +1407,12 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             }
             (centerGlow as? FrameLayout)?.addView(centerCore, 0, FrameLayout.LayoutParams(orbPx, orbPx, Gravity.CENTER))
         }
+        // 29 नवंबर 2026 (मालिक: "लैग"): Core नहीं दिखाना = view पूरा हटाओ (सिर्फ़ GONE नहीं) - उसका GL thread / EGL / GPU buffer
+        // तुरंत छूटे; वापस चुना तो नया बनता है
+        if (!showCore) centerCore?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerCore = null }
         centerCore?.let { v ->
             v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
-            v.visibility = if (showCore) View.VISIBLE else View.GONE
+            v.visibility = View.VISIBLE
         }
         centerOrb.visibility = if (!showAv && !classic && !showSpirit && !full) View.VISIBLE else View.GONE
         if (showCore) centerOrb.visibility = View.GONE          // 3D Core अपनी जगह पर (2D orb छिपा)
@@ -1535,7 +1541,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // 29 नवंबर 2026 (3D Core): Core की आधार हालत = यही असली voice status (कोई टाइमर नहीं)
         com.dk.assistant.dkai.core.DKCoreStateManager.setBase(com.dk.assistant.dkai.core.DKCoreStateManager.fromStatus(st.name))
         renderGreeting()
-        renderCenter()
+        // 29 नवंबर 2026 (मालिक: "मेरा ऐप भी थोड़ा लैग कर रहा है"): जड़ - render() हर DKState बदलाव (बोलते समय हर शब्द) + हर सेकंड
+        // चलता है और renderCenter हर बार main thread पर कैरेक्टर की bitmap / फ़ाइल जाँच + prefs पढ़ता था. बीच का हिस्सा हालत से नहीं
+        // बदलता (हालत का रंग / चाल ORB खुद देखता है) - इसलिए ज़्यादा से ज़्यादा सेकंड में एक बार; Settings से लौटे / तस्वीर आई = तुरंत
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        if (centerSig.isEmpty() || nowMs - centerAt >= CENTER_EVERY_MS) { centerAt = nowMs; renderCenter() }
         renderLive(st)
         renderAlerts()
         renderChat()

@@ -61,7 +61,8 @@ object Shapes {
         "knot" to "क्वांटम गाँठ (ट्रेफ़ॉइल)",
         "dyson" to "डायसन कवच (जाली + कोर)"
     ) + FutureOrbs.STYLES +     // v4.x: नए futuristic ORB - हर एक का अपना चलता एनीमेशन
-        StateOrbs.STYLES            // v4.x: सुनना / सोचना / बोलना पर अलग आकार + अलग रंग
+        StateOrbs.STYLES +          // v4.x: सुनना / सोचना / बोलना पर अलग आकार + अलग रंग
+        CoreOrbs.STYLES             // 29 नवंबर 2026: DK Core जैसे 7 हल्के 3D कण ORB (GPU नहीं)
 
     /** v3.65: मालिक के कहने पर पूरी तरह हटाए गए आकार - पहले चुने हों तो पृथ्वी */
     val REMOVED = setOf("dna", "tesseract", "wormhole", "sphere3d")

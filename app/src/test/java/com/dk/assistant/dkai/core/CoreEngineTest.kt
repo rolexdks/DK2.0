@@ -106,16 +106,30 @@ class CoreEngineTest {
 
     // ------------------------------------------------------------------ सेटिंग
     @Test fun settingsClampAndPick() {
-        val v = CoreSettings.Values()
+        // मालिक (29 नवंबर 2026): "Core की सारी सेटिंग हटा दो, लोड बढ़ रहा है" - अब तय, हल्का रूप
+        val v = CoreSettings.FIXED
         assertEquals(CoreQuality.HIGH.particles, v.particles(CoreQuality.HIGH))
         assertEquals(CoreQuality.LOW, v.pick(CoreQuality.LOW))
         assertEquals(CoreQuality.ULTRA, v.copy(quality = "ultra").pick(CoreQuality.LOW))
         assertEquals(CoreSettings.MAX_PARTICLES, v.copy(count = 160).particles(CoreQuality.ULTRA))
         assertTrue(v.copy(count = 40).particles(CoreQuality.LOW) >= CoreSettings.MIN_PARTICLES)
-        val names = CoreSettings.SLIDERS.map { it.pref }
-        for (p in listOf(CoreSettings.P_COUNT, CoreSettings.P_SIZE, CoreSettings.P_ROT, CoreSettings.P_RING, CoreSettings.P_GLOW, CoreSettings.P_BRIGHT, CoreSettings.P_INTENSITY))
-            assertTrue("मालिक की हर सेटिंग: $p", p in names)
-        for (s in CoreSettings.SLIDERS) { assertEquals(s.min, s.clamp(-999)); assertEquals(s.max, s.clamp(9_999)); assertTrue(100 in s.min..s.max) }
+        // हल्का: सबसे ऊँची क्वालिटी भी 4,000 कण से ज़्यादा नहीं (पहले 14,000)
+        for (q in CoreQuality.entries) assertTrue("$q", v.particles(q) <= 4_000 && v.particles(q) >= CoreSettings.MIN_PARTICLES)
+        val cs = src("dkai/core/CoreSettings.kt")
+        assertFalse("कोई slider / pref नहीं", cs.contains("SLIDERS") || cs.contains("getSharedPreferences"))
+    }
+
+    @Test fun lighterRenderingHalfRateAndSmallBuffer() {
+        val v = src("dkai/core/DKCoreView.kt")
+        assertTrue("छोटा buffer", v.contains("setDefaultBufferSize(scaled(w), scaled(h))") && v.contains("const val RES = 0.6f"))
+        assertTrue("खाली / सोचते समय ~30 FPS", v.contains("if (!fast) { odd = !odd; if (odd && lastNs != 0L) return }"))
+        assertTrue("आधी रफ़्तार governor को धीमा फ़ोन न लगे", v.contains("gov?.frame(intervalMs / step, workMs)"))
+        val g = CoreQuality.Governor(CoreQuality.HIGH, CoreQuality.HIGH)
+        repeat(2_000) { g.frame(33.4f / 2f, 6f) }
+        assertEquals(0, g.changes)
+        val s = src("dkai/DkaiScreen.kt")
+        assertTrue("Core न दिखे = view हटे (GL thread छूटे)", s.contains("if (!showCore) centerCore?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerCore = null }"))
+        assertTrue("होम के बीच वाला हिस्सा सेकंड में एक बार", s.contains("if (centerSig.isEmpty() || nowMs - centerAt >= CENTER_EVERY_MS) { centerAt = nowMs; renderCenter() }"))
     }
 
     // ------------------------------------------------------------------ shader: असली कण, कोई तस्वीर / वीडियो नहीं
@@ -174,13 +188,14 @@ class CoreEngineTest {
     }
 
     @Test fun settingsInOrbAndFaceAndLook() {
+        // मालिक (29 नवंबर 2026): Core की अलग सेटिंग पूरी हटी; Core ORB "ओर्ब और चेहरा › ओर्ब का आकार" की सूची में
         val a = src("SettingsActivity.kt")
-        assertTrue(a.contains("\"orb\" -> { title.text = \"ओर्ब और चेहरा\"; secOrb(); secIsland(); secCore() }"))
+        assertTrue(a.contains("\"orb\" -> { title.text = \"ओर्ब और चेहरा\"; secOrb(); secIsland() }"))
         val look = src("SettingsLook.kt")
-        assertTrue("दिखावट › DKAI का orb के नीचे भी", look.substringAfter("card(\"DKAI का orb\"").substringBefore("card(\"होम कैरेक्टर\"").contains("secCore()"))
-        val c = src("SettingsCore.kt")
-        for (k in listOf("कणों की संख्या", "क्वालिटी", "असली हालत", "अगली हालत", "होम पर DK Core दिखाओ")) assertTrue(k, c.contains(k) || src("dkai/core/CoreSettings.kt").contains(k))
-        assertEquals("झलक में सभी हालत", CoreState.entries.size, com.dk.assistant.CORE_PREVIEW_ORDER.toSet().size)
+        assertFalse("secCore हटा", a.contains("secCore") || look.contains("secCore()"))
+        assertFalse("SettingsCore.kt हटा", java.io.File(java.io.File(if (java.io.File("src/main").exists()) "src/main/java/com/dk/assistant" else "app/src/main/java/com/dk/assistant"), "SettingsCore.kt").exists())
+        assertTrue(com.dk.assistant.Shapes.STYLES.any { it.first == com.dk.assistant.CoreOrbs.DK })
+        assertTrue("DK Core चुनो = होम पर DK Core", look.contains("if (chosen == CoreOrbs.DK) com.dk.assistant.dkai.DkaiOrbs.CORE else com.dk.assistant.dkai.DkaiOrbs.CLASSIC"))
         assertTrue(com.dk.assistant.dkai.DkaiOrbs.ORBS.any { it.first == com.dk.assistant.dkai.DkaiOrbs.CORE })
         assertEquals(com.dk.assistant.dkai.DkaiOrbs.CORE, com.dk.assistant.dkai.DkaiOrbs.valid("core"))
     }

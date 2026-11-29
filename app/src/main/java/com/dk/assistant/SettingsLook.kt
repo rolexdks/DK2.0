@@ -51,8 +51,8 @@ internal fun SettingsActivity.secUi() {
         g.setOnCheckedChangeListener { _, id -> orbs.getOrNull(id - 6600)?.let { com.dk.assistant.dkai.DkaiOrbs.set(this, it.first) } }
         hint(box, "पुराना DK orb चुना = उसका आकार \"ओर्ब और चेहरा\" वाले हिस्से से। orb सिर्फ़ यहीं से बदलता है — DKAI में orb पर टैप करने से कुछ नहीं खुलता।")
     }
-    // 29 नवंबर 2026 (मालिक): DK Core (3D कण) की सारी सेटिंग यहाँ भी - "ओर्ब और चेहरा" वाला वही कार्ड
-    secCore()
+    // 29 नवंबर 2026 (मालिक: "3D Core की ये सारी सेटिंग पूरे हटा दो, लोड बढ़ रहा है"): DK Core की अपनी सेटिंग अब नहीं -
+    // Core ORB अब "ओर्ब और चेहरा › ओर्ब का आकार" की सूची में
     // 23 नवंबर 2026 (मालिक): "होम कैरेक्टर" - कोलाज के सारे आर्टवर्क छोटे प्रीव्यू के साथ (+ ऊपर वाला ORB). चुनाव सेव रहता है
     // (ऐप बंद होने के बाद भी). पहले वाला अवतार हटा; नए आर्टवर्क ऐप के अंदर हैं (डाउनलोड नहीं).
     card("होम कैरेक्टर", "होम के बीच में कौन दिखे — टैप करके चुनें") { box ->
@@ -182,7 +182,8 @@ internal fun SettingsActivity.secUi() {
 internal fun SettingsActivity.secOrb() {
     val styles = Shapes.STYLES
     lateinit var preview: OrbView
-    var chosen = Prefs.orbStyle(this)
+    // 29 नवंबर 2026 (मालिक): होम पर DK Core (3D कण) चल रहा = इस सूची में भी वही चुना दिखे
+    var chosen = if (com.dk.assistant.dkai.DkaiOrbs.get(this) == com.dk.assistant.dkai.DkaiOrbs.CORE) CoreOrbs.DK else Prefs.orbStyle(this)
     card("झलक", "ओर्ब पर टैप = चेहरा बनने वाला एनीमेशन") { box ->
         preview = OrbView(this).apply {
             previewStyle = chosen
@@ -190,13 +191,18 @@ internal fun SettingsActivity.secOrb() {
         }
         box.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (260 * dp).toInt()))
     }
-    card("ओर्ब का आकार", "सब छोटे-छोटे 3D डॉट से बने हैं — जो पसंद हो चुनें। \"हालत के साथ\" वाले ORB सुनते, सोचते और बोलते समय अलग आकार और रंग लेते हैं (झलक में चारों बारी-बारी दिखते हैं)") { box ->
+    card("ओर्ब का आकार", "सब छोटे-छोटे 3D डॉट से बने हैं — जो पसंद हो चुनें। \"Core\" और \"हालत के साथ\" वाले ORB सुनते, सोचते, बोलते और रुके हुए समय अलग चाल और रंग लेते हैं (झलक में चारों बारी-बारी दिखते हैं)") { box ->
         val g = radios(box, styles, chosen, 2400)
         g.setOnCheckedChangeListener { _, id ->
             chosen = styles.getOrNull(id - 2400)?.first ?: "earth"
             Prefs.edit(this) { putString("orb_style", chosen) }
+            // 29 नवंबर 2026 (मालिक: "Core वाले ORB इसी सूची में - चुनो तो होम पर वही"): DK Core = होम पर हल्का GPU वाला DK Core;
+            // बाकी कोई भी = होम पर यही डॉट ORB (पुराना DK orb वाला रास्ता). कैरेक्टर की जगह ORB दिखे
+            com.dk.assistant.dkai.DkaiOrbs.set(this, if (chosen == CoreOrbs.DK) com.dk.assistant.dkai.DkaiOrbs.CORE else com.dk.assistant.dkai.DkaiOrbs.CLASSIC)
+            com.dk.assistant.dkai.HomeAvatars.chooseOrb(this)
             preview.previewStyle = chosen
         }
+        hint(box, "यहाँ चुनते ही होम पर वही ORB दिखता है। सबसे ऊपर के 7 \"Core\" ORB DK Core जैसे हैं — हज़ारों छोटे चमकते कण, nucleus और छल्ले, और हल्के (फ़ोन पर बोझ नहीं)।")
     }
     card("किनारों की चमक", "DK सुन या बोल रहा हो तो स्क्रीन के किनारे चमकें") { box ->
         switch(box, "रंग-बिरंगी चमक — रंग एक के बाद एक, स्क्रीन के चारों किनारों और कोनों पर घूमते हैं", Prefs.edgeGlow(this))
