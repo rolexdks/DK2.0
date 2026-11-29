@@ -1428,7 +1428,6 @@ DK Privacy (बगल से न दिखे)	DK Privacy (hidden from the side)
 सामने वाले को दिखे, बगल वाले को कम	Visible to you in front, less to people at the side
 🔔 सूचनाएँ	🔔 Notifications
 स्लाइड करके हटाएँ	slide to remove
-🧹 सब साफ़ करें	🧹 Clear all
 चार्ज हो रहा है	Charging
 पूरा चार्ज हो गया	Fully charged
 पूरा होने में 1 मिनट से कम	Less than 1 minute to full
@@ -1701,3 +1700,5 @@ key सेव करके आगे	Save key and continue
 मुफ़्त key बनाएँ (Google AI Studio)	Get a free key (Google AI Studio)
 फिर से कोशिश करें	Try again
 बाकी बाद में (सेटिंग्स → परमिशन)	Rest later (Settings → Permissions)
+✕  सब साफ़ करें	✕  Clear all
+✓  सब साफ़ हो गया	✓  All cleared
