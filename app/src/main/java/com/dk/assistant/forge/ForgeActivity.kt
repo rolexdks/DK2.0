@@ -261,7 +261,7 @@ class ForgeActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 if (u.host == "localhost") return false               // पेज के अंदर के #anchor
-                try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) {}
+                try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (ex: ActivityNotFoundException) { com.dk.assistant.DKLog.caught("ForgeActivity.shouldOverrideUrlLoading", ex) }
                 return true
             }
             override fun onPageFinished(view: WebView, url: String) { pageFinished = true }

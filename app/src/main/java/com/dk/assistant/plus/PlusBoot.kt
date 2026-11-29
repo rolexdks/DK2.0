@@ -16,15 +16,15 @@ object PlusBoot {
         EventTriggers.sync(app)
         // 15 नवंबर 2026: हटाए गए 3D कैरेक्टर की पुरानी डाउनलोड फ़ाइलें चुपचाप मिटाओ (पीछे, ऐप खुलने में देर नहीं)
         Thread {
-            try { com.dk.assistant.plus.models.ModelManager.cleanupRemoved(app) } catch (_: Throwable) {}
+            try { com.dk.assistant.plus.models.ModelManager.cleanupRemoved(app) } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("PlusBoot.init", ex) }
             // 15 नवंबर 2026 (मालिक): वॉलपेपर हटा - पुराना गैलरी वाला चित्र (filesDir/wallpaper) चुपचाप मिटाओ, crash नहीं
-            try { java.io.File(app.filesDir, com.dk.assistant.ui.NeonTheme.LEGACY_WALL_DIR).deleteRecursively() } catch (_: Throwable) {}
+            try { java.io.File(app.filesDir, com.dk.assistant.ui.NeonTheme.LEGACY_WALL_DIR).deleteRecursively() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("PlusBoot.init/2", ex) }
             // 23 नवंबर 2026 (मालिक): थीम गैलरी / डार्क नेवी-AMOLED / मुख्य रंग हटे - डाउनलोड की हुई थीमें और पुराने सेव मान चुपचाप मिटाओ
             try {
                 java.io.File(app.filesDir, com.dk.assistant.ui.NeonTheme.LEGACY_PACK_DIR).deleteRecursively()
                 val e = app.getSharedPreferences("dk_prefs", android.content.Context.MODE_PRIVATE).edit()
                 com.dk.assistant.ui.NeonTheme.LEGACY.forEach { e.remove(it) }; e.apply()
-            } catch (_: Throwable) {}
+            } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("PlusBoot.init/3", ex) }
         }.start()
         if (!hooked) {
             hooked = true

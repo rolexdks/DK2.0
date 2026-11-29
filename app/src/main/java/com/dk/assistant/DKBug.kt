@@ -23,7 +23,7 @@ object DKBug {
             val dir = File(c.applicationContext.filesDir, "inspector").apply { mkdirs() }
             logFile = Feed(File(dir, "dk_log.txt"))
             bugFile = Feed(File(dir, "dk_bugs.txt"))
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { DKLog.caught("DKBug.init", ex) }
     }
 
     /**
@@ -38,7 +38,7 @@ object DKBug {
             val time = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
             // alsoLog = DKLog खुद अपनी फ़ाइल में लिखता है (दो बार न गिने)
             if (alsoLog) DKLog.d(msg) else { bugFile?.append(System.currentTimeMillis(), "$time $msg"); Log.w("DK", msg) }
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { Quiet.note(ex) }
     }
 
     private fun notBug(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(4).any {
@@ -63,9 +63,9 @@ object DKBug {
                     try {
                         if (f.length() > maxBytes) { old.delete(); f.renameTo(old) }
                         f.appendText(at.toString() + "\t" + InspectorCore.redact(line).replace('\n', ' ').take(1200) + "\n")
-                    } catch (_: Throwable) {}
+                    } catch (ex: Throwable) { Quiet.note(ex) }
                 }
-            } catch (_: Throwable) {}
+            } catch (ex: Throwable) { Quiet.note(ex) }
         }
 
         /** पूरी फ़ाइल (पुरानी + नई) - Inspector [InspectorCore.feedSince] से सिर्फ़ नई लाइनें लेता है */

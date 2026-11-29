@@ -167,7 +167,7 @@ object Inspector {
                 InspectorCore.crashEvent(DKApp.lastCrash(c))?.let { sb.append('\n').append(InspectorCore.clock(f.lastModified())).append(' ').append(InspectorCore.redact(it)) }
                 crashAt = f.lastModified()
             }
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.gather", ex) }
         var exitAt = p.getLong(K_EXIT, 0)
         try {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -182,7 +182,7 @@ object Inspector {
                     }
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.gather/2", ex) }
         return Source(sb.toString(), fromFile, feedAt, crashAt, exitAt)
     }
 
@@ -206,14 +206,14 @@ object Inspector {
                 if (it.id != pick.id) it else it.copy(notifiedAt = now, notifiedSeverity = it.severity.rank,
                     status = if (it.status == Status.FIXING) it.status else Status.AWAITING_APPROVAL)
             })
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.deliverPending", ex) }
     }
 
     fun setStatus(c: Context, id: String, st: Status, fixVersion: String? = null) {
-        try { save(c, incidents(c).map { if (it.id != id) it else it.copy(status = st, fixVersion = fixVersion ?: it.fixVersion, quietChecks = 0) }) } catch (_: Throwable) {}
+        try { save(c, incidents(c).map { if (it.id != id) it else it.copy(status = st, fixVersion = fixVersion ?: it.fixVersion, quietChecks = 0) }) } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.setStatus", ex) }
     }
 
-    fun clearResolved(c: Context) { try { save(c, incidents(c).filter { it.status != Status.RESOLVED }) } catch (_: Throwable) {} }
+    fun clearResolved(c: Context) { try { save(c, incidents(c).filter { it.status != Status.RESOLVED }) } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.clearResolved", ex) } }
 
     /** मालिक: "यह हटा दो" - सूची से जाता है; फिर आए तो "फिर से आया" बनकर लौटता है */
     fun dismiss(c: Context, id: String): Boolean = try {
@@ -284,7 +284,7 @@ object Inspector {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + SCAN_MS, SCAN_MS, pi)
             if (nextRun(ctx) < System.currentTimeMillis()) sp(ctx).edit().putLong(K_NEXT, System.currentTimeMillis() + SCAN_MS).apply()
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.schedule", ex) }
     }
 
     /** अपने-आप वाली जाँच - पिछली 15 मिनट से कम पहले हुई हो तो नहीं (alarm और service timer दोनों से आ सकती है) */
@@ -292,7 +292,7 @@ object Inspector {
         try {
             if (System.currentTimeMillis() - lastRun(c) < MIN_GAP_MS) return
             inspect(c, auto = true)
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.autoInspect", ex) }
     }
 
     // Android inexact alarm को टाल सकता है - Accessibility service चालू हो तो उसका अपना 20 मिनट timer पक्का चलाता है
@@ -304,10 +304,10 @@ object Inspector {
             val ctx = c.applicationContext
             timer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "dk-inspector-scan").apply { isDaemon = true } }
                 .also { it.scheduleWithFixedDelay({ autoInspect(ctx) }, 2, SCAN_MS / 60_000L, java.util.concurrent.TimeUnit.MINUTES) }
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.startTimer", ex) }
     }
 
-    fun stopTimer() { try { timer?.shutdownNow() } catch (_: Throwable) {}; timer = null }
+    fun stopTimer() { try { timer?.shutdownNow() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.stopTimer", ex) }; timer = null }
 }
 
 /** हर 20 मिनट वाली जाँच - अलग thread पर, ताकि DK Live/मुख्य thread न रुके */
@@ -315,7 +315,7 @@ class InspectorReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val p = goAsync()
         Thread {
-            try { Inspector.autoInspect(c) } catch (_: Throwable) {} finally { try { p.finish() } catch (_: Throwable) {} }
+            try { Inspector.autoInspect(c) } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.onReceive", ex) } finally { try { p.finish() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("Inspector.onReceive/2", ex) } }
         }.start()
     }
 }

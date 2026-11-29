@@ -84,7 +84,7 @@ object VoiceEngines {
             if (m != null) ed.putString("active", m)
             ed.apply()
             // पुराने Kokoro की फ़ोन में कॉपी की हुई फ़ाइलें (espeak-ng-data) - जगह खाली करो
-            try { java.io.File(c.applicationContext.filesDir, "kokoro_model").deleteRecursively() } catch (_: Throwable) {}
+            try { java.io.File(c.applicationContext.filesDir, "kokoro_model").deleteRecursively() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.activeId", ex) }
         }
         val saved = p.getString("active", null)
         if (byId(saved) != null) return saved!!
@@ -114,15 +114,15 @@ object VoiceEngines {
         val app = c.applicationContext
         // बड़ी फ़ाइलें (~140 MB) पीछे के thread में - स्क्रीन न अटके
         Thread({
-            try { app.filesDir.listFiles()?.filter { isOldOffline(it.name) }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
-            try { app.cacheDir.listFiles()?.filter { isOldOffline(it.name) }?.forEach { it.deleteRecursively() } } catch (_: Throwable) {}
+            try { app.filesDir.listFiles()?.filter { isOldOffline(it.name) }?.forEach { it.deleteRecursively() } } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.wipeOldOffline", ex) }
+            try { app.cacheDir.listFiles()?.filter { isOldOffline(it.name) }?.forEach { it.deleteRecursively() } } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.wipeOldOffline/2", ex) }
         }, "dk-old-tts-wipe").apply { isDaemon = true; start() }
         for (n in OLD_PREFS) try {
             app.getSharedPreferences(n, Context.MODE_PRIVATE).edit().clear().commit()
             if (android.os.Build.VERSION.SDK_INT >= 24) app.deleteSharedPreferences(n)
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.wipeOldOffline/3", ex) }
         // DK की आम settings में पड़ी पुरानी TTS चाबियाँ (साँस/ठहराव वाला स्विच)
-        try { com.dk.assistant.Prefs.edit(app) { remove("piper_breath") } } catch (_: Throwable) {}
+        try { com.dk.assistant.Prefs.edit(app) { remove("piper_breath") } } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.wipeOldOffline/4", ex) }
         val ed = p.edit().putBoolean(WIPE_KEY, true)
         if (p.getString("active", null) in REMOVED) ed.putString("active", LIVE_NATIVE)
         ed.apply()

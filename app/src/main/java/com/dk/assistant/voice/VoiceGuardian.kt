@@ -108,7 +108,7 @@ object VoiceGuardian {
     @Volatile private var wakeRef: Pair<String, Pair<FloatArray, List<FloatArray>>>? = null
 
     /** वेक वर्ड का "सिर्फ़ मालिक" मोड: मॉडल पहले से खोलकर रखो (पहले "हे डीके" पर मॉडल खुलने में देर = मालिक भी अनसुना होता था) */
-    fun prime(c: Context) { if (supported && session == null && enrolled(c) && hasModel(c)) VoiceExec.exec.execute { try { open(c) } catch (_: Throwable) {} } }
+    fun prime(c: Context) { if (supported && session == null && enrolled(c) && hasModel(c)) VoiceExec.exec.execute { try { open(c) } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceGuardian.prime", ex) } } }
 
     /** 16 नवंबर 2026: पक्की रोक (हर बात पहचान तक रुकी) */
     fun strictOn(c: Context): Boolean = try { FeatureFlags.on(c, FeatureFlags.VG_STRICT) } catch (_: Exception) { false }
@@ -137,7 +137,7 @@ object VoiceGuardian {
 
     fun close() { synchronized(lock) { try { session?.close() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }; session = null; sessionFor = ""; broken = null } }
 
-    fun warm(c: Context) { if (gateOn(c) && session == null) VoiceExec.exec.execute { try { open(c) } catch (_: Throwable) {} } }
+    fun warm(c: Context) { if (gateOn(c) && session == null) VoiceExec.exec.execute { try { open(c) } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceGuardian.warm", ex) } } }
 
     private fun open(c: Context): OrtSession? {
         val a = asset(c)

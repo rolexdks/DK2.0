@@ -22,7 +22,7 @@ object SpeakerBoost {
         catch (e: Throwable) { DKLog.d("आवाज़ boost नहीं लगा: ${e.message}"); null }
     }
 
-    fun release(e: LoudnessEnhancer?) { try { e?.enabled = false; e?.release() } catch (_: Throwable) {} }
+    fun release(e: LoudnessEnhancer?) { try { e?.enabled = false; e?.release() } catch (ex: Throwable) { DKLog.caught("AudioFix.release", ex) } }
 }
 
 /** v3.6: कॉल पर DK घंटी धीमी करता है (आपकी बात सुनने को) - कॉल ख़त्म/DK बंद हो जाए तो हर हाल में वापस */

@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit
  *  4. नेटवर्क बदलते ही सारी याद साफ़ (नया नेटवर्क = नई शुरुआत)
  */
 object DkDns : Dns {
-    private fun log(m: String) { try { DKLog.d(m) } catch (_: Throwable) {} }   // unit test में Android नहीं
+    private fun log(m: String) { try { DKLog.d(m) } catch (ex: Throwable) { Quiet.note(ex) } }   // unit test में Android नहीं
     private const val SYS_WAIT_MS = 2_500L
     private const val CACHE_MS = 5 * 60_000L
     private const val BAD_MS = 10 * 60_000L

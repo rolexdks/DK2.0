@@ -26,7 +26,7 @@ object VoiceNow {
     fun played(id: String, title: String, voice: String = "", why: String = "", now: Long = System.currentTimeMillis()) {
         val l = line(title, voice, why)
         at = now; engineId = id
-        if (l != label) { label = l; try { onChange() } catch (_: Throwable) {} }
+        if (l != label) { label = l; try { onChange() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceNow.played", ex) } }
     }
 
     fun reset() { label = ""; at = 0; engineId = ""; planWhy = ""; planTitle = "" }

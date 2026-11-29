@@ -86,6 +86,6 @@ object SocialCaption {
                 try { r.getFrameAtTime((dur * f * 1000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { b -> jpeg(b, 640).also { b.recycle() } } } catch (_: Throwable) { null }
             }
             list to dur
-        } catch (_: Throwable) { emptyList<String>() to 0L } finally { try { r.release() } catch (_: Throwable) {} }
+        } catch (_: Throwable) { emptyList<String>() to 0L } finally { try { r.release() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("SocialCaption.videoFrames", ex) } }
     }
 }

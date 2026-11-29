@@ -189,8 +189,7 @@ class GuardAlarmActivity : AppCompatActivity() {
                     }
                 }
                 if (face && !authorized && now >= pauseUntil) faceStep(copy, dets, det, now)
-            } catch (_: Throwable) {
-            } finally { copy.recycle(); busy = false }
+            } catch (ex: Throwable) { DKLog.caught("GuardAlarmActivity.onFrame", ex) } finally { copy.recycle(); busy = false }
         }
     }
 

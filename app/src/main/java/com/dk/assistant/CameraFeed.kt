@@ -100,7 +100,7 @@ class CameraFeed(private val act: AppCompatActivity, private val view: PreviewVi
                 val m = Matrix().apply { postRotate(rot.toFloat()) }
                 b = Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
             }
-            if (faceDue) { lastFace = now; try { onFace?.invoke(b) } catch (_: Throwable) {} }
+            if (faceDue) { lastFace = now; try { onFace?.invoke(b) } catch (ex: Throwable) { DKLog.caught("CameraFeed.analyze", ex) } }
             if (!sendDue) return
             lastTry = now
             onFrameAnalyzed?.invoke(b)
