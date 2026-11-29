@@ -132,8 +132,7 @@ class WatchmanActivity : AppCompatActivity() {
                 }
                 if (wantPhoto) { wantPhoto = false; Watchman.savePhoto(this, copy) }
                 if (newVisit || now - lastSave > SAVE_MS) { lastSave = now; book.tick(now); Watchman.save(this) }
-            } catch (_: Throwable) {
-            } finally { copy.recycle(); busy = false }
+            } catch (ex: Throwable) { DKLog.caught("WatchmanActivity.onFrame", ex) } finally { copy.recycle(); busy = false }
         }
     }
 

@@ -12,13 +12,13 @@ object LiveAudioDebug {
     @Volatile private var lastWarn = ""
     @Volatile private var lastWarnAt = 0L
 
-    fun d(msg: String) { try { Log.d(TAG, msg) } catch (_: Throwable) {} }
+    fun d(msg: String) { try { Log.d(TAG, msg) } catch (ex: Throwable) { Quiet.note(ex) } }
 
     fun w(msg: String) {
         val now = System.currentTimeMillis()
         if (msg == lastWarn && now - lastWarnAt < 1_000) return
         lastWarn = msg; lastWarnAt = now
-        try { Log.w(TAG, msg) } catch (_: Throwable) {}
+        try { Log.w(TAG, msg) } catch (ex: Throwable) { Quiet.note(ex) }
     }
 
     /** server से आवाज़ का टुकड़ा आया */

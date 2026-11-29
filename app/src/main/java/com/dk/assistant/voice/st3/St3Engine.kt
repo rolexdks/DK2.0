@@ -338,9 +338,9 @@ object St3Engine {
     fun stop() { gen.incrementAndGet(); player?.stop() }
 
     private fun releaseNow() {
-        try { style?.close() } catch (ignored: Exception) {}
+        try { style?.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Engine.releaseNow", ex) }
         style = null
-        try { synth?.close() } catch (ignored: Exception) {}
+        try { synth?.close() } catch (ex: Exception) { com.dk.assistant.DKLog.caught("St3Engine.releaseNow/2", ex) }
         synth = null
         openThreads = 0; warmedUp = false
     }

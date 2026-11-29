@@ -33,7 +33,7 @@ class LensFaces(private val c: Context, private val view: HoloScanView) {
         busy = true
         val copy = try { small(b) } catch (_: Throwable) { busy = false; return }
         work.execute {
-            try { scan(copy, mirror) } catch (_: Throwable) {} finally { copy.recycle(); busy = false }
+            try { scan(copy, mirror) } catch (ex: Throwable) { DKLog.caught("LensFaces.frame", ex) } finally { copy.recycle(); busy = false }
         }
     }
 

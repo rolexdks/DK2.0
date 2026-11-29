@@ -35,7 +35,7 @@ class DKApp : Application() {
         // v3.88: लोकल याददाश्त - ऐप खुलते ही सार, और रोज़ एक बार (नवंबर 2026: कुछ भी अपने-आप नहीं मिटता)
         try { LocalMemory.maintain(this, "ऐप खुला"); LocalMemory.scheduleDaily(this) } catch (e: Exception) { Quiet.note(e) }
         // v5.1: DK Inspector - हर 20 मिनट जाँच (inexact, फ़ोन नहीं जगाता; Accessibility चालू हो तो पक्का timer भी)
-        try { com.dk.assistant.inspector.Inspector.schedule(this) } catch (_: Throwable) {}
+        try { com.dk.assistant.inspector.Inspector.schedule(this) } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate", ex) }
         // नवंबर 2026: Active apps से Stop के बाद रुका फ़ोन कंट्रोल - हर ~15 मिनट जाँच + ऐप शुरू होते ही (A11yWatch)
         A11yWatchJob.schedule(this)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
@@ -49,7 +49,7 @@ class DKApp : Application() {
                 try { com.dk.assistant.backend.BackendApi.status(this@DKApp) } catch (e: Exception) { Quiet.note(e) }
         }
         // 15 नवंबर 2026: DK AI Plus - ऑटो इवेंट ट्रिगर (default बंद = कोई receiver नहीं)
-        try { com.dk.assistant.plus.PlusBoot.init(this) } catch (_: Throwable) {}
+        try { com.dk.assistant.plus.PlusBoot.init(this) } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate/2", ex) }
         UpdateJob.schedule(this)        // v3.6: हर 6 घंटे अपडेट जाँच + नोटिफ़िकेशन (ऐप बंद हो तब भी)
         OfflineQueue.install(this)
         AiRouter.install(this)          // 17 नवंबर 2026: DK सर्वर (keys के बाद) - ऐप का context
@@ -81,7 +81,7 @@ class DKApp : Application() {
                     if (saved > 20) throw e
                     // नवंबर 2026 ("स्क्रीन डूबकर फिर चालू"): गलती बीच frame में हो तो स्क्रीन अधूरी/काली रह जाती थी -
                     // अब सामने वाली स्क्रीन को फिर से नाप + draw करवाओ (data/काम नहीं छूता)
-                    try { top?.get()?.window?.decorView?.let { v -> v.post { v.requestLayout(); v.invalidate() } } } catch (_: Throwable) {}
+                    try { top?.get()?.window?.decorView?.let { v -> v.post { v.requestLayout(); v.invalidate() } } } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate/3", ex) }
                 }
             }
         }
@@ -116,7 +116,7 @@ class DKApp : Application() {
             val h = File(filesDir, "crash_history.txt")
             val old = try { if (h.exists()) h.readText() else "" } catch (_: Exception) { "" }
             h.writeText(CrashLog.push(old, entry))
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { DKLog.caught("DKApp.saveCrash", ex) }
     }
 
     /** Existing installs may still have the old guard's device-admin flag and notification channel. */

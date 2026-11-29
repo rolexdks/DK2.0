@@ -193,7 +193,7 @@ object WakeWord {
                 }
                 val word = best ?: continue
                 // शब्द बोलते-बोलते ही Live का connection पीछे से (सिर्फ़ connection - वेक वर्ड से पहले की कोई आवाज़ नहीं जाती)
-                if (handoff && !nearSent && WakeRules.warmLive(sc, sense.th)) { nearSent = true; try { near() } catch (_: Throwable) {} }
+                if (handoff && !nearSent && WakeRules.warmLive(sc, sense.th)) { nearSent = true; try { near() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("WakeWord.judge", ex) } }
                 // मालिक-जाँच पहले से (शब्द पूरा होने का इंतज़ार नहीं) - वेक वर्ड और आवाज़-मिलान साथ-साथ
                 if (ownerOn && early == null && WakeRules.earlyOwner(sc, sense.th)) {
                     val snap = pcm(ring.toList().takeLast(18)); earlyAt = now

@@ -117,7 +117,7 @@ object DkaiChatFiles {
                         texts.add(name to String(b, 0, n, Charsets.UTF_8))
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("DkaiChatFiles.prepare", ex) }
         }
         val pics = bmps.take(DkaiHomeCore.MAX_ATTACH)
         val b64 = if (pics.isEmpty()) null else try { collage(pics) } catch (_: Throwable) { null }

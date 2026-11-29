@@ -57,7 +57,7 @@ object ProviderHealth {
         if (RateLimit.daily(e)) {
             val at = RateLimit.nextUtcMidnight(now)
             x.until = at; x.daily = true; x.reason = dailyReason(at)
-            try { Cooldown.block(dayKey(id), at - now) } catch (_: Throwable) {}
+            try { Cooldown.block(dayKey(id), at - now) } catch (ex: Throwable) { DKLog.caught("ProviderHealth.fail", ex) }
             x.ema = maxOf(x.ema, prior(id)) + 800
             return
         }

@@ -507,7 +507,7 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
                 else -> ""
             }
             VoiceNow.played(e.id, e.title, vt.substringBefore(" —").take(40), why)
-        } catch (_: Throwable) {}
+        } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("SpeechPipeline.showVoice", ex) }
     }
 
     private fun noteSpoken(t: String) {
