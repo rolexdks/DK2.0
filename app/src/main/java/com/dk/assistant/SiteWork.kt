@@ -55,6 +55,9 @@ object SiteWork {
      * फ़ोन वाले काम ने ही डाउनलोड/लॉग इन जैसे शब्द निगल लिए (जैसे ऐप का नाम "X डाउनलोड करके") = वह गलत, पूरा AI को.
      */
     fun fix(sp: LocalRouter.Split, raw: String): LocalRouter.Split {
+        // 30 नवंबर 2026: प्ले स्टोर से ऐप इंस्टॉल = पहले सीधे उसी ऐप का Play Store खोज-पेज ([playInstall]), फिर एजेंट वहीं से Install
+        if (sp.local == null || typesOf(sp.local.action).let { it.isNotEmpty() && it.all { t -> t in OPENERS } })
+            playInstall(raw)?.let { return LocalRouter.Split(it, raw) }
         val local = sp.local ?: return sp
         if (sp.rest != null) return sp
         val k = kinds(raw)
@@ -73,6 +76,50 @@ object SiteWork {
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("type") }
     }
 
+    // ---------- 30 नवंबर 2026 (मालिक: "Play Store पे जाके ऐप इंस्टॉल कर दो - नहीं करती, जाके सर्च करके इंस्टॉल नहीं करती") ----------
+    // जड़: पूरी बात स्क्रीन वाले एजेंट को जाती थी - वह Play Store खोलकर उसके (Compose वाले) खोज-बॉक्स में नाम लिखने में
+    // अटकता / लिखा पर खोज नहीं दबी / बीच में "खुल गया" कहकर रुक जाता. अब: ऐप का नाम बात से निकालो और सीधे Play Store का
+    // खोज-पेज (market://search) खोलो - टाइप करने की ज़रूरत ही नहीं; एजेंट उसी स्क्रीन से सही ऐप पर Install दबाता है.
+
+    private val NOT_INSTALL = listOf("अनइंस्टॉल", "अन इंस्टॉल", "अनइंस्टाल", "uninstall", "un install", "हटा", "डिलीट", "delete", "remove",
+        "है क्या", "हैं क्या", "है या नहीं", "हुआ क्या", "हुआ या नहीं", "कितने", "कौन सा", "कौन से", "कौनसे", "installed", "इंस्टॉल्ड")
+    private val PS_PHRASES = listOf("गूगल प्ले स्टोर", "google play store", "प्ले स्टोर", "प्लेस्टोर", "play store", "playstore", "गूगल प्ले", "google play",
+        "कर दो", "कर दे", "कर दीजिए", "कर दीजिये", "कर देना", "कर के", "करके", "kar do", "kar de", "kar ke", "karke", "जा के", "जा कर", "जाके", "जाकर",
+        "ja ke", "jake", "ja kar", "jakar", "खोल के", "खोल कर", "खोलके", "खोलकर", "khol ke", "khol kar", "मेरे फोन में", "मेरे फ़ोन में", "फोन में", "फ़ोन में")
+    private val PS_WORDS = setOf("डीके", "dk", "इंस्टॉल", "इंस्टाल", "इनस्टॉल", "इन्स्टॉल", "install", "instal", "इंस्टॉलेशन", "डाउनलोड", "डॉउनलोड", "download",
+        "downlod", "करो", "कर", "करना", "karo", "kar", "karna", "दो", "दे", "do", "de", "जाओ", "जाइए", "jao", "खोलो", "kholo", "open", "ओपन", "सर्च", "search",
+        "ढूंढो", "ढूँढो", "ढूंढ", "ढूँढ", "खोजो", "खोज", "के", "में", "मे", "पे", "पर", "से", "par", "pe", "se", "me", "mein", "को", "ko", "और", "aur", "and",
+        "फिर", "then", "ऐप", "एप", "app", "apps", "application", "एप्लीकेशन", "एप्लिकेशन", "वाला", "वाली", "wala", "wali", "मेरे", "मेरा", "मेरी", "मुझे",
+        "फोन", "फ़ोन", "phone", "मोबाइल", "mobile", "ज़रा", "जरा", "please", "प्लीज़", "प्लीज", "the", "on", "from", "in", "to", "go", "and", "it", "for",
+        "है", "हैं", "लो", "ले", "इसे", "उसे", "एक", "चाहिए", "जल्दी", "अभी", "abhi", "बॉस", "सर", "जी", "ji", "plz", "pls", "na", "ना", "भी")
+
+    /** pure: "प्ले स्टोर पे जाके इंस्टाग्राम इंस्टॉल कर दो" -> "इंस्टाग्राम"; नाम नहीं / सवाल / अनइंस्टॉल = null */
+    fun installName(raw: String): String? {
+        var t = " " + raw.lowercase().replace(Regex("[,.।!?\"'()]+"), " ") + " "
+        if (has(t, NOT_INSTALL)) return null
+        for (p in PS_PHRASES.sortedByDescending { it.length }) t = t.replace(" $p ", " ").replace(p, " ")
+        val words = t.split(Regex("\\s+")).filter { it.isNotBlank() && it !in PS_WORDS }
+        if (words.isEmpty() || words.size > 5) return null
+        return words.joinToString(" ") { PS_LATIN[it] ?: it }.takeIf { it.length >= 2 }
+    }
+
+    /** हिंदी में बोले जाने वाले आम ऐप-नाम -> Play Store वाला नाम (खोज पक्की) */
+    private val PS_LATIN = mapOf("इंस्टाग्राम" to "instagram", "इन्स्टाग्राम" to "instagram", "व्हाट्सएप" to "whatsapp", "व्हाट्सऐप" to "whatsapp",
+        "वॉट्सऐप" to "whatsapp", "फेसबुक" to "facebook", "यूट्यूब" to "youtube", "फ्री" to "free", "फायर" to "fire", "फोनपे" to "phonepe",
+        "फ़ोनपे" to "phonepe", "पेटीएम" to "paytm", "गूगल" to "google", "पे" to "pay", "स्नैपचैट" to "snapchat", "टेलीग्राम" to "telegram",
+        "फ्लिपकार्ट" to "flipkart", "अमेज़न" to "amazon", "अमेजन" to "amazon", "मीशो" to "meesho", "लूडो" to "ludo", "किंग" to "king",
+        "ट्रूकॉलर" to "truecaller", "ज़ोमैटो" to "zomato", "जोमैटो" to "zomato", "स्विगी" to "swiggy", "शेयरचैट" to "sharechat", "मोज" to "moj",
+        "जोश" to "josh", "बिजनेस" to "business", "बिज़नेस" to "business", "चैटजीपीटी" to "chatgpt", "जेमिनी" to "gemini", "कैपकट" to "capcut",
+        "पबजी" to "pubg", "बीजीएमआई" to "bgmi", "हॉटस्टार" to "hotstar", "नेटफ्लिक्स" to "netflix", "स्पॉटिफाई" to "spotify", "ओला" to "ola", "उबर" to "uber")
+
+    /** pure: Play Store से इंस्टॉल वाली बात = उसी ऐप का Play Store खोज-पेज (बिना टाइप किए). नहीं = null */
+    fun playInstall(raw: String): QuickCommands.Quick? {
+        if (Kind.INSTALL !in kinds(raw)) return null
+        val name = installName(raw) ?: return null
+        val url = "market://search?q=" + java.net.URLEncoder.encode(name, "UTF-8") + "&c=apps"
+        return QuickCommands.Quick(org.json.JSONObject().put("type", "open_url").put("url", url), "")
+    }
+
     /** pure: स्क्रीन वाले एजेंट के लिए साफ़ कदम (USER GOAL के साथ). कुछ न बचा हो = null */
     fun hint(raw: String): String? {
         val k = kinds(raw)
@@ -82,7 +129,7 @@ object SiteWork {
             append("after the app or website is open, keep going on the CURRENT screen until the user's goal is really done; never stop with done=true just because it opened. ")
             if (Kind.APK in k) append(apkSteps(apkInstall(raw)))
             if (Kind.DOWNLOAD in k) append("DOWNLOAD: find the download button/link for exactly what he named (scroll if needed), tap it, accept the browser's 'Download' / 'Download anyway' / 'Keep' prompt, and say done only when the screen shows the download started or finished. ")
-            if (Kind.INSTALL in k) append("INSTALL: in Play Store search the app name, open the right app (check name + developer), tap 'Install' (if it says 'Open' it is already installed), wait - read the screen again until the button becomes 'Open' (use look / wait steps, it can take a minute), then tap 'Open' if he asked to open it. Never tap paid/buy buttons without his yes. ")
+            if (Kind.INSTALL in k) append("INSTALL: if the Play Store search results for the app are already open (DONE note), do NOT search again - tap 'Install' on the card of the right app (check name + developer; skip 'Ad'/'Sponsored' cards of other apps), or tap the app card first and then its green 'Install' button. Otherwise in Play Store search the app name, open the right app (check name + developer), tap 'Install' (if it says 'Open' it is already installed), wait - read the screen again until the button becomes 'Open' (use look / wait steps, it can take a minute), then tap 'Open' if he asked to open it. Never tap paid/buy buttons without his yes. ")
             if (Kind.LOGIN in k) append("LOGIN: read what the login screen asks (email / phone / username / password / OTP / 'Continue with Google'). Prefer 'Continue with Google' / the phone's saved account if shown. For anything you do not know (password, OTP, PIN) use ask to get it from the user - never guess, never invent. Type each field, tap the login/continue button, then check the screen. ")
             if (Kind.FORM in k) append("FORM: fill each field from what he said; ask for anything missing; submit only after his clear yes if it sends money or personal data. ")
             if (Kind.TAP in k) append("TAP: tap exactly the button/link he named on the opened page. ")

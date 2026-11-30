@@ -128,7 +128,19 @@ internal suspend fun DKAccessibilityService.liveTroubleSay(msg: String) {
     liveTroubleSpoken = true; liveTroubleShown = true
     DKLog.d("Live न जुड़ा - यूज़र को बताया: $msg")
     DKState.reply(msg)
-    try { speaker.speak(msg) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
+    try { noticeSay(msg) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
+}
+
+/**
+ * 30 नवंबर 2026 (मालिक: "DK कनेक्ट नहीं रहता तब वाला नोटिफिकेशन Gemini TTS / Gemini Live वाली आवाज़ में नहीं, फ़ोन की ऑफ़लाइन आवाज़ में बोले"):
+ * जड़: [liveTroubleSay] / [warn] सीधे speaker.speak() बुलाते थे - Speaker पहले Gemini TTS (इंटरनेट) आज़माता है, जबकि
+ * यह सूचना ठीक तभी आती है जब नेट/Live में दिक्कत है. अब: पहले DK की ऑफ़लाइन आवाज़ (डाउनलोड हो तो), फिर फ़ोन की अपनी
+ * Android TTS ([PhoneVoice.say]); दोनों न चलें तभी पुराना speaker.speak() (आवाज़ कभी गायब नहीं).
+ */
+internal suspend fun DKAccessibilityService.noticeSay(msg: String) {
+    if (msg.isBlank()) return
+    val ok = try { PhoneVoice.say(applicationContext, msg) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); false }
+    if (!ok) speaker.speak(msg)
 }
 
 internal suspend fun DKAccessibilityService.warn(id: String, msg: String) {
@@ -137,7 +149,8 @@ internal suspend fun DKAccessibilityService.warn(id: String, msg: String) {
     warnedAt[id] = now
     DKLog.d("Chetavni: $msg")
     DKState.reply(msg)
-    speaker.speak(msg)
+    // 30 नवंबर 2026: Live/connection वाली चेतावनी = ऑफ़लाइन आवाज़ पहले ([noticeSay]); बाकी पहले जैसी
+    if (id == "live") noticeSay(msg) else speaker.speak(msg)
 }
 
 /** Mic ki permission hai? Nahi to batao aur app khol kar permission maango. */

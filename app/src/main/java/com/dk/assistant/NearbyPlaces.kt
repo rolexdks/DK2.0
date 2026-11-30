@@ -21,6 +21,46 @@ object NearbyPlaces {
     const val RADIUS_M = 600
     const val UA = "DK-Assistant (Android)"
     const val OVERPASS = "https://overpass-api.de/api/interpreter"
+    /**
+     * 30 नवंबर 2026 (मालिक: "एग्ज़ैक्ट कहाँ खड़ा हूँ - नहीं बता पा रहा; 5 मीटर पर नर्सरी / पंप है, मैप में दिखता है"): जड़ -
+     * "कहाँ हूँ" पर एक साथ 3 Overpass सवाल एक ही सर्वर (overpass-api.de, एक IP से 2 ही एक साथ - तीसरे पर 429) को 8 सेकंड में,
+     * तो अक्सर "आसपास कुछ नहीं मिला". अब सर्वर न चले तो दूसरे (mirror), और ऊपर से Google Maps की जानकारी ([mapsBody]) -
+     * OSM में न होने वाली छोटी दुकानें (नर्सरी, पंप…) Google Maps में होती हैं.
+     */
+    val OVERPASS_ALL = listOf(OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
+
+    /** Google Maps grounding (Gemini API) - पहले नए, फिर पुराने मॉडल */
+    val MAPS_MODELS = listOf("gemini-3.6-flash", "gemini-3-flash-preview", "gemini-2.5-flash")
+    const val MAPS_RADIUS_M = 150
+
+    /** pure: Gemini generateContent body - tools: googleMaps + उसी GPS बिंदु पर */
+    fun mapsBody(lat: Double, lon: Double, accM: Int = -1): String {
+        val prompt = String.format(Locale.US,
+            "My exact GPS position right now is latitude %.6f, longitude %.6f%s. Using Google Maps, list the named places (shops, nurseries, " +
+                "petrol pumps, temples, buildings, offices, restaurants, landmarks…) that are closest to this exact point, within about %d meters, " +
+                "nearest first. For each give: name, type, approximate distance in meters and direction (north/south/east/west) from me. " +
+                "Also give the exact road/street and locality name of this point. Max 8 places. Plain short lines, no intro.",
+            lat, lon, if (accM > 0) " (accuracy about $accM m)" else "", MAPS_RADIUS_M)
+        return JSONObject()
+            .put("contents", org.json.JSONArray().put(JSONObject().put("role", "user")
+                .put("parts", org.json.JSONArray().put(JSONObject().put("text", prompt)))))
+            .put("tools", org.json.JSONArray().put(JSONObject().put("googleMaps", JSONObject())))
+            .put("toolConfig", JSONObject().put("retrievalConfig", JSONObject().put("latLng",
+                JSONObject().put("latitude", lat).put("longitude", lon))))
+            .toString()
+    }
+
+    /** pure: generateContent के जवाब से text (खाली = कुछ नहीं) */
+    fun mapsReply(json: String): String = try {
+        val parts = JSONObject(json).optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+        buildString { if (parts != null) for (i in 0 until parts.length()) append(parts.optJSONObject(i)?.optString("text").orEmpty()) }
+            .replace(Regex("\\s*\n\\s*"), "; ").replace(Regex("[*#]+"), "").trim().take(900)
+    } catch (_: Exception) { "" }
+
+    /** pure: tool text में जोड़ने वाली पंक्ति */
+    fun mapsText(reply: String): String = if (reply.isBlank()) "" else
+        "GOOGLE MAPS (places right around his exact point, nearest first): $reply. Prefer these for 'what is right next to me' - " +
+            "say the closest 1-3 with meters + direction (like \"सर, आपके 5 मीटर पर ... नर्सरी है\"). "
 
     /** OSM tag -> हिंदी नाम */
     val KINDS = linkedMapOf(
@@ -199,14 +239,15 @@ object NearbyPlaces {
 
     /** Live tool का जवाब (Gemini इसे छोटे इंसानी वाक्यों में बोले) */
     fun toolText(addr: Addr, spots: List<Spot>, weather: String?, accM: Int = -1, shops: List<Spot> = emptyList(), precise: Boolean = true,
-                 here: String = ""): String = buildString {
+                 here: String = "", maps: String = ""): String = buildString {
         append("FRESH current location (checked just now). ")
         append("Place: ").append(addr.text().ifBlank { "area name not found" }).append(". ")
         if (addr.street.isNotBlank()) append("Street/road: ${addr.street}. ")
         exactText(addr, accM, precise).takeIf { it.isNotBlank() }?.let { append(it) }
         if (here.isNotBlank()) append(here)
+        if (maps.isNotBlank()) append(maps)
         if (shops.isNotEmpty()) append("Shops right next to him: ").append(shops.joinToString("; ") { "${it.name} (${it.kind}, ${distText(it.distM)})" }).append(". ")
-        if (spots.isEmpty()) append("Nearby places: none found in the map data. ")
+        if (spots.isEmpty() && maps.isBlank()) append("Nearby places: none found in the map data. ")
         else append("Nearby: ").append(spots.joinToString("; ") { "${it.name} (${it.kind}, ${distText(it.distM)})" }).append(". ")
         if (!weather.isNullOrBlank()) append("Weather now: $weather. ")
         append("Answer in 1-2 short, warm Hindi sentences like \"सर, आप अभी ${addr.area.ifBlank { addr.street.ifBlank { addr.city } }.ifBlank { "..." }} के पास हैं। आपके आसपास ... है।\" ")

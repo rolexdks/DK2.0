@@ -315,7 +315,10 @@ object DKIsland {
             IslandCore.mergeCalls(sim, apps)
         } catch (_: Exception) { emptyList() }
         // DK लाइव / फ़ोन पर DK का काम (बिना Live भी)
-        val live = if (liveOn(s) && (DKState.live || DKState.mode == Mode.WORKING)) IslandCore.Live(DKState.shownMode(), DKState.micMuted) else null
+        // 30 नवंबर 2026 (मालिक: "सब काम रोक दो" के बाद भी island में काम चलता दिखता था): रुकने के बाद कुछ पल WORKING = सुन रहा
+        val stopShow = StopAll.hideModeOnly(StopAll.stoppedAt, now)
+        val liveMode = DKState.shownMode().let { if (stopShow && it == Mode.WORKING) Mode.LISTENING else it }
+        val live = if (liveOn(s) && (DKState.live || (DKState.mode == Mode.WORKING && !stopShow))) IslandCore.Live(liveMode, DKState.micMuted) else null
         // काम: सिर्फ़ अभी सच में चलते (TaskStatus). 15 नवंबर 2026 (मालिक): बंद / रुका / पुराना इतिहास island में नहीं
         val tasks = TaskStatus.all()
             .filter { j -> IslandCore.showJob(j.state == TaskStatus.State.RUNNING, j.state == TaskStatus.State.WAITING, j.lastAt, now) }
@@ -338,7 +341,9 @@ object DKIsland {
             else listOf(IslandCore.agentTask(agent.goal, agent.step, agent.since)) + withSocial
         // 30 नवंबर 2026 (मालिक: "सब काम रोक दो" बोलूँ तो island में दिखे कि काम रुक गया): कुछ पल "सब काम रोक दिया गया"
         val stopAt = StopAll.stoppedAt
-        val shownTasks = if (StopAll.showing(stopAt, now) && allTasks.none { it.active }) listOf(StopAll.task(stopAt)) + allTasks else allTasks
+        // 30 नवंबर 2026: रुकने से पहले शुरू हुए काम (रद्द होने में पल भर लगे तब भी) अब "चल रहा" नहीं - सीधे "रोक दिया गया"
+        // (कोई नया काम न चले तो [StopAll.visible] वही StopAll.task(stopAt) वाला कार्ड जोड़ता है)
+        val shownTasks = StopAll.visible(allTasks, stopAt, now)
         // 15 नवंबर 2026 (मालिक): सिर्फ़ बिना देखे notification; सामने वाला ऐप = उसके देख लिए
         frontPkg(s).let { fg -> if (fg.isNotBlank() && !IslandCore.noApp(fg)) IslandFeed.seenApp(fg) }
         val notifs = if (notifsOn(s)) IslandFeed.shown() else emptyList()

@@ -135,10 +135,14 @@ object SocialPlanner {
                     // कैप्शन लिखकर, आख़िरी "भेजें" सिर्फ़ "हाँ" के बाद
                     SocialAction.POST_STORY -> {
                         val m = media!!
+                        // 30 नवंबर 2026 (मालिक: "अभी भी स्टोरी नहीं लगा पा रही"): (1) फोटो-स्क्रीन पहले से खुली = "My status" चिप नहीं दबाना
+                        // (वह दर्शक-सेटिंग खोल देता था); भेजने वाली सूची खुली = "My status" चुनो, फिर उसका आगे वाला बटन -> फोटो-स्क्रीन.
+                        // (2) पक्का = "भेजा जा रहा" / Send गायब - स्क्रीन पर लिखा "My status" नहीं ([S.WA_STATUS_SENT])
                         val steps = buildList {
-                            add(PlanStep.Tap(S.WA_MY_STATUS, optional = true))
+                            add(PlanStep.AdvanceUntil(S.WA_MY_STATUS, S.WA_CAPTION, max = 1, optional = true, name = "My status"))
+                            add(PlanStep.AdvanceUntil(S.WA_SEND, S.WA_CAPTION, max = 1, optional = true, name = "status screen"))
                             if (cap.isNotEmpty()) add(PlanStep.Type(S.WA_CAPTION, cap, optional = true))
-                            add(PlanStep.Final(S.WA_SEND, S.WA_STATUS_DONE, S.WA_SEND, alt = S.WA_SEND_LOOSE, see = S.WA_SEND_SEE))
+                            add(PlanStep.Final(S.WA_SEND, S.WA_STATUS_SENT, S.WA_SEND, alt = S.WA_SEND_LOOSE, see = S.WA_SEND_SEE))
                         }
                         SocialTask(id, r.platform, r.action, r.mode,
                             OpenSpec.ShareMedia(r.platform.pkg, m.mime, m.uri, emptyList(), jid = STATUS_JID), steps,

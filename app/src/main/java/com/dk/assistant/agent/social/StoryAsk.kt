@@ -12,6 +12,16 @@ package com.dk.assistant.agent.social
 object StoryAsk {
     const val MAX_TEXT = 300
 
+    /**
+     * 30 नवंबर 2026 (मालिक: "अभी भी WhatsApp पे स्टोरी नहीं लगा पा रही"): जड़ - [next] का सवाल ("गैलरी से लूँ?") के बाद मॉडल
+     * media=latest_gallery / media_query से दोबारा बुलाता है, पर "सोशल पोस्ट स्पेशलिस्ट" बंद (default) हो तो SocialAgent वह
+     * गैलरी-चुनाव मानता ही नहीं था (media_not_allowed / specialist_off) -> स्टोरी लगती ही नहीं. अब सिर्फ़ स्टोरी/स्टेटस के लिए
+     * गैलरी की फोटो चुनना बिना स्पेशलिस्ट के भी (कैप्शन-खुद / गाना / टैग अब भी स्पेशलिस्ट से). लगाने से पहले "हाँ" पहले जैसा.
+     */
+    fun galleryOk(r: SocialRequest): Boolean =
+        r.action == SocialAction.POST_STORY && r.platform != Platform.YOUTUBE && !r.autoCaption && r.song.isEmpty() && r.tags.isEmpty() &&
+            (r.mediaQuery.isNotEmpty() || r.media.trim().lowercase() == "latest_gallery")
+
     private val TOPIC = listOf("मोटिवेशन", "मोटिवेशनल", "motivation", "motivational", "सुविचार", "विचार", "थॉट", "thought", "quote", "quotes", "कोट",
         "शायरी", "shayari", "shayri", "गुड मॉर्निंग", "good morning", "गुड नाइट", "good night", "बधाई", "wish", "विश", "शुभकामना", "प्रेरणा",
         "inspiration", "inspirational", "पॉजिटिव", "positive", "अच्छा सा", "अच्छी सी", "अच्छा-सा", "अच्छी-सी", "कुछ अच्छा", "कोई अच्छा", "कोई अच्छी",

@@ -338,7 +338,10 @@ object AppLauncher {
     fun labelOf(ctx: Context, pkg: String): String = if (pkg.isBlank()) "" else installedLabel(ctx.packageManager, pkg) ?: ""
 
     fun openUrl(ctx: Context, url: String): String = try {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // 30 नवंबर 2026: market:// = सीधे Google Play (Mi GetApps / दूसरा स्टोर या "किससे खोलें" वाला सवाल नहीं)
+        if (url.startsWith("market://")) try { ctx.packageManager.getPackageInfo("com.android.vending", 0); i.setPackage("com.android.vending") } catch (e: Exception) { Quiet.note(e) }
+        ctx.startActivity(i)
         "opened $url"
     } catch (e: Exception) {
         "ERROR: url nahi khula: ${e.message}"

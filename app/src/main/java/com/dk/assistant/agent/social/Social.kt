@@ -320,6 +320,12 @@ object Selectors {
     val WA_MY_STATUS = TargetSpec(listOf("my status", "मेरा स्टेटस", "my status update"), emptyList(), exact = true, name = "My status")
     val WA_CAPTION = TargetSpec(listOf("add a caption", "add a caption…", "caption", "कैप्शन जोड़ें", "कैप्शन"), listOf("caption"), editable = true, name = "caption")
     val WA_STATUS_DONE = listOf("my status", "मेरा स्टेटस", "sending", "भेजा जा रहा")
+    /**
+     * 30 नवंबर 2026 (मालिक: "अभी भी WhatsApp पे स्टोरी नहीं लगा पा रही"): जड़ - [WA_STATUS_DONE] में "my status" है, और WhatsApp
+     * की स्टेटस वाली फोटो-स्क्रीन (भेजने से पहले) नीचे खुद "My status" लिखा दिखाती है. तो Send दबा या नहीं, "हो गया" तुरंत
+     * पक्का मान लिया जाता था (और 30 नवंबर वाला दोबारा-दबाना कभी चला ही नहीं). अब पक्का = "भेजा जा रहा" दिखे, या Send बटन गायब.
+     */
+    val WA_STATUS_SENT = listOf("sending", "भेजा जा रहा", "status sent", "स्टेटस भेजा", "स्टेटस अपडेट भेजा")
     /** 30 नवंबर 2026: WhatsApp के नए डिज़ाइन में भेजने वाला गोल हरा बटन - नाम/ID अलग हो सकते हैं, स्क्रीन के निचले हिस्से में */
     val WA_SEND_LOOSE = TargetSpec(listOf("send", "भेज"), listOf("send", "send_media_btn", "send_btn", "send_button", "fab", "conversation_send", "media_send"),
         exact = false, bottomFraction = 0.55f, name = "Send")

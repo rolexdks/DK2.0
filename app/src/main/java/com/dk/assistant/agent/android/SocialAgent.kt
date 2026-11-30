@@ -67,7 +67,8 @@ object SocialAgent {
             return err("app_not_installed", "${req.platform.label} इस फ़ोन में इंस्टॉल नहीं है")
         // 16 नवंबर 2026: सोशल पोस्ट स्पेशलिस्ट (YouTube Shorts / गैलरी से खुद चुनना / कैप्शन / गाना / टैग) - Settings का स्विच चालू हो तभी
         val smartOn = FeatureFlags.on(svc, FeatureFlags.SOCIAL_SPECIALIST)
-        if (req.smart && !smartOn)
+        val storyPick = com.dk.assistant.agent.social.StoryAsk.galleryOk(req)
+        if (req.smart && !smartOn && !storyPick)
             return err("specialist_off", "यह काम \"सोशल पोस्ट स्पेशलिस्ट\" से होता है - Settings > सोशल मीडिया में \"सोशल पोस्ट स्पेशलिस्ट\" चालू कीजिए")
         var batch: List<SharedItem> = emptyList()
         // 30 नवंबर 2026 (मालिक: "मोटिवेशन वाला स्टोरी डाल दो" = पहले पूछो गैलरी से या खुद लिखूँ; "लिखो" = DK खुद लिखकर लगाए)
@@ -84,7 +85,7 @@ object SocialAgent {
             withContext(Dispatchers.IO) { StoryCard.make(svc, req.storyText) }
                 ?: return err("story_image_failed", "DK could not make the story image from the text. Tell the user honestly and offer to use a gallery photo instead.")
         } else null
-        val fromGallery = smartOn && req.action.needsMedia && (req.mediaQuery.isNotEmpty() || req.media.trim().lowercase() == "latest_gallery")
+        val fromGallery = (smartOn || storyPick) && req.action.needsMedia && (req.mediaQuery.isNotEmpty() || req.media.trim().lowercase() == "latest_gallery")
         val wantGallery = when {
             req.platform == Platform.YOUTUBE -> true
             req.action == SocialAction.POST_VIDEO || req.action == SocialAction.POST_REEL -> true
