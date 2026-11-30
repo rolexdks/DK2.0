@@ -43,6 +43,8 @@ import org.json.JSONObject
 
 internal fun GeminiLive.sendOpener() {
     // 19 नवंबर 2026 (मालिक): नई / पुरानी चैट में Live पहली बार जुड़ा = एक ही बार अभिवादन (नई = सिर्फ़ नमस्ते, फिर चुप)
+    // 30 नवंबर 2026 (मालिक): JARVIS ⇄ DK बदला = नए सत्र (नई आवाज़) की पहली बात "जार्विस हाज़िर है सर" / "डीके हाज़िर है बॉस"
+    if (openerText == null) JarvisMode.takeGreet(System.currentTimeMillis())?.let { openerText = it; log("JARVIS/DK बदला - नई आवाज़ में अभिवादन") }
     if (openerText == null) try { com.dk.assistant.dkai.ChatFresh.note(svc)?.let { openerText = it; log("चैट का अभिवादन (एक बार)") } } catch (e: Exception) { Quiet.note(e) }
     val t = openerText ?: return
     // 90s से पुराना (Live नहीं जुड़ा था) = बासी; अगली बार ऐप खुलने पर नया

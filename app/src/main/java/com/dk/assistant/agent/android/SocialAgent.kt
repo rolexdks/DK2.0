@@ -146,7 +146,7 @@ object SocialAgent {
         val plan = SocialBatch.split(ready, batch)
         val task = SocialPlanner.plan(id, ready, media, phone, who, many = plan.onePost.ifEmpty { plan.queue }, seq = 1 to plan.queue.size.coerceAtLeast(1))
         val driver = AccessibilityScreenDriver(svc)
-        val r = SocialTaskRunner(driver, { open(svc, it) }, { rep -> onUpdate(svc, rep) })
+        val r = SocialTaskRunner(driver, { open(svc, it) }, { rep -> onUpdate(svc, rep) }, seek = { what -> ScreenSeek.find(svc, what) })
         runner = r
         startedAt = System.currentTimeMillis(); endedAt = 0L; lastReport = null
         batchLeft = (plan.queue.size - 1).coerceAtLeast(0); batchAuto = false
@@ -178,7 +178,7 @@ object SocialAgent {
                 if (stopAsked) break
                 batchLeft = queue.size - n; batchAuto = true
                 val t = SocialPlanner.plan("$id-$n", req, item, null, req.contact, seq = n to queue.size)
-                val r = SocialTaskRunner(driver, { open(svc, it) }, { rep -> onUpdate(svc, rep) })
+                val r = SocialTaskRunner(driver, { open(svc, it) }, { rep -> onUpdate(svc, rep) }, seek = { what -> ScreenSeek.find(svc, what) })
                 runner = r
                 last = try { r.run(t) } catch (e: Exception) { DKLog.d("Social: गलती ${e.javaClass.simpleName}"); null }
                 if (runner === r) runner = null

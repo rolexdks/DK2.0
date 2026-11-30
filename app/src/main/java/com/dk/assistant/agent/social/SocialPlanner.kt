@@ -127,7 +127,8 @@ object SocialPlanner {
                         val label = m.name.ifBlank { "फ़ाइल" }
                         SocialTask(id, r.platform, r.action, r.mode,
                             OpenSpec.ShareMedia(r.platform.pkg, m.mime, m.uri, emptyList(), r.message, jid = "$phoneDigits@s.whatsapp.net"),
-                            listOf(PlanStep.Final(S.WA_SEND, listOfNotNull(m.name.substringBeforeLast('.').take(24).takeIf { it.length >= 3 }), S.WA_SEND)),
+                            listOf(PlanStep.Final(S.WA_SEND, listOfNotNull(m.name.substringBeforeLast('.').take(24).takeIf { it.length >= 3 }), S.WA_SEND,
+                                alt = S.WA_SEND_LOOSE, see = S.WA_SEND_SEE)),
                             "$contactName को WhatsApp पर यह फ़ाइल भेज दूँ: \"${short(label)}\"?")
                     }
                     // 25 नवंबर 2026 (मालिक): WhatsApp स्टेटस - share की गई फोटो/वीडियो सीधे "My status" (jid status@broadcast),
@@ -137,7 +138,7 @@ object SocialPlanner {
                         val steps = buildList {
                             add(PlanStep.Tap(S.WA_MY_STATUS, optional = true))
                             if (cap.isNotEmpty()) add(PlanStep.Type(S.WA_CAPTION, cap, optional = true))
-                            add(PlanStep.Final(S.WA_SEND, S.WA_STATUS_DONE, S.WA_SEND))
+                            add(PlanStep.Final(S.WA_SEND, S.WA_STATUS_DONE, S.WA_SEND, alt = S.WA_SEND_LOOSE, see = S.WA_SEND_SEE))
                         }
                         SocialTask(id, r.platform, r.action, r.mode,
                             OpenSpec.ShareMedia(r.platform.pkg, m.mime, m.uri, emptyList(), jid = STATUS_JID), steps,

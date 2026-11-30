@@ -1271,6 +1271,8 @@ class DKAccessibilityService : AccessibilityService() {
                     // 15 नवंबर 2026: JARVIS / DK मोड = FRIDAY / VENOM बंद
                     if (AssistantPersona.active(this) != null || Prefs.str(this, AssistantPersona.PREF, "").isNotEmpty()) Prefs.edit(this) { putString(AssistantPersona.PREF, "") }
                     JarvisMode.set(this, a.optBoolean("jarvis", true))
+                    // 30 नवंबर 2026 (मालिक): नई आवाज़ वाला सत्र जुड़ते ही "जार्विस हाज़िर है सर" / "डीके हाज़िर है बॉस"
+                    if (DKState.live) JarvisMode.armGreet(a.optBoolean("jarvis", true), System.currentTimeMillis())
                     "ok"
                 }
                 AssistantPersona.TYPE -> {
