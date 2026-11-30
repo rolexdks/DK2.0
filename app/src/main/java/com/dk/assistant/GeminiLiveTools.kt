@@ -658,13 +658,27 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
           } finally {
             if (held) com.dk.assistant.insights.InsightsAgent.releaseHold()
             // hamesha hatao (fail/cancel par bhi) - warna idle-exit aur watchdog band rehte
-            coroutineContext[Job]?.let { me -> toolJobs.remove(id, me) }
+            coroutineContext[Job]?.let { me -> if (toolJobs.remove(id, me)) toolNames.remove(id) }
             if (toolJobs.isEmpty() && promiseJob?.isActive != true) { DKState.hint(""); DKState.refresh() }
           }
         }
+        toolNames[id] = callName
         toolJobs[id] = j
         DKState.refresh()       // v3.90: अब सच में काम चल रहा है = "Thinking" दिखे
         j.start()
+        // 30 नवंबर 2026 (मालिक: "टाइम लग रहा है तो पहले बता दे - 1 मिनट देखती हूँ"): धीमा tool + कोई आवाज़ नहीं = DK खुद छोटा वाक्य ([SlowAck])
+        if (SlowAck.wants(name)) {
+            val startedAt = System.currentTimeMillis()
+            svc.scope.launch {
+                delay(SlowAck.DELAY_MS)
+                val now = System.currentTimeMillis()
+                if (stopped || !SlowAck.due(j.isActive, isPlaying(), playEnd, startedAt, SlowAck.lastAt, now)) return@launch
+                val pcm = try { com.dk.assistant.voice.HeyDk.clipPcm(svc, SlowAck.LINE) } catch (_: Exception) { null } ?: return@launch
+                SlowAck.lastAt = now
+                log("धीमा काम ($name) - पहले \"${SlowAck.LINE}\" बोला")
+                playOut(pcm)
+            }
+        }
     }
 }
 
@@ -719,4 +733,33 @@ internal suspend fun GeminiLive.personaSwitchTool(name: String): String? {
     log("tool $name - मालिक ने ${if (to) "JARVIS" else "DK"} माँगा (\"${said.take(30)}\"), फ़ोन ने मोड बदला")
     if (JarvisMode.switchOnce(to, System.currentTimeMillis())) NativeActionEngine.exec(svc, JarvisMode.quick(to), "Gemini tool $name")
     return JarvisMode.switchedNote(to)
+}
+
+/**
+ * 30 नवंबर 2026 (मालिक: "डीके सब काम रोक दो - काम रुक जाता है, पर ऊपर island में काम चलता दिखता रहता है"):
+ * जड़: [StopAll.now] कतार / एजेंट / सोशल वगैरह रोकता था, पर Live के अपने चलते tool ([toolJobs]), वादे वाला काम ([promiseJob]),
+ * तेज़ फ़ोन काम ([fastJob]), स्क्रीन वाला hint और DKState.mode = WORKING वैसे ही छोड़ देता था - island इन्हीं से "काम चल रहा" दिखाता है.
+ * अब: [keep] (जिस tool के अंदर से "सब रोको" आया) छोड़कर सब रद्द, हर रद्द tool का Gemini को "रुका" जवाब (वरना वह इंतज़ार करता),
+ * hint खाली, mode = सुन रहा (Live) / IDLE. return = कितने रोके.
+ */
+internal fun GeminiLive.stopAllWork(keep: Job?): Int {
+    var n = 0
+    val cur = ws
+    for ((id, j) in toolJobs.entries.toList()) {
+        if (j === keep) continue
+        val name = toolNames.remove(id).orEmpty()
+        toolJobs.remove(id, j)
+        if (!j.isActive) continue
+        j.cancel(); n++
+        if (cur != null && ready && name.isNotBlank() && !id.startsWith(LEAK_ID)) try {
+            cur.tx(JSONObject().put("toolResponse", JSONObject().put("functionResponses", JSONArray().put(
+                JSONObject().put("id", id).put("name", name).put("response", JSONObject().put("result", StopAll.CANCELLED_NOTE))))).toString())
+        } catch (e: Exception) { Quiet.note(e) }
+    }
+    promiseJob?.takeIf { it.isActive && it !== keep }?.let { it.cancel(); n++ }
+    fastJob?.takeIf { it.isActive && it !== keep }?.let { it.cancel(); n++ }
+    DKState.hint("")
+    setMode(if (DKState.live) Mode.LISTENING else Mode.IDLE)
+    DKState.refresh()
+    return n
 }

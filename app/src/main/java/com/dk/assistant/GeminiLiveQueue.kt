@@ -14,7 +14,7 @@ import org.json.JSONObject
 
 internal suspend fun GeminiLive.phoneTask(req: String): String {
     // 30 नवंबर 2026 (मालिक): "सब काम रोक दो" = कतार हो या न हो, हर चलता काम तुरंत बंद (कुछ नया शुरू नहीं)
-    if (StopAll.match(req)) { StopAll.now(svc, "phone_task: \"${req.take(24)}\""); return StopAll.NOTE }
+    if (StopAll.match(req)) { StopAll.now(svc, "phone_task: \"${req.take(24)}\"", kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]); return StopAll.NOTE }
     val running = taskQueue?.takeIf { it.running }
     if (running != null) {
         if (TaskQueue.isStop(req)) { com.dk.assistant.agent.master.DkMaster.stopped(svc, req); stopQueue("phone_task: \"${req.take(20)}\""); return TaskQueue.stoppedNote() }
@@ -306,6 +306,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     val reply = DKState.lastReply.takeIf { it != before && it.isNotBlank() }
     if (!finished && !queued) {
         log("phone_task ${AGENT_WAIT_MS / 1000}s में पूरा नहीं - Gemini को सच बताया (चल रहा है), पूरा होने पर बताऊँगा")
+        val launchedAt = System.currentTimeMillis()
         svc.scope.launch {
             val done = withTimeoutOrNull(SiteWork.waitMs(req)) { job.join() } != null   // 30 नवंबर 2026: इंस्टॉल / डाउनलोड = 5 मिनट तक
             if (!done) job.cancel()
@@ -314,6 +315,8 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             // DK बोल रहा हो तो बीच में नहीं - चुप होने तक (10s तक) रुको
             if (!waitQuiet(45_000)) { log("Gemini चुप नहीं हुआ (45s) - बीच बातचीत text नहीं भेजा"); return@launch }
             if (stopped || !ready) return@launch
+            // 30 नवंबर 2026: बीच में "सब काम रोक दो" कहा = बाद वाला संदेश नहीं (Gemini उसे फिर से शुरू न करे)
+            if (StopAll.stoppedAt >= launchedAt) { log("phone_task: सब काम रोके गए - बाद वाला संदेश नहीं भेजा"); return@launch }
             val bad = !done || DKState.failedAt != failBefore
             lastEvidenceAt = System.currentTimeMillis()
             try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", LiveFast.lateNote(req, rep, bad))).toString()) } catch (e: Exception) { Quiet.note(e) }

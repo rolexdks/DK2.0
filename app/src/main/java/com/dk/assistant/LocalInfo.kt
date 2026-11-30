@@ -15,8 +15,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -138,12 +140,46 @@ object LocalInfo {
 
     /** v4.3: आसपास की जगहें (OpenStreetMap Overpass, ~600 m) */
     suspend fun nearby(lat: Double, lon: Double): List<NearbyPlaces.Spot> = withContext(Dispatchers.IO) {
-        try {
-            val body = okhttp3.FormBody.Builder().add("data", NearbyPlaces.overpassQuery(lat, lon)).build()
-            http.newCall(Request.Builder().url(NearbyPlaces.OVERPASS).header("User-Agent", NearbyPlaces.UA).post(body).build()).execute().use { r ->
-                if (r.isSuccessful) NearbyPlaces.parseSpots(r.body?.string() ?: "", lat, lon) else emptyList()
+        postOverpass(NearbyPlaces.overpassQuery(lat, lon))?.let { NearbyPlaces.parseSpots(it, lat, lon) } ?: emptyList()
+    }
+
+    /**
+     * 30 नवंबर 2026: Overpass - एक सर्वर व्यस्त (429/504) या न चले तो अगला ([NearbyPlaces.OVERPASS_ALL]). null = कहीं से नहीं मिला.
+     */
+    private suspend fun postOverpass(q: String, timeoutS: Long = 12): String? = withContext(Dispatchers.IO) {
+        val slow = http.newBuilder().callTimeout(timeoutS, TimeUnit.SECONDS).build()
+        for (url in NearbyPlaces.OVERPASS_ALL) {
+            try {
+                val body = okhttp3.FormBody.Builder().add("data", q).build()
+                val out = slow.newCall(Request.Builder().url(url).header("User-Agent", NearbyPlaces.UA).post(body).build()).execute().use { r ->
+                    if (r.isSuccessful) r.body?.string() else { runCatching { DKLog.d("Overpass $url: ${r.code}") }; null }
+                }
+                if (!out.isNullOrBlank()) return@withContext out
+            } catch (e: Exception) { runCatching { DKLog.d("Overpass $url नहीं चला: ${e.message}") } }
+        }
+        null
+    }
+
+    /**
+     * 30 नवंबर 2026 (मालिक: "मेरे 5 मीटर पर नर्सरी / पंप है - मैप में दिख रहा है, वो बताए"): Gemini API का Google Maps grounding -
+     * उसी GPS बिंदु के आसपास की Google Maps वाली जगहें (OSM में न हों तो भी). key/कोटा न हो = "" (बाकी जवाब पहले जैसा).
+     */
+    suspend fun mapsAround(c: Context, lat: Double, lon: Double, accM: Int): String = withContext(Dispatchers.IO) {
+        val keys = try { Prefs.liveGeminiKeys(c).filter { it.isNotBlank() }.distinct().take(2) } catch (_: Exception) { emptyList() }
+        if (keys.isEmpty()) return@withContext ""
+        val body = NearbyPlaces.mapsBody(lat, lon, accM)
+        val fast = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
+        withTimeoutOrNull(12_000) {
+            for (k in keys) for (m in NearbyPlaces.MAPS_MODELS) {
+                try {
+                    val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
+                        .header("x-goog-api-key", k).post(body.toRequestBody("application/json".toMediaType())).build()
+                    val txt = fast.newCall(req).execute().use { r -> if (r.isSuccessful) NearbyPlaces.mapsReply(r.body?.string() ?: "") else { runCatching { DKLog.d("Maps $m: ${r.code}") }; "" } }
+                    if (txt.isNotBlank()) return@withTimeoutOrNull txt
+                } catch (e: Exception) { runCatching { DKLog.d("Maps $m नहीं चला: ${e.message}") } }
             }
-        } catch (e: Exception) { DKLog.d("आसपास की जगहें नहीं मिलीं: ${e.message}"); emptyList() }
+            ""
+        } ?: ""
     }
 
     /**
@@ -159,11 +195,13 @@ object LocalInfo {
         val w = async { weather(l.latitude, l.longitude) }
         // 30 नवंबर 2026 (मालिक: "आसपास 10-15 मीटर में क्या है"): 40 m के अंदर की हर नाम वाली चीज़, मीटर + दिशा के साथ
         val here = async { hereList(l.latitude, l.longitude) }
-        val ad = addr.await(); val sp = spots.await()
         val acc = if (l.hasAccuracy()) l.accuracy.toInt() else -1
+        val maps = async { mapsAround(c, l.latitude, l.longitude, acc) }
+        val ad = addr.await(); val sp = spots.await()
         val hr = here.await()
         DKLog.d("ताज़ा जगह: ${ad.text().ifBlank { "नाम नहीं मिला" }} (±$acc m) | आसपास ${sp.size} | ठीक यहीं ${hr.size}")
-        NearbyPlaces.toolText(ad, sp, w.await(), acc, shops.await(), precise(c), NearbyPlaces.hereText(hr, l.latitude, l.longitude))
+        NearbyPlaces.toolText(ad, sp, w.await(), acc, shops.await(), precise(c), NearbyPlaces.hereText(hr, l.latitude, l.longitude),
+            NearbyPlaces.mapsText(maps.await()))
     }
 
     /** Android 12+: "Approximate" वाली इजाज़त = सिर्फ़ ~2 km तक सही */
@@ -205,10 +243,7 @@ object LocalInfo {
     /** 30 नवंबर 2026: "ठीक यहीं" (~40 m) की हर नाम वाली चीज़ */
     suspend fun hereList(lat: Double, lon: Double): List<NearbyPlaces.Near> = withContext(Dispatchers.IO) {
         try {
-            val body = okhttp3.FormBody.Builder().add("data", NearbyPlaces.hereQuery(lat, lon)).build()
-            http.newCall(Request.Builder().url(NearbyPlaces.OVERPASS).header("User-Agent", NearbyPlaces.UA).post(body).build()).execute().use { r ->
-                if (r.isSuccessful) NearbyPlaces.parseHere(r.body?.string() ?: "", lat, lon) else emptyList()
-            }
+            postOverpass(NearbyPlaces.hereQuery(lat, lon))?.let { NearbyPlaces.parseHere(it, lat, lon) } ?: emptyList()
         } catch (e: Exception) { runCatching { DKLog.d("ठीक यहीं की जगहें नहीं मिलीं: ${e.message}") }; emptyList() }
     }
 
@@ -219,11 +254,7 @@ object LocalInfo {
 
     private suspend fun overpass(q: String, parse: (String) -> List<NearbyPlaces.Spot>): List<NearbyPlaces.Spot> = withContext(Dispatchers.IO) {
         try {
-            val body = okhttp3.FormBody.Builder().add("data", q).build()
-            val slow = http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build()
-            slow.newCall(Request.Builder().url(NearbyPlaces.OVERPASS).header("User-Agent", NearbyPlaces.UA).post(body).build()).execute().use { r ->
-                if (r.isSuccessful) parse(r.body?.string() ?: "") else emptyList()
-            }
+            postOverpass(q)?.let(parse) ?: emptyList()
         } catch (e: Exception) { runCatching { DKLog.d("Overpass नहीं चला: ${e.message}") }; emptyList() }
     }
 

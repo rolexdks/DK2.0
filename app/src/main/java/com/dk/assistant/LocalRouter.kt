@@ -241,7 +241,7 @@ object LocalRouter {
         val app = hasAny(t, BROWSER_APP)
         val on = hasAny(t, BROWSER_ON)
         if (!app && !on) return null
-        if (hasAny(t, YT)) return null
+        if (ytWord(t)) return null
         val want = hasAny(t, SEARCH) || hasAny(t, SITE) || DOMAIN.containsMatchIn(t)
         if (!want) return null
         val q = browserQuery(t)
@@ -258,7 +258,23 @@ object LocalRouter {
         else -> "chrome"
     }
 
-    private fun browserQuery(c: String): String =
+    /**
+     * 30 नवंबर 2026 (मालिक: "ब्राउज़र खोलकर कोई लिंक खोलने / खोजने को बोलूँ तो नहीं कर पाती"): जड़ - पूरा वाक्य साफ़ करके
+     * query बनती थी, तो "इस लिंक को खोलो https://x.com/abc" = "इस https://x.com/abc" (Google पर खोज, लिंक नहीं खुला).
+     * अब: बात में पूरा लिंक (http/https) हो = वही लिंक; "amazon.in पे जाओ / खोलो" (खोजने वाला शब्द नहीं) = सिर्फ़ वह पता.
+     */
+    private val URL_IN = Regex("https?://[^\\s\"'<>]+")
+    fun linkIn(c: String): String? {
+        URL_IN.find(c)?.let { return it.value.trimEnd('.', ',', '।', ')', '!', '?') }
+        if (hasAny(c, SEARCH)) return null
+        return DOMAIN.find(c)?.value?.replace(Regex("\\s*(?:डॉट|dot)\\s*"), ".")?.replace(" ", "")
+    }
+    /** youtube.com जैसा पता = YouTube वाला काम नहीं (ब्राउज़र में वेबसाइट) */
+    private fun ytWord(c: String) = hasAny(URL_IN.replace(DOMAIN.replace(c, " "), " "), YT)
+
+    private fun browserQuery(c: String): String = linkIn(c) ?: browserQueryWords(c)
+
+    private fun browserQueryWords(c: String): String =
         clean(c.replace(Regex("\\s*(?:डॉट|dot)\\s+(?=[a-z])"), "."), SEARCH + SITE + BROWSER_APP + BROWSER_ON + OPENW + listOf("का नाम", "ka naam", "नाम", "name", "गूगल", "google", "इंटरनेट", "internet", "उसमें", "उसमे", "उसपे", "उस पर", "उसपर"))
             .replace(Regex("\\s*(?:डॉट|dot)\\s*"), ".").trim()
 
@@ -448,7 +464,7 @@ object LocalRouter {
                     if (s.length >= 2) { q = QuickCommands.Quick(a("shop_search", "app" to ctx!!, "query" to s), ""); replacePrev = prevType == "open_app" }
                 }
                 // v3.75: "क्रोम खोलो और उसमें X वेबसाइट सर्च करो / खोलो" -> ब्राउज़र में सीधे (पहले सिर्फ़ Chrome खुलता था)
-                ctx == "browser" && !hasAny(c, YT) && (hasAny(c, SEARCH) || hasAny(c, SITE) || DOMAIN.containsMatchIn(c)) -> {
+                ctx == "browser" && !ytWord(c) && (hasAny(c, SEARCH) || hasAny(c, SITE) || DOMAIN.containsMatchIn(c)) -> {
                     val s = browserQuery(c)
                     if (s.length >= 2) { q = QuickCommands.Quick(a("browser_search", "query" to s, "browser" to browserOf(prev?.action?.optString("name").orEmpty())), ""); replacePrev = prevType == "open_app" }
                 }

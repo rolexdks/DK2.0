@@ -845,6 +845,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     fun isAudible() = System.currentTimeMillis() < playEnd + 120 || playQ.isNotEmpty() || (pipelineLazy.isInitialized() && pipeline.talking)
 
     internal val toolJobs = ConcurrentHashMap<String, Job>()
+    /** 30 नवंबर 2026 ([stopAllWork]): चलते tool का नाम (रोकने पर Gemini को उसी id + नाम से "रुका" जवाब) */
+    internal val toolNames = ConcurrentHashMap<String, String>()
 
     /** Wake word se Live shuru hua: pehli baat (text) jo DK ko turant samajhni hai */
     @Volatile var firstText: String? = null

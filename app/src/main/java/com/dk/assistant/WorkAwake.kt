@@ -53,6 +53,8 @@ class WorkAwake(private val svc: DKAccessibilityService) {
         data class Agent(val goal: String, val step: String, val since: Long)
         @Volatile private var agent: Agent? = null
         fun agentNow(): Agent? = agent
+        /** 30 नवंबर 2026 ([StopAll.now]): "सब काम रोक दो" = island का DK वाला काम तुरंत हटे (अगले टिक का इंतज़ार नहीं) */
+        fun clear() { if (agent != null) { agent = null; DKIsland.poke() } }
     }
 
     private fun markAt(x: Int, y: Int) = main.post {
@@ -83,10 +85,12 @@ class WorkAwake(private val svc: DKAccessibilityService) {
         val jobs = phoneJobs()
         val busy = try { svc.agent.isBusy } catch (_: Exception) { false }
         val now = android.os.SystemClock.uptimeMillis()
-        val modeOnly = !busy && jobs.isEmpty() && DKState.mode == Mode.WORKING
+        // 30 नवंबर 2026: "सब काम रोक दो" के बाद कुछ पल सिर्फ़ WORKING mode (असली काम नहीं) = काम नहीं
+        val mode = if (!busy && jobs.isEmpty() && DKState.mode == Mode.WORKING && StopAll.hideModeOnly(StopAll.stoppedAt, System.currentTimeMillis())) Mode.IDLE else DKState.mode
+        val modeOnly = !busy && jobs.isEmpty() && mode == Mode.WORKING
         if (!modeOnly) modeOnlySince = 0L else if (modeOnlySince == 0L) modeOnlySince = now
         if (!busy) busySince = 0L else if (busySince == 0L) busySince = now
-        val working = WorkAwakeRules.working(busy, DKState.mode, jobs.size, if (modeOnly) now - modeOnlySince else 0L, if (busy) now - busySince else 0L)
+        val working = WorkAwakeRules.working(busy, mode, jobs.size, if (modeOnly) now - modeOnlySince else 0L, if (busy) now - busySince else 0L)
         val fg = try { svc.currentPackage() } catch (_: Exception) { "" }
         setAgent(if (working && jobs.isEmpty()) Agent(DKState.lastUser, DKState.hintText, agentSince()) else null)
         if (!working) { removeBanner(); removeKeep(); return }
