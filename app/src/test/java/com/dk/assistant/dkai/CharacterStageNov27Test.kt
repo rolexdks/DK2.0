@@ -73,7 +73,7 @@ class CharacterStageNov27Test {
     @Test fun character_neverMovesOrResizes_acrossStatesAndTime() {
         val c = RuntimeEnvironment.getApplication()
         ClayTheme.set(ClayTheme.NAVY)
-        val b = hq("dk_art_sleepy_hq.png")
+        val b = hq("dk_art_sleepy_hq.webp")
         var st = -1
         val v = HomeAvatarView(c).apply { bitmap = b; art = true; fade = true; call = { st }; reserveBottom = 300 }
         v.measure(spec(1080), spec(1700)); v.layout(0, 0, 1080, 1700)

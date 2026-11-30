@@ -136,7 +136,7 @@ class HomeFullBleedNov27Test {
     @Test fun view_drawsEdgeToEdge_noEmptyBars_evenWhenShrunk() {
         val c = RuntimeEnvironment.getApplication()
         ClayTheme.set(ClayTheme.NAVY)
-        val b = BitmapFactory.decodeFile(File(root(), "dk_art_hearts_hq.png").path, BitmapFactory.Options().apply { inSampleSize = 4 })
+        val b = BitmapFactory.decodeFile(File(root(), "dk_art_hearts_hq.webp").path, BitmapFactory.Options().apply { inSampleSize = 4 })
         val a = chars().first { it.id == "dk_art_hearts" }
         for ((w, h, face) in listOf(Triple(1080, 2400, a.face), Triple(2560, 1600, a.face), Triple(1080, 2400, listOf(0.02f, 0.02f, 0.98f, 0.98f)))) {
             val v = FullBleedCharacterView(c).apply { topSafe = { 380 }; bottomSafe = { 330 } }
