@@ -30,7 +30,23 @@ object NearbyPlaces {
     val OVERPASS_ALL = listOf(OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 
     /** Google Maps grounding (Gemini API) - पहले नए, फिर पुराने मॉडल */
-    val MAPS_MODELS = listOf("gemini-3.6-flash", "gemini-3-flash-preview", "gemini-2.5-flash")
+    val MAPS_MODELS = listOf("gemini-3.6-flash", "gemini-3-flash-preview")
+
+    /**
+     * 30 नवंबर 2026 (मालिक का log: "मैं कहाँ हूँ" का जवाब 38-44 सेकंड में): जड़ - [OVERPASS_ALL] एक के बाद एक, हर एक 12 सेकंड
+     * (502 / timeout / DNS), और ऐसे 3 सवाल = ~37 s; Google Maps हर बार 429 (key पर कोटा नहीं) / 404. अब: सब सर्वर एक साथ (जो पहले
+     * जवाब दे), पूरा नेटवर्क हिस्सा [WHERE_NET_MS] में ख़त्म - जो न आया वह छोड़ो (पता + मौसम से जवाब), और Maps नाकाम = [MAPS_COOLDOWN_MS] तक नहीं.
+     */
+    const val OVERPASS_CALL_S = 8L
+    const val OVERPASS_BUDGET_MS = 9_000L
+    const val WHERE_NET_MS = 10_000L
+    const val MAPS_COOLDOWN_MS = 30 * 60_000L
+
+    /** pure: Google Maps अभी छोड़ें? (पिछली बार सब नाकाम [failAt] पर) */
+    fun mapsSkip(failAt: Long, now: Long): Boolean = failAt > 0 && now - failAt in 0 until MAPS_COOLDOWN_MS
+
+    /** pure: पूरे नेटवर्क हिस्से की सीमा में से अभी कितना बचा (कम से कम 0) */
+    fun leftMs(startAt: Long, now: Long, budget: Long = WHERE_NET_MS): Long = (startAt + budget - now).coerceAtLeast(0)
     const val MAPS_RADIUS_M = 150
 
     /** pure: Gemini generateContent body - tools: googleMaps + उसी GPS बिंदु पर */
