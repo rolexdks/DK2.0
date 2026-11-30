@@ -33,6 +33,14 @@ class HqArtNov24Test {
         return i(16) to i(20)
     }
 
+    /** WebP ("VP8 " lossy) फ़्रेम हेडर से चौड़ाई / ऊँचाई */
+    private fun webpSize(f: File): Pair<Int, Int> {
+        val b = f.inputStream().use { it.readNBytes(30) }
+        assertEquals("VP8 ", String(b, 12, 4, Charsets.US_ASCII))
+        fun s(o: Int) = ((b[o].toInt() and 255) or ((b[o + 1].toInt() and 255) shl 8)) and 0x3FFF
+        return s(26) to s(28)
+    }
+
     @After fun clean() {
         val c = RuntimeEnvironment.getApplication()
         HomeAvatars.dir(c).listFiles()?.forEach { it.delete() }
@@ -41,20 +49,48 @@ class HqArtNov24Test {
     @Test fun everyArtworkHasHqFileOnline_notInApk() {
         for (a in HomeAvatars.BUNDLED) {
             val n = HomeAvatars.hqName(a)
-            assertEquals(a.id + "_hq.png", n)
+            assertEquals(a.id + "_hq.webp", n)                                              // 30 नवंबर: PNG -> WebP
             assertTrue(HomeAvatars.safeFile(n))
             val f = repo("avatars/$n")
             assertTrue(n, f.isFile)
-            assertTrue(n, HomeAvatars.isPng(f.inputStream().use { it.readNBytes(8) }))
-            val (w, h) = pngSize(f)
+            assertTrue(n, HomeAvatars.isWebp(f.inputStream().use { it.readNBytes(12) }))
+            val (w, h) = webpSize(f)
             assertTrue("$n $w x $h", minOf(w, h) >= 2000)                                   // पहले 90-190px
-            assertTrue(n, f.length() in 1_000_000L..HomeAvatars.HQ_MAX_BYTES.toLong())
+            assertTrue(n, f.length() in 100_000L..1_000_000L)                                // WebP: 4-6 MB नहीं, 1 MB से कम
+            // पुराने ऐप वर्ज़न के लिए PNG अभी भी repo में (वो `_hq.png` माँगते हैं)
+            val old = repo("avatars/" + a.id + HomeAvatars.HQ_LEGACY_SUFFIX)
+            assertTrue(old.name, HomeAvatars.isPng(old.inputStream().use { it.readNBytes(8) }))
+            assertEquals(pngSize(old), w to h)
             assertNotNull(a.hqSubject); assertEquals(4, a.hqSubject!!.size)
         }
         // HQ APK में नहीं (res में कोई _hq नहीं)
         val res = repo("app/src/main/res")
         assertTrue(res.walk().none { it.name.contains("_hq") })
         assertTrue(HomeAvatars.HQ_MAX_BYTES > HomeAvatars.MAX_BYTES)
+    }
+
+    @Test fun alreadyDownloadedPngStillUsed_noRedownload() {
+        val c = RuntimeEnvironment.getApplication()
+        val a = HomeAvatars.BUNDLED.first { it.id == "dk_art_sleepy" }
+        assertFalse(HomeAvatars.hqReady(c, a))
+        // पुराने वर्ज़न ने PNG डाउनलोड की थी
+        repo("avatars/" + a.id + HomeAvatars.HQ_LEGACY_SUFFIX).copyTo(File(HomeAvatars.dir(c), a.id + HomeAvatars.HQ_LEGACY_SUFFIX), overwrite = true)
+        assertTrue(HomeAvatars.hqReady(c, a))
+        assertTrue(HomeAvatars.hqFile(c, a)!!.name.endsWith(".png"))
+        assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.byId(c, a.id)!!, 2400)!!.width)
+        // नई WebP आ जाए तो वही
+        repo("avatars/" + HomeAvatars.hqName(a)).copyTo(File(HomeAvatars.dir(c), HomeAvatars.hqName(a)!!), overwrite = true)
+        assertTrue(HomeAvatars.hqFile(c, a)!!.name.endsWith(".webp"))
+        assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.byId(c, a.id)!!, 2400)!!.width)
+    }
+
+    @Test fun downloadAcceptsPngAndWebp_notHtml() {
+        assertTrue(HomeAvatars.safeFile("x_hq.webp")); assertTrue(HomeAvatars.safeFile("x.png"))
+        assertFalse(HomeAvatars.safeFile("../x.webp")); assertFalse(HomeAvatars.safeFile("x.gif"))
+        val webp = repo("avatars/dk_art_hearts_hq.webp").inputStream().use { it.readNBytes(12) }
+        assertTrue(HomeAvatars.isImage(webp)); assertFalse(HomeAvatars.isPng(webp))
+        assertFalse(HomeAvatars.isImage("<html><body>404</body>".toByteArray()))
+        assertFalse(HomeAvatars.isWebp("RIFF".toByteArray()))
     }
 
     @Test fun hqLookUsesItsOwnFraming() {
