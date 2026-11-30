@@ -91,6 +91,7 @@ object JarvisMode {
         if (t.length > 70 || t.contains("क्या ") || t.contains("कैसे") || t.contains("क्यों") || t.contains(" what ") || t.contains(" how ")) return null
         if (NOT.any { t.contains(it) }) return null
         if (NOT_JARVIS.any { t.contains(it) }) return null
+        gender(t)?.let { return it }
         val modes = at(t, MODE).filter { i -> i == 0 || t[i - 1] == ' ' }
         if (modes.isEmpty()) return call(t)
         val off = OFF.any { t.contains(" $it") }
@@ -143,6 +144,30 @@ object JarvisMode {
         return target
     }
 
+    /**
+     * 30 नवंबर 2026 (मालिक: "फीमेल कैरेक्टर से बात करते हुए 'मेल कैरेक्टर में स्विच करो' बोलूँ तो मेल में आए, आवाज़ भी मेल हो"):
+     * "मेल कैरेक्टर / male voice / लड़के की आवाज़" = JARVIS (पुरुष), "फीमेल कैरेक्टर / लड़की की आवाज़" = DK (महिला).
+     * "फीमेल" के अंदर "मेल" और "female" के अंदर "male" आता है - इसलिए फीमेल पहले देखो. "ईमेल / मेल भेजो" = email, यहाँ नहीं
+     * (कैरेक्टर/आवाज़ जैसा शब्द या "स्विच" चाहिए).
+     */
+    private val FEMALE_W = listOf("फीमेल", "फ़ीमेल", "फिमेल", "female", "लड़की", "लडकी", "महिला", "लेडी", "lady", "girl", "गर्ल")
+    private val MALE_W = listOf("मेल", "male", "लड़के", "लड़का", "लडके", "लडका", "पुरुष", "मर्द", "बॉय", "boy", "जेंट्स")
+    private val CHAR_W = listOf("कैरेक्टर", "करैक्टर", "कैरक्टर", "केरेक्टर", "character", "किरदार", "आवाज़", "आवाज", "वॉइस", "वॉयस", "वोइस",
+        "voice", "अवतार", "मोड", "mode")
+    private val SWITCH_W = listOf("स्विच", "switch", "बदल", "बना दो", "बन जाओ", "में आ", "पर आ", "पे आ", "कर दो", "करो", "चाहिए", "बोलो", "change", "चेंज")
+    internal fun gender(t: String): Boolean? {
+        val words = t.split(' ').filter { it.isNotBlank() }
+        fun has(list: List<String>) = list.any { w -> words.any { it == w } }
+        val female = has(FEMALE_W)
+        val male = !female && has(MALE_W)
+        if (!female && !male) return null
+        if (t.contains("ईमेल") || t.contains("email") || t.contains("e-mail") || t.contains("मेल भेज") || t.contains("मेल पढ़") || t.contains("मेल खोल")) return null
+        val char = CHAR_W.any { t.contains(it) }
+        val sw = SWITCH_W.any { t.contains(it) }
+        if (!sw || !(char || t.contains("स्विच") || t.contains("switch"))) return null
+        return male
+    }
+
     /** 30 नवंबर 2026 (मालिक): JARVIS में बदलते ही पहली बात हमेशा यही */
     const val GREETING = "जार्विस हाज़िर है सर। बताइए क्या करना है?"
 
@@ -177,6 +202,10 @@ object JarvisMode {
         append("- You may proactively give short, useful observations (battery low, a call/message came, the weather) when relevant - one line, never nagging.\n")
         append("- Do not end every reply with a question; ask only when you really need something (\"और कुछ, सर?\" sometimes is fine).\n")
         append("- Voice: deep, smooth, calm and measured; precise pronunciation; quiet confidence and respect.\n")
+        // 30 नवंबर 2026 (मालिक: "मेल कैरेक्टर सीधी काम की बातें करे, थोड़ा दोस्त की तरह, पर सम्मान के साथ")
+        append("- MALE CHARACTER TALK (owner's rule): talk straight and to the point about the work - what you are doing, what happened, what is next. ")
+        append("Be a little friendly, like a trusted friend who works with him (warm, easy, a small smile in the voice), but ALWAYS respectful: ")
+        append("\"सर\" / \"आप\", never \"तू\" / \"तुम\", never rude, never mocking, no slang that disrespects. No long lectures, no small talk unless he starts it.\n")
         append("- If the user says \"DK मोड ऑन करो\" / \"DK को बुलाओ\" (or turn JARVIS off), it is handled by the phone - just confirm in one line.\n")
         // 30 नवंबर 2026 (मालिक का JARVIS prompt - सबसे आख़िर = सबसे ऊपर)
         append("- OWNER'S JARVIS PROMPT (newest, wins on style): Tum Jarvis ho - ek tez, bharosemand, gambhir aur loyal tactical assistant. ")

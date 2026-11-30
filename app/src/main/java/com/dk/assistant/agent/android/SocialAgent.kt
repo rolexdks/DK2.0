@@ -23,6 +23,7 @@ import com.dk.assistant.agent.social.SocialRequest
 import com.dk.assistant.agent.social.SocialRequestParser
 import com.dk.assistant.agent.social.SocialSmart
 import com.dk.assistant.agent.social.SocialTaskRunner
+import com.dk.assistant.agent.social.StoryAsk
 import com.dk.assistant.agent.social.TaskReport
 import com.dk.assistant.agent.social.TaskStatus
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,20 @@ object SocialAgent {
         if (req.smart && !smartOn)
             return err("specialist_off", "यह काम \"सोशल पोस्ट स्पेशलिस्ट\" से होता है - Settings > सोशल मीडिया में \"सोशल पोस्ट स्पेशलिस्ट\" चालू कीजिए")
         var batch: List<SharedItem> = emptyList()
+        // 30 नवंबर 2026 (मालिक: "मोटिवेशन वाला स्टोरी डाल दो" = पहले पूछो गैलरी से या खुद लिखूँ; "लिखो" = DK खुद लिखकर लगाए)
+        val owner = DKState.ownerSaid()
+        when (StoryAsk.next(req.action == SocialAction.POST_STORY, req.storyText, owner)) {
+            StoryAsk.Next.ASK_SOURCE -> return err("ask_story_source",
+                "Nothing was picked or posted. Ask the user exactly this one line first: \"${StoryAsk.question(owner)}\" " +
+                    "If he says लिखो / खुद लिखो: write a short original text yourself and call again with story_text. If he says गैलरी से: call again with media=latest_gallery (or media_query).")
+            StoryAsk.Next.WRITE_FIRST -> return err("story_text_needed",
+                "The user asked DK to write the story text itself. Write a short, original, positive text (Hindi/Hinglish, 1-3 lines, max 200 characters) on what he asked and call again with story_text = that text. Do not use any gallery/shared photo.")
+            StoryAsk.Next.GO -> {}
+        }
+        val written = if (req.action == SocialAction.POST_STORY && req.storyText.isNotBlank()) {
+            withContext(Dispatchers.IO) { StoryCard.make(svc, req.storyText) }
+                ?: return err("story_image_failed", "DK could not make the story image from the text. Tell the user honestly and offer to use a gallery photo instead.")
+        } else null
         val fromGallery = smartOn && req.action.needsMedia && (req.mediaQuery.isNotEmpty() || req.media.trim().lowercase() == "latest_gallery")
         val wantGallery = when {
             req.platform == Platform.YOUTUBE -> true
@@ -77,7 +92,7 @@ object SocialAgent {
             else -> null
         }
         // media: सिर्फ़ जो यूज़र ने DK को share की (या स्पेशलिस्ट चालू हो और बोला हो तो गैलरी से)
-        val media = if (fromGallery) {
+        val media = if (written != null) written else if (fromGallery) {
             if (req.mediaQuery.isNotEmpty()) when (val f = withContext(Dispatchers.IO) { GalleryClip.find(svc, req.mediaQuery, wantGallery, req.mediaDays) }) {
                 is GalleryClip.Result.Found -> f.item
                 is GalleryClip.Result.Ask -> return err(f.code, f.msg)

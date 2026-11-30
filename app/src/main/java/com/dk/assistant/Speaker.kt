@@ -85,7 +85,7 @@ class Speaker(context: Context) {
         if (now - offlineShownAt > 5_000) {
             offlineShownAt = now
             try { com.dk.assistant.voice.engine.VoiceNow.played(com.dk.assistant.voice.engine.VoiceEngines.ST3_OFFLINE, "DK ऑफ़लाइन आवाज़",
-                com.dk.assistant.voice.st3.St3Store.voice(appCtx), if (offlineFirst) "टेक्स्ट चैट" else "Gemini की आवाज़ नहीं चली") } catch (e: Exception) { Quiet.note(e) }
+                com.dk.assistant.voice.st3.St3Store.talkVoice(appCtx), if (offlineFirst) "टेक्स्ट चैट" else "Gemini की आवाज़ नहीं चली") } catch (e: Exception) { Quiet.note(e) }
         }
         return com.dk.assistant.voice.st3.OfflineVoice.say(appCtx, text, voiceAttrs().usage)
     }

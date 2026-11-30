@@ -47,6 +47,14 @@ class AgentRunner(
      * (Gemini TTS नहीं) - [Speaker.offlineFirst]. मॉडल डाउनलोड न हो = पहले जैसा.
      */
     fun run(command: String, speak: Boolean = true, note: String = "", typed: Boolean = false): Job {
+        // 30 नवंबर 2026 (मालिक: "डीके, सब काम रोक दो" = जो भी चल रहा है फटाक से बंद, island में "रोक दिया गया")
+        if (StopAll.match(command)) {
+            StopAll.now(svc, "बिना Live: ${command.take(24)}")
+            silent = !speak
+            val sj = scope.launch { try { say(StopAll.SAY) } finally { DKState.set(Mode.IDLE) } }
+            job = sj
+            return sj
+        }
         job?.cancel()
         silent = !speak
         speaker.offlineFirst = typed && speak
@@ -508,6 +516,8 @@ class AgentRunner(
         if (cartGoal) feedback += "\nCART RULE: Before tapping Add to cart, check the open product matches the user's request " +
             "(name, size/variant, price limit). If unsure, use ask. Say it was added ONLY if the screen shows a confirmation " +
             "(e.g. 'Added to cart', 'Go to cart'). Never tap Buy now / Place order / Pay."
+        // 30 नवंबर 2026 (मालिक): वेबसाइट / प्ले स्टोर खोलने के बाद का असली काम (डाउनलोड, इंस्टॉल + ओपन, लॉग इन) कदम दर कदम
+        SiteWork.hint(goal)?.let { feedback += "\n" + it }
         var wantShot = false
         var shotWarned = false
         // Normal baatcheet ho to screen padhe bina seedha jawab = bahut tez
@@ -556,7 +566,7 @@ class AgentRunner(
             val handled = com.dk.assistant.tools.ToolAgent(svc, { say(it) }) { q ->
                 say(q); DKState.set(Mode.LISTENING)
                 svc.hearForAgent()?.also { DKState.user(it); DKState.set(Mode.WORKING) }
-            }.run(goal)
+            }.run(SiteWork.hint(goal)?.let { "$goal\n\n$it" } ?: goal)
             if (handled) return
         }
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
