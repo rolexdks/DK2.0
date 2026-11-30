@@ -176,7 +176,13 @@ class ChatActivity : AppCompatActivity() {
         DKState.replyLive(if (r.mode == YtBrief.Mode.SUMMARY) "वीडियो देख रही हूँ, समरी बना रही हूँ…" else "वीडियो का पूरा टेक्स्ट निकाल रही हूँ…")
         val (title, channel) = kotlinx.coroutines.withContext(io) { YtBrief.meta(r) }
         val cap = if (r.mode == YtBrief.Mode.TEXT) kotlinx.coroutines.withContext(io) { YtBrief.captions(r) } else null
-        val out = if (cap != null) cap to 1 else {
+        if (r.mode == YtBrief.Mode.TEXT) YtBrief.blockedFor(r.id)?.let { DKState.replyFailed(it); return }
+        val spk = if (cap == null) null else {
+            DKState.replyLive("टेक्स्ट मिल गया, अब देख रही हूँ किसने क्या बोला…")
+            val m0 = com.dk.assistant.dkai.SelectedModel.geminiOrder(this, "YouTube वीडियो समरी", GeminiModels.CODER_CHAIN.take(4))
+            kotlinx.coroutines.withContext(io) { YtBrief.speakers(Prefs.liveGeminiKeys(this@ChatActivity), m0, r, cap) }
+        }
+        val out = if (cap != null) (spk ?: ((YtBrief.NO_SPEAKERS + cap) to 1)) else {
             val keys = Prefs.liveGeminiKeys(this)
             if (keys.isEmpty()) { DKState.replyFailed("YouTube वीडियो की समरी / टेक्स्ट के लिए Gemini की API key चाहिए। सेटिंग्स में Gemini key डाल दीजिए।"); return }
             val models = com.dk.assistant.dkai.SelectedModel.geminiOrder(this, "YouTube वीडियो समरी", GeminiModels.CODER_CHAIN.take(4))
@@ -205,6 +211,7 @@ class ChatActivity : AppCompatActivity() {
         localJob = lifecycleScope.launch {
             try {
                 // 30 नवंबर 2026 (मालिक): Accessibility बंद हो तब भी चैट में YouTube लिंक = समरी / पूरा टेक्स्ट
+                YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(this@ChatActivity, "yt_link_mode", "text"))
                 YtBrief.request(t)?.let { ytChat(it); return@launch }
                 LocalBrain.instant(this@ChatActivity, t)?.let { DKState.reply(it); return@launch }
                 // 15 नवंबर 2026 (मालिक): बिना नेट = DK का अपना दिमाग तुरंत (AI का इंतज़ार / गलती नहीं); पहले पूछा पक्का सवाल = अपना जवाब
@@ -343,6 +350,17 @@ class ChatActivity : AppCompatActivity() {
             if (img != null) {
                 inline.drop(); list.addView(screen.imageCard(m, img.first, img.second, idx == msgs.lastIndex)); inline.keepLast(); continue
             }
+            // 30 नवंबर 2026 (मालिक): लंबा जवाब = चैट में पूरा नहीं - डॉक / फ़ाइल वाला कार्ड ([LongTextCard]); पहले से बताया = सीधे वही
+            if (m.role == "d" && LongText.isLong(m.text)) {
+                inline.drop()
+                list.addView(LongTextCard.build(this, m.text, (resources.displayMetrics.widthPixels * 0.86).toInt()),
+                    LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.START; topMargin = (8 * dp).toInt() })
+                inline.keepLast()
+                val ask = msgs.subList(0, idx).lastOrNull { it.role == "u" }?.text.orEmpty()
+                LongTextCard.autoAct(this, m.text, m.time, ask)
+                scroll.post { scroll.smoothScrollTo(0, list.height) }
+                continue
+            }
             // DK का जवाब = उसी बुलबुले में जहाँ तरंग चल रही थी (नया बुलबुला नहीं)
             // 13 नवंबर 2026: जिस वाक्य को स्रोत मिला उसके अंत में छोटे चिप (github, wikipedia…) - टैप = पूरा link
             val shown: CharSequence = if (m.role == "d") GroundView.decorate(this, m.text, m.g, 0xFFFFFFFF.toInt()) else m.text
@@ -358,7 +376,7 @@ class ChatActivity : AppCompatActivity() {
         }
         // jawab ban raha hai -> wahi tukde turant dikhao (poora hone ka intezaar nahi)
         val live = DKState.liveReply
-        if (live.isNotBlank()) inline.live(live)
+        if (live.isNotBlank()) inline.live(if (LongText.isLong(live)) LongText.preview(live) + "\n\n" + UiLang.s("(लंबा टेक्स्ट बन रहा है - पूरा होते ही डॉक / फ़ाइल में मिलेगा)") else live)
         else showTyping(needTyping())
     }
 

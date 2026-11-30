@@ -359,6 +359,13 @@ class ComputerActivity : AppCompatActivity() {
         while (shown < lines.size) {
             val l = lines[shown]; shown++
             // जवाब/गलती = उसी बुलबुले में जहाँ तरंग चल रही थी (links भी छूने लायक)
+            // 30 नवंबर 2026 (मालिक): लंबा जवाब = डॉक / फ़ाइल वाला कार्ड
+            if (l.role == "d" && LongText.isLong(l.text)) {
+                inline.drop()
+                list.addView(LongTextCard.build(this, l.text, (resources.displayMetrics.widthPixels * 0.86).toInt()),
+                    LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.START; topMargin = (8 * dp).toInt() })
+                inline.keepLast(); continue
+            }
             if (l.role == "d" || l.role == "e") {
                 val b = inline.answer(l.text, if (l.role == "e") 0xFFFFB4B4.toInt() else 0xFFFFFFFF.toInt())
                 if (b != null) {
