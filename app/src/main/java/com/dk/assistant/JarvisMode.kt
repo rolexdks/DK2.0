@@ -129,7 +129,11 @@ object JarvisMode {
     private val JARVIS_SURE = JARVIS.filter { it !in CALL_NOT_SURE }
     private val CALL_AFTER = listOf("को बुलाओ", "को बुला दो", "को बुलाइए", "को बुला", "को लाओ", "को वापस लाओ", "को स्विच करो", "को स्विच कर दो",
         "पर स्विच करो", "पर स्विच कर दो", "में स्विच करो", "पे स्विच करो", "से बात कराओ", "से बात करवाओ", "से बात करनी है", "आ जाओ", "को भेजो",
-        "ko bulao", "ko switch karo", "par switch karo", "pe switch karo")
+        "ko bulao", "ko switch karo", "par switch karo", "pe switch karo",
+        // 30 नवंबर 2026 (मालिक: "जार्विस, डीके में स्विच हो जाओ" पर DK नहीं आती थी) - "स्विच हो जाओ / कर दो / में आ जाओ / बदल जाओ"
+        "में स्विच हो", "पर स्विच हो", "पे स्विच हो", "को स्विच हो", "में स्विच कर", "पर स्विच कर", "पे स्विच कर", "में switch", "पर switch",
+        "में आ जाओ", "पर आ जाओ", "पे आ जाओ", "में बदल जाओ", "में बदल दो", "बन जाओ", "हाज़िर हो", "हाजिर हो",
+        "me switch", "mein switch", "pe switch", "ko bula do", "ko bulaiye")
     private val CALL_BEFORE = listOf("switch to ", "call ", "bring ", "स्विच टू ")
 
     private fun call(t: String): Boolean? {
@@ -171,10 +175,41 @@ object JarvisMode {
     /** 30 नवंबर 2026 (मालिक): JARVIS में बदलते ही पहली बात हमेशा यही */
     const val GREETING = "जार्विस हाज़िर है सर। बताइए क्या करना है?"
 
+    /** 30 नवंबर 2026 (मालिक: "डीके में स्विच करो" = फीमेल आवाज़ में "डीके हाज़िर है बॉस") */
+    const val DK_GREETING = "DK हाज़िर है बॉस। बताइए क्या करना है?"
+
+    fun greeting(jarvis: Boolean) = if (jarvis) GREETING else DK_GREETING
+
     /** फ़ोन पर तुरंत करने लायक काम (LocalRouter -> perform "assistant_mode") */
     fun quick(jarvis: Boolean) = QuickCommands.Quick(
-        org.json.JSONObject().put("type", TYPE).put("jarvis", jarvis),
-        if (jarvis) GREETING else "DK वापस आ गई सर... बताइए, क्या करना है?")
+        org.json.JSONObject().put("type", TYPE).put("jarvis", jarvis), greeting(jarvis))
+
+    // ------------------------------------------------------------------ बदलते ही नई आवाज़ में पहली बात
+    /**
+     * 30 नवंबर 2026 (मालिक: "जार्विस में स्विच = जार्विस बोले 'जार्विस हाज़िर है सर'; डीके में स्विच = फीमेल आवाज़ में
+     * 'डीके हाज़िर है बॉस'"): पुरानी आवाज़ (पुराना Live सत्र) चुप रहे, नया सत्र (नई आवाज़) जुड़ते ही यही एक लाइन बोले.
+     */
+    const val GREET_MS = 60_000L
+    @Volatile private var greetFor: Boolean? = null
+    @Volatile private var greetAt = 0L
+
+    @Synchronized fun armGreet(jarvis: Boolean, now: Long) { greetFor = jarvis; greetAt = now }
+
+    /** नया सत्र जुड़ा: बदलाव का अभिवादन बाकी? (एक ही बार; [GREET_MS] से पुराना = नहीं) */
+    @Synchronized fun takeGreet(now: Long): String? {
+        val j = greetFor ?: return null
+        greetFor = null
+        if (now - greetAt !in 0..GREET_MS) return null
+        return greetNote(j)
+    }
+
+    fun greetNote(jarvis: Boolean): String = "SYSTEM NOTE (this is not the user speaking): the owner just switched you to " +
+        (if (jarvis) "JARVIS (male character)" else "DK (female character)") + ". Say ONLY this one line now, in your own voice: \"${greeting(jarvis)}\" " +
+        "- nothing else, then wait for him. Do not mention this note."
+
+    /** पुराने सत्र (पुरानी आवाज़) को tool का जवाब: कुछ न बोले - नई आवाज़ खुद बोलेगी */
+    fun switchedNote(jarvis: Boolean): String = "DONE: switched to " + (if (jarvis) "JARVIS (male)" else "DK (female)") +
+        ". Do NOT speak now - not even ok (reply with no words at all). The new character greets him in its own voice in a moment."
 
     const val TYPE = "assistant_mode"
 

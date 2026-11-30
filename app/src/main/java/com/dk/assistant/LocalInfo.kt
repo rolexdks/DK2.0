@@ -157,10 +157,13 @@ object LocalInfo {
         val spots = async { nearby(l.latitude, l.longitude) }
         val shops = async { shops(l.latitude, l.longitude) }
         val w = async { weather(l.latitude, l.longitude) }
+        // 30 नवंबर 2026 (मालिक: "आसपास 10-15 मीटर में क्या है"): 40 m के अंदर की हर नाम वाली चीज़, मीटर + दिशा के साथ
+        val here = async { hereList(l.latitude, l.longitude) }
         val ad = addr.await(); val sp = spots.await()
         val acc = if (l.hasAccuracy()) l.accuracy.toInt() else -1
-        DKLog.d("ताज़ा जगह: ${ad.text().ifBlank { "नाम नहीं मिला" }} (±$acc m) | आसपास ${sp.size}")
-        NearbyPlaces.toolText(ad, sp, w.await(), acc, shops.await(), precise(c))
+        val hr = here.await()
+        DKLog.d("ताज़ा जगह: ${ad.text().ifBlank { "नाम नहीं मिला" }} (±$acc m) | आसपास ${sp.size} | ठीक यहीं ${hr.size}")
+        NearbyPlaces.toolText(ad, sp, w.await(), acc, shops.await(), precise(c), NearbyPlaces.hereText(hr, l.latitude, l.longitude))
     }
 
     /** Android 12+: "Approximate" वाली इजाज़त = सिर्फ़ ~2 km तक सही */
@@ -197,6 +200,16 @@ object LocalInfo {
             }
         } finally { listeners.forEach { try { lm.removeUpdates(it) } catch (e: Exception) { Quiet.note(e) } } }
         return best
+    }
+
+    /** 30 नवंबर 2026: "ठीक यहीं" (~40 m) की हर नाम वाली चीज़ */
+    suspend fun hereList(lat: Double, lon: Double): List<NearbyPlaces.Near> = withContext(Dispatchers.IO) {
+        try {
+            val body = okhttp3.FormBody.Builder().add("data", NearbyPlaces.hereQuery(lat, lon)).build()
+            http.newCall(Request.Builder().url(NearbyPlaces.OVERPASS).header("User-Agent", NearbyPlaces.UA).post(body).build()).execute().use { r ->
+                if (r.isSuccessful) NearbyPlaces.parseHere(r.body?.string() ?: "", lat, lon) else emptyList()
+            }
+        } catch (e: Exception) { runCatching { DKLog.d("ठीक यहीं की जगहें नहीं मिलीं: ${e.message}") }; emptyList() }
     }
 
     /** "बाजू की दुकानें" (~250 m, कोई भी नाम वाली दुकान) */

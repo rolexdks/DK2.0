@@ -78,7 +78,11 @@ sealed class PlanStep {
     data class AdvanceUntil(val tap: TargetSpec, val until: TargetSpec, val max: Int = 3, override val optional: Boolean = false, override val name: String = "advance") : PlanStep()
     /** वापस न होने वाला आख़िरी टैप - पहले "हाँ" */
     data class Final(val spec: TargetSpec, val successWords: List<String>, val goneSpec: TargetSpec, val requireBoth: Boolean = false,
-                     override val optional: Boolean = false, override val name: String = spec.name) : PlanStep()
+                     override val optional: Boolean = false, override val name: String = spec.name,
+                     /** 30 नवंबर 2026 (मालिक: "स्टेटस में आख़िरी भेजें नहीं दबता"): पक्का नाम न मिले तो ढीला मेल (नीचे वाला "भेज…" बटन) */
+                     val alt: TargetSpec? = null,
+                     /** स्क्रीन देखकर (screenshot) ढूँढने के लिए बटन का वर्णन - खाली = नहीं */
+                     val see: String = "") : PlanStep()
     data class Read(val maxLines: Int = 20, override val optional: Boolean = false, override val name: String = "read") : PlanStep()
     /**
      * 16 नवंबर 2026 (गाना / टैग): हो जाए तो अच्छा - न हो तो पोस्ट नहीं रुकती, पर आख़िरी सवाल और नतीजे में साफ़ बताया जाता है (warn).
@@ -316,5 +320,9 @@ object Selectors {
     val WA_MY_STATUS = TargetSpec(listOf("my status", "मेरा स्टेटस", "my status update"), emptyList(), exact = true, name = "My status")
     val WA_CAPTION = TargetSpec(listOf("add a caption", "add a caption…", "caption", "कैप्शन जोड़ें", "कैप्शन"), listOf("caption"), editable = true, name = "caption")
     val WA_STATUS_DONE = listOf("my status", "मेरा स्टेटस", "sending", "भेजा जा रहा")
+    /** 30 नवंबर 2026: WhatsApp के नए डिज़ाइन में भेजने वाला गोल हरा बटन - नाम/ID अलग हो सकते हैं, स्क्रीन के निचले हिस्से में */
+    val WA_SEND_LOOSE = TargetSpec(listOf("send", "भेज"), listOf("send", "send_media_btn", "send_btn", "send_button", "fab", "conversation_send", "media_send"),
+        exact = false, bottomFraction = 0.55f, name = "Send")
+    const val WA_SEND_SEE = "the green round SEND button (paper-plane / arrow icon) at the bottom-right that posts this WhatsApp status / sends this media"
     val WA_DIALOG_OK = TargetSpec(listOf("ok", "mute", "ठीक है", "म्यूट करें"), listOf("button1", "ok"), exact = true, clickableOnly = true, name = "OK")
 }

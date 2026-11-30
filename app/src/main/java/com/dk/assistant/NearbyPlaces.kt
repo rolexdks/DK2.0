@@ -117,12 +117,94 @@ object NearbyPlaces {
         else -> String.format(Locale.US, "%.1f किलोमीटर", m / 1000.0)
     }
 
+    // ---------- 30 नवंबर 2026 (मालिक: "एग्ज़ैक्ट कहाँ हूँ = लाइव देखकर; आसपास 10-15 मीटर में क्या है, किलोमीटर वाला नहीं") ----------
+
+    /** "ठीक यहीं" का दायरा (मीटर) - इसके अंदर की हर नाम वाली चीज़ (दुकान, इमारत, दफ़्तर, मंदिर…) */
+    const val HERE_RADIUS_M = 40
+
+    /** सबसे पास की चीज़: दूरी मीटर में + किस दिशा में */
+    data class Near(val name: String, val kind: String, val distM: Int, val dir: String)
+
+    /** Overpass: [HERE_RADIUS_M] में कोई भी नाम वाली चीज़ */
+    fun hereQuery(lat: Double, lon: Double, radius: Int = HERE_RADIUS_M): String =
+        String.format(Locale.US, "[out:json][timeout:8];nwr(around:%d,%.6f,%.6f)[\"name\"];out center 40;", radius, lat, lon)
+
+    /** दिशा (मैं -> वह चीज़): उत्तर / उत्तर-पूर्व / पूर्व … */
+    fun direction(lat1: Double, lon1: Double, lat2: Double, lon2: Double): String {
+        val y = Math.sin(Math.toRadians(lon2 - lon1)) * Math.cos(Math.toRadians(lat2))
+        val x = Math.cos(Math.toRadians(lat1)) * Math.sin(Math.toRadians(lat2)) - Math.sin(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.cos(Math.toRadians(lon2 - lon1))
+        val deg = (Math.toDegrees(Math.atan2(y, x)) + 360) % 360
+        val names = listOf("उत्तर", "उत्तर-पूर्व", "पूर्व", "दक्षिण-पूर्व", "दक्षिण", "दक्षिण-पश्चिम", "पश्चिम", "उत्तर-पश्चिम")
+        return names[((deg + 22.5) / 45).toInt() % 8]
+    }
+
+    /** पास की दूरी ठीक-ठीक: "5 मीटर के अंदर" / "करीब 15 मीटर" (5 के पैमाने पर) */
+    fun meters(m: Int): String = when {
+        m < 5 -> "5 मीटर के अंदर (ठीक यहीं)"
+        m < 1000 -> "करीब ${((m + 2) / 5) * 5} मीटर"
+        else -> String.format(Locale.US, "करीब %.1f किलोमीटर", m / 1000.0)
+    }
+
+    /** OSM tags -> हिंदी किस्म (दुकान / इमारत / दफ़्तर …) */
+    private fun kindOf(t: JSONObject): String {
+        val shop = t.optString("shop")
+        if (shop.isNotBlank()) return label("shop=$shop")
+        for (k in listOf("amenity", "tourism", "leisure", "railway", "highway", "office", "craft", "building", "landuse", "historic")) {
+            val v = t.optString(k)
+            if (v.isBlank()) continue
+            val known = KINDS["$k=$v"] ?: EXTRA["$k=$v"]
+            if (known != null) return known
+            return when (k) {
+                "office" -> "दफ़्तर"
+                "craft" -> "कारीगर की दुकान"
+                "building" -> if (v == "yes") "इमारत" else "इमारत ($v)"
+                "highway" -> if (v == "bus_stop") "बस स्टॉप" else "सड़क"
+                else -> v.replace('_', ' ')
+            }
+        }
+        return "जगह"
+    }
+
+    /** Overpass का "ठीक यहीं" वाला जवाब -> नज़दीक से दूर, [max] तक (सड़क का नाम अलग से पता में आता है - यहाँ नहीं) */
+    fun parseHere(json: String, lat: Double, lon: Double, max: Int = 6): List<Near> {
+        val arr = try { JSONObject(json).optJSONArray("elements") } catch (_: Exception) { null } ?: return emptyList()
+        val all = ArrayList<Near>()
+        for (i in 0 until arr.length()) {
+            val e = arr.optJSONObject(i) ?: continue
+            val t = e.optJSONObject("tags") ?: continue
+            val name = t.optString("name:hi").ifBlank { t.optString("name") }.trim()
+            if (name.isBlank()) continue
+            val hw = t.optString("highway")
+            if (hw.isNotBlank() && hw != "bus_stop") continue          // सड़कें नहीं
+            val c = e.optJSONObject("center")
+            val la = if (e.has("lat")) e.optDouble("lat") else c?.optDouble("lat") ?: continue
+            val lo = if (e.has("lon")) e.optDouble("lon") else c?.optDouble("lon") ?: continue
+            if (la.isNaN() || lo.isNaN()) continue
+            all.add(Near(name, kindOf(t), distM(lat, lon, la, lo), direction(lat, lon, la, lo)))
+        }
+        val seen = HashSet<String>()
+        return all.sortedBy { it.distM }.filter { seen.add(it.name.lowercase()) }.take(max)
+    }
+
+    /** "ठीक यहीं" वाली लाइन (toolText के लिए) */
+    fun hereText(here: List<Near>, lat: Double = Double.NaN, lon: Double = Double.NaN): String = buildString {
+        if (!lat.isNaN() && !lon.isNaN()) append(String.format(Locale.US, "Exact GPS point: %.6f, %.6f. ", lat, lon))
+        if (here.isNotEmpty()) {
+            append("RIGHT WHERE HE STANDS (within $HERE_RADIUS_M m, exact meters + direction): ")
+            append(here.joinToString("; ") { "${it.name} (${it.kind}, ${meters(it.distM)}, ${it.dir} की तरफ़)" }).append(". ")
+            append("If he asked where EXACTLY he is or what is right next to him, say the exact spot/house + street first, then these closest things with their meters ")
+            append("(like \"सर, आप ... पर हैं - आपके ${here[0].dir} की तरफ़ ${meters(here[0].distM)} पर ${here[0].name} है\"). Far places only if he asks. ")
+        }
+    }
+
     /** Live tool का जवाब (Gemini इसे छोटे इंसानी वाक्यों में बोले) */
-    fun toolText(addr: Addr, spots: List<Spot>, weather: String?, accM: Int = -1, shops: List<Spot> = emptyList(), precise: Boolean = true): String = buildString {
+    fun toolText(addr: Addr, spots: List<Spot>, weather: String?, accM: Int = -1, shops: List<Spot> = emptyList(), precise: Boolean = true,
+                 here: String = ""): String = buildString {
         append("FRESH current location (checked just now). ")
         append("Place: ").append(addr.text().ifBlank { "area name not found" }).append(". ")
         if (addr.street.isNotBlank()) append("Street/road: ${addr.street}. ")
         exactText(addr, accM, precise).takeIf { it.isNotBlank() }?.let { append(it) }
+        if (here.isNotBlank()) append(here)
         if (shops.isNotEmpty()) append("Shops right next to him: ").append(shops.joinToString("; ") { "${it.name} (${it.kind}, ${distText(it.distM)})" }).append(". ")
         if (spots.isEmpty()) append("Nearby places: none found in the map data. ")
         else append("Nearby: ").append(spots.joinToString("; ") { "${it.name} (${it.kind}, ${distText(it.distM)})" }).append(". ")

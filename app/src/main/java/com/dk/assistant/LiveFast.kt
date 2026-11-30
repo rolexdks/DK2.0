@@ -62,6 +62,8 @@ object LiveFast {
     fun quickResult(q: QuickCommands.Quick, r: String, already: Boolean): String {
         val type = q.action.optString("type")
         val what = q.ack.ifBlank { describe(q.action) }
+        // 30 नवंबर 2026 (मालिक): JARVIS ⇄ DK बदला = पुरानी आवाज़ चुप, नई आवाज़ खुद "… हाज़िर है" बोलेगी
+        if (type == JarvisMode.TYPE && ok(type, r)) return JarvisMode.switchedNote(q.action.optBoolean("jarvis", true))
         val said = LocalRouter.userText(r)
         // v3.33: user से पूछना है (कई कॉन्टैक्ट / कई ऐप) - Gemini वही सवाल पूछे, खुद कुछ न करे
         // v4.1: SMS भेजने से पहले पूछा - "हाँ" पर फ़ोन ख़ुद भेजेगा (Gemini कुछ और न करे)

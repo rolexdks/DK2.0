@@ -1,5 +1,6 @@
 package com.dk.assistant.agent.social
 
+import com.dk.assistant.agent.core.ActionMethod
 import com.dk.assistant.agent.core.ActionResult
 import com.dk.assistant.agent.core.Blocker
 import com.dk.assistant.agent.core.BlockerDetector
@@ -8,6 +9,7 @@ import com.dk.assistant.agent.core.DriverResult
 import com.dk.assistant.agent.core.Expectation
 import com.dk.assistant.agent.core.FailureReason
 import com.dk.assistant.agent.core.ScreenDriver
+import com.dk.assistant.agent.core.TargetResolver
 import com.dk.assistant.agent.core.TaskStateMachine
 import com.dk.assistant.agent.core.UiActionExecutor
 import kotlinx.coroutines.channels.Channel
@@ -27,6 +29,11 @@ class SocialTaskRunner(
     private val userWaitMs: Long = 180_000,
     private val pollMs: Long = 500,
     private val settleMs: Long = 700,
+    /**
+     * 30 नवंबर 2026 (मालिक: "काम करते समय स्क्रीन देखता रहे - कौन-सा बटन कहाँ है, देखकर दबाए"): बटन नाम/ID से न मिले तो
+     * screenshot देखकर उसकी जगह (x, y स्क्रीन pixels) - null = देख नहीं सकते / नहीं मिला. (स्क्रीन देखना चालू हो तभी - SocialAgent)
+     */
+    private val seek: (suspend (String) -> Pair<Int, Int>?)? = null,
 ) {
     enum class Control { CONFIRM, CANCEL, RESUME }
 
@@ -228,10 +235,26 @@ class SocialTaskRunner(
         }
     }
 
+    /** आख़िरी बटन कहाँ है: पक्का नाम/ID > ढीला मेल ([PlanStep.Final.alt]) > स्क्रीन देखकर ([seek]) */
+    private sealed class Where {
+        object Exact : Where()
+        object Loose : Where()
+        data class Seen(val x: Int, val y: Int) : Where()
+    }
+
+    private suspend fun where(step: PlanStep.Final, waits: Int): Where? {
+        if (exec.find(step.spec, 0, waits) != null) return Where.Exact
+        step.alt?.let { if (exec.find(it, 0, 1) != null) return Where.Loose }
+        if (step.see.isBlank() || seek == null) return null
+        val o = driver.capture() ?: return null
+        if (!(o.pkg == task.platform.pkg || o.pkg.startsWith(task.platform.pkg))) return null      // दूसरा ऐप सामने = नहीं दबाना
+        return seek.invoke(step.see)?.let { (x, y) -> Where.Seen(x, y) }
+    }
+
     /** आख़िरी, वापस न होने वाला टैप */
     private suspend fun final(step: PlanStep.Final): TaskReport {
-        val found = exec.find(step.spec, 0, 3)
-        if (found == null) {
+        val at0 = where(step, 3)
+        if (at0 == null) {
             driver.capture()?.let { o -> BlockerDetector.detect(o)?.let { b -> return fail("${b.hi} - काम रोक दिया") } }
             return fail("\"${step.name}\" बटन नहीं मिला - कुछ पोस्ट/भेजा नहीं गया")
         }
@@ -258,17 +281,30 @@ class SocialTaskRunner(
         askedAt = 0L
         if (!yes) return cancel("\"हाँ\" नहीं मिला - कुछ पोस्ट/भेजा नहीं गया")
         sm.go(ExecPhase.OBSERVING); sm.go(ExecPhase.RESOLVING_TARGET); sm.go(ExecPhase.VALIDATING_TARGET)
-        // हाँ मिलने तक स्क्रीन बदल गई? तो दबाओ मत
-        if (exec.find(step.spec, 0, 1) == null) return fail("स्क्रीन बदल गई, इसलिए \"${step.name}\" नहीं दबाया - कुछ पोस्ट/भेजा नहीं गया")
+        // हाँ मिलने तक स्क्रीन बदल गई? तो दबाओ मत (दोबारा देखो - बटन अब भी वहीं हो तभी)
+        val at = where(step, 1) ?: return fail("स्क्रीन बदल गई, इसलिए \"${step.name}\" नहीं दबाया - कुछ पोस्ट/भेजा नहीं गया")
         sm.go(ExecPhase.EXECUTING_ACTION)
         val words = step.successWords.filter { it.isNotBlank() }
-        val gone = Expectation.TargetGone(step.goneSpec)
+        val goneSpec = if (at == Where.Loose && step.alt != null) step.alt else step.goneSpec
+        val gone = Expectation.TargetGone(goneSpec)
         val want = when {
+            at is Where.Seen -> null      // नीचे: स्क्रीन बदली = दबा
             words.isEmpty() -> gone
             step.requireBoth -> Expectation.Both(Expectation.TextAppears(words), gone)
             else -> Expectation.Either(Expectation.TextAppears(words), gone)
         }
-        return when (val r = exec.tap(step.spec, want)) {
+        var r: ActionResult = when (at) {
+            Where.Exact -> exec.tap(step.spec, want!!)
+            Where.Loose -> exec.tap(step.alt!!, want!!)
+            is Where.Seen -> tapSeen(at.x, at.y)
+        }
+        // 30 नवंबर 2026 (मालिक: "स्टेटस में आख़िरी भेजें नहीं दबता"): दबाया पर कुछ नहीं हुआ और बटन अब भी वहीं = एक बार
+        // सीधे उसकी जगह पर उँगली जैसा टैप; फिर भी नहीं = स्क्रीन देखकर. (बटन गायब = भेज चुका - दोबारा कभी नहीं दबाते)
+        if ((step.alt != null || step.see.isNotBlank()) && r is ActionResult.Failed && (r.reason == FailureReason.NOT_VERIFIED || r.reason == FailureReason.ACTION_FAILED || r.reason == FailureReason.TARGET_NOT_FOUND)) {
+            val again = retryTap(step, want, at is Where.Seen)
+            if (again != null) r = again
+        }
+        return when (r) {
             is ActionResult.Success -> {
                 sm.go(ExecPhase.VERIFYING)
                 val sure = step.requireBoth || (words.isNotEmpty() && r.obs?.hasText(*words.toTypedArray()) == true)
@@ -282,6 +318,37 @@ class SocialTaskRunner(
             } else fail("\"${step.name}\" नहीं दब पाया - कुछ पोस्ट/भेजा नहीं गया")
             is ActionResult.Blocked -> fail("${r.blocker.hi} - काम रोक दिया")
         }
+    }
+
+    /** स्क्रीन देखकर मिली जगह पर टैप; स्क्रीन बदली = दबा */
+    private suspend fun tapSeen(x: Int, y: Int): ActionResult {
+        val before = driver.capture() ?: return ActionResult.Failed(FailureReason.NO_SCREEN)
+        if (driver.tapAt(x, y) != DriverResult.OK) return ActionResult.Failed(FailureReason.ACTION_FAILED)
+        return exec.verify(Expectation.ScreenChanged(Expectation.signature(before)), ActionMethod.GESTURE_ON_ELEMENT_BOUNDS)
+    }
+
+    /** पहला टैप बेअसर: बटन अब भी दिख रहा हो तभी दूसरा तरीका (उँगली जैसा टैप, फिर स्क्रीन देखकर). null = दोबारा नहीं दबाया */
+    private suspend fun retryTap(step: PlanStep.Final, want: Expectation?, seenOnly: Boolean): ActionResult? {
+        driver.pause(1500)      // धीमा भेजना पूरा होने दो - बटन गायब हो गया तो दोबारा नहीं दबाते (दो बार स्टेटस नहीं)
+        val o = driver.capture() ?: return null
+        BlockerDetector.detect(o)?.let { return ActionResult.Blocked(it) }
+        if (!(o.pkg == task.platform.pkg || o.pkg.startsWith(task.platform.pkg))) return null
+        val el = TargetResolver.resolve(o, step.spec) ?: step.alt?.let { TargetResolver.resolve(o, it) }
+        // नाम/ID वाला बटन अब नहीं दिखता = शायद भेज चुका -> दोबारा कुछ नहीं दबाते
+        // (सिर्फ़ स्क्रीन देखकर मिला बटन [Where.Seen] - तब नाम/ID कभी नहीं था, फिर से देखकर)
+        if (el == null && !seenOnly) return null
+        if (el != null) {
+            if (driver.tapAt(el.bounds.centerX, el.bounds.centerY) != DriverResult.OK) return null
+            val w = want ?: Expectation.ScreenChanged(Expectation.signature(o))
+            val r = exec.verify(w, ActionMethod.GESTURE_ON_ELEMENT_BOUNDS)
+            if (r is ActionResult.Success || seek == null || step.see.isBlank()) return r
+            // अब भी वही स्क्रीन, बटन वहीं = स्क्रीन देखकर
+            val o2 = driver.capture() ?: return r
+            val still = TargetResolver.resolve(o2, step.spec) ?: step.alt?.let { TargetResolver.resolve(o2, it) }
+            if (still == null) return r
+        } else if (seek == null || step.see.isBlank()) return null
+        val p = seek.invoke(step.see) ?: return null
+        return tapSeen(p.first, p.second)
     }
 
     /** true = आगे बढ़ो, false = रद्द, null = समय खत्म */
