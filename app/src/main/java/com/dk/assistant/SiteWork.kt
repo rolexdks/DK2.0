@@ -12,7 +12,7 @@ package com.dk.assistant
  * Android import नहीं -> JVM test.
  */
 object SiteWork {
-    enum class Kind { DOWNLOAD, INSTALL, LOGIN, TAP, FORM }
+    enum class Kind { DOWNLOAD, INSTALL, LOGIN, TAP, FORM, APK }
 
     private val DOWNLOAD = listOf("डाउनलोड", "डॉउनलोड", "download", "downlod", "dawnload", "सेव कर लो", "save कर")
     private val INSTALL = listOf("इंस्टॉल", "इंस्टाल", "इनस्टॉल", "इन्स्टॉल", "install", "instal", "इंस्टॉलेशन")
@@ -26,12 +26,20 @@ object SiteWork {
 
     private fun has(t: String, w: List<String>) = w.any { t.contains(it) }
 
+    /** 30 नवंबर 2026 (मालिक: "Chrome खोलो, X का APK डाउनलोड करो - ऑफ़िशियल वेबसाइट से, डाउनलोड हुआ या नहीं देखो, बताओ, इंस्टॉल करो") */
+    private val APK = listOf("apk", "एपीके", "ए पी के", "ऐपीके", "एपिके", "a p k")
+    fun apk(raw: String): Boolean = has(raw.lowercase(), APK)
+    /** APK के साथ "इंस्टॉल" भी कहा? */
+    fun apkInstall(raw: String): Boolean = apk(raw) && has(raw.lowercase(), INSTALL)
+
     /** pure: बात में खोलने के बाद कौन-कौन से असली काम हैं */
     fun kinds(raw: String): Set<Kind> {
         val t = raw.lowercase()
         val out = linkedSetOf<Kind>()
-        if (has(t, INSTALL)) out += Kind.INSTALL
-        if (has(t, DOWNLOAD)) out += if (playStore(t) || has(t, listOf(" ऐप", " app", "एप "))) Kind.INSTALL else Kind.DOWNLOAD
+        // APK = वेबसाइट से फ़ाइल (प्ले स्टोर नहीं) - "APK डाउनलोड करके इंस्टॉल" भी प्ले स्टोर वाला INSTALL नहीं
+        if (apk(t) && (has(t, DOWNLOAD) || has(t, INSTALL) || t.contains("चाहिए") || t.contains("दो"))) out += Kind.APK
+        if (has(t, INSTALL) && Kind.APK !in out) out += Kind.INSTALL
+        if (has(t, DOWNLOAD) && Kind.APK !in out) out += if (playStore(t) || has(t, listOf(" ऐप", " app", "एप "))) Kind.INSTALL else Kind.DOWNLOAD
         if (has(t, LOGIN)) out += Kind.LOGIN
         if (has(t, FORM)) out += Kind.FORM
         if (has(t, TAP)) out += Kind.TAP
@@ -72,6 +80,7 @@ object SiteWork {
         return buildString {
             append("SITE/APP WORK RULE (owner: do the whole job step by step, fast - opening the site/app is only the first step): ")
             append("after the app or website is open, keep going on the CURRENT screen until the user's goal is really done; never stop with done=true just because it opened. ")
+            if (Kind.APK in k) append(apkSteps(apkInstall(raw)))
             if (Kind.DOWNLOAD in k) append("DOWNLOAD: find the download button/link for exactly what he named (scroll if needed), tap it, accept the browser's 'Download' / 'Download anyway' / 'Keep' prompt, and say done only when the screen shows the download started or finished. ")
             if (Kind.INSTALL in k) append("INSTALL: in Play Store search the app name, open the right app (check name + developer), tap 'Install' (if it says 'Open' it is already installed), wait - read the screen again until the button becomes 'Open' (use look / wait steps, it can take a minute), then tap 'Open' if he asked to open it. Never tap paid/buy buttons without his yes. ")
             if (Kind.LOGIN in k) append("LOGIN: read what the login screen asks (email / phone / username / password / OTP / 'Continue with Google'). Prefer 'Continue with Google' / the phone's saved account if shown. For anything you do not know (password, OTP, PIN) use ask to get it from the user - never guess, never invent. Type each field, tap the login/continue button, then check the screen. ")
@@ -80,6 +89,22 @@ object SiteWork {
         }.trim()
     }
 
+    /** APK: ऑफ़िशियल साइट -> डाउनलोड -> पक्का पूरा हुआ (सूचना से) -> बताओ -> (कहा हो तो) इंस्टॉल */
+    fun apkSteps(install: Boolean): String = buildString {
+        append("APK (file from a WEBSITE, not Play Store): ")
+        append("1) if the browser is not on the app's site yet, use browser_search with '<app name> official website APK download'. ")
+        append("2) open the OFFICIAL website of that app/company (its own domain, e.g. the brand's .com/.in site or its GitHub releases page) - not mirror sites like apkpure / uptodown / apkmirror unless he named them or the official site has no APK; if the official site only links to Play Store, tell him and offer Play Store. ")
+        append("3) on the page find the 'Download APK' / 'Download for Android' / '.apk' button or link (scroll if needed, use look if the button is an image) and tap it - you CAN tap links and buttons on websites. ")
+        append("4) accept the browser prompts: 'Download', 'Download anyway' / 'Keep' (file may be harmful warning - he asked for it), choose the .apk file if a list is shown. ")
+        append("5) then use {\"type\":\"download_status\",\"name\":\"<app name>\"} - it waits up to 2 minutes and tells if the download is still running, finished or failed. Repeat it while it says DOWNLOADING. ")
+        append("Only when it says DOWNLOAD_DONE: tell him in say 'X का APK डाउनलोड हो गया'. If it cannot see downloads, open the browser menu (⋮) -> Downloads and read the screen. ")
+        if (install) {
+            append("6) INSTALL (he asked): use {\"type\":\"open_download\",\"name\":\"<app name>\"} (or tap 'Open' on the browser's download message / the file in Downloads). ")
+            append("If Android says installing from this source is not allowed: tap 'Settings', but before switching ON 'Allow from this source' use ask once ('इंस्टॉल के लिए Chrome को अनुमति देनी होगी - दे दूँ?'), after his yes switch it on and press back. ")
+            append("Tap 'Install' (and 'Update' if shown). A Play Protect warning ('unsafe app' / 'Install anyway') = tell him what it says and ask before 'Install anyway'. Wait (look again) until it shows 'App installed', then tell him; tap 'Open' only if he asked to open. ")
+        } else append("Do not install unless he asks. ")
+    }
+
     /** इंस्टॉल / डाउनलोड लंबा चलता है - DK लाइव पीछे इतना इंतज़ार करे */
-    fun waitMs(raw: String): Long = if (kinds(raw).any { it == Kind.INSTALL || it == Kind.DOWNLOAD || it == Kind.LOGIN }) 300_000L else 120_000L
+    fun waitMs(raw: String): Long = if (kinds(raw).any { it == Kind.INSTALL || it == Kind.DOWNLOAD || it == Kind.LOGIN || it == Kind.APK } || YtBrief.request(raw) != null) 300_000L else 120_000L
 }

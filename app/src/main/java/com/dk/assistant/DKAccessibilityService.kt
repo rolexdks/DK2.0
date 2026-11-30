@@ -1381,6 +1381,9 @@ class DKAccessibilityService : AccessibilityService() {
                 in NativeActionEngine.TYPES -> NativeActionEngine.run(this, a)   // नवंबर 2026: ब्राइटनेस / ऑटो रोटेट / DND
                 in OfflineExec.TYPES -> OfflineExec.run(this, a)   // v4.1: अलार्म / टाइमर / कैमरा / समय / टैप / SMS (बिना API)
                 "wait" -> { delay(a.optLong("ms", 1000).coerceIn(100, 8000)); "waited" }
+                // 30 नवंबर 2026 (मालिक): APK डाउनलोड पूरा हुआ? (ब्राउज़र की सूचना से, 2 मिनट तक रुककर) / पूरी हुई फ़ाइल खोलो = इंस्टॉल स्क्रीन
+                "download_status" -> ApkDownload.status(a.optString("name"))
+                "open_download" -> ApkDownload.open(a.optString("name"))
                 else -> "ERROR: unknown action ${a.optString("type")}"
             }
         } catch (e: Exception) {

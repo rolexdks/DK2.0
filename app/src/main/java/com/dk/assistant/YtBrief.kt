@@ -1,0 +1,163 @@
+package com.dk.assistant
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * 30 नवंबर 2026 (मालिक: "DK के चैट में YouTube का लिंक पेस्ट करूँ तो वह वीडियो खोलकर पूरा समरी निकाल के दे -
+ * या बोलूँ तो पूरे वीडियो में जो बोला गया, वह पूरा हिंदी में अच्छे से लिखकर (स्क्रिप्ट) दे"):
+ *
+ * Gemini खुद YouTube वीडियो देखता-सुनता है (file_data = वीडियो का लिंक) - फ़ोन पर वीडियो चलाने की ज़रूरत नहीं.
+ * स्क्रिप्ट लंबी हो तो कई हिस्सों में (MAX_TOKENS = आगे से जारी).
+ * यहाँ: लिंक पहचानना, सवाल, जवाब पढ़ना (pure - JVM test) + नेटवर्क (okhttp, Android नहीं).
+ */
+object YtBrief {
+    enum class Mode { SUMMARY, SCRIPT }
+    data class Req(val id: String, val mode: Mode, val english: Boolean = false) { val url get() = "https://www.youtube.com/watch?v=$id" }
+
+    private val ID = Regex("(?:youtube\\.com/(?:watch\\?(?:\\S*?&)?v=|shorts/|live/|embed/|v/)|youtu\\.be/)([A-Za-z0-9_-]{11})", RegexOption.IGNORE_CASE)
+    private val SCRIPT = Regex("(स्क्रिप्ट|स्क्रिप्ट|script|ट्रांसक्रिप्ट|transcript|सबटाइटल|subtitle|बोला हुआ|बोले गए|बोली गई|शब्दशः|word by word|हर शब्द|पूरा बोला|क्या-क्या बोला|क्या क्या बोला|जो बोला)", RegexOption.IGNORE_CASE)
+    private val SUMMARY = Regex("(समरी|सारांश|summary|summarize|summarise|निचोड़|निचोड|क्या बताया|क्या बोला|किस बारे|के बारे में क्या|मुख्य बात|key points|समझा)", RegexOption.IGNORE_CASE)
+    private val THIS = Regex("(वीडियो|विडियो|video|लिंक|link|इस|इसका|इसकी|इसके|उस|उसका|उसकी)", RegexOption.IGNORE_CASE)
+    /** लिंक के साथ ये = उसे खोलना/चलाना है (पुराना काम), समरी नहीं */
+    private val PLAY = Regex("(चलाओ|चला दो|चलाइए|बजाओ|बजा दो|play|खोलो|खोल दो|ओपन|open|शेयर|share|भेजो|भेज दो|send|डाउनलोड|download|सेव|save)", RegexOption.IGNORE_CASE)
+    private val ENGLISH = Regex("(english|इंग्लिश|अंग्रेज़ी|अंग्रेजी)", RegexOption.IGNORE_CASE)
+
+    /** आख़िरी पेस्ट किया वीडियो - "इसकी स्क्रिप्ट दो" बिना लिंक के */
+    @Volatile private var last: String? = null
+    @Volatile private var lastAt = 0L
+    const val REMEMBER_MS = 45 * 60_000L
+
+    fun videoId(t: String): String? = ID.find(t)?.groupValues?.get(1)
+
+    /** pure: यह बात YouTube वीडियो की समरी/स्क्रिप्ट माँग है? (null = नहीं, पुराना रास्ता) */
+    fun request(t: String, now: Long = System.currentTimeMillis()): Req? {
+        val id = videoId(t)
+        val script = SCRIPT.containsMatchIn(t)
+        val summary = SUMMARY.containsMatchIn(t)
+        val en = ENGLISH.containsMatchIn(t)
+        if (id != null) {
+            remember(id, now)
+            val rest = ID.replace(t, " ").replace(Regex("https?://\\S*"), " ").trim()
+            // सिर्फ़ लिंक पेस्ट = समरी (मालिक); लिंक + "चलाओ/खोलो/भेजो" (समरी/स्क्रिप्ट शब्द बिना) = पुराना काम
+            if (!script && !summary && PLAY.containsMatchIn(rest)) return null
+            return Req(id, if (script) Mode.SCRIPT else Mode.SUMMARY, en)
+        }
+        val l = last ?: return null
+        if (now - lastAt > REMEMBER_MS) return null
+        if (!(script || summary) || !THIS.containsMatchIn(t)) return null
+        return Req(l, if (script) Mode.SCRIPT else Mode.SUMMARY, en)
+    }
+
+    fun remember(id: String, now: Long = System.currentTimeMillis()) { last = id; lastAt = now }
+    fun forget() { last = null; lastAt = 0L }
+
+    fun prompt(r: Req): String = if (r.mode == Mode.SUMMARY) buildString {
+        append("Watch and listen to this WHOLE YouTube video from start to end. Then write a complete, clear summary ")
+        append(if (r.english) "in simple English. " else "in simple, natural Hindi (Devanagari script; keep common English words like app, phone as they are). ")
+        append("Format (plain text, NO markdown symbols like * # or **, use • for points):\n")
+        append("पहली लाइन: यह वीडियो किस बारे में है (1-2 वाक्य).\n")
+        append("फिर 'मुख्य बातें:' - वीडियो के क्रम से हर ज़रूरी बात एक • पर, शुरू में [mm:ss] समय.\n")
+        append("फिर 'ज़रूरी नाम / आँकड़े / तरीके:' (अगर हों).\n")
+        append("आख़िर में 'नतीजा:' - वीडियो का निष्कर्ष / सीख 1-3 वाक्य.\n")
+        append("Only what is really in the video - never add your own facts. If you cannot access or watch this video, reply with exactly: CANNOT_WATCH")
+    } else buildString {
+        append("Watch and listen to this WHOLE YouTube video. Write the FULL SCRIPT = every word that is spoken, from the very start to the very end, ")
+        append(if (r.english) "in English (translate other languages to English). " else "in Hindi, Devanagari script (if it is spoken in another language, translate it faithfully into natural Hindi; keep names and common English words). ")
+        append("Do NOT summarise or skip anything. Put a time mark like [02:15] at the start of every new paragraph (about every 20-40 seconds). ")
+        append("When the speaker changes, start the line with the speaker's name or 'वक्ता 1:' / 'वक्ता 2:'. Music only = [संगीत]. Important on-screen text = [स्क्रीन पर: ...]. ")
+        append("Plain text, no markdown symbols. Start directly with the script. If you cannot access or watch this video, reply with exactly: CANNOT_WATCH")
+    }
+
+    fun more(r: Req, tail: String): String =
+        "You were writing the full script of this video and stopped here (last lines):\n\"\"\"${tail.takeLast(600)}\"\"\"\n" +
+            "Continue EXACTLY from after these lines to the end of the video, same language and format. Do not repeat what is already written. " +
+            "If the script was already complete, reply with exactly: END"
+
+    fun body(r: Req, ask: String, maxTokens: Int): String {
+        val parts = JSONArray()
+            .put(JSONObject().put("file_data", JSONObject().put("file_uri", r.url)))
+            .put(JSONObject().put("text", ask))
+        return JSONObject().put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", maxTokens).put("temperature", 0.2)
+                .put("mediaResolution", "MEDIA_RESOLUTION_LOW"))      // लंबा वीडियो भी (बोली के लिए कम रिज़ॉल्यूशन काफ़ी)
+            .toString()
+    }
+
+    data class Out(val text: String, val cut: Boolean)
+
+    /** pure: Gemini का जवाब -> लिखा हुआ + कटा (MAX_TOKENS)? null = कुछ नहीं */
+    fun parse(json: String): Out? {
+        val c = try { JSONObject(json).optJSONArray("candidates")?.optJSONObject(0) } catch (_: Exception) { null } ?: return null
+        val p = c.optJSONObject("content")?.optJSONArray("parts") ?: return null
+        val txt = (0 until p.length()).joinToString("") { i -> p.optJSONObject(i)?.takeIf { !it.optBoolean("thought") }?.optString("text").orEmpty() }.trim()
+        if (txt.isBlank()) return null
+        return Out(clean(txt), c.optString("finishReason") == "MAX_TOKENS")
+    }
+
+    /** markdown निशान हटाओ (चैट में सादा) */
+    fun clean(t: String): String = t.replace("**", "").replace(Regex("(?m)^#{1,6}\\s*"), "").replace(Regex("(?m)^\\s*[*-]\\s+"), "• ").trim()
+
+    fun cannot(t: String?): Boolean = t == null || t.trim().startsWith("CANNOT_WATCH")
+
+    /** बोलने के लिए छोटी लाइन (पूरा लेख चैट में) */
+    fun spoken(r: Req, title: String, text: String, parts: Int): String {
+        val name = title.takeIf { it.isNotBlank() }?.let { "\"${it.take(60)}\" " } ?: ""
+        return if (r.mode == Mode.SCRIPT) "वीडियो ${name}की पूरी स्क्रिप्ट चैट में लिख दी है" + (if (parts > 1) " ($parts हिस्सों में)।" else "।")
+        else "वीडियो ${name}की पूरी समरी चैट में लिख दी है। " + text.lineSequence().map { it.trim() }.firstOrNull { it.length > 15 }.orEmpty().take(220)
+    }
+
+    fun header(r: Req, title: String, channel: String): String = buildString {
+        append(if (r.mode == Mode.SCRIPT) "वीडियो की पूरी स्क्रिप्ट" else "वीडियो की समरी")
+        if (title.isNotBlank()) append(": ").append(title)
+        if (channel.isNotBlank()) append(" (").append(channel).append(")")
+        append("\n").append(r.url).append("\n\n")
+    }
+
+    // ---------------- नेटवर्क
+    private val http: OkHttpClient by lazy {
+        NetFix.builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(300, TimeUnit.SECONDS).callTimeout(330, TimeUnit.SECONDS).build()
+    }
+
+    /** title, channel (oEmbed - बिना key) */
+    fun meta(r: Req): Pair<String, String> = try {
+        val u = "https://www.youtube.com/oembed?format=json&url=" + java.net.URLEncoder.encode(r.url, "UTF-8")
+        http.newCall(Request.Builder().url(u).build()).execute().use { res ->
+            if (!res.isSuccessful) "" to "" else JSONObject(res.body?.string().orEmpty()).let { it.optString("title") to it.optString("author_name") }
+        }
+    } catch (_: Exception) { "" to "" }
+
+    private fun call(keys: List<String>, models: List<String>, json: String): Out? {
+        for (key in keys.take(2)) for (m in models) {
+            try {
+                val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
+                    .header("x-goog-api-key", key).post(json.toRequestBody("application/json".toMediaType())).build()
+                val out = http.newCall(req).execute().use { res -> if (res.isSuccessful) parse(res.body?.string().orEmpty()) else null }
+                if (out != null) return out
+            } catch (e: Exception) { Quiet.note(e) }
+        }
+        return null
+    }
+
+    /** पूरा काम: समरी या पूरी स्क्रिप्ट (कई हिस्से). [onPart] = अब तक का लिखा (चैट में दिखाने को). null = वीडियो नहीं देख पाया */
+    fun run(keys: List<String>, models: List<String>, r: Req, onPart: (String, Int) -> Unit = { _, _ -> }): Pair<String, Int>? {
+        val first = call(keys, models, body(r, prompt(r), if (r.mode == Mode.SCRIPT) 60_000 else 6_000)) ?: return null
+        if (cannot(first.text)) return null
+        val sb = StringBuilder(first.text)
+        var parts = 1; var cut = first.cut
+        while (r.mode == Mode.SCRIPT && cut && parts < MAX_PARTS) {
+            onPart(sb.toString(), parts)
+            val next = call(keys, models, body(r, more(r, sb.toString()), 60_000)) ?: break
+            if (next.text.trim() == "END" || cannot(next.text)) break
+            sb.append("\n").append(next.text); parts++; cut = next.cut
+        }
+        return sb.toString() to parts
+    }
+
+    const val MAX_PARTS = 5
+}
