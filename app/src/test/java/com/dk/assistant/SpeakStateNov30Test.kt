@@ -45,7 +45,7 @@ class SpeakStateNov30Test {
 
     @Test fun wiring_in_player_and_speaker() {
         val p = src("GeminiLivePlayer.kt")
-        assertTrue(p.contains("speakDone()") && p.contains("SpeakEnd.next(") && p.contains("preSpeakMode"))
+        assertTrue(p.contains("speakDone()") && p.contains("SpeakEnd.next(") && p.contains("markSpeaking()"))
         // पुरानी शर्त (बारी ख़त्म = सुनना) वैसी ही, उसके बाद नई जाँच - बारी खुली हो तब भी Speaking न अटके
         assertTrue(p.indexOf("if (!turnActive && DKState.mode == Mode.SPEAKING) idleMode()") < p.indexOf("if (speakDone() != null) speakingSet = false"))
         assertTrue(src("GeminiLive.kt").contains("SpeakEnd.RECHECKS"))

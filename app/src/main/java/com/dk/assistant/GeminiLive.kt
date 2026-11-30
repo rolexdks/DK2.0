@@ -693,7 +693,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         }
         override fun onSpeaking(on: Boolean) {
             if (stopped) return
-            if (on) { if (DKState.mode != Mode.SPEAKING) preSpeakMode = DKState.mode; setMode(Mode.SPEAKING) }
+            if (on) markSpeaking()
             else if (!generating && toolJobs.isEmpty() && !turnActive && !isPlaying()) setMode(Mode.LISTENING)
             else if (!generating && toolJobs.isNotEmpty() && DKState.mode != Mode.WORKING) setMode(Mode.THINKING)
             // 30 नवंबर 2026 ([SpeakEnd]): बोलना रुका पर बारी खुली / काम चल रहा = "Speaking" पर अटकना नहीं - थोड़ी देर बाद फिर देखो
@@ -1036,6 +1036,15 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
             try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", t)).toString()) } catch (e: Exception) { Quiet.note(e) }
             log("Gemini को बताया: ${t.take(70)}")
         }
+    }
+
+    /** 30 नवंबर 2026 ([SpeakEnd]): "Speaking" लगाओ - उससे पहले की हालत [preSpeakMode] में याद रखो */
+    internal fun markSpeaking() {
+        val now = DKState.mode
+        if (now != Mode.SPEAKING) {
+            preSpeakMode = now
+        }
+        setMode(Mode.SPEAKING)
     }
 
     /** Haalat badlo (Thinking kab se hai yaad rakho - atakne par wapas) */

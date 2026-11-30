@@ -132,7 +132,7 @@ internal fun GeminiLive.startPlayThread() {
             val g = gen
             // pehla tukda: haalat PEHLE "Speaking" (UI turant), awaaz likhne ke baad baaki kaam
             val first = !speakingSet || DKState.mode != Mode.SPEAKING
-            if (first) { speakingSet = true; if (DKState.mode != Mode.SPEAKING) preSpeakMode = DKState.mode; setMode(Mode.SPEAKING) }
+            if (first) { speakingSet = true; markSpeaking() }
             val now = System.currentTimeMillis()
             // v3.80: बातचीत के बीच गति / पिच बदली -> अगले टुकड़े से ही
             tuneVer = com.dk.assistant.voice.engine.VoiceTune.apply(tr, tuneVer)
