@@ -1,5 +1,7 @@
 package com.dk.assistant
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.dk.assistant.dkai.HomeAvatars
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,13 +28,6 @@ import java.io.File
 class HqArtNov24Test {
     private fun repo(p: String): File = listOf(File("../$p"), File(p)).first { it.exists() }
 
-    /** PNG IHDR से चौड़ाई / ऊँचाई */
-    private fun pngSize(f: File): Pair<Int, Int> {
-        val b = f.inputStream().use { it.readNBytes(24) }
-        fun i(o: Int) = ((b[o].toInt() and 255) shl 24) or ((b[o + 1].toInt() and 255) shl 16) or ((b[o + 2].toInt() and 255) shl 8) or (b[o + 3].toInt() and 255)
-        return i(16) to i(20)
-    }
-
     /** WebP ("VP8 " lossy) फ़्रेम हेडर से चौड़ाई / ऊँचाई */
     private fun webpSize(f: File): Pair<Int, Int> {
         val b = f.inputStream().use { it.readNBytes(30) }
@@ -57,10 +52,8 @@ class HqArtNov24Test {
             val (w, h) = webpSize(f)
             assertTrue("$n $w x $h", minOf(w, h) >= 2000)                                   // पहले 90-190px
             assertTrue(n, f.length() in 100_000L..1_000_000L)                                // WebP: 4-6 MB नहीं, 1 MB से कम
-            // पुराने ऐप वर्ज़न के लिए PNG अभी भी repo में (वो `_hq.png` माँगते हैं)
-            val old = repo("avatars/" + a.id + HomeAvatars.HQ_LEGACY_SUFFIX)
-            assertTrue(old.name, HomeAvatars.isPng(old.inputStream().use { it.readNBytes(8) }))
-            assertEquals(pngSize(old), w to h)
+            // 30 नवंबर: पुरानी 4-6 MB वाली `_hq.png` repo से हटी (सिर्फ़ WebP)
+            assertFalse(a.id, File(f.parentFile, a.id + HomeAvatars.HQ_LEGACY_SUFFIX).exists())
             assertNotNull(a.hqSubject); assertEquals(4, a.hqSubject!!.size)
         }
         // HQ APK में नहीं (res में कोई _hq नहीं)
@@ -74,7 +67,9 @@ class HqArtNov24Test {
         val a = HomeAvatars.BUNDLED.first { it.id == "dk_art_sleepy" }
         assertFalse(HomeAvatars.hqReady(c, a))
         // पुराने वर्ज़न ने PNG डाउनलोड की थी
-        repo("avatars/" + a.id + HomeAvatars.HQ_LEGACY_SUFFIX).copyTo(File(HomeAvatars.dir(c), a.id + HomeAvatars.HQ_LEGACY_SUFFIX), overwrite = true)
+        // (repo में अब PNG नहीं - WebP से वैसी ही 2048px PNG बनाकर फ़ोन के फ़ोल्डर में)
+        val src = BitmapFactory.decodeFile(repo("avatars/" + HomeAvatars.hqName(a)).path)
+        File(HomeAvatars.dir(c), a.id + HomeAvatars.HQ_LEGACY_SUFFIX).outputStream().use { src.compress(Bitmap.CompressFormat.PNG, 100, it) }
         assertTrue(HomeAvatars.hqReady(c, a))
         assertTrue(HomeAvatars.hqFile(c, a)!!.name.endsWith(".png"))
         assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.byId(c, a.id)!!, 2400)!!.width)

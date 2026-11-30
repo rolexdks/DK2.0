@@ -61,7 +61,7 @@ class CharacterEnvShotsTest {
 
     /** गोल आर्टवर्क: सफ़ेद चौकोर पर गोल तस्वीर */
     private fun circle(): Bitmap {
-        val src = hq("dk_art_headphone_orb_hq.png")
+        val src = hq("dk_art_headphone_orb_hq.webp")
         val b = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b); cv.drawColor(0xFFFFFFFF.toInt())
         val path = Path().apply { addCircle(512f, 512f, 470f, Path.Direction.CW) }
@@ -73,9 +73,9 @@ class CharacterEnvShotsTest {
 
     private fun cases(): List<Case> {
         val c = RuntimeEnvironment.getApplication()
-        val hearts = hq("dk_art_hearts_hq.png")
-        val bun = hq("dk_art_glasses_bun_hq.png")
-        val fly = hq("dk_art_butterfly_girl_hq.png")
+        val hearts = hq("dk_art_hearts_hq.webp")
+        val bun = hq("dk_art_glasses_bun_hq.webp")
+        val fly = hq("dk_art_butterfly_girl_hq.webp")
         val dk = HomeAvatars.BUNDLED.first { it.id == HomeAvatars.DEFAULT_ID }
         return listOf(
             Case("1_square_hq", hearts, true, false, HomeAvatars.BUNDLED.first { it.id == "dk_art_hearts" }.hqSubject ?: HomeAvatars.FULL_SUBJECT),
