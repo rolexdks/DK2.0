@@ -13,9 +13,10 @@ class OwnerVoiceCallNov26Test {
         .first { it.exists() }.readText()
 
     @Test fun temperatureInOwnerRange() {
-        assertEquals(90, VoiceTune.DEFAULT_TEMP)
+        assertEquals(80, VoiceTune.DEFAULT_TEMP)   // 30 नवंबर 2026 (मालिक): DK मोड 0.8
         assertTrue(VoiceTune.DEFAULT_TEMP / 100.0 in 0.8..1.0)
         assertTrue(VoiceTune.fmtTemp(90).contains("सही"))
+        assertTrue(VoiceTune.fmtTemp(80).contains("सही"))
         assertTrue(src("voice/engine/VoiceTune.kt").contains("tune_temp_090_v1"))   // पुराना 0.75 एक बार नए पर
     }
 

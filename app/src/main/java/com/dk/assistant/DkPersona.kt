@@ -57,7 +57,7 @@ object DkPersona {
     /** बदलना + चलते Live को नए स्वभाव से जोड़ना. JARVIS चालू हो तो वह बंद (स्वभाव DK का है) */
     fun set(c: Context, p: P) {
         Prefs.edit(c) { putString(PREF, p.id) }
-        if (JarvisMode.on(c)) Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }
+        if (JarvisMode.on(c)) { Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.active = false }
         com.dk.assistant.voice.engine.VoiceEngines.liveChanged()
         DKLog.d("DK का स्वभाव: ${p.title}")
     }

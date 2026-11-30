@@ -50,7 +50,7 @@ object AssistantPersona {
     /** null = दोनों बंद (DK). चालू करने पर JARVIS बंद */
     fun set(c: Context, a: A?) {
         Prefs.edit(c) { putString(PREF, a?.id ?: "") }
-        if (a != null && JarvisMode.on(c)) Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }
+        if (a != null && JarvisMode.on(c)) { Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.active = false }
         com.dk.assistant.voice.engine.VoiceEngines.liveChanged()
         DKLog.d(if (a == null) "DK मोड (FRIDAY/VENOM बंद)" else "${a.title} मोड चालू")
     }

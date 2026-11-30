@@ -200,10 +200,14 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
     private fun enqueue(text0: String) {
         val e = engine ?: return
         // 22 नवंबर 2026 (मालिक): वाक्य के आख़िर का "जी बॉस" नहीं बोलना ("हेलो जी boss" = "हेलो boss") - आधा जवाब बज चुका, इसलिए सिर्फ़ हटाना
-        val text = try { com.dk.assistant.NameRule.tidy(text0, com.dk.assistant.NameRule.names(com.dk.assistant.Prefs.userName(ctx)), stream = true) } catch (_: Exception) { text0 }.ifBlank { text0 }
+        val text1 = try { com.dk.assistant.NameRule.tidy(text0, com.dk.assistant.NameRule.names(com.dk.assistant.Prefs.userName(ctx)), stream = true) } catch (_: Exception) { text0 }.ifBlank { text0 }
+        // 30 नवंबर 2026 (मालिक): [laugh]/[breath] सिर्फ़ Supertonic के लिए - दूसरी आवाज़ में टैग हटता है, [laugh] = हँसी वाला अंदाज़
+        val st3 = e.id == St3VoiceEngine.ID
+        val laugh = !st3 && text1.contains("[laugh]")
+        val text = if (st3) text1 else ExprTags.strip(text1).ifBlank { return }
         if (handed) return
         val s = Seg(text, gen, System.currentTimeMillis(), segAt)
-        s.delivery = voiceTrack.next(text)
+        s.delivery = voiceTrack.next(text).let { if (laugh && it == VoiceFeel.Delivery.NORMAL) VoiceFeel.Delivery.LAUGH else it }
         if (s.delivery != VoiceFeel.Delivery.NORMAL) hooks.log("आवाज़ का अंदाज़: ${s.delivery.hi} - \"${text.take(40)}\"")
         segAt += text.length + 1
         pending.incrementAndGet()

@@ -27,7 +27,10 @@ object VoiceTune {
     const val MIN_TEMP = 0
     const val MAX_TEMP = 150
     /** 26 नवंबर 2026 (मालिक: "Temperature 0.8 से 1.0 के बीच"): 0.75 -> 0.90 (बीच का मान - ज़्यादा जीवंत, फिर भी भटके नहीं) */
-    const val DEFAULT_TEMP = 90
+    /** 30 नवंबर 2026 (मालिक: "DK मोड temperature 0.8, Jarvis मोड 0.3"): 0.90 -> 0.80 */
+    const val DEFAULT_TEMP = 80
+    /** 30 नवंबर 2026 (मालिक): JARVIS मोड = सीधा, सटीक (0.3) */
+    const val JARVIS_TEMP = 30
 
     @Volatile var speedPct = NORMAL
         private set
@@ -54,6 +57,8 @@ object VoiceTune {
         if (!sp.getBoolean("tune_temp_hidden_v1", false)) sp.edit().putInt("tune_temp", DEFAULT_TEMP).putBoolean("tune_temp_hidden_v1", true).apply()
         // 26 नवंबर 2026: 0.75 -> 0.90 - पुराना रखा मान एक बार नए पर
         if (!sp.getBoolean("tune_temp_090_v1", false)) sp.edit().putInt("tune_temp", DEFAULT_TEMP).putBoolean("tune_temp_090_v1", true).apply()
+        // 30 नवंबर 2026 (मालिक): DK मोड 0.90 -> 0.80 - पुराना रखा मान एक बार नए पर
+        if (!sp.getBoolean("tune_temp_080_v1", false)) sp.edit().putInt("tune_temp", DEFAULT_TEMP).putBoolean("tune_temp_080_v1", true).apply()
         tempPct = clampTemp(sp.getInt("tune_temp", DEFAULT_TEMP))
         loaded = true; version++
     }
@@ -80,8 +85,10 @@ object VoiceTune {
     fun fmt(pct: Int): String = String.format(java.util.Locale.US, "%d%% (%.2fx)", pct, pct / 100f)
     fun speed(): Float = speedPct / 100f
     fun pitch(): Float = pitchPct / 100f
-    /** बातचीत के जवाब का temperature (0.90 डिफ़ॉल्ट) */
-    fun temperature(): Double = tempPct / 100.0
+    /** बातचीत के जवाब का temperature (DK 0.80 डिफ़ॉल्ट, JARVIS 0.30) */
+    fun temperature(): Double = if (com.dk.assistant.JarvisMode.active) JARVIS_TEMP / 100.0 else tempPct / 100.0
+    /** 30 नवंबर 2026: Live जुड़ते समय - JARVIS चालू है या नहीं, Prefs से अभी पढ़कर (DK = 0.80, JARVIS = 0.30) */
+    fun temperature(c: Context): Double { com.dk.assistant.JarvisMode.on(c); return temperature() }
     /** स्लाइडर पर: "0.90 (सही)" */
     fun fmtTemp(pct: Int): String = String.format(java.util.Locale.US, "%.2f", pct / 100.0) + when {
         pct in 80..100 -> " (सही)"

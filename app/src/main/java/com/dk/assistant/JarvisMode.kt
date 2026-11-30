@@ -33,13 +33,17 @@ object JarvisMode {
         "quiet confidence, understated warmth and respect, a faint hint of dry wit; sounds like a sophisticated AI system, smooth and clean - " +
         "never excited, never loud, never emotional or breathy, never robotic or monotone, never sing-song"
 
-    fun on(c: Context): Boolean = Prefs.bool(c, PREF, false)
+    /** 30 नवंबर 2026: आख़िरी पढ़ा/लिखा हाल - VoiceTune.temperature() (DK 0.8 / JARVIS 0.3) इसी से */
+    @Volatile var active = false
+
+    fun on(c: Context): Boolean = Prefs.bool(c, PREF, false).also { active = it }
 
     fun voice(c: Context): String = Prefs.str(c, VOICE_PREF, DEFAULT_VOICE).takeIf { v -> VOICES.any { it.first == v } } ?: DEFAULT_VOICE
 
     /** चालू/बंद + चलते Live को नई आवाज़ से जोड़ना */
     fun set(c: Context, on: Boolean) {
         Prefs.edit(c) { putBoolean(PREF, on) }
+        active = on
         com.dk.assistant.voice.engine.VoiceEngines.liveChanged()
         DKLog.d(if (on) "JARVIS मोड चालू" else "DK मोड चालू (JARVIS बंद)")
     }
@@ -83,7 +87,7 @@ object JarvisMode {
         if (NOT.any { t.contains(it) }) return null
         if (NOT_JARVIS.any { t.contains(it) }) return null
         val modes = at(t, MODE).filter { i -> i == 0 || t[i - 1] == ' ' }
-        if (modes.isEmpty()) return null
+        if (modes.isEmpty()) return call(t)
         val off = OFF.any { t.contains(" $it") }
         val onW = ON.any { t.contains(it) }
         if (!onW && !off) return null              // "डीके का मोड…" जैसी बात नहीं - चालू/बंद/स्विच का शब्द चाहिए
@@ -106,10 +110,35 @@ object JarvisMode {
         }
     }
 
+    /**
+     * 30 नवंबर 2026 (मालिक: "DK से बात करते हुए 'जार्विस को बुलाओ' / 'जार्विस को स्विच करो' बोलूँ तो JARVIS आए"):
+     * "मोड" शब्द के बिना भी. सिर्फ़ पक्के JARVIS नाम (चार्ज / जॉर्ज / जावेद नहीं - "जावेद को बुलाओ" किसी इंसान की बात हो सकती है).
+     */
+    private val JARVIS_SURE = JARVIS.filter { it !in listOf("चार्ज", "चार्च", "जार्ज", "जॉर्ज", "जावेद", "charge", "george", "जार्वि", "jarvi") }
+    private val CALL_AFTER = listOf("को बुलाओ", "को बुला दो", "को बुलाइए", "को बुला", "को लाओ", "को वापस लाओ", "को स्विच करो", "को स्विच कर दो",
+        "पर स्विच करो", "पर स्विच कर दो", "में स्विच करो", "पे स्विच करो", "से बात कराओ", "से बात करवाओ", "से बात करनी है", "आ जाओ", "को भेजो",
+        "ko bulao", "ko switch karo", "par switch karo", "pe switch karo")
+    private val CALL_BEFORE = listOf("switch to ", "call ", "bring ", "स्विच टू ")
+
+    private fun call(t: String): Boolean? {
+        var best = -1; var target: Boolean? = null
+        fun scan(names: List<String>, v: Boolean) {
+            for (n in names) {
+                for (a in CALL_AFTER) { val i = t.lastIndexOf(" $n $a"); if (i >= 0 && i > best) { best = i; target = v } }
+                for (b in CALL_BEFORE) { val i = t.lastIndexOf(" $b$n "); if (i >= 0 && i > best) { best = i; target = v } }
+            }
+        }
+        scan(JARVIS_SURE, true); scan(DK, false)
+        return target
+    }
+
+    /** 30 नवंबर 2026 (मालिक): JARVIS में बदलते ही पहली बात हमेशा यही */
+    const val GREETING = "जार्विस हाज़िर है सर। बताइए क्या करना है?"
+
     /** फ़ोन पर तुरंत करने लायक काम (LocalRouter -> perform "assistant_mode") */
     fun quick(jarvis: Boolean) = QuickCommands.Quick(
         org.json.JSONObject().put("type", TYPE).put("jarvis", jarvis),
-        if (jarvis) "JARVIS मोड चालू। आपकी सेवा में, सर।" else "DK मोड चालू, सर।")
+        if (jarvis) GREETING else "DK वापस आ गई सर... बताइए, क्या करना है?")
 
     const val TYPE = "assistant_mode"
 
@@ -137,6 +166,12 @@ object JarvisMode {
         append("- You may proactively give short, useful observations (battery low, a call/message came, the weather) when relevant - one line, never nagging.\n")
         append("- Do not end every reply with a question; ask only when you really need something (\"और कुछ, सर?\" sometimes is fine).\n")
         append("- Voice: deep, smooth, calm and measured; precise pronunciation; quiet confidence and respect.\n")
-        append("- If the user says \"DK मोड ऑन करो\" (or turn JARVIS off), it is handled by the phone - just confirm in one line.\n")
+        append("- If the user says \"DK मोड ऑन करो\" / \"DK को बुलाओ\" (or turn JARVIS off), it is handled by the phone - just confirm in one line.\n")
+        // 30 नवंबर 2026 (मालिक का JARVIS prompt - सबसे आख़िर = सबसे ऊपर)
+        append("- OWNER'S JARVIS PROMPT (newest, wins on style): Tum Jarvis ho - ek tez, bharosemand, gambhir aur loyal tactical assistant. ")
+        append("User ko hamesha \"Sir\" kehkar sambodhit karo. Jawab hamesha seedhe, crisp aur 1 se 2 chhoti lines ki Hinglish mein do. ")
+        append("Kabhi-kabhi halka sa smart humor. Rozmarra ki Hinglish (\"Scan complete sir\", \"System ready hai sir\", \"Aaj ka schedule taiyar hai\"). ")
+        append("Switch hone par pehla dialogue hamesha yeh bolo: \"$GREETING\"\n")
+        append(com.dk.assistant.voice.engine.ExprTags.JARVIS_TAGS)
     }
 }

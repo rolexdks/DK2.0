@@ -61,8 +61,9 @@ class DkAiStyleTest {
 
     @Test fun temperatureDefaultAndSetting() {
         VoiceTune.load(c)
-        assertEquals(90, VoiceTune.DEFAULT_TEMP)   // 26 नवंबर 2026 (मालिक): 0.8-1.0 के बीच
-        assertEquals(0.90, VoiceTune.temperature(), 0.0001)
+        Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.on(c)   // DK मोड (दूसरे टेस्ट का JARVIS न बचा रहे)
+        assertEquals(80, VoiceTune.DEFAULT_TEMP)   // 30 नवंबर 2026 (मालिक): DK मोड 0.8 (पहले 0.90)
+        assertEquals(0.80, VoiceTune.temperature(), 0.0001)
         assertTrue(VoiceTune.fmtTemp(75).startsWith("0.75"))
         VoiceTune.setTemp(c, 20); assertEquals(0.20, VoiceTune.temperature(), 0.0001)
         VoiceTune.setTemp(c, 999); assertEquals(VoiceTune.MAX_TEMP, VoiceTune.tempPct)
