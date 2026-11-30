@@ -12,7 +12,10 @@ import org.json.JSONObject
 // GeminiLive का हिस्सा: फ़ोन के काम और कामों की कतार (एक के बाद एक काम, WhatsApp, बीच में सवाल).
 // यह code पहले GeminiLive.kt में था; सिर्फ़ जगह बदली है, व्यवहार वही (extension functions, वही state GeminiLive में)।
 
-internal suspend fun GeminiLive.phoneTask(req: String): String {
+internal suspend fun GeminiLive.phoneTask(given: String): String {
+    // 30 नवंबर 2026: Gemini ने "इंस्टॉल" छोड़कर सिर्फ़ "Play Store खोलो" भेजा = आपकी अपनी बात से काम ([SiteWork.liveGoal])
+    val req = SiteWork.liveGoal(given, turnUser.ifBlank { DKState.lastUser })
+    if (req != given) log("phone_task: Gemini ने \"${given.take(30)}\" भेजा - आपकी बात \"${req.take(40)}\" (Play Store से इंस्टॉल) से काम")
     // 30 नवंबर 2026 (मालिक): "सब काम रोक दो" = कतार हो या न हो, हर चलता काम तुरंत बंद (कुछ नया शुरू नहीं)
     if (StopAll.match(req)) { StopAll.now(svc, "phone_task: \"${req.take(24)}\"", kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]); return StopAll.NOTE }
     val running = taskQueue?.takeIf { it.running }

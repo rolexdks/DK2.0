@@ -41,6 +41,13 @@ object NearbyPlaces {
     const val OVERPASS_BUDGET_MS = 9_000L
     const val WHERE_NET_MS = 10_000L
     const val MAPS_COOLDOWN_MS = 30 * 60_000L
+    /** GPS को और सुनना (पहली fix कमज़ोर हो तो) - 7 s था, अब कम (कुल जवाब जल्दी) */
+    const val SHARPEN_MS = 4_000L
+    /** इतनी देर के अंदर शुरू हुई चालू जाँच = उसी का नतीजा (दूसरी जाँच नहीं) */
+    const val WHERE_JOIN_MS = 30_000L
+
+    /** pure: चल रही जगह-जाँच में जुड़ें? */
+    fun joinWhere(active: Boolean, startedAt: Long, now: Long): Boolean = active && now - startedAt in 0 until WHERE_JOIN_MS
 
     /** pure: Google Maps अभी छोड़ें? (पिछली बार सब नाकाम [failAt] पर) */
     fun mapsSkip(failAt: Long, now: Long): Boolean = failAt > 0 && now - failAt in 0 until MAPS_COOLDOWN_MS
@@ -266,8 +273,12 @@ object NearbyPlaces {
         if (spots.isEmpty() && maps.isBlank()) append("Nearby places: none found in the map data. ")
         else append("Nearby: ").append(spots.joinToString("; ") { "${it.name} (${it.kind}, ${distText(it.distM)})" }).append(". ")
         if (!weather.isNullOrBlank()) append("Weather now: $weather. ")
-        append("Answer in 1-2 short, warm Hindi sentences like \"सर, आप अभी ${addr.area.ifBlank { addr.street.ifBlank { addr.city } }.ifBlank { "..." }} के पास हैं। आपके आसपास ... है।\" ")
-        append("Mention at most 2-3 nearby places. Only answer what he asked (weather only if he asked about it).")
+        // 30 नवंबर 2026 (मालिक: "सही जवाब नहीं, एक ही बात रटता है"): तय वाक्य ("सर, आप अभी X के पास हैं...") हर सवाल पर वही बुलवाता था
+        append("Answer HIS exact question (where exactly / which shop / is there a pump / which road) in 1-2 short, warm, natural Hindi sentences - ")
+        append("lead with the most exact detail above (exact spot / road / full address), say 'लगभग' if approximate. ")
+        append("If he asked about a place and none was found, say so honestly in one line - do not repeat the same line you said before. ")
+        append("For 'what is around' use words like \"आपके आसपास ... है\" (your own wording, not the same sentence every time). ")
+        append("Mention at most 2-3 nearby places. Weather only if he asked about it.")
     }
 
     // ---------- नवंबर 2026 (मालिक): "एग्ज़ैक्ट मैं कहाँ हूँ", "बाजू में कौन सी दुकान है", "पास में पेट्रोल पंप / ATM / मेडिकल कहाँ है" ----------

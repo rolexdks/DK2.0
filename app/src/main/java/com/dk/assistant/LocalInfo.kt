@@ -220,6 +220,25 @@ object LocalInfo {
      * v4.3 (मालिक): "मैं अभी कहाँ खड़ा हूँ?" - हमेशा ताज़ा लोकेशन (पुरानी सेव की कभी नहीं) -> पता + आसपास + मौसम (साथ-साथ).
      * null = लोकेशन नहीं मिली (वजह [hasPermission]/[locationOn] से).
      */
+    private val whereLock = Any()
+    @Volatile private var whereJob: kotlinx.coroutines.Deferred<String?>? = null
+    @Volatile private var whereAt = 0L
+
+    /**
+     * 30 नवंबर 2026 (मालिक: "एक ही बात रटता है"): जवाब देर से आया = आप फिर पूछते हैं -> Gemini दूसरा local_info -> दो जाँच, दो एक जैसे
+     * जवाब. अब: एक जाँच चल रही हो ([NearbyPlaces.joinWhere]) तो दूसरी उसी का नतीजा लेती है (नई जाँच नहीं).
+     */
+    suspend fun whereOnce(c: Context): String? {
+        val now = System.currentTimeMillis()
+        var joined = false
+        val d = synchronized(whereLock) {
+            whereJob?.takeIf { NearbyPlaces.joinWhere(it.isActive, whereAt, now) }?.also { joined = true }
+                ?: kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { where(c.applicationContext) }.also { whereJob = it; whereAt = now }
+        }
+        if (joined) runCatching { DKLog.d("जगह की जाँच पहले से चल रही - वही नतीजा (दोबारा नहीं)") }
+        return d.await()
+    }
+
     suspend fun where(c: Context): String? = kotlinx.coroutines.coroutineScope {
         // नवंबर 2026 (मालिक: "एग्ज़ैक्ट जहाँ मैं हूँ"): पहली fix अक्सर टावर/WiFi वाली (100-2000 m) - कुछ सेकंड और GPS सुनो
         val l = fresh(c, 10_000)?.let { sharpen(c, it) } ?: return@coroutineScope null
@@ -250,7 +269,7 @@ object LocalInfo {
      * (हर बार ताज़ा - पुरानी सेव लोकेशन नहीं).
      */
     @SuppressLint("MissingPermission")
-    suspend fun sharpen(c: Context, first: Location, waitMs: Long = 7_000): Location {
+    suspend fun sharpen(c: Context, first: Location, waitMs: Long = NearbyPlaces.SHARPEN_MS): Location {
         if (first.hasAccuracy() && first.accuracy <= NearbyPlaces.GOOD_ACC_M) return first
         if (!precise(c)) return first
         val lm = c.getSystemService(LocationManager::class.java) ?: return first
