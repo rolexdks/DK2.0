@@ -165,7 +165,7 @@ Permissions and AI prompt-injection risk (every permission, what a tricked AI co
 
 ## License
 
-**© 2025–2026 Dheeraj Kumar Singh. All Rights Reserved.**
+**© 2025–2026 Dhiraj Kumar Singh. All Rights Reserved.**
 
 This project is **not open source**. The repository being public does not give anyone the right to use it.
 Copying, modifying, selling, sharing, rebranding or reusing this app, its code, design, the name "DK" or any part of it **without written permission from the owner is not allowed.**
