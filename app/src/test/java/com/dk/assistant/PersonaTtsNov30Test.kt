@@ -78,7 +78,7 @@ class PersonaTtsNov30Test {
         if (com.dk.assistant.voice.engine.VoiceEngines.activeId(c) == St3VoiceEngine.ID) assertTrue(p.contains(ExprTags.DK_ST3))
         Prefs.edit(c) { putBoolean(JarvisMode.PREF, true) }
         assertFalse(BrainManager(c).liveSystemPrompt(withMemory = false).contains(ExprTags.DK_ST3))
-        Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.on(c)
+        Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.refresh(c)
     }
 
     // ---------------- temperature
@@ -105,5 +105,26 @@ class PersonaTtsNov30Test {
         for (t in listOf("जावेद को बुलाओ", "चार्ज को स्विच करो", "जार्विस को मत बुलाओ", "राहुल को बुलाओ", "जार्विस कौन है"))
             assertNull(t, JarvisMode.parse(t))
         assertEquals("जार्विस हाज़िर है सर। बताइए क्या करना है?", JarvisMode.quick(true).ack)
+    }
+
+    // ---------------- cleanup (30 नवंबर 2026): on() सिर्फ़ पढ़े, refresh() हाल बदले
+    @Test fun onIsPureRefreshSyncs() {
+        JarvisMode.set(c, false)
+        Prefs.edit(c) { putBoolean(JarvisMode.PREF, true) }
+        assertTrue(JarvisMode.on(c)); assertFalse(JarvisMode.active)          // on() = कोई side effect नहीं
+        assertTrue(JarvisMode.refresh(c)); assertTrue(JarvisMode.active)      // refresh() = हाल Prefs जैसा
+        assertEquals(0.30, VoiceTune.temperature(), 0.0001)
+        JarvisMode.set(c, false); assertFalse(JarvisMode.active)
+        assertTrue(src("BrainManager.kt").contains("JarvisMode.refresh(ctx) || AssistantPersona.active(ctx) != null"))
+        assertTrue(src("voice/engine/VoiceTune.kt").contains("JarvisMode.refresh(c); return temperature()"))
+    }
+
+    @Test fun chatPromptDocSitsOnItsFunction() {
+        assertTrue(src("BrainManager.kt").contains("/** Baatcheet ke liye chhota prompt = tez jawab. */\n    private fun buildChatPrompt()"))
+    }
+
+    @Test fun callNotSureNamesNeedMode() {
+        for (n in JarvisMode.CALL_NOT_SURE) assertNull(n, JarvisMode.parse("$n को बुलाओ"))
+        assertEquals(true, JarvisMode.parse("जावेद मोड ऑन करो"))             // "मोड" के साथ अब भी JARVIS
     }
 }

@@ -88,7 +88,7 @@ object VoiceTune {
     /** बातचीत के जवाब का temperature (DK 0.80 डिफ़ॉल्ट, JARVIS 0.30) */
     fun temperature(): Double = if (com.dk.assistant.JarvisMode.active) JARVIS_TEMP / 100.0 else tempPct / 100.0
     /** 30 नवंबर 2026: Live जुड़ते समय - JARVIS चालू है या नहीं, Prefs से अभी पढ़कर (DK = 0.80, JARVIS = 0.30) */
-    fun temperature(c: Context): Double { com.dk.assistant.JarvisMode.on(c); return temperature() }
+    fun temperature(c: Context): Double { com.dk.assistant.JarvisMode.refresh(c); return temperature() }
     /** स्लाइडर पर: "0.90 (सही)" */
     fun fmtTemp(pct: Int): String = String.format(java.util.Locale.US, "%.2f", pct / 100.0) + when {
         pct in 80..100 -> " (सही)"

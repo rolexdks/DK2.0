@@ -866,12 +866,13 @@ class BrainManager(private val ctx: Context) {
         catch (ex: Exception) { JSONObject().put("say", text.trim()).put("done", true) }
     }
 
-    /** Baatcheet ke liye chhota prompt = tez jawab. */
-    /** 30 नवंबर 2026 (मालिक): DK की आवाज़ के नियम. Supertonic = पूरा ([laugh]/[breath]), दूसरी आवाज़ = छोटा, JARVIS/FRIDAY/VENOM = कुछ नहीं (उनके अपने नियम) */
+    /** 30 नवंबर 2026 (मालिक): DK की आवाज़ के नियम. Supertonic = पूरा ([laugh]/[breath]), दूसरी आवाज़ = छोटा, JARVIS/FRIDAY/VENOM = कुछ नहीं (उनके अपने नियम).
+     *  हर prompt बनते समय JarvisMode.refresh = चैट का temperature (AiClients -> VoiceTune.temperature()) भी अभी के मोड से */
     private fun exprTagsBlock(): String = com.dk.assistant.voice.engine.ExprTags.prompt(
-        JarvisMode.on(ctx) || AssistantPersona.active(ctx) != null,
+        JarvisMode.refresh(ctx) || AssistantPersona.active(ctx) != null,
         try { com.dk.assistant.voice.engine.VoiceEngines.activeId(ctx) == com.dk.assistant.voice.engine.St3VoiceEngine.ID } catch (e: Exception) { false })
 
+    /** Baatcheet ke liye chhota prompt = tez jawab. */
     private fun buildChatPrompt(): String {
         val name = Prefs.assistantName(ctx); val user = Prefs.userName(ctx); val persona = Prefs.personality(ctx)
         return buildString {
