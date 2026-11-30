@@ -693,9 +693,16 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         }
         override fun onSpeaking(on: Boolean) {
             if (stopped) return
-            if (on) setMode(Mode.SPEAKING)
+            if (on) markSpeaking()
             else if (!generating && toolJobs.isEmpty() && !turnActive && !isPlaying()) setMode(Mode.LISTENING)
             else if (!generating && toolJobs.isNotEmpty() && DKState.mode != Mode.WORKING) setMode(Mode.THINKING)
+            // 30 नवंबर 2026 ([SpeakEnd]): बोलना रुका पर बारी खुली / काम चल रहा = "Speaking" पर अटकना नहीं - थोड़ी देर बाद फिर देखो
+            else if (DKState.mode == Mode.SPEAKING) svc.scope.launch {
+                repeat(SpeakEnd.RECHECKS) {
+                    delay(SpeakEnd.GRACE_MS)
+                    if (stopped || speakDone() != null) return@launch
+                }
+            }
         }
         override fun onSpoken(soFar: String) { if (connSplit && soFar.isNotBlank()) { shownReply = soFar; DKState.replyLive(soFar) } }
         /** v3.74: फ़ोन की अपनी आवाज़ बंद - Live में सिर्फ़ Gemini की आवाज़; न बने तो चुप (text दिखता रहता है) */
@@ -1002,6 +1009,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         "Answer from them. If they do not answer the exact question, say briefly what you found and that the full detail could not be confirmed.)\n"
 
     @Volatile internal var promiseJob: Job? = null
+    /** 30 नवंबर 2026 ([SpeakEnd]): बोलने से ठीक पहले की हालत (फ़ोन का काम WORKING = बोलने के बाद फिर वही) */
+    @Volatile internal var preSpeakMode: Mode = Mode.IDLE
     @Volatile internal var promiseFixAt = 0L
     /** 22 नवंबर 2026 (मालिक): भाषा-ताला - हिंदी/इंग्लिश सेट हो तो बिना "हाँ" के दूसरी भाषा नहीं ([LangLock]) */
     internal val langLock = LangLock.State()
@@ -1027,6 +1036,15 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
             try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", t)).toString()) } catch (e: Exception) { Quiet.note(e) }
             log("Gemini को बताया: ${t.take(70)}")
         }
+    }
+
+    /** 30 नवंबर 2026 ([SpeakEnd]): "Speaking" लगाओ - उससे पहले की हालत [preSpeakMode] में याद रखो */
+    internal fun markSpeaking() {
+        val now = DKState.mode
+        if (now != Mode.SPEAKING) {
+            preSpeakMode = now
+        }
+        setMode(Mode.SPEAKING)
     }
 
     /** Haalat badlo (Thinking kab se hai yaad rakho - atakne par wapas) */
