@@ -102,12 +102,28 @@ class AgentRunner(
     /** 30 नवंबर 2026: YouTube वीडियो की समरी / पूरी स्क्रिप्ट (Gemini वीडियो खुद देखता-सुनता है) - पूरा लेख चैट में, बोलना छोटा */
     private suspend fun ytBrief(r: YtBrief.Req) {
         DKState.set(Mode.WORKING)
+        // 30 नवंबर 2026 (मालिक: "बोलूँ इसका पूरा टेक्स्ट निकालकर दो, तो पूरे वीडियो का टेक्स्ट दे"): पहले YouTube के अपने captions
+        // (हर शब्द, असली भाषा, बिना key) - न मिलें तो नीचे Gemini वीडियो सुनकर पूरा टेक्स्ट लिखता है
+        if (r.mode == YtBrief.Mode.TEXT && NetProbe.online(svc)) {
+            DKState.hint("वीडियो का पूरा टेक्स्ट निकाल रही हूँ…")
+            DKState.replyLive("वीडियो का पूरा टेक्स्ट निकाल रही हूँ…")
+            if (!silent) speaker.speakQuick("ठीक है, वीडियो का पूरा टेक्स्ट निकालती हूँ।")
+            val cap = withContext(Dispatchers.IO) { YtBrief.captions(r) }
+            if (cap != null) {
+                val (title, channel) = withContext(Dispatchers.IO) { YtBrief.meta(r) }
+                DKLog.d("YouTube TEXT ${r.id}: captions से ${cap.length} अक्षर")
+                DKState.addQuiet(YtBrief.header(r, title, channel) + cap)
+                say(YtBrief.spoken(r, title, cap, 1))
+                return
+            }
+            DKLog.d("YouTube TEXT ${r.id}: captions नहीं मिले - Gemini से")
+        }
         val keys = Prefs.liveGeminiKeys(svc)
-        if (keys.isEmpty()) { sayFailed("YouTube वीडियो की समरी के लिए Gemini की API key चाहिए। सेटिंग्स में Gemini key डाल दीजिए।"); return }
+        if (keys.isEmpty()) { sayFailed("YouTube वीडियो की समरी / टेक्स्ट के लिए Gemini की API key चाहिए। सेटिंग्स में Gemini key डाल दीजिए।"); return }
         if (!NetProbe.online(svc)) { sayFailed("इंटरनेट नहीं है, इसलिए वीडियो नहीं देख पाई। नेट चालू करके लिंक फिर भेजिए।"); return }
-        DKState.hint(if (r.mode == YtBrief.Mode.SCRIPT) "पूरा वीडियो सुनकर स्क्रिप्ट लिख रही हूँ…" else "पूरा वीडियो देखकर समरी बना रही हूँ…")
-        DKState.replyLive(if (r.mode == YtBrief.Mode.SCRIPT) "वीडियो सुन रही हूँ, पूरी स्क्रिप्ट लिख रही हूँ…" else "वीडियो देख रही हूँ, समरी बना रही हूँ…")
-        if (!silent) speaker.speakQuick(if (r.mode == YtBrief.Mode.SCRIPT) "ठीक है, पूरा वीडियो सुनकर स्क्रिप्ट लिखती हूँ।" else "ठीक है, वीडियो देखकर समरी बनाती हूँ।")
+        DKState.hint(if (r.mode == YtBrief.Mode.TEXT) "पूरा वीडियो सुनकर टेक्स्ट लिख रही हूँ…" else if (r.mode == YtBrief.Mode.SCRIPT) "पूरा वीडियो सुनकर स्क्रिप्ट लिख रही हूँ…" else "पूरा वीडियो देखकर समरी बना रही हूँ…")
+        DKState.replyLive(if (r.mode == YtBrief.Mode.TEXT) "वीडियो सुन रही हूँ, पूरा टेक्स्ट लिख रही हूँ…" else if (r.mode == YtBrief.Mode.SCRIPT) "वीडियो सुन रही हूँ, पूरी स्क्रिप्ट लिख रही हूँ…" else "वीडियो देख रही हूँ, समरी बना रही हूँ…")
+        if (!silent && r.mode != YtBrief.Mode.TEXT) speaker.speakQuick(if (r.mode == YtBrief.Mode.SCRIPT) "ठीक है, पूरा वीडियो सुनकर स्क्रिप्ट लिखती हूँ।" else "ठीक है, वीडियो देखकर समरी बनाती हूँ।")
         val t0 = System.currentTimeMillis()
         val (title, channel) = withContext(Dispatchers.IO) { YtBrief.meta(r) }
         val models = com.dk.assistant.dkai.SelectedModel.geminiOrder(svc, "YouTube वीडियो समरी", GeminiModels.CODER_CHAIN.take(4))

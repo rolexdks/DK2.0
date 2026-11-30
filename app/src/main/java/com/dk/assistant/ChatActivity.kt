@@ -169,6 +169,26 @@ class ChatActivity : AppCompatActivity() {
         }
     }
 
+    /** Accessibility बंद: YouTube समरी / पूरा टेक्स्ट (AgentRunner.ytBrief जैसा, बिना बोले) */
+    private suspend fun ytChat(r: YtBrief.Req) {
+        val io = kotlinx.coroutines.Dispatchers.IO
+        if (!NetProbe.online(this)) { DKState.replyFailed("इंटरनेट नहीं है, इसलिए वीडियो नहीं देख पाई। नेट चालू करके लिंक फिर भेजिए।"); return }
+        DKState.replyLive(if (r.mode == YtBrief.Mode.SUMMARY) "वीडियो देख रही हूँ, समरी बना रही हूँ…" else "वीडियो का पूरा टेक्स्ट निकाल रही हूँ…")
+        val (title, channel) = kotlinx.coroutines.withContext(io) { YtBrief.meta(r) }
+        val cap = if (r.mode == YtBrief.Mode.TEXT) kotlinx.coroutines.withContext(io) { YtBrief.captions(r) } else null
+        val out = if (cap != null) cap to 1 else {
+            val keys = Prefs.liveGeminiKeys(this)
+            if (keys.isEmpty()) { DKState.replyFailed("YouTube वीडियो की समरी / टेक्स्ट के लिए Gemini की API key चाहिए। सेटिंग्स में Gemini key डाल दीजिए।"); return }
+            val models = com.dk.assistant.dkai.SelectedModel.geminiOrder(this, "YouTube वीडियो समरी", GeminiModels.CODER_CHAIN.take(4))
+            kotlinx.coroutines.withContext(io) {
+                YtBrief.run(keys, models, r) { sofar, n -> DKState.replyLive(YtBrief.header(r, title, channel) + sofar + "\n\n(हिस्सा $n लिखा, आगे लिख रही हूँ…)") }
+            }
+        }
+        if (out == null) { DKState.replyFailed("यह वीडियो मैं नहीं देख पाई। हो सकता है वीडियो प्राइवेट हो, उम्र-सीमा वाला हो या बहुत लंबा हो।"); return }
+        DKState.addQuiet(YtBrief.header(r, title, channel) + out.first)
+        DKState.reply(YtBrief.spoken(r, title, out.first, out.second))
+    }
+
     private fun sendText(t: String) {
         if (!Prefs.hasAnyKey(this)) { bubble("d", "पहले सेटिंग्स में किसी AI की API key डालकर सेव कीजिए।"); return }
         lastSent = t
@@ -184,6 +204,8 @@ class ChatActivity : AppCompatActivity() {
         localJob?.cancel()
         localJob = lifecycleScope.launch {
             try {
+                // 30 नवंबर 2026 (मालिक): Accessibility बंद हो तब भी चैट में YouTube लिंक = समरी / पूरा टेक्स्ट
+                YtBrief.request(t)?.let { ytChat(it); return@launch }
                 LocalBrain.instant(this@ChatActivity, t)?.let { DKState.reply(it); return@launch }
                 // 15 नवंबर 2026 (मालिक): बिना नेट = DK का अपना दिमाग तुरंत (AI का इंतज़ार / गलती नहीं); पहले पूछा पक्का सवाल = अपना जवाब
                 if (!NetProbe.online(this@ChatActivity)) { DKState.reply(OwnMind.offline(this@ChatActivity, t)); return@launch }
