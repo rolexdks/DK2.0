@@ -126,6 +126,16 @@ object St3Config {
     fun castVoice(id: String?): Voice = CAST.firstOrNull { it.id == id } ?: voice(id)
     fun coreBytes(): Long = CORE.sumOf { it.bytes }
 
+    /** 30 नवंबर 2026 (मालिक: "मेल कैरेक्टर में स्विच करूँ तो आवाज़ फीमेल की न रहे"): पुरुष किरदार (JARVIS / VENOM) की बातचीत वाली आवाज़ */
+    const val MALE_TALK = "M1"
+
+    /**
+     * pure: बातचीत में अभी कौन-सी आवाज़. पुरुष किरदार चालू + पुरुष आवाज़ फ़ोन में = वही (M1-M5), वरना चुनी हुई महिला आवाज़
+     * (पुरुष आवाज़ अभी डाउनलोड हो रही हो तब कुछ पल).
+     */
+    fun talkVoice(chosen: String?, male: Boolean, maleId: String?, maleReady: Boolean): String =
+        if (male && maleReady) (MALE.firstOrNull { it.id == maleId } ?: MALE.first { it.id == MALE_TALK }).id else cleanVoice(chosen)
+
     /** pure: जो आवाज़ सूची में नहीं (या पुरुष) -> डिफ़ॉल्ट F1 */
     fun cleanVoice(id: String?): String = voice(id).id
     fun cleanSpeed(s: Float): Float = if (s.isNaN()) SPEED_DEF else s.coerceIn(SPEED_MIN, SPEED_MAX)

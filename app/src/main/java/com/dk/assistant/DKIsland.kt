@@ -336,11 +336,14 @@ object DKIsland {
         val agent = WorkAwake.agentNow()
         val allTasks = if (agent == null || withSocial.any { it.active }) withSocial
             else listOf(IslandCore.agentTask(agent.goal, agent.step, agent.since)) + withSocial
+        // 30 नवंबर 2026 (मालिक: "सब काम रोक दो" बोलूँ तो island में दिखे कि काम रुक गया): कुछ पल "सब काम रोक दिया गया"
+        val stopAt = StopAll.stoppedAt
+        val shownTasks = if (StopAll.showing(stopAt, now) && allTasks.none { it.active }) listOf(StopAll.task(stopAt)) + allTasks else allTasks
         // 15 नवंबर 2026 (मालिक): सिर्फ़ बिना देखे notification; सामने वाला ऐप = उसके देख लिए
         frontPkg(s).let { fg -> if (fg.isNotBlank() && !IslandCore.noApp(fg)) IslandFeed.seenApp(fg) }
         val notifs = if (notifsOn(s)) IslandFeed.shown() else emptyList()
         val charge = if (chargeOn(s)) chargeNow(s) else null
-        val all = IslandCore.Snap(calls.firstOrNull(), live, allTasks, media, PrivacyLocked.list(), notifs, charge, reel?.takeIf { IslandCore.reelOn(it, now) }, calls)
+        val all = IslandCore.Snap(calls.firstOrNull(), live, shownTasks, media, PrivacyLocked.list(), notifs, charge, reel?.takeIf { IslandCore.reelOn(it, now) }, calls)
         // 13 नवंबर 2026 (मालिक): सिर्फ़ पीछे चलती चीज़ें - जो ऐप सामने खुला है उसका गाना / वीडियो / notification / कॉल island में नहीं
         return IslandCore.background(all, frontPkg(s))
     }
@@ -1176,6 +1179,7 @@ object DKIsland {
         t.active -> 0xFF60A5FA.toInt()
         t.ok -> 0xFF4ADE80.toInt()
         t.state == TaskStatus.State.FAILED.hi -> 0xFFF87171.toInt()
+        t.state == TaskStatus.State.CANCELLED.hi -> 0xFFFB923C.toInt()   // 30 नवंबर 2026: "सब काम रोक दिया गया" = नारंगी
         else -> 0xFFCBD5E1.toInt()
     }
 

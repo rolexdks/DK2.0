@@ -127,8 +127,14 @@ object LocalRouter {
         return null
     }
 
-    /** पूरा रास्ता: फ़ोन पर कितना हो सकता है + AI को क्या बचा */
-    fun split(raw: String, wakeWords: List<String>, fg: String = ""): Split {
+    /**
+     * पूरा रास्ता: फ़ोन पर कितना हो सकता है + AI को क्या बचा.
+     * 30 नवंबर 2026 (मालिक: "वेबसाइट खोलकर वहाँ डाउनलोड / प्ले स्टोर से इंस्टॉल करके ओपन / लॉग इन"): खोलने के बाद का काम बचा हो
+     * तो वह AI एजेंट को ([SiteWork.fix]) - पहले सिर्फ़ खुलकर रुक जाता था.
+     */
+    fun split(raw: String, wakeWords: List<String>, fg: String = ""): Split = SiteWork.fix(splitRaw(raw, wakeWords, fg), raw)
+
+    private fun splitRaw(raw: String, wakeWords: List<String>, fg: String = ""): Split {
         // v4.1: "SMS भेजूँ?" का हाँ/ना (ना = "मत भेजो" - इसलिए negated से पहले)
         OfflineCommands.confirm(raw, System.currentTimeMillis())?.let { return Split(it, null) }
         // नवंबर 2026: "इंस्टाग्राम खोलो और पूरा रिव्यू करो" = सोशल रिव्यू (पूरी बात AgentRunner को - सिर्फ़ "ऐप खोलो" नहीं)
@@ -455,6 +461,8 @@ object LocalRouter {
                     q = QuickCommands.Quick(a("gallery_latest"), ""); replacePrev = prevType == "open_app"
                 }
             }
+            // 30 नवंबर 2026: "…और X डाउनलोड/इंस्टॉल करके ओपन कर दो / लॉग इन कर दो" = यह टुकड़ा स्क्रीन वाला एजेंट करे (ऐप का नाम नहीं)
+            if (q == null && steps.isNotEmpty() && SiteWork.kinds(c).any { it != SiteWork.Kind.TAP }) { leftover = true; break }
             if (q == null) q = single(c, wakeWords, if (ctx == "youtube") YT_PKG else "")
             if (q == null) { leftover = true; break }
             val type = q.action.optString("type")

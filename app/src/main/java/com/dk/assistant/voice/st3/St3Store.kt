@@ -12,6 +12,23 @@ object St3Store {
     private fun p(c: Context) = c.getSharedPreferences(P, Context.MODE_PRIVATE)
 
     fun voice(c: Context): String = St3Config.cleanVoice(p(c).getString("voice", St3Config.DEFAULT_VOICE))
+    /** पुरुष किरदार की आवाज़ (M1-M5, डिफ़ॉल्ट [St3Config.MALE_TALK]) */
+    fun maleVoice(c: Context): String = p(c).getString("male_voice", St3Config.MALE_TALK)?.takeIf { id -> St3Config.MALE.any { it.id == id } } ?: St3Config.MALE_TALK
+
+    /** अभी पुरुष किरदार (JARVIS / VENOM जैसा) चालू है? */
+    fun maleNow(c: Context): Boolean = try { com.dk.assistant.JarvisMode.on(c) || com.dk.assistant.AssistantPersona.male(c) } catch (_: Exception) { false }
+
+    /**
+     * 30 नवंबर 2026 (मालिक: "मेल कैरेक्टर में स्विच करूँ तो उस टाइम आवाज़ फीमेल की न रहे"): बातचीत में बोलने वाली आवाज़.
+     * पुरुष किरदार = पुरुष आवाज़ (फ़ोन में न हो तो पीछे से डाउनलोड ~290 KB, तब तक महिला). बाकी = पहले जैसी चुनी हुई.
+     */
+    fun talkVoice(c: Context): String {
+        val male = maleNow(c)
+        val mid = maleVoice(c)
+        val ready = male && voiceReady(c, mid)
+        if (male && !ready) try { St3Config.MALE.firstOrNull { it.id == mid }?.let { ModelManager.enqueue(c, it.asset) } } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        return St3Config.talkVoice(voice(c), male, mid, ready)
+    }
     fun setVoice(c: Context, id: String) { p(c).edit().putString("voice", St3Config.cleanVoice(id)).apply() }
     fun speed(c: Context): Float = St3Config.cleanSpeed(p(c).getFloat("speed", St3Config.SPEED_DEF))
     fun setSpeed(c: Context, s: Float) { p(c).edit().putFloat("speed", St3Config.cleanSpeed(s)).apply() }

@@ -196,7 +196,7 @@ object St3Engine {
                     }
                 }
                 lock.withLock {
-                    if (ensure(app, St3Store.voice(app)) == null && (!warmedUp || idle)) {
+                    if (ensure(app, St3Store.talkVoice(app)) == null && (!warmedUp || idle)) {
                         val t0 = System.currentTimeMillis()
                         synth?.let { s -> style?.let { st -> s.synth(WARM_LINE, st, 2, 1.05f) } }
                         warmedUp = true

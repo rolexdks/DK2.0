@@ -162,6 +162,8 @@ data class SocialRequest(
     val tags: List<String> = emptyList(),
     /** आख़िरी "हाँ" वाले सवाल में सुनाने के लिए: क्या चुना, क्या लिखा (SocialAgent भरता है) */
     val confirmExtra: String = "",
+    /** 30 नवंबर 2026 (मालिक: "मोटिवेशन वाला स्टोरी - खुद लिखो"): DK का खुद लिखा टेक्स्ट - इसी से स्टोरी/स्टेटस की फोटो बनती है */
+    val storyText: String = "",
 ) {
     /** कोई नई (स्पेशलिस्ट) चीज़ माँगी गई */
     val smart: Boolean get() = mediaQuery.isNotEmpty() || autoCaption || song.isNotEmpty() || tags.isNotEmpty() || platform == Platform.YOUTUBE
@@ -207,7 +209,8 @@ object SocialRequestParser {
         return Parsed.Ok(SocialRequest(p, act, mode, caption, a.optString("media").trim(), contact, message, query.ifEmpty { contact }, a.optString("file").trim(),
             mediaQuery = a.optString("media_query").trim().take(200), mediaDays = a.optInt("media_days", 0).coerceIn(0, 3650),
             autoCaption = a.optBoolean("auto_caption", false), captionHint = a.optString("caption_hint").trim().take(300),
-            captionLanguage = a.optString("caption_language").trim().take(20), song = SocialSmart.normSong(a.optString("song")), tags = tags))
+            captionLanguage = a.optString("caption_language").trim().take(20), song = SocialSmart.normSong(a.optString("song")), tags = tags,
+            storyText = if (act == SocialAction.POST_STORY) a.optString("story_text").trim().take(StoryAsk.MAX_TEXT) else ""))
     }
 
     val WHATSAPP_ACTIONS = setOf(SocialAction.READ_UNREAD, SocialAction.SEND_MESSAGE, SocialAction.READ_CHAT, SocialAction.SEARCH_CHAT,

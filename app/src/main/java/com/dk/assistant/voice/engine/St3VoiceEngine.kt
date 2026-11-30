@@ -31,7 +31,7 @@ object St3VoiceEngine : VoiceEngine {
     override val defaultOn = false
 
     override fun voices(): List<Pair<String, String>> = St3Config.VOICES.map { it.id to "${it.name} (${it.id})" }
-    override fun voice(c: Context): String = St3Store.voice(c)
+    override fun voice(c: Context): String = St3Store.talkVoice(c)
     override fun setVoice(c: Context, v: String) { St3Store.setVoice(c, v) }
 
     override fun notReady(c: Context): String? = when {

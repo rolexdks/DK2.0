@@ -60,7 +60,7 @@ object OfflineVoice {
                     launch(Dispatchers.Default) {
                         try {
                             var first = true
-                            St3Engine.synthBlocking(app, clean, St3Store.voice(app)) { wav ->
+                            St3Engine.synthBlocking(app, clean, St3Store.talkVoice(app)) { wav ->
                                 if (gen.get() != my) return@synthBlocking
                                 if (!first) kotlinx.coroutines.runBlocking { q.send(St3Synth.silence(250)) }
                                 first = false

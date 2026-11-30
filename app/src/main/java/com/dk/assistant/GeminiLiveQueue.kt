@@ -13,6 +13,8 @@ import org.json.JSONObject
 // यह code पहले GeminiLive.kt में था; सिर्फ़ जगह बदली है, व्यवहार वही (extension functions, वही state GeminiLive में)।
 
 internal suspend fun GeminiLive.phoneTask(req: String): String {
+    // 30 नवंबर 2026 (मालिक): "सब काम रोक दो" = कतार हो या न हो, हर चलता काम तुरंत बंद (कुछ नया शुरू नहीं)
+    if (StopAll.match(req)) { StopAll.now(svc, "phone_task: \"${req.take(24)}\""); return StopAll.NOTE }
     val running = taskQueue?.takeIf { it.running }
     if (running != null) {
         if (TaskQueue.isStop(req)) { com.dk.assistant.agent.master.DkMaster.stopped(svc, req); stopQueue("phone_task: \"${req.take(20)}\""); return TaskQueue.stoppedNote() }
@@ -305,7 +307,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (!finished && !queued) {
         log("phone_task ${AGENT_WAIT_MS / 1000}s में पूरा नहीं - Gemini को सच बताया (चल रहा है), पूरा होने पर बताऊँगा")
         svc.scope.launch {
-            val done = withTimeoutOrNull(120_000) { job.join() } != null
+            val done = withTimeoutOrNull(SiteWork.waitMs(req)) { job.join() } != null   // 30 नवंबर 2026: इंस्टॉल / डाउनलोड = 5 मिनट तक
             if (!done) job.cancel()
             val rep = DKState.lastReply.takeIf { it != before && it.isNotBlank() }
                 ?: if (!done) "It could not be finished in time and was stopped." else null
