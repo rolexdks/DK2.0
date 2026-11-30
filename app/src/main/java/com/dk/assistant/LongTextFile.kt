@@ -23,6 +23,8 @@ object LongTextFile {
 
     fun font(c: Context): Typeface? = try { androidx.core.content.res.ResourcesCompat.getFont(c, R.font.noto_sans_devanagari) } catch (e: Exception) { Quiet.note(e); null }
 
+    // res/font की .ttf = सादी फ़ाइल (XML नहीं), openRawResource से पढ़ी जाती है; lint सिर्फ़ raw प्रकार मानता है
+    @android.annotation.SuppressLint("ResourceType")
     private fun fontBytes(c: Context): ByteArray? = try { c.resources.openRawResource(R.font.noto_sans_devanagari).use { it.readBytes() } } catch (e: Exception) { Quiet.note(e); null }
 
     fun bytes(c: Context, title: String, text: String, f: LongText.Format): ByteArray = when (f) {
