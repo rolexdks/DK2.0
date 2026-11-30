@@ -671,12 +671,16 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
         if (SlowAck.wants(name)) {
             val startedAt = System.currentTimeMillis()
             svc.scope.launch {
-                delay(SlowAck.DELAY_MS)
+                // 30 नवंबर 2026 (मालिक: "जो तुरंत हो जाए उसमें नहीं"): फ़ोन का काम लंबी देर ([SlowAck.WORK_DELAY_MS]) बाद भी चले तभी;
+                // लड़का DK = "देखता हूँ" (पहले हमेशा "देखती हूँ")
+                delay(SlowAck.delayFor(name))
                 val now = System.currentTimeMillis()
                 if (stopped || !SlowAck.due(j.isActive, isPlaying(), playEnd, startedAt, SlowAck.lastAt, now)) return@launch
-                val pcm = try { com.dk.assistant.voice.HeyDk.clipPcm(svc, SlowAck.LINE) } catch (_: Exception) { null } ?: return@launch
+                val female = try { GirlfriendPersona.female(Prefs.voiceGender(svc)) && !AssistantPersona.male(svc) && !JarvisMode.on(svc) } catch (_: Exception) { true }
+                val line = SlowAck.line(name, female)
+                val pcm = try { com.dk.assistant.voice.HeyDk.clipPcm(svc, line) } catch (_: Exception) { null } ?: return@launch
                 SlowAck.lastAt = now
-                log("धीमा काम ($name) - पहले \"${SlowAck.LINE}\" बोला")
+                log("धीमा काम ($name) - पहले \"$line\" बोला")
                 playOut(pcm)
             }
         }

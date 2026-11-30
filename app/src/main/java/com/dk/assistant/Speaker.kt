@@ -314,8 +314,8 @@ class Speaker(context: Context) {
             paused = false
             currentChunk = ""
             lastSpokeAt = System.currentTimeMillis()
-            if (DKState.mode == Mode.SPEAKING || DKState.mode == Mode.LISTENING || DKState.mode == Mode.THINKING && prev != Mode.THINKING)
-                DKState.set(if (prev == Mode.WORKING) prev else Mode.IDLE)
+            // 30 नवंबर 2026 ([SpeakEnd.afterLine]): "एक सेकंड, सर्च करके…" के बाद खोज चल रही = Thinking ही दिखे (पहले IDLE हो जाता था)
+            SpeakEnd.afterLine(DKState.mode, prev, quick)?.let { DKState.set(it) }
             mutex.unlock()
         }
         return played

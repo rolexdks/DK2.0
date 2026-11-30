@@ -1094,11 +1094,19 @@ class AgentRunner(
         return try {
             val r = kotlinx.coroutines.coroutineScope {
                 val d = async(Dispatchers.IO) { brain.search(goal, deep, thorough, asked = asked) }
-                if (!silent && !fillerSaid) {
+                // 30 नवंबर 2026 (मालिक: "जो चीज़ तुरंत मिल जाए उसमें नहीं"): पहले खोज शुरू होते ही बोलता था. अब [SlowAck.SEARCH_DELAY_MS]
+                // में जवाब आ गया = कुछ नहीं, सीधे जवाब; तभी भी चल रहा हो तभी "एक सेकंड, सर्च करके बताती हूँ"
+                var ackStarted = false
+                val ackJob = if (!silent && !fillerSaid) launch {
+                    delay(SlowAck.SEARCH_DELAY_MS)
+                    if (d.isCompleted) return@launch
+                    ackStarted = true
                     val ack = Lang.pick("एक सेकंड, सर्च करके " + (if (Prefs.voiceGender(svc) != "male") "बताती हूँ।" else "बताता हूँ।"), "One second, let me search and tell you.")
                     try { speaker.speakQuick(ack) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
-                }
-                d.await()
+                } else null
+                val out = d.await()
+                if (ackJob != null && !ackStarted) ackJob.cancel()
+                out
             }
             if (r.text.isBlank()) { com.dk.assistant.dkai.DkaiSearchLive.cancel(); false } else {
                 com.dk.assistant.dkai.DkaiSearchLive.add(Grounding.sites(r.sources))

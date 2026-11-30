@@ -78,6 +78,20 @@ internal fun GeminiLive.ensurePlayThread() {
     startPlayThread()
 }
 
+/**
+ * 30 नवंबर 2026 ([SpeakEnd]): आवाज़ ख़त्म - "Speaking" से अगली सही हालत (काम = Thinking, बारी ख़त्म = Listening).
+ * लौटता है: बदली हुई हालत; null = अभी कुछ नहीं बदला (बारी खुली, छोटा ठहराव) - थोड़ी देर बाद फिर बुलाओ.
+ * हालत पहले से Speaking नहीं = कुछ करने को नहीं (उसी हालत को लौटाता है).
+ */
+internal fun GeminiLive.speakDone(): Mode? {
+    val m = DKState.mode
+    if (m != Mode.SPEAKING) return m
+    val work = toolJobs.isNotEmpty() || promiseJob?.isActive == true
+    val nx = SpeakEnd.next(m, isPlaying(), turnActive, work, System.currentTimeMillis() - playEnd, preSpeakMode) ?: return null
+    if (nx == Mode.LISTENING) idleMode() else setMode(nx)
+    return nx
+}
+
 internal fun GeminiLive.startPlayThread() {
     var tuneVer = com.dk.assistant.voice.engine.VoiceTune.version
     playThread = Thread {
@@ -91,8 +105,10 @@ internal fun GeminiLive.startPlayThread() {
             try {
             if (b0 == null) {
                 if (speakingSet && !isPlaying()) {
-                    speakingSet = false
+                    // 30 नवंबर 2026 ([SpeakEnd]): पहले सिर्फ़ बारी ख़त्म होने पर बदलता था - "एक मिनट देखती हूँ" के बाद खोज/काम
+                    // चलता रहे तो "Speaking" अटका रहता. अब काम चल रहा = तुरंत Thinking; बारी खुली = छोटे ठहराव के बाद
                     if (!turnActive && DKState.mode == Mode.SPEAKING) idleMode()
+                    if (speakDone() != null) speakingSet = false     // null = अभी नहीं - अगले 100 ms पर फिर देखो
                 }
                 continue
             }
@@ -116,7 +132,7 @@ internal fun GeminiLive.startPlayThread() {
             val g = gen
             // pehla tukda: haalat PEHLE "Speaking" (UI turant), awaaz likhne ke baad baaki kaam
             val first = !speakingSet || DKState.mode != Mode.SPEAKING
-            if (first) { speakingSet = true; setMode(Mode.SPEAKING) }
+            if (first) { speakingSet = true; if (DKState.mode != Mode.SPEAKING) preSpeakMode = DKState.mode; setMode(Mode.SPEAKING) }
             val now = System.currentTimeMillis()
             // v3.80: बातचीत के बीच गति / पिच बदली -> अगले टुकड़े से ही
             tuneVer = com.dk.assistant.voice.engine.VoiceTune.apply(tr, tuneVer)
