@@ -223,14 +223,17 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         log("रूटर: बातचीत वाला मैसेज (नाम याद से) -> whatsapp_task")
         return it
     }
+    // 30 नवंबर 2026 (मालिक): Play Store से इंस्टॉल = सीधे इंस्टॉल एजेंट (AgentRunner में); "Play Store खुल गया" = हो गया नहीं माना जाता
+    val install = com.dk.assistant.agent.core.PlayInstall.want(req) != null
+    if (install) log("रूटर: Play Store इंस्टॉल -> इंस्टॉल एजेंट")
     // नवंबर 2026 (मालिक): काम अधूरा ("कॉल करो" - किसे? "याद दिलाना" - क्या / कब?) = पहले पूछो, अंदाज़े से कुछ मत करो
-    if (!queued) TaskSense.need(req)?.let { n ->
+    if (!queued && !install) TaskSense.need(req)?.let { n ->
         log("समझ: phone_task अधूरा (${n.task}, छूटा ${n.missing}) -> पहले पूछो")
         return TaskSense.liveNote(n)
     }
     // v3.67: "आखिरी फोटो/स्क्रीनशॉट डिलीट करो" = सीधे फ़ोन पर; Android खुद Allow पूछता है, फिर जाँच कि सच में ट्रैश में गई
     // नवंबर 2026: + "आज / कल के सारे स्क्रीनशॉट", "ऊपर से 50", "नीचे से 10" (MediaPick); गोल-मोल = पहले पूछो
-    when (val m = MediaPick.quick(req)) {
+    when (val m = if (install) null else MediaPick.quick(req)) {
         is MediaPick.Out.Go -> {
             val q = QuickCommands.Quick(m.spec.toJson(), "")
             DKState.set(Mode.WORKING)
@@ -248,7 +251,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     val wake = Prefs.wakeWords(svc)
     val fg = svc.currentPackage()
     val tc = System.nanoTime()
-    val q = LiveFast.pick(req, wake, fg)
+    val q = if (install) null else LiveFast.pick(req, wake, fg)
     log("रूटर: phone_task \"${req.take(30)}\" -> ${q?.action?.optString("type") ?: "फ़ोन पर पूरा नहीं"} (${(System.nanoTime() - tc) / 1_000_000} ms)")
     // नवंबर 2026 (मालिक: "स्क्रीन लॉक रहे फिर भी काम करे"): कॉल/SMS/अलार्म/टॉर्च… लॉक पर ही; ऐप की स्क्रीन वाले काम से पहले
     // स्क्रीन जगाओ + (PIN सेव हो तो) खोलो, वरना साफ़ बताओ
@@ -278,7 +281,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     DKState.set(Mode.WORKING)
     // v3.33: आधा काम फ़ोन पर ("Flipkart खोलो, X सर्च करो") + बाकी ("पहला प्रोडक्ट कार्ट में डालो") AgentRunner को
     var note = ""
-    if (q == null) {
+    if (q == null && !install) {
         val sp = LocalRouter.split(req, wake, fg)
         val pre = sp.local
         if (pre != null && sp.rest != null && fastMemo.begin(pre, System.currentTimeMillis())) {

@@ -436,6 +436,15 @@ class AgentRunner(
             DKState.set(Mode.WORKING)
             say(MediaPick.spoken(com.dk.assistant.agent.android.WaDeleteRunner.run(svc, goal))); return
         }
+        // 30 नवंबर 2026 (मालिक: "Play Store से इंस्टॉल कहूँ तो सिर्फ़ सर्च करता है"): अलग इंस्टॉल एजेंट - Install दबाए, पूरा होने तक देखे,
+        // फ़ोन बताए कि ऐप आ गया तभी "इंस्टॉल हो गया" (AI स्क्रीन-एजेंट नहीं)
+        com.dk.assistant.agent.core.PlayInstall.want(goal)?.let { app ->
+            DKState.set(Mode.WORKING)
+            if (!silent) speaker.speakQuick("ठीक है, Play Store से इंस्टॉल कर रही हूँ।")
+            val r = com.dk.assistant.agent.android.PlayInstallAgent.run(svc, goal, app) { DKState.hint(it) }
+            if (r.ok || r.ask) say(r.text) else sayFailed(r.text)
+            return
+        }
         // नवंबर 2026: "आज के सारे स्क्रीनशॉट / ऊपर से 50 फोटो / नीचे से 10 फोटो डिलीट करो" = सीधे (ट्रैश में); गोल-मोल = पूछो
         when (val m = MediaPick.quick(goal)) {
             is MediaPick.Out.Go -> { DKState.set(Mode.WORKING); say(MediaPick.spoken(svc.perform(m.spec.toJson()))); return }
