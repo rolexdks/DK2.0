@@ -61,7 +61,7 @@ class DkAiStyleTest {
 
     @Test fun temperatureDefaultAndSetting() {
         VoiceTune.load(c)
-        Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.on(c)   // DK मोड (दूसरे टेस्ट का JARVIS न बचा रहे)
+        Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.refresh(c)   // DK मोड (दूसरे टेस्ट का JARVIS न बचा रहे)
         assertEquals(80, VoiceTune.DEFAULT_TEMP)   // 30 नवंबर 2026 (मालिक): DK मोड 0.8 (पहले 0.90)
         assertEquals(0.80, VoiceTune.temperature(), 0.0001)
         assertTrue(VoiceTune.fmtTemp(75).startsWith("0.75"))

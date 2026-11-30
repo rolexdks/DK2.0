@@ -33,10 +33,15 @@ object JarvisMode {
         "quiet confidence, understated warmth and respect, a faint hint of dry wit; sounds like a sophisticated AI system, smooth and clean - " +
         "never excited, never loud, never emotional or breathy, never robotic or monotone, never sing-song"
 
-    /** 30 नवंबर 2026: आख़िरी पढ़ा/लिखा हाल - VoiceTune.temperature() (DK 0.8 / JARVIS 0.3) इसी से */
+    /** 30 नवंबर 2026: आख़िरी पढ़ा/लिखा हाल - VoiceTune.temperature() (DK 0.8 / JARVIS 0.3) इसी से.
+     *  बदलता सिर्फ़ [set] और [refresh] से ([on] सिर्फ़ पढ़ता है) */
     @Volatile var active = false
 
-    fun on(c: Context): Boolean = Prefs.bool(c, PREF, false).also { active = it }
+    /** सिर्फ़ पढ़ना - कोई side effect नहीं */
+    fun on(c: Context): Boolean = Prefs.bool(c, PREF, false)
+
+    /** Prefs से अभी पढ़कर [active] को उसी हाल पर लाना (prompt बनते / Live जुड़ते समय) */
+    fun refresh(c: Context): Boolean = on(c).also { active = it }
 
     fun voice(c: Context): String = Prefs.str(c, VOICE_PREF, DEFAULT_VOICE).takeIf { v -> VOICES.any { it.first == v } } ?: DEFAULT_VOICE
 
@@ -114,7 +119,13 @@ object JarvisMode {
      * 30 नवंबर 2026 (मालिक: "DK से बात करते हुए 'जार्विस को बुलाओ' / 'जार्विस को स्विच करो' बोलूँ तो JARVIS आए"):
      * "मोड" शब्द के बिना भी. सिर्फ़ पक्के JARVIS नाम (चार्ज / जॉर्ज / जावेद नहीं - "जावेद को बुलाओ" किसी इंसान की बात हो सकती है).
      */
-    private val JARVIS_SURE = JARVIS.filter { it !in listOf("चार्ज", "चार्च", "जार्ज", "जॉर्ज", "जावेद", "charge", "george", "जार्वि", "jarvi") }
+    /**
+     * "को बुलाओ / को स्विच करो" (बिना "मोड") में ये नाम JARVIS नहीं माने जाते - ये असली इंसान / दूसरी चीज़ भी हो सकते हैं
+     * ("जावेद को बुलाओ", "चार्ज को…"). "मोड" वाली बात ("जावेद मोड ऑन करो") में ये अब भी JARVIS हैं.
+     * गलती से JARVIS चालू हो / न हो तो सिर्फ़ यही list बदलो (PersonaTtsNov30Test.callJarvisAndDkByVoice देखो).
+     */
+    internal val CALL_NOT_SURE = listOf("चार्ज", "चार्च", "जार्ज", "जॉर्ज", "जावेद", "charge", "george", "जार्वि", "jarvi")
+    private val JARVIS_SURE = JARVIS.filter { it !in CALL_NOT_SURE }
     private val CALL_AFTER = listOf("को बुलाओ", "को बुला दो", "को बुलाइए", "को बुला", "को लाओ", "को वापस लाओ", "को स्विच करो", "को स्विच कर दो",
         "पर स्विच करो", "पर स्विच कर दो", "में स्विच करो", "पे स्विच करो", "से बात कराओ", "से बात करवाओ", "से बात करनी है", "आ जाओ", "को भेजो",
         "ko bulao", "ko switch karo", "par switch karo", "pe switch karo")
