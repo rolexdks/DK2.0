@@ -30,7 +30,30 @@ object NearbyPlaces {
     val OVERPASS_ALL = listOf(OVERPASS, "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter")
 
     /** Google Maps grounding (Gemini API) - पहले नए, फिर पुराने मॉडल */
-    val MAPS_MODELS = listOf("gemini-3.6-flash", "gemini-3-flash-preview", "gemini-2.5-flash")
+    val MAPS_MODELS = listOf("gemini-3.6-flash", "gemini-3-flash-preview")
+
+    /**
+     * 30 नवंबर 2026 (मालिक का log: "मैं कहाँ हूँ" का जवाब 38-44 सेकंड में): जड़ - [OVERPASS_ALL] एक के बाद एक, हर एक 12 सेकंड
+     * (502 / timeout / DNS), और ऐसे 3 सवाल = ~37 s; Google Maps हर बार 429 (key पर कोटा नहीं) / 404. अब: सब सर्वर एक साथ (जो पहले
+     * जवाब दे), पूरा नेटवर्क हिस्सा [WHERE_NET_MS] में ख़त्म - जो न आया वह छोड़ो (पता + मौसम से जवाब), और Maps नाकाम = [MAPS_COOLDOWN_MS] तक नहीं.
+     */
+    const val OVERPASS_CALL_S = 8L
+    const val OVERPASS_BUDGET_MS = 9_000L
+    const val WHERE_NET_MS = 10_000L
+    const val MAPS_COOLDOWN_MS = 30 * 60_000L
+    /** GPS को और सुनना (पहली fix कमज़ोर हो तो) - 7 s था, अब कम (कुल जवाब जल्दी) */
+    const val SHARPEN_MS = 4_000L
+    /** इतनी देर के अंदर शुरू हुई चालू जाँच = उसी का नतीजा (दूसरी जाँच नहीं) */
+    const val WHERE_JOIN_MS = 30_000L
+
+    /** pure: चल रही जगह-जाँच में जुड़ें? */
+    fun joinWhere(active: Boolean, startedAt: Long, now: Long): Boolean = active && now - startedAt in 0 until WHERE_JOIN_MS
+
+    /** pure: Google Maps अभी छोड़ें? (पिछली बार सब नाकाम [failAt] पर) */
+    fun mapsSkip(failAt: Long, now: Long): Boolean = failAt > 0 && now - failAt in 0 until MAPS_COOLDOWN_MS
+
+    /** pure: पूरे नेटवर्क हिस्से की सीमा में से अभी कितना बचा (कम से कम 0) */
+    fun leftMs(startAt: Long, now: Long, budget: Long = WHERE_NET_MS): Long = (startAt + budget - now).coerceAtLeast(0)
     const val MAPS_RADIUS_M = 150
 
     /** pure: Gemini generateContent body - tools: googleMaps + उसी GPS बिंदु पर */
@@ -250,8 +273,12 @@ object NearbyPlaces {
         if (spots.isEmpty() && maps.isBlank()) append("Nearby places: none found in the map data. ")
         else append("Nearby: ").append(spots.joinToString("; ") { "${it.name} (${it.kind}, ${distText(it.distM)})" }).append(". ")
         if (!weather.isNullOrBlank()) append("Weather now: $weather. ")
-        append("Answer in 1-2 short, warm Hindi sentences like \"सर, आप अभी ${addr.area.ifBlank { addr.street.ifBlank { addr.city } }.ifBlank { "..." }} के पास हैं। आपके आसपास ... है।\" ")
-        append("Mention at most 2-3 nearby places. Only answer what he asked (weather only if he asked about it).")
+        // 30 नवंबर 2026 (मालिक: "सही जवाब नहीं, एक ही बात रटता है"): तय वाक्य ("सर, आप अभी X के पास हैं...") हर सवाल पर वही बुलवाता था
+        append("Answer HIS exact question (where exactly / which shop / is there a pump / which road) in 1-2 short, warm, natural Hindi sentences - ")
+        append("lead with the most exact detail above (exact spot / road / full address), say 'लगभग' if approximate. ")
+        append("If he asked about a place and none was found, say so honestly in one line - do not repeat the same line you said before. ")
+        append("For 'what is around' use words like \"आपके आसपास ... है\" (your own wording, not the same sentence every time). ")
+        append("Mention at most 2-3 nearby places. Weather only if he asked about it.")
     }
 
     // ---------- नवंबर 2026 (मालिक): "एग्ज़ैक्ट मैं कहाँ हूँ", "बाजू में कौन सी दुकान है", "पास में पेट्रोल पंप / ATM / मेडिकल कहाँ है" ----------

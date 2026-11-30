@@ -83,7 +83,12 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
         timeline.event(lastServerAt); replyWatch.onServerAnswered(); lastToolAt = lastServerAt; runTools(it)
     }
     o.optJSONObject("toolCallCancellation")?.optJSONArray("ids")?.let { a ->
-        for (i in 0 until a.length()) toolJobs.remove(a.optString(i))?.cancel()
+        for (i in 0 until a.length()) {
+            val id = a.optString(i); val n = toolNames[id].orEmpty()
+            // 30 नवंबर 2026 (मालिक का log: "Play Store open karo" आपके बोलते ही रद्द, ऐप का काम बीच में छूटा): ऐप/फ़ोन का काम चलता रहे
+            if (LiveKeep.keep(n) && toolJobs[id]?.isActive == true) { serverCancelled.add(id); log("Gemini ने $n रोकना चाहा (आप बोले) - फ़ोन का काम चलता रहेगा, पूरा होते ही बताऊँगी") }
+            else toolJobs.remove(id)?.cancel()
+        }
     }
     val sc = o.optJSONObject("serverContent") ?: return
     lastServerAt = System.currentTimeMillis(); lastAnyServerAt = lastServerAt; onRecovered()

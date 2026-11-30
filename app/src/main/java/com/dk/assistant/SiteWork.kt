@@ -120,6 +120,18 @@ object SiteWork {
         return QuickCommands.Quick(org.json.JSONObject().put("type", "open_url").put("url", url), "")
     }
 
+    /**
+     * 30 नवंबर 2026 (मालिक का log): आपने कहा "Play Store से X इंस्टॉल कर दो", पर Gemini Live ने phone_task में सिर्फ़
+     * "Play Store open karo" (या "X APK इंस्टॉल कर दो") भेजा -> फ़ोन ने Play Store खोला और "हो गया" / APK वाली वेबसाइट. जड़ यही.
+     * pure: आपकी अपनी बात में Play Store इंस्टॉल ([playInstall]) है और Gemini की बात में नहीं = आपकी बात ही काम. वरना Gemini वाली.
+     */
+    fun liveGoal(req: String, user: String): String {
+        val u = user.trim().trimEnd('…')
+        if (u.isBlank() || playInstall(req) != null) return req
+        val mine = playInstall(u) ?: return req
+        return if (mine.action.optString("url").isNotBlank()) u else req
+    }
+
     /** pure: स्क्रीन वाले एजेंट के लिए साफ़ कदम (USER GOAL के साथ). कुछ न बचा हो = null */
     fun hint(raw: String): String? {
         val k = kinds(raw)
@@ -129,7 +141,7 @@ object SiteWork {
             append("after the app or website is open, keep going on the CURRENT screen until the user's goal is really done; never stop with done=true just because it opened. ")
             if (Kind.APK in k) append(apkSteps(apkInstall(raw)))
             if (Kind.DOWNLOAD in k) append("DOWNLOAD: find the download button/link for exactly what he named (scroll if needed), tap it, accept the browser's 'Download' / 'Download anyway' / 'Keep' prompt, and say done only when the screen shows the download started or finished. ")
-            if (Kind.INSTALL in k) append("INSTALL: if the Play Store search results for the app are already open (DONE note), do NOT search again - tap 'Install' on the card of the right app (check name + developer; skip 'Ad'/'Sponsored' cards of other apps), or tap the app card first and then its green 'Install' button. Otherwise in Play Store search the app name, open the right app (check name + developer), tap 'Install' (if it says 'Open' it is already installed), wait - read the screen again until the button becomes 'Open' (use look / wait steps, it can take a minute), then tap 'Open' if he asked to open it. Never tap paid/buy buttons without his yes. ")
+            if (Kind.INSTALL in k) append("INSTALL: if the Play Store search results for the app are already open (DONE note), do NOT search again - tap 'Install' on the card of the right app (check name + developer; skip 'Ad'/'Sponsored' cards of other apps), or tap the app card first and then its green 'Install' button. Otherwise in Play Store search the app name, open the right app (check name + developer), tap 'Install' (if it says 'Open' it is already installed), wait - read the screen again until the button becomes 'Open' (use look / wait steps, it can take a minute), then tap 'Open' if he asked to open it. Never tap paid/buy buttons without his yes. Hindi Play Store labels: 'इंस्टॉल करें' = Install, 'खोलें' = Open, 'रद्द करें' = Cancel (still downloading). Keep looking at the screen after tapping Install until it really shows Open/खोलें, then say done with the app name. ")
             if (Kind.LOGIN in k) append("LOGIN: read what the login screen asks (email / phone / username / password / OTP / 'Continue with Google'). Prefer 'Continue with Google' / the phone's saved account if shown. For anything you do not know (password, OTP, PIN) use ask to get it from the user - never guess, never invent. Type each field, tap the login/continue button, then check the screen. ")
             if (Kind.FORM in k) append("FORM: fill each field from what he said; ask for anything missing; submit only after his clear yes if it sends money or personal data. ")
             if (Kind.TAP in k) append("TAP: tap exactly the button/link he named on the opened page. ")

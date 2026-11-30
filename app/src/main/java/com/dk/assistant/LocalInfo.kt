@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.Looper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -146,46 +149,96 @@ object LocalInfo {
     /**
      * 30 नवंबर 2026: Overpass - एक सर्वर व्यस्त (429/504) या न चले तो अगला ([NearbyPlaces.OVERPASS_ALL]). null = कहीं से नहीं मिला.
      */
-    private suspend fun postOverpass(q: String, timeoutS: Long = 12): String? = withContext(Dispatchers.IO) {
-        val slow = http.newBuilder().callTimeout(timeoutS, TimeUnit.SECONDS).build()
-        for (url in NearbyPlaces.OVERPASS_ALL) {
-            try {
-                val body = okhttp3.FormBody.Builder().add("data", q).build()
-                val out = slow.newCall(Request.Builder().url(url).header("User-Agent", NearbyPlaces.UA).post(body).build()).execute().use { r ->
-                    if (r.isSuccessful) r.body?.string() else { runCatching { DKLog.d("Overpass $url: ${r.code}") }; null }
+    private suspend fun postOverpass(q: String): String? = withContext(Dispatchers.IO) {
+        // 30 नवंबर 2026: सब सर्वर एक साथ - जो पहले सही जवाब दे; बाकी तुरंत रद्द ([NearbyPlaces.OVERPASS_BUDGET_MS] में)
+        val slow = http.newBuilder().callTimeout(NearbyPlaces.OVERPASS_CALL_S, TimeUnit.SECONDS).build()
+        withTimeoutOrNull(NearbyPlaces.OVERPASS_BUDGET_MS) {
+            kotlinx.coroutines.coroutineScope {
+                val win = kotlinx.coroutines.CompletableDeferred<String?>()
+                val jobs = NearbyPlaces.OVERPASS_ALL.map { url ->
+                    launch {
+                        try {
+                            val body = okhttp3.FormBody.Builder().add("data", q).build()
+                            val out = callAwait(slow, Request.Builder().url(url).header("User-Agent", NearbyPlaces.UA).post(body).build())
+                            if (!out.isNullOrBlank()) win.complete(out) else runCatching { DKLog.d("Overpass $url: जवाब नहीं") }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                        } catch (e: Exception) { runCatching { DKLog.d("Overpass $url नहीं चला: ${e.message}") } }
+                    }
                 }
-                if (!out.isNullOrBlank()) return@withContext out
-            } catch (e: Exception) { runCatching { DKLog.d("Overpass $url नहीं चला: ${e.message}") } }
+                launch { jobs.joinAll(); win.complete(null) }
+                val r = win.await()
+                coroutineContext.cancelChildren()
+                r
+            }
         }
-        null
     }
+
+    /** OkHttp call - coroutine रद्द = call भी तुरंत रद्द (blocking execute की तरह 8-12 s अटका नहीं). सफल नहीं = null */
+    private suspend fun callAwait(client: OkHttpClient, req: Request): String? = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(req)
+        cont.invokeOnCancellation { try { call.cancel() } catch (e: Exception) { Quiet.note(e) } }
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: java.io.IOException) { if (cont.isActive) cont.resumeWith(Result.failure(e)) }
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                val out = try { response.use { r -> if (r.isSuccessful) r.body?.string() else { runCatching { DKLog.d("HTTP ${req.url.host}: ${r.code}") }; null } } }
+                    catch (e: Exception) { Quiet.note(e); null }
+                if (cont.isActive) cont.resume(out)
+            }
+        })
+    }
+
+    @Volatile private var mapsFailAt = 0L
 
     /**
      * 30 नवंबर 2026 (मालिक: "मेरे 5 मीटर पर नर्सरी / पंप है - मैप में दिख रहा है, वो बताए"): Gemini API का Google Maps grounding -
      * उसी GPS बिंदु के आसपास की Google Maps वाली जगहें (OSM में न हों तो भी). key/कोटा न हो = "" (बाकी जवाब पहले जैसा).
      */
     suspend fun mapsAround(c: Context, lat: Double, lon: Double, accM: Int): String = withContext(Dispatchers.IO) {
+        if (NearbyPlaces.mapsSkip(mapsFailAt, System.currentTimeMillis())) return@withContext ""
         val keys = try { Prefs.liveGeminiKeys(c).filter { it.isNotBlank() }.distinct().take(2) } catch (_: Exception) { emptyList() }
         if (keys.isEmpty()) return@withContext ""
         val body = NearbyPlaces.mapsBody(lat, lon, accM)
         val fast = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
-        withTimeoutOrNull(12_000) {
+        val got = withTimeoutOrNull(NearbyPlaces.WHERE_NET_MS) {
             for (k in keys) for (m in NearbyPlaces.MAPS_MODELS) {
                 try {
                     val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
                         .header("x-goog-api-key", k).post(body.toRequestBody("application/json".toMediaType())).build()
-                    val txt = fast.newCall(req).execute().use { r -> if (r.isSuccessful) NearbyPlaces.mapsReply(r.body?.string() ?: "") else { runCatching { DKLog.d("Maps $m: ${r.code}") }; "" } }
+                    val txt = callAwait(fast, req)?.let { NearbyPlaces.mapsReply(it) }.orEmpty()
                     if (txt.isNotBlank()) return@withTimeoutOrNull txt
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e
                 } catch (e: Exception) { runCatching { DKLog.d("Maps $m नहीं चला: ${e.message}") } }
             }
             ""
-        } ?: ""
+        }
+        // 30 नवंबर 2026: सब नाकाम (429 कोटा / 404) = कुछ देर दोबारा नहीं (हर बार समय बर्बाद नहीं); रद्द (null, जवाब का समय ख़त्म) = नहीं गिना
+        if (got != null && got.isBlank()) { mapsFailAt = System.currentTimeMillis(); runCatching { DKLog.d("Google Maps नहीं चला - 30 मिनट तक नहीं आज़माऊँगी") } }
+        got.orEmpty()
     }
 
     /**
      * v4.3 (मालिक): "मैं अभी कहाँ खड़ा हूँ?" - हमेशा ताज़ा लोकेशन (पुरानी सेव की कभी नहीं) -> पता + आसपास + मौसम (साथ-साथ).
      * null = लोकेशन नहीं मिली (वजह [hasPermission]/[locationOn] से).
      */
+    private val whereLock = Any()
+    @Volatile private var whereJob: kotlinx.coroutines.Deferred<String?>? = null
+    @Volatile private var whereAt = 0L
+
+    /**
+     * 30 नवंबर 2026 (मालिक: "एक ही बात रटता है"): जवाब देर से आया = आप फिर पूछते हैं -> Gemini दूसरा local_info -> दो जाँच, दो एक जैसे
+     * जवाब. अब: एक जाँच चल रही हो ([NearbyPlaces.joinWhere]) तो दूसरी उसी का नतीजा लेती है (नई जाँच नहीं).
+     */
+    suspend fun whereOnce(c: Context): String? {
+        val now = System.currentTimeMillis()
+        var joined = false
+        val d = synchronized(whereLock) {
+            whereJob?.takeIf { NearbyPlaces.joinWhere(it.isActive, whereAt, now) }?.also { joined = true }
+                ?: kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async { where(c.applicationContext) }.also { whereJob = it; whereAt = now }
+        }
+        if (joined) runCatching { DKLog.d("जगह की जाँच पहले से चल रही - वही नतीजा (दोबारा नहीं)") }
+        return d.await()
+    }
+
     suspend fun where(c: Context): String? = kotlinx.coroutines.coroutineScope {
         // नवंबर 2026 (मालिक: "एग्ज़ैक्ट जहाँ मैं हूँ"): पहली fix अक्सर टावर/WiFi वाली (100-2000 m) - कुछ सेकंड और GPS सुनो
         val l = fresh(c, 10_000)?.let { sharpen(c, it) } ?: return@coroutineScope null
@@ -197,11 +250,15 @@ object LocalInfo {
         val here = async { hereList(l.latitude, l.longitude) }
         val acc = if (l.hasAccuracy()) l.accuracy.toInt() else -1
         val maps = async { mapsAround(c, l.latitude, l.longitude, acc) }
-        val ad = addr.await(); val sp = spots.await()
-        val hr = here.await()
-        DKLog.d("ताज़ा जगह: ${ad.text().ifBlank { "नाम नहीं मिला" }} (±$acc m) | आसपास ${sp.size} | ठीक यहीं ${hr.size}")
-        NearbyPlaces.toolText(ad, sp, w.await(), acc, shops.await(), precise(c), NearbyPlaces.hereText(hr, l.latitude, l.longitude),
-            NearbyPlaces.mapsText(maps.await()))
+        // 30 नवंबर 2026 (मालिक का log: जवाब 38-44 s में): पूरा नेटवर्क हिस्सा [NearbyPlaces.WHERE_NET_MS] में - जो न आया, छोड़ो (बाकी रद्द)
+        val t0 = System.currentTimeMillis()
+        suspend fun <T> kotlinx.coroutines.Deferred<T>.within(def: T): T =
+            withTimeoutOrNull(NearbyPlaces.leftMs(t0, System.currentTimeMillis())) { await() } ?: run { cancel(); def }
+        val ad = addr.within(NearbyPlaces.Addr("", "", "", "")); val sp = spots.within(emptyList())
+        val hr = here.within(emptyList()); val sh = shops.within(emptyList()); val wt = w.within(null); val mp = maps.within("")
+        DKLog.d("ताज़ा जगह: ${ad.text().ifBlank { "नाम नहीं मिला" }} (±$acc m) | आसपास ${sp.size} | ठीक यहीं ${hr.size} | Maps ${if (mp.isBlank()) "नहीं" else "हाँ"} | ${System.currentTimeMillis() - t0} ms")
+        NearbyPlaces.toolText(ad, sp, wt, acc, sh, precise(c), NearbyPlaces.hereText(hr, l.latitude, l.longitude),
+            NearbyPlaces.mapsText(mp))
     }
 
     /** Android 12+: "Approximate" वाली इजाज़त = सिर्फ़ ~2 km तक सही */
@@ -212,7 +269,7 @@ object LocalInfo {
      * (हर बार ताज़ा - पुरानी सेव लोकेशन नहीं).
      */
     @SuppressLint("MissingPermission")
-    suspend fun sharpen(c: Context, first: Location, waitMs: Long = 7_000): Location {
+    suspend fun sharpen(c: Context, first: Location, waitMs: Long = NearbyPlaces.SHARPEN_MS): Location {
         if (first.hasAccuracy() && first.accuracy <= NearbyPlaces.GOOD_ACC_M) return first
         if (!precise(c)) return first
         val lm = c.getSystemService(LocationManager::class.java) ?: return first

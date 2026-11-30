@@ -248,7 +248,7 @@ internal suspend fun GeminiLive.localInfoTool(find: String = ""): String {
         return "Could not get a fresh location fix right now (weak GPS/network). Tell him honestly; suggest stepping near a window/open area with Location ON and asking again."
     }
     if (wantsWhere()) {
-        LocalInfo.where(svc)?.let { return it }
+        LocalInfo.whereOnce(svc)?.let { return it }
         return "Could not get a fresh location fix right now (weak GPS/network). Tell him honestly; suggest stepping near a window/open area with Location ON and asking again."
     }
     val r = preparedWeather()?.also { log("local_info: पहले से तैयार मौसम इस्तेमाल किया") } ?: LocalInfo.now(svc) ?: return "Could not get the current location right now (GPS/location may be off). Tell the user honestly."
@@ -639,7 +639,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
             // ab se deri ginti: tool ka jawab bheja -> pehli awaaz (tool ka samay alag dikhta hai)
             eosAt = System.currentTimeMillis(); firstAudioAt = 0
             val cur = ws
-            if (id.startsWith(LEAK_ID)) {
+            if (id.startsWith(LEAK_ID) || serverCancelled.remove(id)) {
+                // LEAK = Live ने लिखी call; serverCancelled = Gemini ने रद्द की पर काम पूरा किया - दोनों में server को id पता नहीं
                 // v4.1: यह call Live ने लिखी थी (असली toolCall नहीं) - server को इसका id पता नहीं, इसलिए नतीजा SYSTEM NOTE में
                 visionNote(leakNote(name, result), evidence = !DoneGate.notDoneYet(result))
             } else if (cur != null && cur === sock) {
