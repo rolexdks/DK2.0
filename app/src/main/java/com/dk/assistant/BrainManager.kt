@@ -1284,6 +1284,8 @@ Available actions:
 {"type":"nearby_go","find":"<कपड़े / मॉल / ATM ...>","mode":"driving"}  find the NEAREST such place and start Google Maps navigation at once (shopping near him / "पास की दुकान का रास्ता लगा दो")
 {"type":"distance","to":"<place>","from":"<place or empty = my location>","mode":"driving"}  measure road distance + travel time (result comes back as text)
 {"type":"wait","ms":1500}
+{"type":"download_status","name":"<app>"}          after tapping a website download: waits (up to 2 min) and tells DOWNLOADING n% / DOWNLOAD_DONE / DOWNLOAD_FAILED from the browser's download notification
+{"type":"open_download","name":"<app>"}            open the finished downloaded file (APK = Android installer opens)
 {"type":"ask","question":"..."}                   ask the user by voice; their answer arrives next turn
 {"type":"look"}                                   you need a SCREENSHOT to understand the screen; it arrives next turn
 

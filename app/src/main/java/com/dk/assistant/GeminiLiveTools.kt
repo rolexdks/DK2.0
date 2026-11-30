@@ -462,6 +462,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 // 25 नवंबर 2026 (मालिक): "पेज दिखाओ" DK कंप्यूटर / फ़ोन एजेंट को नया काम नहीं - वही आख़िरी पेज सामने
                 ?: (if ((name == "computer_task" || name == "phone_task") && ShowPage.has() &&
                         com.dk.assistant.agent.master.ShowRules.isShowAsk(args.optString(if (name == "phone_task") "request" else "task"))) ShowPage.show(svc) else null)
+                // 30 नवंबर 2026 (मालिक: JARVIS में "डीके में स्विच करो" पर टच मोड / दूसरा काम): मालिक ने मोड बदलने को कहा = वही, Gemini का चुना tool नहीं
+                ?: personaSwitchTool(name)
                 ?: com.dk.assistant.plus.tools.PlusTools.runOrNull(svc, name, args)
                 ?: when (name) {
                 "phone_task" -> phoneTask(args.optString("request"))
@@ -705,3 +707,16 @@ internal fun GeminiLive.ignoreTools(calls: JSONArray) {
 internal fun privacyTapNote(tool: String, yes: Boolean): String =
     if (yes) "SYSTEM NOTE: the user tapped हाँ on DK's privacy card (\"${PrivacyGate.QUESTION}\"). Now call $tool again right away and finish this one task in one go - do not ask again."
     else "SYSTEM NOTE: the user tapped नहीं on DK's privacy card - do NOT look. Tell him in one short line that you did not look."
+
+/**
+ * 30 नवंबर 2026: इस बारी में मालिक ने JARVIS ⇄ DK बदलने को कहा और Gemini ने कोई दूसरा tool चुना (screen_guard / सेटिंग / phone_task में कुछ और) =
+ * वह tool नहीं, फ़ोन ख़ुद मोड बदले. पहले से उसी मोड में = null (पुराना रास्ता).
+ */
+internal suspend fun GeminiLive.personaSwitchTool(name: String): String? {
+    if (name == "task_status") return null
+    val said = turnUser.ifBlank { DKState.lastUser }.trimEnd('…')
+    val to = JarvisMode.switchFor(said, JarvisMode.on(svc)) ?: return null
+    log("tool $name - मालिक ने ${if (to) "JARVIS" else "DK"} माँगा (\"${said.take(30)}\"), फ़ोन ने मोड बदला")
+    if (JarvisMode.switchOnce(to, System.currentTimeMillis())) NativeActionEngine.exec(svc, JarvisMode.quick(to), "Gemini tool $name")
+    return JarvisMode.switchedNote(to)
+}

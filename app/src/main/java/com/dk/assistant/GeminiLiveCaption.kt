@@ -80,6 +80,15 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
             val dkNear = isPlaying() || System.currentTimeMillis() - playEnd < 1500
             if (!(dkNear && BargeGate.isEcho(t, dkHeardNow()))) { log("सब काम रोको (caption): \"${t.take(30)}\""); StopAll.now(svc, "caption") }
         }
+        // 30 नवंबर 2026 (मालिक: "जार्विस में 'डीके में स्विच करो' = टच मोड / ये-वो कर दिया बोलता है, DK नहीं आती"):
+        // JARVIS ⇄ DK का पक्का text = फ़ोन खुद तुरंत बदले (Gemini के tool का इंतज़ार / उसकी गलत समझ नहीं). DK की अपनी गूँज = नहीं
+        JarvisMode.switchFor(t, JarvisMode.on(svc))?.let { to ->
+            val dkNear = isPlaying() || System.currentTimeMillis() - playEnd < 1500
+            if (!(dkNear && BargeGate.isEcho(t, dkHeardNow())) && JarvisMode.switchOnce(to, System.currentTimeMillis())) {
+                log("JARVIS/DK बदलो (caption): \"${t.take(30)}\" -> ${if (to) "JARVIS" else "DK"}")
+                svc.scope.launch { try { NativeActionEngine.exec(svc, JarvisMode.quick(to), "caption") } catch (e: Exception) { Quiet.note(e) } }
+            }
+        }
         PhoneLockVoice.instant(t, Prefs.wakeWords(svc), needName = dkOnlyNow)?.let { act ->
             val dkNear = isPlaying() || System.currentTimeMillis() - playEnd < 1500
             if (!(dkNear && BargeGate.isEcho(t, dkHeardNow()))) runLockNow(PhoneLockVoice.quick(act), t, "caption")

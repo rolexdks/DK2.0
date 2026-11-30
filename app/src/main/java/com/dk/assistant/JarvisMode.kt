@@ -145,7 +145,25 @@ object JarvisMode {
             }
         }
         scan(JARVIS_SURE, true); scan(DK, false)
+        // 30 नवंबर 2026 (मालिक): "जार्विस बंद करो" (बिना "मोड") = वापस DK
+        if (target == null && JARVIS_SURE.any { n -> JARVIS_OFF.any { t.trim() == "$n $it" } }) return false
         return target
+    }
+    private val JARVIS_OFF = listOf("बंद करो", "बंद कर दो", "बंद कीजिए", "ऑफ करो", "ऑफ कर दो", "off करो", "off karo", "off", "band karo")
+
+    /**
+     * 30 नवंबर 2026 (मालिक: "जार्विस चालू हो तो 'डीके में स्विच करो' बोलने पर 'टच मोड ऑन कर दिया, ये कर दिया' बोलता है - DK नहीं आती"):
+     * DK लाइव में बात का पक्का text / Gemini का कोई भी tool - मालिक ने दूसरे मोड में जाने को कहा हो तो फ़ोन खुद बदले.
+     * null = कुछ नहीं बदलना (कहा ही नहीं, या पहले से उसी मोड में).
+     */
+    fun switchFor(userText: String, jarvisOn: Boolean): Boolean? = parse(userText)?.takeIf { it != jarvisOn }
+
+    /** एक ही बदलाव दो रास्तों (caption + Gemini का tool) से दो बार न हो - 4 सेकंड में एक बार */
+    @Volatile private var lastSwitch: Pair<Boolean, Long>? = null
+    @Synchronized fun switchOnce(to: Boolean, now: Long): Boolean {
+        val l = lastSwitch
+        if (l != null && l.first == to && now - l.second < 4_000) return false
+        lastSwitch = to to now; return true
     }
 
     /**
@@ -241,7 +259,10 @@ object JarvisMode {
         append("- MALE CHARACTER TALK (owner's rule): talk straight and to the point about the work - what you are doing, what happened, what is next. ")
         append("Be a little friendly, like a trusted friend who works with him (warm, easy, a small smile in the voice), but ALWAYS respectful: ")
         append("\"सर\" / \"आप\", never \"तू\" / \"तुम\", never rude, never mocking, no slang that disrespects. No long lectures, no small talk unless he starts it.\n")
-        append("- If the user says \"DK मोड ऑन करो\" / \"DK को बुलाओ\" (or turn JARVIS off), it is handled by the phone - just confirm in one line.\n")
+        // 30 नवंबर 2026 (मालिक): पहले "phone संभालेगा, बस हाँ कहो" लिखा था - Gemini बिना कुछ किए "कर दिया" बोल देता था
+        append("- SWITCH BACK TO DK (female): if the user says \"DK में स्विच करो\" / \"डीके में स्विच हो जाओ\" / \"फीमेल कैरेक्टर में स्विच करो\" / \"DK को बुलाओ\" / \"DK मोड ऑन करो\" / \"जार्विस बंद करो\", ")
+        append("call phone_task with exactly \"DK मोड ऑन करो\" at once - never any other tool (NOT screen_guard / touch mode, NOT settings), never say it is done without that tool. ")
+        append("After the tool result stay SILENT - DK herself will greet in her own voice.\n")
         // 30 नवंबर 2026 (मालिक का JARVIS prompt - सबसे आख़िर = सबसे ऊपर)
         append("- OWNER'S JARVIS PROMPT (newest, wins on style): Tum Jarvis ho - ek tez, bharosemand, gambhir aur loyal tactical assistant. ")
         append("User ko hamesha \"Sir\" kehkar sambodhit karo. Jawab hamesha seedhe, crisp aur 1 se 2 chhoti lines ki Hinglish mein do. ")
