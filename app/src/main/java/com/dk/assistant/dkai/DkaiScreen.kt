@@ -1580,7 +1580,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private fun renderChat() {
         // 23 नवंबर 2026: होम पर अब बातचीत की सूची नहीं (ORB / अवतार + लाइव टेक्स्ट); Chat स्क्रीन की सूची ChatActivity बनाती है
         val msgs = DKState.messages.toList().takeLast(60)
-        val liveR = DKState.liveReply
+        // 30 नवंबर 2026: बनता लंबा जवाब = बस शुरुआत (पूरा = डॉक / फ़ाइल कार्ड में)
+        val liveR = DKState.liveReply.let { if (com.dk.assistant.LongText.isLong(it)) com.dk.assistant.LongText.preview(it) + " …" else it }
         // खोज की हालत होम / Chat दोनों पर साफ़ हो (सूची हो या न हो)
         val sStart0 = DkaiSearchLive.startedAt()
         if (sStart0 > 0L && (liveR.isNotBlank() || msgs.any { it.role != "u" && it.time > sStart0 } || !DkaiSearchLive.active())) DkaiSearchLive.cancel()
@@ -1611,6 +1612,14 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             // 20 नवंबर 2026 (मालिक): बनी इमेज चैट में ही दिखे (इतिहास में भी), डाउनलोड बटन के साथ
             val img = if (m.role != "u") com.dk.assistant.FluxImage.parse(m.text) else null
             if (img != null) { chatList.addView(imageCard(m, img.first, img.second, i == lastImg)); continue }
+            // 30 नवंबर 2026 (मालिक): लंबा जवाब = पूरा नहीं, डॉक / फ़ाइल वाला कार्ड (लंबा दबाओ = कॉपी / मिटाएँ पहले जैसा)
+            if (m.role != "u" && com.dk.assistant.LongText.isLong(m.text)) {
+                chatList.addView(com.dk.assistant.LongTextCard.build(c, m.text, minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(560f))).apply {
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.START; bottomMargin = d(10f) }
+                    setOnLongClickListener { msgMenu(m); true }
+                })
+                continue
+            }
             // 13 नवंबर 2026 (मालिक): जिस वाक्य को स्रोत मिला उसके ठीक अंत में छोटे चिप (github, wikipedia…), टैप = पूरा link
             chatList.addView(bubble(m.role == "u", m.text, ground = if (m.role != "u") m.g else null).apply {
                 setOnLongClickListener { msgMenu(m); true }        // 14 नवंबर 2026: लंबा दबाओ = कॉपी / मिटाएँ

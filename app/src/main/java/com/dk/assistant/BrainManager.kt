@@ -895,6 +895,7 @@ class BrainManager(private val ctx: Context) {
             if (Prefs.friendMode(ctx)) append("\n" + FriendStyle.persona(dkFemale(), user)).append(FriendTalk.block(ctx))
             append(CareTime.block()).append(LiveSearch.memoryBlock())   // v3.80: समय देखकर फ़िक्र + पिछली खोज के स्रोत
             if (JarvisMode.on(ctx)) append(JarvisMode.block(Prefs.userName(ctx))) else append(CalmPersona.block()).append(DkPersona.pick(ctx, GirlfriendPersona.block(Prefs.userName(ctx)))).append(SpeakingStyle.block(Prefs.userName(ctx))).append(com.dk.assistant.voice.engine.VoiceFeel.PROMPT).append(OwnerVoiceCall.prompt(Prefs.userName(ctx))).append(DkPersona.finalBlock(ctx, Prefs.userName(ctx))).append(DkAiStyle.block(ctx)).append(PersonaRules.block(DkPersona.effective(ctx)))   // v3.76: मालिक का तय स्वभाव - हमेशा
+            append(LongText.RULE)   // 30 नवंबर 2026 (मालिक): लंबा जवाब = पूरा लिखो, समरी नहीं; ऐप डॉक / फ़ाइल में देता है (Live में नहीं - वहाँ प्रॉम्प्ट की सीमा)
             append(AssistantPersona.block(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
             append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)
@@ -926,6 +927,7 @@ class BrainManager(private val ctx: Context) {
             append(Memory.factsBlock(ctx))
             append(CareTime.block()).append(LiveSearch.memoryBlock())   // v3.80: समय देखकर फ़िक्र + पिछली खोज के स्रोत
             if (JarvisMode.on(ctx)) append(JarvisMode.block(Prefs.userName(ctx))) else append(CalmPersona.block()).append(DkPersona.pick(ctx, GirlfriendPersona.block(Prefs.userName(ctx)))).append(SpeakingStyle.block(Prefs.userName(ctx))).append(com.dk.assistant.voice.engine.VoiceFeel.PROMPT).append(OwnerVoiceCall.prompt(Prefs.userName(ctx))).append(DkPersona.finalBlock(ctx, Prefs.userName(ctx))).append(DkAiStyle.block(ctx)).append(PersonaRules.block(DkPersona.effective(ctx)))   // v3.76: मालिक का तय स्वभाव - classic आवाज़ में भी
+            append(LongText.RULE)   // 30 नवंबर 2026 (मालिक): लंबा जवाब = पूरा लिखो, समरी नहीं; ऐप डॉक / फ़ाइल में देता है (Live में नहीं - वहाँ प्रॉम्प्ट की सीमा)
             append(AssistantPersona.block(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
             append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)

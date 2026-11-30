@@ -60,6 +60,7 @@ class AgentRunner(
         speaker.offlineFirst = typed && speak
         Lang.noteUser(command)   // DK AI: "Auto" भाषा - यूज़र की इस बात की भाषा याद
         // 30 नवंबर 2026 (मालिक): चैट में YouTube लिंक = पूरी समरी; "स्क्रिप्ट दो" = पूरा बोला हुआ हिंदी में
+        YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(svc, "yt_link_mode", "text"))   // सिर्फ़ लिंक = पूरा टेक्स्ट (समरी तभी जब कहें)
         val yt = YtBrief.request(command)
         val j = scope.launch {
             try { if (yt != null) ytBrief(yt) else execute(command, note) } finally {
@@ -109,11 +110,20 @@ class AgentRunner(
             DKState.replyLive("वीडियो का पूरा टेक्स्ट निकाल रही हूँ…")
             if (!silent) speaker.speakQuick("ठीक है, वीडियो का पूरा टेक्स्ट निकालती हूँ।")
             val cap = withContext(Dispatchers.IO) { YtBrief.captions(r) }
+            // 30 नवंबर 2026 (मालिक): प्राइवेट / उम्र-सीमा / हटाया गया = साफ़ बताओ, कुछ गढ़ो मत
+            YtBrief.blockedFor(r.id)?.let { sayFailed(it); return }
             if (cap != null) {
                 val (title, channel) = withContext(Dispatchers.IO) { YtBrief.meta(r) }
-                DKLog.d("YouTube TEXT ${r.id}: captions से ${cap.length} अक्षर")
-                DKState.addQuiet(YtBrief.header(r, title, channel) + cap)
-                say(YtBrief.spoken(r, title, cap, 1))
+                DKLog.d("YouTube TEXT ${r.id}: captions से ${cap.length} अक्षर - अब पात्र-वार नाम")
+                DKState.replyLive("टेक्स्ट मिल गया, अब देख रही हूँ किसने क्या बोला…")
+                val keys0 = Prefs.liveGeminiKeys(svc)
+                val models0 = com.dk.assistant.dkai.SelectedModel.geminiOrder(svc, "YouTube वीडियो समरी", GeminiModels.CODER_CHAIN.take(4))
+                val sp = withContext(Dispatchers.IO) {
+                    YtBrief.speakers(keys0, models0, r, cap) { sofar, n -> DKState.replyLive(YtBrief.header(r, title, channel) + sofar + "\n\n(हिस्सा $n लिखा, आगे लिख रही हूँ…)") }
+                }
+                val full = sp?.first ?: (YtBrief.NO_SPEAKERS + cap)
+                DKState.addQuiet(YtBrief.header(r, title, channel) + full)
+                say(YtBrief.spoken(r, title, full, sp?.second ?: 1))
                 return
             }
             DKLog.d("YouTube TEXT ${r.id}: captions नहीं मिले - Gemini से")

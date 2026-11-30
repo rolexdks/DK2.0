@@ -271,6 +271,11 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 30 नवंबर 2026 (मालिक): लंबा टेक्स्ट = डॉक में पढ़ो / फ़ाइल (txt, docx, pdf) में सेव -->
+        <activity
+            android:name=".LongTextActivity"
+            android:exported="false" />
+
         <activity
             android:name=".CodingActivity"
             android:exported="false"
