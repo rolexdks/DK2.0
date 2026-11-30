@@ -59,7 +59,7 @@ class JarvisModeTest {
         val q = JarvisMode.quick(true)
         assertEquals(JarvisMode.TYPE, q.action.getString("type"))
         assertTrue(q.action.getBoolean("jarvis"))
-        assertTrue(q.ack.contains("JARVIS"))
+        assertEquals("जार्विस हाज़िर है सर। बताइए क्या करना है?", q.ack)   // 30 नवंबर 2026 (मालिक): बदलते ही पहली बात यही
         assertFalse(JarvisMode.quick(false).action.getBoolean("jarvis"))
         assertTrue(JarvisMode.quick(false).ack.contains("DK"))
     }

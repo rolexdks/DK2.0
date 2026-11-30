@@ -125,7 +125,8 @@ object St3VoiceEngine : VoiceEngine {
      * (वही क्रम: पहले हिंग्लिश -> देवनागरी, फिर बचे-खुचे `<`/`>` हटाओ). `<laugh>` जैसे टैग वैसे ही रहते हैं. pure - JVM test.
      */
     // 20 नवंबर 2026 (मालिक: "245, 4 बजकर 24 मिनट सही से नहीं बोलता"): अंक -> हिंदी शब्द ([com.dk.assistant.voice.st3.St3Numbers])
-    fun speakable(text: String): String = St3Text.onlyTags(com.dk.assistant.voice.st3.St3Numbers.speak(HinglishText.toSpeakable(text)))
+    // 30 नवंबर 2026 (मालिक): Gemini का जवाब Supertonic से ठीक पहले sanitizeForSupertonic ([sigh]/emoji/* हटें, [laugh]/[breath] = <laugh>/<breath>)
+    fun speakable(text: String): String = St3Text.onlyTags(com.dk.assistant.voice.st3.St3Numbers.speak(HinglishText.toSpeakable(ExprTags.toSt3(text))))
 
     /**
      * 19 नवंबर 2026 (मालिक: "जवाब आते ही तुरंत बोलना शुरू हो"): हर जवाब का पहला टुकड़ा कम कदमों ([FIRST_STEPS]) में -

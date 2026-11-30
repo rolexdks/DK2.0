@@ -55,7 +55,8 @@ object PhoneVoice {
     }
 
     /** सिर्फ़ फ़ोन की अपनी (Android) आवाज़ - ऑफ़लाइन आवाज़ डाउनलोड न हो तब का आख़िरी सहारा */
-    suspend fun android(c: Context, text: String): Boolean {
+    suspend fun android(c: Context, text0: String): Boolean {
+        val text = com.dk.assistant.voice.engine.ExprTags.strip(text0)   // 30 नवंबर 2026: [laugh]/[breath] बोले न जाएँ
         if (text.isBlank()) return false
         val ok = withTimeoutOrNull(4_000) { init(c).await() } ?: false
         if (!ok) { ready = null; return false }

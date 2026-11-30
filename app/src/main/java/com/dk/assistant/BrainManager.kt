@@ -867,6 +867,11 @@ class BrainManager(private val ctx: Context) {
     }
 
     /** Baatcheet ke liye chhota prompt = tez jawab. */
+    /** 30 नवंबर 2026 (मालिक): DK की आवाज़ के नियम. Supertonic = पूरा ([laugh]/[breath]), दूसरी आवाज़ = छोटा, JARVIS/FRIDAY/VENOM = कुछ नहीं (उनके अपने नियम) */
+    private fun exprTagsBlock(): String = com.dk.assistant.voice.engine.ExprTags.prompt(
+        JarvisMode.on(ctx) || AssistantPersona.active(ctx) != null,
+        try { com.dk.assistant.voice.engine.VoiceEngines.activeId(ctx) == com.dk.assistant.voice.engine.St3VoiceEngine.ID } catch (e: Exception) { false })
+
     private fun buildChatPrompt(): String {
         val name = Prefs.assistantName(ctx); val user = Prefs.userName(ctx); val persona = Prefs.personality(ctx)
         return buildString {
@@ -890,6 +895,7 @@ class BrainManager(private val ctx: Context) {
             append(CareTime.block()).append(LiveSearch.memoryBlock())   // v3.80: समय देखकर फ़िक्र + पिछली खोज के स्रोत
             if (JarvisMode.on(ctx)) append(JarvisMode.block(Prefs.userName(ctx))) else append(CalmPersona.block()).append(DkPersona.pick(ctx, GirlfriendPersona.block(Prefs.userName(ctx)))).append(SpeakingStyle.block(Prefs.userName(ctx))).append(com.dk.assistant.voice.engine.VoiceFeel.PROMPT).append(OwnerVoiceCall.prompt(Prefs.userName(ctx))).append(DkPersona.finalBlock(ctx, Prefs.userName(ctx))).append(DkAiStyle.block(ctx)).append(PersonaRules.block(DkPersona.effective(ctx)))   // v3.76: मालिक का तय स्वभाव - हमेशा
             append(AssistantPersona.block(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
+            append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)
             append(NameRule.placement(Prefs.userName(ctx)))   // 22 नवंबर 2026 (मालिक): नाम सिर्फ़ वाक्य की शुरुआत में - आख़िर में ताकि यही चले
         }
@@ -920,6 +926,7 @@ class BrainManager(private val ctx: Context) {
             append(CareTime.block()).append(LiveSearch.memoryBlock())   // v3.80: समय देखकर फ़िक्र + पिछली खोज के स्रोत
             if (JarvisMode.on(ctx)) append(JarvisMode.block(Prefs.userName(ctx))) else append(CalmPersona.block()).append(DkPersona.pick(ctx, GirlfriendPersona.block(Prefs.userName(ctx)))).append(SpeakingStyle.block(Prefs.userName(ctx))).append(com.dk.assistant.voice.engine.VoiceFeel.PROMPT).append(OwnerVoiceCall.prompt(Prefs.userName(ctx))).append(DkPersona.finalBlock(ctx, Prefs.userName(ctx))).append(DkAiStyle.block(ctx)).append(PersonaRules.block(DkPersona.effective(ctx)))   // v3.76: मालिक का तय स्वभाव - classic आवाज़ में भी
             append(AssistantPersona.block(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
+            append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)
             append(NameRule.placement(Prefs.userName(ctx)))   // 22 नवंबर 2026 (मालिक): नाम सिर्फ़ वाक्य की शुरुआत में - आख़िर में ताकि यही चले
         }
@@ -1106,6 +1113,7 @@ class BrainManager(private val ctx: Context) {
             append(CareTime.block()).append(if (withMemory) LiveSearch.memoryBlock() else "")   // v3.80: समय देखकर फ़िक्र + पिछली खोज के स्रोत
             if (JarvisMode.on(ctx)) append(JarvisMode.block(Prefs.userName(ctx))) else append(CalmPersona.block()).append(DkPersona.pick(ctx, GirlfriendPersona.block(Prefs.userName(ctx)))).append(SpeakingStyle.block(Prefs.userName(ctx))).append(com.dk.assistant.voice.engine.VoiceFeel.PROMPT).append(OwnerVoiceCall.prompt(Prefs.userName(ctx))).append(DkPersona.finalBlock(ctx, Prefs.userName(ctx))).append(DkAiStyle.block(ctx)).append(PersonaRules.block(DkPersona.effective(ctx)))   // v3.76: मालिक का तय स्वभाव - Live (सीधी आवाज़ / Gemini TTS / Edge) सब में
             append(AssistantPersona.block(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
+            append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = true)).append(TeacherBoard.block()).append(if (withMemory) LocalMemory.liveBlock(ctx) + (if (!Prefs.localMemoryOn(ctx)) MsgDraft.recentBlock(MsgDraft.turnsFromState(), System.currentTimeMillis()) else "") else "")
             if (Prefs.dkOnly(ctx)) append(DkOnly.PROMPT)   // v4.1: सिर्फ़ "DK ..." वाली बात का जवाब
             if (SideTalk.on(ctx)) append(SideTalk.PROMPT)   // नवंबर 2026: बॉस किसी और से बात करे = DK सुने, जवाब नहीं
@@ -1138,6 +1146,7 @@ class BrainManager(private val ctx: Context) {
             append(CareTime.block())
             if (JarvisMode.on(ctx)) append(JarvisMode.block(user)) else append(CalmPersona.block()).append(DkPersona.pick(ctx, GirlfriendPersona.block(user, lite = true))).append(SpeakingStyle.block(user)).append(DkPersona.finalBlock(ctx, Prefs.userName(ctx))).append(DkAiStyle.block(ctx))
             append(AssistantPersona.block(ctx))
+            append(exprTagsBlock())
             if (Prefs.dkOnly(ctx)) append(DkOnly.PROMPT)
             if (SideTalk.on(ctx)) append(SideTalk.PROMPT)
             append(awarenessBlock())

@@ -486,7 +486,7 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
             // AUDIO + transcript (Live की आवाज़ बजती नहीं, उसका लिखा text इंजन बोलता है)
             .put("responseModalities", JSONArray().put(if (txt) "TEXT" else "AUDIO"))
             // 26 नवंबर 2026 (मालिक): बातचीत का temperature (डिफ़ॉल्ट 0.75, Settings → आवाज़ में गति/पिच के नीचे). पहले नहीं भेजा = 1.0
-            .put("temperature", com.dk.assistant.voice.engine.VoiceTune.let { it.load(svc); it.temperature() })
+            .put("temperature", com.dk.assistant.voice.engine.VoiceTune.let { it.load(svc); it.temperature(svc) })   // 30 नवंबर 2026: DK 0.8 / JARVIS 0.3
             .apply {
                 // v3.9: 2.5 native-audio pehle "sochta" hai (der). Baatcheet me band - mushkil sawaal deep_think tool se.
                 // (3.1 ka default "minimal" hai; 3.8-live me thinking setting dena mana hai)

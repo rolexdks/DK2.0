@@ -92,7 +92,8 @@ object GeminiTts {
         return if (low.contains("per day") || low.contains("perday") || low.contains("daily")) 3 * 3600_000L else 60_000L
     }
 
-    fun synthesize(key: String, text: String, voice: String, style: String = ""): ByteArray {
+    fun synthesize(key: String, text0: String, voice: String, style: String = ""): ByteArray {
+        val text = com.dk.assistant.voice.engine.ExprTags.forGemini(text0)   // 30 नवंबर 2026: [laugh] = [laughing], [breath] हटे
         val now = System.currentTimeMillis()
         val order = (listOfNotNull(workingModel) + NEW_MODELS + OLD_MODELS).distinct()
             .filter { it !in missing && !blocked(key, it, now) }
