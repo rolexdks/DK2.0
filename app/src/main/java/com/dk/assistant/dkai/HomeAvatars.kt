@@ -48,10 +48,15 @@ object HomeAvatars {
     /**
      * 24 नवंबर 2026 (मालिक: "ORB और कैरेक्टर धुंधले - हाई क्वालिटी, इंटरनेट से डाउनलोड, APK में नहीं"):
      * असली वजह - ऐप के अंदर वाले आर्टवर्क कोलाज से कटे सिर्फ़ 90-190px के टुकड़े हैं; बड़ा करने पर धुंधले.
-     * अब हर आर्टवर्क की 2048x2048 (2-5 MB) वाली तस्वीर repo के `avatars/<id>_hq.png` में - चुनते ही / होम पर
+     * अब हर आर्टवर्क की 2048x2048 वाली तस्वीर repo के `avatars/<id>_hq.webp` में - चुनते ही / होम पर
      * एक बार डाउनलोड, फिर फ़ोन में. जब तक न आए (या इंटरनेट न हो) तब तक वही छोटी तस्वीर - कभी खाली नहीं.
      */
-    const val HQ_SUFFIX = "_hq.png"
+    const val HQ_SUFFIX = "_hq.webp"
+    /**
+     * 30 नवंबर 2026 (मालिक: "HQ अवतार WebP में"): 2048px PNG (4-6 MB) -> WebP (0.2-0.6 MB, quality 92, आँख से फ़र्क नहीं).
+     * पहले से फ़ोन में आई PNG ([HQ_LEGACY_SUFFIX]) बेकार नहीं - WebP न हो तो वही दिखती है, दोबारा डाउनलोड नहीं.
+     */
+    const val HQ_LEGACY_SUFFIX = "_hq.png"
     const val HQ_MAX_BYTES = 12 * 1024 * 1024
 
     val FULL_SUBJECT: List<Float> = listOf(0f, 0f, 1f, 1f)
@@ -96,8 +101,8 @@ object HomeAvatars {
     val DEFAULTS = BUNDLED
 
     // ------------------------------------------------------------------ pure (JVM test)
-    /** फ़ाइल का नाम सुरक्षित: सिर्फ़ a-z 0-9 _ - और .png (कोई / या .. नहीं) */
-    fun safeFile(n: String?): Boolean = n != null && Regex("^[a-z0-9_\\-]{1,60}\\.png$").matches(n)
+    /** फ़ाइल का नाम सुरक्षित: सिर्फ़ a-z 0-9 _ - और .png / .webp (कोई / या .. नहीं) */
+    fun safeFile(n: String?): Boolean = n != null && Regex("^[a-z0-9_\\-]{1,60}\\.(png|webp)$").matches(n)
 
     fun safeId(n: String?): Boolean = n != null && Regex("^[a-z0-9_\\-]{1,40}$").matches(n)
 
@@ -166,6 +171,13 @@ object HomeAvatars {
     fun hqLook(a: Avatar): Avatar = a.copy(subject = a.hqSubject ?: a.subject, badgeY = a.hqBadgeY ?: a.badgeY,
         focus = a.hqFocus ?: a.focus, face = a.hqFace ?: a.face)
 
+    /** WebP फ़ाइल की शुरुआत (12 बाइट: "RIFF" .... "WEBP") सही? */
+    fun isWebp(head: ByteArray): Boolean = head.size >= 12 && String(head, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+        String(head, 8, 4, Charsets.US_ASCII) == "WEBP"
+
+    /** pure: डाउनलोड की गई तस्वीर सच्ची PNG या WebP है (HTML / error पेज नहीं)? */
+    fun isImage(head: ByteArray): Boolean = isPng(head) || isWebp(head)
+
     /** PNG फ़ाइल की शुरुआत (8 बाइट) सही? */
     fun isPng(head: ByteArray): Boolean = head.size >= 8 && head[0] == 0x89.toByte() && head[1] == 'P'.code.toByte() &&
         head[2] == 'N'.code.toByte() && head[3] == 'G'.code.toByte()
@@ -199,7 +211,11 @@ object HomeAvatars {
 
     fun byId(c: Context, id: String?): Avatar? = list(c).firstOrNull { it.id == id }?.let { withHq(c, it) }
 
-    fun hqFile(c: Context, a: Avatar): File? = hqName(a)?.let { File(dir(c), it) }
+    /** HQ फ़ाइल फ़ोन में: नई WebP; वो न हो पर पुरानी PNG पहले से आई हो तो वही (दोबारा डाउनलोड नहीं) */
+    fun hqFile(c: Context, a: Avatar): File? = hqName(a)?.let { n ->
+        val f = File(dir(c), n)
+        if (f.exists()) f else File(dir(c), a.id + HQ_LEGACY_SUFFIX).takeIf { it.exists() && it.length() > 64 } ?: f
+    }
 
     /** HQ तस्वीर फ़ोन में आ चुकी? */
     fun hqReady(c: Context, a: Avatar): Boolean = hqFile(c, a)?.let { it.exists() && it.length() > 64 } == true
@@ -381,11 +397,11 @@ object HomeAvatars {
 
     private fun download(c: Context, a: Avatar): Boolean = save(c, a.file, MAX_BYTES)
 
-    /** repo `avatars/[name]` -> फ़ोन; सिर्फ़ सच्ची PNG जो खुलती हो */
+    /** repo `avatars/[name]` -> फ़ोन; सिर्फ़ सच्ची PNG / WebP जो खुलती हो */
     private fun save(c: Context, name: String, max: Int): Boolean {
         if (!safeFile(name)) return false
         val bytes = get(BASE + name, max) ?: return false
-        if (!isPng(bytes)) return false
+        if (!isImage(bytes)) return false
         val tmp = File(dir(c), "$name.tmp")
         tmp.writeBytes(bytes)
         // सच में खुलने वाली तस्वीर है? तभी रखो
