@@ -37,7 +37,7 @@ class JarvisBackStatusLocationTest {
 
     @Test fun greetings_eachVoice() {
         assertEquals(JarvisMode.DK_GREETING, JarvisMode.quick(false).ack)
-        assertTrue(JarvisMode.DK_GREETING.contains("डीके हाज़िर है बॉस"))
+        assertTrue(JarvisMode.DK_GREETING.contains("DK हाज़िर है बॉस"))
         assertEquals("जार्विस हाज़िर है सर। बताइए क्या करना है?", JarvisMode.quick(true).ack)
     }
 

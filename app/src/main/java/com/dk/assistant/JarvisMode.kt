@@ -176,7 +176,7 @@ object JarvisMode {
     const val GREETING = "जार्विस हाज़िर है सर। बताइए क्या करना है?"
 
     /** 30 नवंबर 2026 (मालिक: "डीके में स्विच करो" = फीमेल आवाज़ में "डीके हाज़िर है बॉस") */
-    const val DK_GREETING = "डीके हाज़िर है बॉस। बताइए क्या करना है?"
+    const val DK_GREETING = "DK हाज़िर है बॉस। बताइए क्या करना है?"
 
     fun greeting(jarvis: Boolean) = if (jarvis) GREETING else DK_GREETING
 
