@@ -222,6 +222,9 @@ class CodingActivity : AppCompatActivity() {
     private lateinit var headTitle: TextView
     private lateinit var headTask: LinearLayout
     private lateinit var busyTask: TextView
+    // 1 दिसंबर 2026 (मालिक): हेडर में नाम के बाएँ कंपनी, दाएँ मॉडल - दो छोटे बटन ([CoderPick])
+    private lateinit var companyBtn: Button
+    private lateinit var modelBtn: Button
     private val busyHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var busyStep = 0
     private var busyOn = false
@@ -294,7 +297,16 @@ class CodingActivity : AppCompatActivity() {
             addView(headTitle, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             addView(headTask, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
         }
-        titles.addView(headSlot, LinearLayout.LayoutParams(-1, -2))
+        // 1 दिसंबर 2026 (मालिक): "DK CODING AGENT" के बाएँ कंपनी, दाएँ मॉडल - टाइपिंग बॉक्स/माइक/अटैच से अलग, वहीं हेडर में
+        companyBtn = pickBtn { pickCompany() }
+        modelBtn = pickBtn { pickModel() }
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(companyBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (5 * dp).toInt() })
+            addView(headSlot, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(modelBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (5 * dp).toInt() })
+        }
+        titles.addView(headRow, LinearLayout.LayoutParams(-1, -2))
         val top = UiFit.header(this, back, titles, listOf(
             smallBtn("रिपो") { sevenPicker() },
             // 14 नवंबर 2026 (मालिक): रिपो clone / जाँच - कोडिंग एजेंट के अंदर ही एक जगह
@@ -362,6 +374,7 @@ class CodingActivity : AppCompatActivity() {
         com.dk.assistant.PlainLook.install(this)   // 14 नवंबर 2026 (मालिक): होम (DKAI) जैसा सपाट रूप, काँच/ग्लासी नहीं
         Glass.install(this)
         CoderHistory.init(this)                                     // पिछली बातचीत वापस (ऐप बंद होकर खुली हो तो)
+        refreshPickButtons()                                       // सेव किया चयन (ऐप बंद होकर खुलने पर भी वही)
         if (CoderSession.lines.isEmpty()) CoderSession.add("d", welcome())
         renderMedia()
         keepTyping()
@@ -1173,6 +1186,80 @@ class CodingActivity : AppCompatActivity() {
         val ph = (12 * dp).toInt(); setPadding(ph, (6 * dp).toInt(), ph, (6 * dp).toInt())
         isFocusable = false
         setOnClickListener { onClick() }
+    }
+
+    /**
+     * 1 दिसंबर 2026 (मालिक): हेडर के दो छोटे बटन - मौजूदा नीली 3D नियोमॉर्फिक शैली (वही glass_pill),
+     * छोटा अक्षर ताकि "DK CODING AGENT" कटे नहीं, और बहुत लंबा नाम "…" हो जाए.
+     */
+    private fun pickBtn(onClick: () -> Unit) = Button(this).apply {
+        isAllCaps = false; textSize = 10.5f; setTextColor(0xFFFFFFFF.toInt()); maxLines = 1; isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = (104 * dp).toInt()
+        setBackgroundResource(R.drawable.glass_pill)
+        minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
+        setPadding((7 * dp).toInt(), (4 * dp).toInt(), (7 * dp).toInt(), (4 * dp).toInt())
+        isFocusable = false
+        setOnClickListener { if (isEnabled) onClick() }
+    }
+
+    /** चुनी कंपनी/मॉडल बटन पर; कंपनी नहीं चुनी = मॉडल बटन बंद */
+    private fun refreshPickButtons() {
+        if (!::companyBtn.isInitialized) return
+        val id = CoderPick.company(this)
+        val m = CoderPick.model(this)
+        companyBtn.text = if (id.isBlank()) "कंपनी" else CoderPick.short(id)
+        modelBtn.text = when {
+            id.isBlank() -> "मॉडल"
+            m.isBlank() -> "मॉडल"
+            else -> CoderPick.shortModel(m)
+        }
+        modelBtn.isEnabled = id.isNotBlank()
+        modelBtn.alpha = if (id.isNotBlank()) 1f else 0.45f
+        companyBtn.alpha = if (id.isBlank()) 0.85f else 1f
+    }
+
+    /** बायाँ बटन: कंपनी (One AI / Gemini / Groq / OpenRouter / Z.ai / NVIDIA, और "कोई नहीं") */
+    private fun pickCompany() {
+        val ids = listOf(CoderPick.NONE) + CoderPick.COMPANIES
+        val labels = ids.map { if (it.isBlank()) CoderPick.NONE_LABEL else CoderPick.label(it) }.toTypedArray()
+        UiDialog(this, Glass.DIALOG).setTitle("कंपनी चुनें").setItems(labels) { _, i ->
+            val id = ids.getOrNull(i) ?: return@setItems
+            CoderPick.setCompany(this, id)
+            refreshPickButtons()
+            CoderSession.add("s", if (id.isBlank()) "⚙ कंपनी: कोई नहीं — पहले जैसा" else CoderPick.startText(id, CoderPick.model(this)))
+            if (id.isNotBlank()) {
+                toast("${CoderPick.label(id)} के फ्री मॉडल ला रहा हूँ…")
+                CoderPick.refresh(this, id) { if (!isFinishing && !isDestroyed) { refreshPickButtons(); pickModel() } }
+            }
+        }.setNegativeButton("बंद करें", null).show()
+    }
+
+    /** दायाँ बटन: उसी कंपनी के सिर्फ़ फ्री मॉडल (ऐप की ताज़ा सूची / कंपनी की API से) */
+    private fun pickModel() {
+        val id = CoderPick.company(this)
+        if (id.isBlank()) { toast("पहले कंपनी चुनें"); return }
+        val list = CoderPick.models(this, id)
+        val chosen = CoderPick.model(this)
+        val labels = if (list.isEmpty()) arrayOf("कोई फ्री मॉडल नहीं — ↻ सूची ताज़ा करें")
+        else list.map { (if (it == chosen) "✓ " else "") + it }.toTypedArray()
+        val d = UiDialog(this, Glass.DIALOG).setTitle("${CoderPick.label(id)} — फ्री मॉडल").setItems(labels) { _, i ->
+            if (list.isEmpty()) { refreshModelList(id); return@setItems }
+            val m = list.getOrNull(i) ?: return@setItems
+            CoderPick.setModel(this, m); refreshPickButtons()
+            CoderSession.add("s", CoderPick.startText(id, m))
+        }
+        d.setNeutralButton("↻ ताज़ा") { _, _ -> refreshModelList(id) }
+        d.setNegativeButton("बंद करें", null).show()
+    }
+
+    /** सूची कंपनी से ताज़ा, फिर वही सूची दोबारा (नए फ्री मॉडल अपने-आप) */
+    private fun refreshModelList(id: String) {
+        toast("${CoderPick.short(id)} से फ्री मॉडल की सूची ला रहा हूँ…")
+        CoderPick.refresh(this, id) { l ->
+            if (isFinishing || isDestroyed) return@refresh
+            refreshPickButtons()
+            if (l.isEmpty()) toast("सूची नहीं मिली — थोड़ी देर बाद फिर कोशिश करें") else pickModel()
+        }
     }
 
     private fun copyCode(code: String) {
