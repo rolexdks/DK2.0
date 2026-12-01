@@ -38,6 +38,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         if (level == think) return this
         return CoderAi(provider, key, model, base, fallbacks.map { it.withThink(level) }, note, sink).also {
             it.waitOnLimit = waitOnLimit; it.chain = chain; it.think = level; it.pinned = pinned; it.chip = chip
+            it.companyOnly = companyOnly; it.companyModels = companyModels
         }
     }
     internal fun keyForChain(): String = key
@@ -68,9 +69,28 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
     /** 20 नवंबर 2026: चिप का चुना मॉडल ([com.dk.assistant.dkai.SelectedModel]) - सिर्फ़ वही मॉडल इस कड़ी में; न चले = पीछे की पूरी chain */
     @Volatile var chip = false
         private set
+
+    /**
+     * 1 दिसंबर 2026 (मालिक): स्क्रीन पर चुनी कंपनी ([CoderPick]) - कंपनी कभी नहीं बदलती, सिर्फ़ उसी के फ्री मॉडल.
+     * true = दूसरी कंपनी / DK सर्वर / मज़बूत मॉडल कभी नहीं; One AI भी सीधे इसी कड़ी से (अपनी चुप्पी वाली छलाँग नहीं).
+     */
+    @Volatile var companyOnly = false
+        private set
+
+    /** चुनी कंपनी के फ्री मॉडल (पहला = चुना) - सारे फेल होने पर बताने के लिए */
+    @Volatile private var companyModels: List<String> = emptyList()
+
+    /** चुनी कंपनी की कड़ी: सिर्फ़ यही कंपनी - [models] = उसके फ्री मॉडल (पहला = चुना) */
+    internal fun pinCompany(models: List<String>): CoderAi {
+        pinned = true; companyOnly = true
+        if (models.isNotEmpty()) { chain = models; companyModels = models }
+        return this
+    }
     internal fun chipOnly(): CoderAi { chip = true; chain = emptyList(); return this }
     /** [alone] जैसा, पर इसी का मॉडल-क्रम / pin / रुकना वैसा ही (चिप के पीछे पुरानी chain बिल्कुल पहले जैसी) */
-    internal fun aloneSame(): CoderAi = alone().also { it.chain = chain; it.pinned = pinned; it.waitOnLimit = waitOnLimit; it.chip = chip }
+    internal fun aloneSame(): CoderAi = alone().also {
+        it.chain = chain; it.pinned = pinned; it.waitOnLimit = waitOnLimit; it.chip = chip; it.companyOnly = companyOnly
+    }
 
     /**
      * v3.6 (owner का नियम): हल्के एजेंटों के लिए वही keys (5 तक, वही fallback), पर हल्का मॉडल.
@@ -167,6 +187,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                 } else if (ai.selfLabel != prev) {
                     val why = errs.lastOrNull()?.let { (who, e) -> "${who.selfLabel}: ${reason(e)}" } ?: "$prev अब नहीं चल रहा था"
                     DKLog.d("Coder: $why -> ${ai.selfLabel} पर स्विच")
+                    // 1 दिसंबर 2026 (मालिक): कंपनी वही, सिर्फ़ मॉडल बदला = चैट में छोटी खबर ([CoderPick.switchText])
+                    onSwitch?.invoke(chain.firstOrNull { it.selfLabel == prev }?.model ?: ai.model, ai.model,
+                        errs.lastOrNull()?.let { reason(it.second) } ?: "")
                     sink(why, "अपने आप ${ai.selfLabel} पर स्विच किया, काम बिना रुके जारी रहा")
                 }
                 setSticky(if (ai === this) null else ai.selfLabel)
@@ -202,7 +225,10 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         val e = main.second
         val msg = (e.message ?: e.javaClass.simpleName) + if (others.isNotBlank()) "\n(दूसरे API भी नहीं चले: $others)" else
             if (fallbacks.isEmpty()) "\n(सुझाव: Settings → AI दिमाग में इसी हिस्से की दूसरी फ्री key (जैसे Groq / OpenRouter) डालकर उसे मुख्य चुनें)" else ""
-        throw if (e is AiException) AiException(e.code, msg, e.retryAfter) else java.io.IOException(msg, e)
+        // 1 दिसंबर 2026 (मालिक): चुनी कंपनी के सारे फ्री मॉडल फेल = साफ़ बताओ और पूछो (दूसरी कंपनी पर अपने आप नहीं)
+        val triedModels = if (companyModels.isNotEmpty()) companyModels else errs.map { it.first.model }
+        val full = if (pinned) CoderPick.allFailedText(provider.name, triedModels) + "\n" + msg else msg
+        throw if (e is AiException) AiException(e.code, full, e.retryAfter) else java.io.IOException(full, e)
     }
 
     /**
@@ -224,7 +250,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             val send = if (CoderContext.total(msgs) > room) CoderContext.compact(msgs, room) else msgs
             // 17 नवंबर 2026 ([AiRouter]): सारी keys के बाद DK का सर्वर (premium लाइसेंस / मालिक) - key नहीं भेजी जाती
             if (provider.id == AiRouter.PROVIDER_ID) return AiRouter.coderChat(model, system, send)
-            if (provider.id == OneAi.ID) return AiRouter.oneAiChat(AiRouter.Task.CODER, model, system, send)   // 28 नवंबर 2026
+            // 1 दिसंबर 2026: स्क्रीन पर One AI चुना = इसी कड़ी से वही मॉडल (नीचे के फ्री मॉडल बैकअप के साथ, चुप्पी से नहीं)
+            if (provider.id == OneAi.ID && !companyOnly) return AiRouter.oneAiChat(AiRouter.Task.CODER, model, system, send)   // 28 नवंबर 2026
             try {
                 return if (provider.isGemini) gemini(system, send, parts, only) else openAi(system, send, maxTok, parts)
             } catch (e: AiException) {
@@ -270,8 +297,10 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             while (true) {
                 try {
                     val r = geminiOnce(m, system, msgs, parts)
-                    if (m != model && errs.isNotEmpty())
+                    if (m != model && errs.isNotEmpty()) {
                         sink("Gemini ${errs.joinToString { it.first }}: ${reason(errs.last().second)}", "उसी API के $m मॉडल पर अपने आप स्विच किया")
+                        onSwitch?.invoke(errs.last().first, m, reason(errs.last().second))
+                    }
                     return r
                 } catch (e: AiException) {
                     if (e.code !in listOf(404, 429, 500, 503)) throw e
@@ -494,6 +523,12 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                 .also { it.waitOnLimit = backup?.waitOnLimit ?: true }
         }
 
+        /**
+         * 1 दिसंबर 2026 (मालिक): स्क्रीन पर चुनी कंपनी का मॉडल बदला (पुराना, नया, कारण).
+         * null = पुराना व्यवहार (चैट में खबर नहीं). [CoderPick] इसे लगाता/हटाता है.
+         */
+        @Volatile var onSwitch: ((String, String, String) -> Unit)? = null
+
         /** 404 (मॉडल मौजूद नहीं) वाला मॉडल इतनी देर chain में आख़िर में */
         const val GONE_MS = 6 * 60 * 60 * 1000L
         private fun goneKey(ai: CoderAi) = "coder404|${ai.provider.id}|${ai.model}"
@@ -505,7 +540,13 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         // API/मॉडल बदलना, retry, request छोटी करना = अंदर की बात: यूज़र की रिपोर्ट में नहीं, सिर्फ़ डिबग लॉग में
         // ऑटोनोमस मोड ने कोडिंग शुरू की हो: उसकी अपनी key -> (खाली) कोडिंग एजेंट की key -> (वो भी नहीं) DK की मुख्य key.
         // ऑटोनोमस बंद / उसका काम नहीं = पहले जैसा, सिर्फ़ कोडिंग एजेंट की key.
-        fun fromPrefs(c: Context): CoderAi? = withChip(c, ApiScopes.CODER, { p, f -> DKLog.d("कोडिंग AI (चिप): $p → $f") }, fromPrefsAuto(c))
+        fun fromPrefs(c: Context): CoderAi? {
+            // 1 दिसंबर 2026 (मालिक): स्क्रीन पर कंपनी + मॉडल चुना = पूरा काम उसी कंपनी के उसी मॉडल से
+            // (सब सब-एजेंट भी - [pinCompany] की वजह से), कोई दूसरी कंपनी/सर्वर/मज़बूत मॉडल नहीं
+            CoderPick.chain(c) { p, f -> DKLog.d("कोडिंग AI (चुनी कंपनी): $p → $f") }?.let { return it }
+            CoderPick.disarm()   // कुछ नहीं चुना = बिल्कुल पहले जैसा (कोई छिपी खबर नहीं)
+            return withChip(c, ApiScopes.CODER, { p, f -> DKLog.d("कोडिंग AI (चिप): $p → $f") }, fromPrefsAuto(c))
+        }
 
         /**
          * 20 नवंबर 2026 (मालिक: "चिप में चुना मॉडल हर दिमाग के काम में"): चुना मॉडल chain में सबसे आगे (अकेला, सोचने का
