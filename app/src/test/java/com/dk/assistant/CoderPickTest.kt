@@ -105,8 +105,9 @@ class CoderPickTest {
         // दूसरी कंपनी / सर्वर / मज़बूत मॉडल कभी नहीं (pinned)
         assertTrue(ai.contains("internal fun pinCompany(models: List<String>): CoderAi"))
         assertTrue(ai.substringAfter("internal fun pinCompany").substringBefore("}").contains("pinned = true"))
-        // One AI भी चुनी कड़ी से ही (चुप्पी वाली छलाँग नहीं)
-        assertTrue(ai.contains("provider.id == OneAi.ID && !companyOnly"))
+        // One AI चुना = सीधी कड़ी (चुना मॉडल), वरना पहले वाला One AI रास्ता जैसा था
+        assertTrue(ai.contains("provider.id == OneAi.ID && companyOnly) return openAi("))
+        assertTrue(ai.contains("if (provider.id == OneAi.ID) return AiRouter.oneAiChat("))
     }
 
     @Test fun screenHasBothButtonsAroundTheTitle() {
