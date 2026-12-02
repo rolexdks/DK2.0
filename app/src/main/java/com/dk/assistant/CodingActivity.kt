@@ -918,6 +918,7 @@ class CodingActivity : AppCompatActivity() {
         CoderSession.runNext(this)
         render(); keepTyping()
         maybeLiveDemo()
+        maybePickDemo()
         // 7-एजेंट: बीच में GitHub जोड़ा (token है, रिपो नहीं, नॉर्मल खुद नहीं चुना) → रिपो चुनने का विकल्प
         if (!pickerShown && Prefs.ghToken(this).isNotBlank() && !Prefs.ghRepo(this).contains('/') && !Prefs.coderNormal(this)) {
             pickerShown = true; sevenPicker()
@@ -934,6 +935,22 @@ class CodingActivity : AppCompatActivity() {
      * `am start -n com.dk.assistant/.CodingActivity --ez dk_live_demo true [--ez dk_live_preview true]`. असली (release) ऐप में बंद.
      */
     private var demoDone = false
+    /**
+     * 2 दिसंबर 2026: सिर्फ़ debug (CI screenshot) - Gemini की 5 नकली keys के साथ कंपनी चुनाव दिखाना.
+     * dk_pick_switch = Key 3 से Key 5 पर अपने-आप बदलना (बटन + चैट की खबर). release में कभी नहीं.
+     */
+    private fun maybePickDemo() {
+        if (!BuildConfig.DEBUG || pickDemoDone || !intent.getBooleanExtra("dk_pick_demo", false)) return
+        pickDemoDone = true
+        Prefs.edit(this) { CoderPick.GEMINI_SLOTS.forEachIndexed { i, slot -> putString(ApiScopes.pref(ApiScopes.CODER, "key", slot), "AIza-demo-key-${i + 1}${i + 1}${i + 1}${i + 1}") } }
+        CoderPick.setCompany(this, "gemini"); CoderPick.setKey(this, 3)
+        refreshPickButtons()
+        if (intent.getBooleanExtra("dk_pick_switch", false)) {
+            CoderPick.used(this, "gemini", CoderPick.keyAt(CoderPick.geminiRaw(this), 5), "gemini-3.6-flash")
+        } else pickCompany()
+    }
+    private var pickDemoDone = false
+
     private fun maybeLiveDemo() {
         if (!BuildConfig.DEBUG || demoDone || !intent.getBooleanExtra("dk_live_demo", false) || CoderSession.busy) return
         demoDone = true
