@@ -65,6 +65,12 @@ class StoryWriterActivity : AppCompatActivity() {
     private lateinit var edtChars: EditText
     private lateinit var edtRef: EditText
     private var shown = 0
+    // 2 दिसंबर 2026 (मालिक: "कहानी ख़त्म होने पर DK डायरेक्टर बटन"): सीन/किरदार/म्यूज़िक/साउंड/बैकग्राउंड/ट्रांज़िशन + डाउनलोड लिंक
+    private lateinit var directorCard: LinearLayout
+    private lateinit var btnDirector: Button
+    private lateinit var directorStatus: TextView
+    private lateinit var directorText: TextView
+    private lateinit var directorActions: LinearLayout
     private val dp get() = resources.displayMetrics.density
 
     // Android 9 ya purana: user khud jagah chune (bina permission)
@@ -229,6 +235,7 @@ class StoryWriterActivity : AppCompatActivity() {
                 .show()
         }, LinearLayout.LayoutParams(0, (44 * dp).toInt(), 1f))
         body.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        buildDirector(body)
 
         setContentView(root)
         com.dk.assistant.PlainLook.install(this)   // 14 नवंबर 2026 (मालिक): होम (DKAI) जैसा सपाट रूप, काँच/ग्लासी नहीं
@@ -240,9 +247,10 @@ class StoryWriterActivity : AppCompatActivity() {
         super.onResume()
         // v3.102: DK लाइव से शुरू हुई कहानी - विषय और लंबाई भी पन्ने पर दिखे
         if (StorySession.busy) { if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic); minutes = StorySession.minutes; customMin = minutes !in StoryPlan.LENGTHS; paintLengths() }
-        StorySession.listener = { runOnUiThread { render() } }; render()
+        StorySession.listener = { runOnUiThread { render() } }
+        StoryDirectorSession.listener = { runOnUiThread { render() } }; render()
     }
-    override fun onPause() { super.onPause(); StorySession.listener = null }
+    override fun onPause() { super.onPause(); StorySession.listener = null; StoryDirectorSession.listener = null }
 
     private fun onWrite() {
         val s = StorySession
@@ -309,6 +317,82 @@ class StoryWriterActivity : AppCompatActivity() {
             else -> status.visibility = View.GONE
         }
         actions.visibility = if (s.parts.isNotEmpty() && !s.busy) View.VISIBLE else View.GONE
+        renderDirector()
+    }
+
+    // ================================================================== 2 दिसंबर 2026: DK डायरेक्टर (कहानी पूरी होने के बाद ही)
+    private fun buildDirector(body: LinearLayout) {
+        directorCard = card(body).apply { visibility = View.GONE }
+        directorCard.addView(TextView(this).apply {
+            text = "🎬 DK डायरेक्टर"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+        })
+        directorCard.addView(TextView(this).apply {
+            text = "डायरेक्टर की तरह पूरा वीडियो प्लान: हर सीन, किरदार कैसे दिखें, एनिमेशन, कैमरा, म्यूज़िक और साउंड इफेक्ट कहाँ-कहाँ, बैकग्राउंड, इफेक्ट, ट्रांज़िशन — और नो-कॉपीराइट डाउनलोड लिंक (YouTube ऑडियो लाइब्रेरी, Pixabay, Freesound…)"
+            textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()); setLineSpacing(0f, 1.2f); setPadding(0, (4 * dp).toInt(), 0, 0)
+        })
+        btnDirector = Button(this).apply {
+            isAllCaps = false; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundResource(R.drawable.btn_accent)
+            setOnClickListener { onDirector() }
+        }
+        directorCard.addView(btnDirector, LinearLayout.LayoutParams(-1, (48 * dp).toInt()).apply { topMargin = (12 * dp).toInt() })
+        directorStatus = TextView(this).apply { textSize = 13f; setTextColor(0xFF9FD3FF.toInt()); visibility = View.GONE; setPadding(0, (10 * dp).toInt(), 0, 0) }
+        directorCard.addView(directorStatus)
+        directorText = TextView(this).apply {
+            textSize = 15f; setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.3f)
+            setPadding(0, (12 * dp).toInt(), 0, 0); visibility = View.GONE
+            // लिंक दबाते ही पन्ना खुले (पूरा टेक्स्ट चाहिए तो "डायरेक्शन कॉपी")
+            autoLinkMask = android.text.util.Linkify.WEB_URLS; linksClickable = true
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+            setLinkTextColor(0xFF7CC4FF.toInt())
+        }
+        directorCard.addView(directorText)
+        directorActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; visibility = View.GONE; setPadding(0, (12 * dp).toInt(), 0, 0) }
+        directorActions.addView(pill("डायरेक्शन कॉपी") { copy(StoryDirectorSession.text, "डायरेक्शन कॉपी हो गया") },
+            LinearLayout.LayoutParams(0, (42 * dp).toInt(), 1f).apply { marginEnd = (6 * dp).toInt() })
+        directorActions.addView(pill("शेयर / सेव") { shareDirector() }, LinearLayout.LayoutParams(0, (42 * dp).toInt(), 1f))
+        directorCard.addView(directorActions)
+    }
+
+    private fun onDirector() {
+        val d = StoryDirectorSession
+        if (d.busy) { d.stop(); return }
+        val s = StorySession
+        if (!s.done || s.parts.isEmpty()) { toast("पहले कहानी पूरी होने दें"); return }
+        if (StoryAi.fromPrefs(this) == null) { toast("पहले सेटिंग्स → AI दिमाग में AI key डालें"); return }
+        d.start(this, s.title, s.parts, s.chars)
+    }
+
+    private fun renderDirector() {
+        if (!::directorCard.isInitialized) return
+        val s = StorySession; val d = StoryDirectorSession
+        val show = s.done && !s.busy && s.parts.isNotEmpty()
+        directorCard.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
+        val mine = d.forStory(StoryDirector.key(s.title, s.parts))
+        val ready = mine && d.text.isNotBlank() && !d.busy
+        btnDirector.text = when { mine && d.busy -> "रोकें"; ready -> "🎬 डायरेक्शन फिर से बनाएँ"; else -> "🎬 DK डायरेक्टर — समझाओ" }
+        directorStatus.visibility = View.VISIBLE
+        directorStatus.text = when {
+            mine && d.busy -> "डायरेक्टर पूरी कहानी पढ़कर सीन-दर-सीन प्लान बना रहा है… (लंबी कहानी में 1-2 मिनट)"
+            mine && d.error != null -> d.error
+            ready -> "✓ डायरेक्शन तैयार — लिंक दबाकर सीधे डाउनलोड पन्ना खोलें"
+            else -> { directorStatus.visibility = View.GONE; "" }
+        }
+        if (ready) {
+            if (directorText.text.toString() != d.text) directorText.text = d.text
+            directorText.visibility = View.VISIBLE; directorActions.visibility = View.VISIBLE
+        } else { directorText.visibility = View.GONE; directorActions.visibility = View.GONE }
+    }
+
+    private fun shareDirector() {
+        val t = StoryDirectorSession.text
+        if (t.isBlank()) return
+        val name = StorySession.title.ifBlank { "कहानी" } + " - DK डायरेक्टर"
+        try {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, name).putExtra(Intent.EXTRA_TEXT, name + "\n\n" + t), "डायरेक्शन शेयर / सेव करें"))
+        } catch (e: Exception) { toast("शेयर नहीं हुआ: ${e.message?.take(80)}") }
     }
 
     private fun addPart(i: Int) {
