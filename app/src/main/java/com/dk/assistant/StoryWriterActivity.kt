@@ -68,6 +68,9 @@ class StoryWriterActivity : AppCompatActivity() {
     // 2 दिसंबर 2026 (मालिक की पटकथा-नियमावली): कहानी का प्रकार + सबसे ऊपर पात्र-परिचय
     private var genre = ""
     private lateinit var genreRow: LinearLayout
+    /** 2 दिसंबर 2026 रात: कहानी की शैली - एक या कई (3 तक) मिलाकर */
+    private val styles = mutableListOf<StoryStyle>()
+    private lateinit var styleRow: LinearLayout
     private lateinit var castView: TextView
     // 2 दिसंबर 2026 (मालिक: "कहानी ख़त्म होने पर DK डायरेक्टर बटन"): सीन/किरदार/म्यूज़िक/साउंड/बैकग्राउंड/ट्रांज़िशन + डाउनलोड लिंक
     private lateinit var directorCard: LinearLayout
@@ -165,6 +168,19 @@ class StoryWriterActivity : AppCompatActivity() {
         }
         form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(genreRow) })
         paintGenres()
+        styles.clear(); styles.addAll(StorySession.styles)
+        form.addView(label("कहानी की शैली (एक चुनें, या 3 तक मिलाकर; कोई नहीं = अपने-आप)"))
+        styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        StoryStyle.values().forEach { st ->
+            styleRow.addView(pill(st.hi) {
+                if (st in styles) styles.remove(st)
+                else if (styles.size < StoryStyle.MAX) styles.add(st)
+                else toast("ज़्यादा से ज़्यादा ${StoryStyle.MAX} शैलियाँ मिला सकते हैं")
+                paintStyles()
+            }.apply { tag = st }, LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        }
+        form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(styleRow) })
+        paintStyles()
         form.addView(label("कहानी कितनी लंबी हो?"))
         lengthRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         StoryPlan.LENGTHS.forEach { m ->
@@ -303,7 +319,7 @@ class StoryWriterActivity : AppCompatActivity() {
         if (customMin) minutes = StoryCraft.minutes(edtMinutes.text.toString()) ?: run { toast("मिनट 1 से 60 के बीच लिखें"); edtMinutes.requestFocus(); return }
         if (customChars) chars = StoryCraft.chars(edtChars.text.toString()) ?: run { toast("किरदार 1 से 15 के बीच लिखें"); edtChars.requestFocus(); return }
         val go = { shown = 0; partsBox.removeAllViews(); AgentHandoff.clear(LiveAgentRoute.Agent.STORY)
-            s.start(this, edtTopic.text.toString(), minutes, chars, edtRef.text.toString(), genre) }
+            s.start(this, edtTopic.text.toString(), minutes, chars, edtRef.text.toString(), genre, styles.toList()) }
         if (s.parts.isNotEmpty()) {
             UiDialog(this).setTitle("नई कहानी लिखें?")
                 .setMessage("अभी वाली कहानी स्क्रीन से हट जाएगी। चाहिए तो पहले 'सेव करें' दबाएँ।")
@@ -339,12 +355,13 @@ class StoryWriterActivity : AppCompatActivity() {
         castView.text = "पात्र-परिचय\n" + s.cast
         castView.visibility = if (s.cast.isNotBlank() && s.parts.isNotEmpty()) View.VISIBLE else View.GONE
         for (i in 0 until genreRow.childCount) genreRow.getChildAt(i).isEnabled = !s.busy
+        for (i in 0 until styleRow.childCount) styleRow.getChildAt(i).isEnabled = !s.busy
 
         val next = s.parts.size + 1
         when {
             s.busy -> {
                 status.visibility = View.VISIBLE; progress.visibility = View.VISIBLE; btnRetry.visibility = View.GONE
-                txtStatus.text = "भाग $next / ${s.total} लिख रहा हूँ… (${s.minutes} मिनट की कहानी)"
+                txtStatus.text = s.phase.ifBlank { "भाग ${minOf(next, s.total)} / ${s.total} लिख रहा हूँ…" } + " (${s.minutes} मिनट की कहानी)"
             }
             s.error != null -> {
                 status.visibility = View.VISIBLE; progress.visibility = View.GONE; btnRetry.visibility = View.VISIBLE
@@ -354,7 +371,8 @@ class StoryWriterActivity : AppCompatActivity() {
             s.done -> {
                 status.visibility = View.VISIBLE; progress.visibility = View.GONE; btnRetry.visibility = View.GONE
                 val w = s.parts.sumOf { StoryPlan.wordCount(it) }
-                txtStatus.text = "✓ कहानी पूरी — ${s.total} भाग, लगभग $w शब्द (~${(w + StoryPlan.WORDS_PER_MIN / 2) / StoryPlan.WORDS_PER_MIN} मिनट)"
+                txtStatus.text = "✓ कहानी पूरी — ${s.total} भाग, लगभग $w शब्द (~${(w + StoryPlan.WORDS_PER_MIN / 2) / StoryPlan.WORDS_PER_MIN} मिनट)" +
+                    (if (s.qualityNote.isNotBlank()) "\n✓ ${s.qualityNote}" else "")
             }
             else -> status.visibility = View.GONE
         }
@@ -712,6 +730,15 @@ class StoryWriterActivity : AppCompatActivity() {
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
         if (::edtMinutes.isInitialized) edtMinutes.visibility = if (customMin) View.VISIBLE else View.GONE
+    }
+
+    private fun paintStyles() {
+        for (i in 0 until styleRow.childCount) {
+            val b = styleRow.getChildAt(i) as Button
+            val on = b.tag in styles
+            b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
+            b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
     }
 
     private fun paintGenres() {

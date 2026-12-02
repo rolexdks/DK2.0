@@ -41,7 +41,7 @@ object StoryPlan {
         val per = perPart(minutes, total)
         val stage = when {
             // 2 दिसंबर 2026 (मालिक: "आख़िर में नैतिक पंक्ति/उपदेश बिल्कुल नहीं; सीख घटना से, अंत किसी तस्वीर या आवाज़ पर")
-            part == total -> "This is the LAST part: bring the climax and a satisfying, heartfelt ending. NO spoken moral line or sermon - the moral must be felt from an event, decision or small act; end on an image or a sound. The story must be fully complete at the end of this part."
+            part == total -> "This is the LAST part: bring the climax and a satisfying, heartfelt ending. NO spoken moral sermon inside the story - the story itself ends on an image or a sound; resolve every main problem and show how each character changed. Then, as the very last thing, write a line with exactly \"Moral:\" and under it 2-4 strong lines of the story's own deep lesson (not generic). Nothing after the moral. The story must be fully complete at the end of this part."
             part == total - 1 -> "Build strongly towards the climax, but do NOT end the story yet."
             else -> "Keep the story moving with steady suspense. Do NOT end the story yet."
         }
@@ -322,6 +322,16 @@ object StorySession {
     /** 2 दिसंबर 2026: कहानी का प्रकार ("" = शीर्षक/विषय से AI समझे) और सबसे ऊपर का पात्र-परिचय */
     var genre = ""
     var cast = ""
+    /** 2 दिसंबर 2026 रात: चुनी शैलियाँ (3 तक, मिलाकर), कहानी की योजना, अभी का चरण (स्क्रीन पर), आख़िरी जाँच का नतीजा */
+    var styles: List<StoryStyle> = emptyList()
+    var bible: StoryBible? = null
+    @Volatile var phase = ""
+    var qualityNote = ""
+    private var planExtra = ""
+    private var planTried = false
+    private var checked = false
+    /** पिछले भाग की code-जाँच की छोटी बातें - अगले भाग की माँग में */
+    private var carry = ""
     private var pick: StoryCraft.Pick? = null
     private var remembered = false
     var total = 0
@@ -341,12 +351,14 @@ object StorySession {
     private fun notifyUi() = listener?.invoke()
 
     /** Nayi kahani: pichhli saaf, bhaag 1 se */
-    fun start(c: Context, topic: String, minutes: Int, chars: Int? = null, reference: String = "", genre: String = "") {
+    fun start(c: Context, topic: String, minutes: Int, chars: Int? = null, reference: String = "", genre: String = "", styles: List<StoryStyle> = emptyList()) {
         if (busy) return
         this.topic = topic.trim(); this.minutes = minutes; this.chars = chars; this.reference = reference.trim(); this.genre = genre.trim(); cast = ""
+        this.styles = styles.distinct().take(StoryStyle.MAX); bible = null; planTried = false; checked = false; carry = ""; qualityNote = ""; phase = ""
         // 2 दिसंबर 2026 (मालिक: "हर कहानी अलग, एक ही ढर्रे पर नहीं"): जगह/विलेन/बनावट/शुरुआत code से, पिछली कहानियों से अलग
         val past = history(c)
-        pick = StoryCraft.pick(past, System.nanoTime()).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.genreExtra(this.genre) + StoryCraft.INTRO_EXTRA + StoryCraft.refExtra(this.reference) }
+        pick = StoryCraft.pick(past, System.nanoTime()).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.genreExtra(this.genre) + StoryCraft.INTRO_EXTRA + StoryCraft.refExtra(this.reference) + StoryStyle.extra(this.styles)
+            planExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.refExtra(this.reference) }
         remembered = false
         total = StoryPlan.parts(minutes); title = ""; parts.clear(); error = null; stopped = false
         resume(c)
@@ -355,7 +367,8 @@ object StorySession {
     // 2 दिसंबर 2026 (मालिक: "स्टॉप तुरंत"): चल रही AI कॉल भी उसी पल काटो, स्क्रीन तुरंत बताए
     fun stop() {
         stopped = true; StoryAi.cancelNow(); job?.cancel()
-        error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+        error = if (done) null else "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+        if (done) { checked = true; phase = "" }
         notifyUi()
     }
 
@@ -369,8 +382,17 @@ object StorySession {
         job = scope.launch {
             try {
                 val ai = StoryAi.fromPrefs(app) ?: run { error = "कहानी के लिए AI key नहीं मिली — सेटिंग्स → AI दिमाग → DK चैट में key डालें"; return@launch }
+                // 2 दिसंबर 2026 रात: लिखने से पहले योजना (किरदार-प्रोफ़ाइल, गलतियों का हिसाब, समय-रेखा, हर भाग की घटना). न बने = पुराना तरीका
+                if (parts.isEmpty() && bible == null && !planTried) {
+                    phase = "कहानी की योजना बना रहा हूँ (किरदार, घटनाएँ, समय)…"; notifyUi()
+                    val b = withContext(Dispatchers.IO) { plan(ai) }
+                    if (g != gen) return@launch
+                    planTried = true
+                    if (b != null) { bible = b; firstExtra += b.brief() + (if (b.title.isNotBlank()) "\nUse this title (or a better one): ${b.title}" else "") }
+                }
                 while (parts.size < total) {
                     val n = parts.size + 1
+                    phase = "भाग $n / $total लिख रहा हूँ और जाँच रहा हूँ…"
                     notifyUi()
                     val text = withContext(Dispatchers.IO) { writePart(ai, n) }
                     if (g != gen) return@launch
@@ -378,13 +400,16 @@ object StorySession {
                     parts.add(text)
                     DKLog.d("Story: भाग $n/$total (${StoryPlan.wordCount(text)} शब्द)")
                 }
+                // 2 दिसंबर 2026 रात: पूरी कहानी की आख़िरी जाँच → कमी वाले भाग (2 तक) सुधार. न चले = कहानी वैसी ही
+                if (!checked && g == gen) { checked = true; finalCheck(ai, g) }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                if (stopped && g == gen) error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+                if (stopped && g == gen && !done) error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
             } catch (e: Exception) {
-                if (g == gen) error = if (stopped) "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+                if (g == gen && !done) error = if (stopped) "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
                     else "भाग ${parts.size + 1} नहीं लिख पाया: " + (e.message ?: e.javaClass.simpleName).take(200)
                 DKLog.d("Story गलती: ${e.javaClass.simpleName} ${e.message}")
             } finally {
+                if (g == gen) phase = ""
                 if (done && g == gen) remember(app)
                 notifyUi()
                 // v3.102: DK लाइव चल रही हो तो कहानी का सच्चा नतीजा उसे (वही बोलकर बताए)
@@ -413,12 +438,18 @@ object StorySession {
     /** Ek bhaag: pichhle saare bhaag context me (user request / model jawab ki jodi) */
     private fun writePart(ai: StoryAi, n: Int): String {
         val msgs = mutableListOf<Pair<String, String>>()
+        // 2 दिसंबर 2026 रात (टोकन): लंबी कहानी = भाग 1 + आख़िरी 4 भाग पूरे, बीच के भाग उनकी घटना + आख़िरी लाइनें
+        val keep = StoryWindow.keep(parts.size)
         parts.forEachIndexed { i, p ->
-            msgs.add("user" to StoryPlan.request(topic, minutes, i + 1, total, if (i == 0) firstExtra else ""))
+            if (i !in keep) {
+                if (i == 1) StoryWindow.summary(parts, keep, bible)?.let { (u, m) -> msgs.add("user" to u); msgs.add("model" to m) }
+                return@forEachIndexed
+            }
+            msgs.add("user" to StoryPlan.request(topic, minutes, i + 1, total, if (i == 0) firstExtra + beatNote(1) else beatNote(i + 1)))
             msgs.add("model" to (if (i == 0) (if (title.isNotBlank()) "शीर्षक: $title\n\n" else "") + (if (cast.isNotBlank()) "पात्र-परिचय:\n$cast\n---\n" else "") + p else p))
         }
         // 2 दिसंबर 2026: पिछले भाग में डायलॉग कम/ज़्यादा = इसी माँग में सुधार (अलग AI कॉल नहीं)
-        msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra else StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty()) + StoryCraft.repeatNote(parts) +
+        msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra + beatNote(1) else beatNote(n) + carryNote() + StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty()) + StoryCraft.repeatNote(parts) +
             (if (n == total && n > 1) " Before writing this LAST part, silently review the WHOLE story above (logic, continuity, missing/sudden characters, repeated lines, believable climax, clear message) and make this ending fix any loose thread." else "")))
         val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs)
         var t = StoryPlan.clean(out.text)
@@ -435,7 +466,93 @@ object StorySession {
             val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it }
             if (t2.isNotBlank() && StoryCraft.copied(reference, t2).size < same.size) t = t2
         }
-        return StoryPlan.trimToSentence(t)
+        // 2 दिसंबर 2026 रात: code से जाँच (अनुपात, अंग्रेज़ी, दोहराव, गलती किसी और के नाम, अनजान किरदार). बड़ी गड़बड़ = एक बार सुधार, कम गड़बड़ वाला रखो
+        var issues = StoryCheck.part(t, n, total, bible, parts)
+        if (issues.any { it.severe }) {
+            DKLog.d("Story: भाग $n जाँच - ${StoryCheck.note(issues).take(300)} - सुधार")
+            try {
+                val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
+                    "Checking this part found these problems: " + StoryCheck.note(issues) + ". Rewrite this SAME part (same events from your plan, same names) fixing all of them. " +
+                    (if (n == total) "Keep the ending and the final \"Moral:\" section. " else "No moral in this part. ") + "Only the story text."))
+                val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it }
+                val i2 = StoryCheck.part(t2, n, total, bible, parts)
+                if (t2.isNotBlank() && StoryPlan.wordCount(t2) * 10 >= StoryPlan.wordCount(t) * 6 && StoryCheck.score(i2) < StoryCheck.score(issues)) { t = t2; issues = i2 }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                if (stopped) throw e
+                DKLog.d("Story: भाग $n सुधार नहीं हुआ: ${e.message}")
+            }
+        }
+        carry = StoryCheck.note(issues.filter { !it.severe })
+        // Moral: सिर्फ़ आख़िरी भाग के अंत में, ठीक "Moral:" शीर्षक के साथ (code से पक्का)
+        return if (n < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(t)) else ensureMoral(ai, t)
+    }
+
+    private fun beatNote(n: Int): String = bible?.beat(n)?.takeIf { it.isNotBlank() }?.let { " THIS PART ($n/$total) MUST COVER (from your plan): $it." }.orEmpty() +
+        (bible?.timeline?.takeIf { it.isNotBlank() }?.let { " Keep the timeline: $it." } ?: "")
+
+    private fun carryNote() = if (carry.isBlank()) "" else " Checking the previous part found: $carry - avoid this now."
+
+    /** योजना की AI कॉल - JSON न मिले/कॉल न चले = null (पुराना तरीका) */
+    private fun plan(ai: StoryAi): StoryBible? = try {
+        val out = ai.write(StoryPlanner.SYSTEM, listOf("user" to StoryPlanner.request(topic, minutes, total, chars, genre, styles, planExtra, "")))
+        StoryBible.parse(out.text, total).also { DKLog.d(if (it == null) "Story: योजना JSON नहीं मिली - बिना योजना" else "Story: योजना - ${it.characters.size} किरदार, ${it.mistakes.size} गलतियाँ, ${it.beats.size} भाग") }
+    } catch (e: Exception) {
+        if (stopped) throw e
+        DKLog.d("Story: योजना नहीं बनी: ${e.message}"); null
+    }
+
+    /** आख़िरी भाग: कहानी + "Moral:" (न हो/कमज़ोर = छोटी AI कॉल से नई; न चले = योजना वाली सीख) */
+    private fun ensureMoral(ai: StoryAi, t: String): String {
+        val (story0, moral0) = StoryMoral.split(t)
+        val story = StoryPlan.trimToSentence(story0)
+        var moral = moral0
+        if (StoryMoral.weak(moral)) {
+            try {
+                val out = ai.write("You write the final moral of Hindi YouTube stories. Pure Hindi, no English except the heading Moral:.", listOf("user" to StoryMoral.request(bible, title, story)))
+                val m = StoryPlan.clean(out.text).let { x -> StoryMoral.split(x).second.ifBlank { x.trim() } }
+                if (m.isNotBlank() && (moral.isBlank() || !StoryMoral.weak(m))) moral = m
+            } catch (e: Exception) {
+                if (stopped) throw e
+                DKLog.d("Story: Moral नहीं बना: ${e.message}")
+            }
+        }
+        if (moral.isBlank()) moral = bible?.moral.orEmpty()
+        return StoryMoral.format(story, StoryPlan.trimToSentence(moral))
+    }
+
+    /** पूरी कहानी की जाँच (code + AI) → ज़्यादा से ज़्यादा 2 भाग सुधार */
+    private suspend fun finalCheck(ai: StoryAi, g: Int) {
+        phase = "पूरी कहानी की आख़िरी जाँच (तर्क, किरदार, समय-रेखा, Moral)…"; notifyUi()
+        val findings = StoryCheck.whole(parts, bible)
+        val fixes = try {
+            withContext(Dispatchers.IO) { StoryQuality.parse(ai.write(StoryQuality.SYSTEM, listOf("user" to StoryQuality.request(bible, findings, parts))).text, total) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            if (stopped) throw e
+            DKLog.d("Story: आख़िरी जाँच नहीं हुई: ${e.message}"); emptyList()
+        }
+        val plan = StoryQuality.pick(StoryQuality.codeFixes(findings, total) + fixes)
+        var fixed = 0
+        for ((k, list) in plan) {
+            if (g != gen || stopped) return
+            phase = "भाग $k सुधार रहा हूँ (${list.first().problem.take(60)})…"; notifyUi()
+            try {
+                val old = parts[k - 1]
+                val t2 = withContext(Dispatchers.IO) {
+                    val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryQuality.rewrite(bible, parts, k, list.map { (it.problem + " → " + it.fix).trim(' ', '→') })))
+                    var x = StoryPlan.clean(out.text)
+                    if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
+                    if (k < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x))
+                    else StoryMoral.split(x).let { (st, m) -> StoryMoral.format(StoryPlan.trimToSentence(st), m.takeIf { !StoryMoral.weak(it) } ?: StoryMoral.split(old).second) }
+                }
+                if (g != gen) return
+                if (StoryQuality.better(old, t2, k, total, bible, parts)) { parts[k - 1] = t2; fixed++ }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                if (stopped) throw e
+                DKLog.d("Story: भाग $k सुधार नहीं हुआ: ${e.message}")
+            }
+        }
+        qualityNote = if (fixed > 0) "पूरी कहानी जाँची — $fixed भाग सुधारे" else "पूरी कहानी जाँची"
+        DKLog.d("Story: आख़िरी जाँच - ${findings.size} code बातें, ${fixes.size} AI बातें, $fixed भाग सुधरे")
     }
 
     fun fullText(): String = buildString {

@@ -16,7 +16,7 @@ object StoryCraft {
     const val MAX_CHARS = 15
     const val HISTORY_MAX = 40
     const val DIALOGUE_MIN = 70
-    const val DIALOGUE_MAX = 90
+    const val DIALOGUE_MAX = 85   // 2 दिसंबर 2026 रात: नरेशन 20-30% (पहले 90)
 
     /** कहानी की आवाज़ किससे: AUTO = पहले जैसा (फ़ोन वाली मौजूद हो तो वही, नहीं तो Gemini) */
     enum class Tts(val hi: String) { AUTO("अपने-आप"), GEMINI("Gemini"), OFFLINE("ऑफ़लाइन (फ़ोन)") }
@@ -97,8 +97,8 @@ object StoryCraft {
         val d = dialogueShare(prev)
         return when {
             prev.isBlank() -> ""
-            d < DIALOGUE_MIN -> " The previous part had only about $d% dialogue - this part MUST be about 80% dialogue and only 20% narration."
-            d > DIALOGUE_MAX + 5 -> " The previous part had almost no narration ($d% dialogue) - keep about 20% short narration for scene changes."
+            d < DIALOGUE_MIN -> " The previous part had only about $d% dialogue - this part MUST be about 70-80% dialogue and 20-30% narration."
+            d > DIALOGUE_MAX + 5 -> " The previous part had almost no narration ($d% dialogue) - add about 20-30% narration (place, what the character thinks, cause and result, mood) between the dialogues."
             else -> ""
         }
     }
@@ -185,14 +185,14 @@ WRITING ORDER AND LABELS:
 - Narration lines start with the label "नरेशन:" (e.g. "नरेशन: रात को आँगन में चूल्हा बुझ चुका था।").
 - Dialogue lines: name, the way of speaking in brackets, then the line: "रामू (दबी आवाज़ में): ...".
 - Sound cues on their own line in brackets: "(दूर रेल की सीटी)", "(दरवाज़े की चरमराहट)".
-- 80% dialogue, 20% narration. Narration is short and tells only what dialogue cannot show: place, weather, sound, hand movements, silence.
+- About 70-80% dialogue and 20-30% narration (rule 12). Narration tells what dialogue cannot show: place, weather, sound, hand movements, silence, what the character thinks, cause and result.
 HOOK: the very first line of the story is an event, question or sentence that makes the listener stop. No introduction, no "एक गाँव में रहता था..." - start in the middle of the event. The hook must not rest on a false scare; it must truly pay off later. Within the first 20 seconds the listener must feel attached to a character or hold an unanswered question.
 ROOT - REAL PROBLEMS: the centre is a problem that really happens in villages, small towns or poor city bastis and that the listener has seen or suffered (loan and moneylender, land partition, crops ruined by flood or drought, waiting for the son working far away, old parents left alone, dowry, a daughter's education, no money for treatment, false court cases, panchayat injustice, unpaid wages, land grabbing). A new problem every time. If the title/type is mysterious, magical or horror, the story is of that kind - but its root is still a real human pain. If the story is social, NEVER solve it with magic or miracle; the solution comes from the characters' own decisions.
-LANGUAGE: base is pure simple Hindi with only a light sweetness of eastern (UP / Bihar / Jharkhand) village speech - never full Bhojpuri or Maithili. Words and turns like "का हुआ", "अरे बाबू", "बबुआ", "बिटिया", "ई", "ऊ", "हम", "कहाँ जा रहे हो रे", "चलो न", "जाने दो", "बड़का", "छोटका", "माई", "बाबूजी", "दुआर", "खेत-खलिहान", "आँगन", "चूल्हा", "अहरा", "हल-बैल", "महाजन", "मुखिया जी", "पंचायत" (use "आप", not "रउआ"). Things of home, field, chulha, courtyard, fair and festival, so a villager says "ये तो मेरे घर की बात है". No hard or bookish words. NOT A SINGLE ENGLISH WORD in the story.
+LANGUAGE: base is pure simple Hindi with only a light sweetness of eastern (UP / Bihar / Jharkhand) village speech - never full Bhojpuri or Maithili. Words and turns like "का हुआ", "अरे बाबू", "बबुआ", "बिटिया", "ई", "ऊ", "हम", "कहाँ जा रहे हो रे", "चलो न", "जाने दो", "बड़का", "छोटका", "माई", "बाबूजी", "दुआर", "खेत-खलिहान", "आँगन", "चूल्हा", "अहरा", "हल-बैल", "महाजन", "मुखिया जी", "पंचायत" (use "आप", not "रउआ"). Things of home, field, chulha, courtyard, fair and festival, so a villager says "ये तो मेरे घर की बात है". No hard or bookish words. NOT A SINGLE ENGLISH WORD in the story (the only exception is the final heading "Moral:").
 Dialogue is short; people interrupt, leave things half-said, fall silent - write that ("वो... नहीं रे, कुछ नहीं।"). Each character speaks differently: the old man slow and measured, the young one sharp, the woman tired and patient, the moneylender sweet and cunning. No character announces his own intention or crime - everything shows through actions and talk.
 REAL EMOTION: build it with small concrete things, not screaming - an old money order sent by the son, cold roti made by mother, an unfinished letter, a broken chappal, an empty charpai, dry soil of the field. First make the listener love the character (habits, laugh, small things), only then the pain. In the heaviest moment the character goes silent or speaks very slow, short lines; keep "हे भगवान", wailing and fake lament to the minimum. At least one line must hit the heart directly with no explanation after it. The emotion must work whether only heard or only seen.
 STRUCTURE DIFFERENT EVERY TIME (most important): the story grows fully out of the title and type. Use the structure, ending type, setting, profession, relations, names and number of characters given in THIS STORY'S OWN SHAPE (or another fresh one) - never like earlier stories. Avoid these worn templates: "a cheat traps someone and later gets paid back", "the suspected one is innocent and the real culprit is one's own", "the police solve everything at the end", "the bad get punished and the good rewarded". In the first two scenes the listener must not guess what comes next. One twist he could not think of - but looking back, the clues were already there.
-NO SPOKEN MORAL (replaces the moral line of rules 4 and 9): never write a moral line, sermon or "सबक यह है" - not in narration, not from any character. The lesson is felt by itself from an event, decision or small act. The story ends on an image or a sound, not on talk.
+NO SPOKEN MORAL INSIDE THE STORY: no character and no narration line preaches a lesson or says "सबक यह है" while the story is running - the lesson is felt from an event, decision or small act, and the story itself ends on an image or a sound. The moral is written only ONCE, after the story ends, under the heading "Moral:" (rule 12).
 FIRM LOGIC: every event has a clear reason; every doubt raised is answered. No secret opens in one long speech - the truth comes out in many small pieces from several characters. Nothing is solved by coincidence - only by a character's own decision. No police, doctor or officer arrives at the end and fixes everything.
 VILLAIN (replaces rule 9 VILLAIN): only if the story needs one; a story with no villain is allowed when the shape says so.
 CHECK SILENTLY BEFORE GIVING EACH PART (do not print the check): first line worth stopping for? character list on top (part 1) and labels correct? real village problem and light eastern flavour? structure unlike earlier stories? any moral spoken - remove it. heaviest moment built from silence or a small thing? any secret opened in one speech or event by coincidence - fix it. any spelling mistake - fix it. any English word - replace it.
@@ -207,13 +207,13 @@ REAL CHARACTERS: each character has his own personality, way of speaking and way
 NATURAL DIALOGUE: like ordinary people talk. Never reuse the same threat, the same emotional line or the same sentence again and again. Every dialogue moves the story or reveals the character's thinking. Avoid filmy and artificial dialogue.
 EMOTIONAL DEPTH: sorrow, joy, anger, fear and love grow out of real situations. Do not rush emotional scenes to finish them - give them a few beats. Give the viewer enough time to connect with the characters before testing them.
 SUSPENSE AND CLIMAX: secrets come out slowly, piece by piece. No reveal at the end without a base laid earlier. The climax gives a satisfying resolution of the MAIN conflict (even when an emotion is left open).
-MORAL / SOCIAL MESSAGE: every story carries ONE clear, meaningful, positive, humane and memorable message. It comes naturally out of the events - the final decision, act or image must make it so clear that any viewer could say it in one line. Never make a story "moral" by adding a sermon at the end (rule 10 still holds: no lecture line).
+MORAL / SOCIAL MESSAGE: every story carries ONE clear, meaningful, positive, humane and memorable message. It comes naturally out of the events - the final decision, act or image must make it so clear that any viewer could say it in one line. Never make a story "moral" by adding a sermon inside it; the moral is written once at the very end under "Moral:" (rule 12).
 NARRATION AND CINEMATIC QUALITY: keep the right balance of narration and dialogue; no unnecessary narration in every scene. Give sound cues only where they really make the scene better (not on every line). Write scenes visually - clear place, time of day, light, who stands where, one clear action - so each scene can be turned easily into AI video.
 FINAL SELF-REVIEW (silently, before giving each part, and for the LAST part over the WHOLE story): any logic mistake? any character suddenly missing or appearing? any dialogue repeated? is the conflict clear? is the climax believable? is the ending powerful? is the message connected to the story? Fix every mistake first, only then give the text.
 CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by AI. Priority: originality, reality, emotional depth, logical continuity.
 """.trim()
 
-    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES
+    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES + "\n" + StoryAdvanced.RULES
 
     // ------------------------------------------------------------------ दोहराए संवाद (code से पकड़, अगले भाग की माँग में - अलग AI कॉल नहीं)
     private fun said(line: String): String {
@@ -245,7 +245,7 @@ CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by
     }
 
     /** पहले भाग के लिए: पात्र-परिचय सबसे ऊपर, फिर --- फिर कहानी */
-    const val INTRO_EXTRA = "\nPart 1 layout: title line, then \"पात्र-परिचय:\" with one line per character \"- नाम (उम्र, रिश्ता): स्वभाव\", then a line \"---\", then the story (hook in the very first line). Narration lines start with \"नरेशन:\"; sound cues on their own line in brackets. No moral line anywhere."
+    const val INTRO_EXTRA = "\nPart 1 layout: title line, then \"पात्र-परिचय:\" with one line per character \"- नाम (उम्र, रिश्ता): स्वभाव\", then a line \"---\", then the story (hook in the very first line). Narration lines start with \"नरेशन:\"; sound cues on their own line in brackets. No moral inside the story; the moral comes only at the very end of the LAST part under the heading Moral:"
 
     private val CAST_HEAD = Regex("""^\s*[-*•]?\s*(पात्र[\s-]*परिचय|पात्र|किरदार)\s*[:：]?\s*$""")
     private val SEP = Regex("""^\s*(-{3,}|—{2,}|_{3,}|\*{3,})\s*$""")
