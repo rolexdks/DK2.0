@@ -62,7 +62,8 @@ class CoderCrashRootDec2Test {
         assertNull(big.bytes); assertEquals(5000L, big.size)
         val bin = GitHub.readText(ByteArrayInputStream(byteArrayOf(1, 2, 0, 3)), 100)
         assertNull(bin.bytes)
-        assertFalse(src("GitHub.kt").contains("zin.readBytes()"))
+        val snap = src("GitHub.kt").substringAfter("fun snapshot(").substringBefore("\n    fun ")
+        assertTrue(snap.contains("readText(zin, SNAP_FILE_MAX)") && !snap.contains("zin.readBytes()"))
     }
 
     // ------------------------------------------------------------ जड़ 4: कोड पैनल की memory

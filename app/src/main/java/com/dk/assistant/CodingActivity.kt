@@ -46,11 +46,7 @@ object CoderSession {
      * पहले यहाँ कोई CoroutineExceptionHandler नहीं था. काम के अंदर कोई भी न पकड़ी गलती (OutOfMemoryError भी) सीधे
      * मुख्य धागे के uncaught handler तक जाती = पूरा ऐप बंद. अब गलती पकड़ी जाती है: पूरी रिपोर्ट लॉग में, चैट में साफ़ संदेश.
      */
-    private val guard = kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
-        DKLog.caught("CoderSession", e)
-        if (e is OutOfMemoryError) SevenSymbols.clearCache()
-        add("e", "काम में गलती आई (ऐप बंद नहीं हुआ): ${e.javaClass.simpleName}${e.message?.let { " - " + it.take(200) } ?: ""}")
-    }
+    private val guard = kotlinx.coroutines.CoroutineExceptionHandler { _, e -> onUncaught(e) }
     val scope = CoroutineScope(Dispatchers.Main + SupervisorJob() + guard)
     @Volatile var listener: (() -> Unit)? = null
     /** नवंबर 2026 (स्मूथ): 300 से ऊपर होने पर आगे से कितनी लाइनें हटीं - स्क्रीन इसी से नई लाइनें पहचानती है */
@@ -68,6 +64,13 @@ object CoderSession {
         if (role == "s") TaskStatus.step(TaskStatus.CODER, t)      // असली कदम (live status)
         if (role == "s" && busy) { CoderLive.step(t); appCtx?.let { CoderWorkService.step(it, t) } }   // 2 दिसंबर 2026: लाइव दृश्य + सूचना
         CoderHistory.onLine(role, t)                                // इतिहास: फ़ोन में (ऐप बंद होकर खुले तो वही बातचीत)
+    }
+
+    /** 2 दिसंबर 2026: [guard] - काम की न पकड़ी गलती = लॉग + चैट में संदेश (ऐप बंद नहीं) */
+    private fun onUncaught(e: Throwable) {
+        DKLog.caught("CoderSession", e)
+        if (e is OutOfMemoryError) SevenSymbols.clearCache()
+        add("e", "काम में गलती आई (ऐप बंद नहीं हुआ): ${e.javaClass.simpleName}${e.message?.let { " - " + it.take(200) } ?: ""}")
     }
 
     init {
