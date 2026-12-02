@@ -34,6 +34,14 @@ object CoderPick {
 
     private const val P_COMPANY = "coder_pick_company"
     private const val P_MODEL = "coder_pick_model"
+    /** 2 दिसंबर 2026 (मालिक): Gemini की कौन-सी key (1-5) - 0 = पहली मौजूद key */
+    private const val P_KEY = "coder_pick_key"
+
+    /** कोडिंग एजेंट की Gemini key के slot (Settings में Key 1 … Key 5) */
+    val GEMINI_SLOTS = listOf("gemini", "gemini2", "gemini3", "gemini4", "gemini5")
+
+    /** स्क्रीन पर बदलाव (मॉडल/key अपने-आप बदली) - [CodingActivity] बटन ताज़ा करता है. main thread पर बुलाया जाता है */
+    @Volatile var changed: (() -> Unit)? = null
 
     /** एक बार में इतने मॉडल तक (कंपनी के सारे फ्री, बहुत लंबी सूची नहीं) */
     const val MAX_MODELS = 12
@@ -104,6 +112,33 @@ object CoderPick {
             "दूसरी कंपनी पर अपने आप नहीं जाऊँगा। क्या करना है — दूसरी कंपनी चुनें, उसी कंपनी की दूसरी key डालें, " +
             "या थोड़ी देर बाद \"वहीं से आगे\" दबाएँ?"
 
+    // ------------------------------------------------------------------ keys (2 दिसंबर 2026, pure)
+    /** 5 slot की keys (खाली भी) → जिन नंबरों (1-5) पर key डली है; दोहराई key एक ही बार */
+    fun keyNumbers(raw: List<String>): List<Int> {
+        val seen = HashSet<String>()
+        return raw.mapIndexedNotNull { i, k -> k.trim().takeIf { it.isNotBlank() && seen.add(it) }?.let { i + 1 } }
+    }
+
+    /** चुनी key पहले, फिर बाकी उसी क्रम में (एक key की पूरी limit खत्म = अगली key) */
+    fun keyOrder(chosen: Int, have: List<Int>): List<Int> = if (chosen in have) listOf(chosen) + have.filter { it != chosen } else have
+
+    /** key नंबर → वह key (raw = 5 slot) */
+    fun keyAt(raw: List<String>, n: Int): String = raw.getOrNull(n - 1)?.trim().orEmpty()
+
+    /** यह key कौन-से नंबर की है (0 = नहीं मिली) */
+    fun numberOf(raw: List<String>, key: String): Int = keyNumbers(raw).firstOrNull { keyAt(raw, it) == key.trim() } ?: 0
+
+    /** सूची में: "Google Gemini · Key 3 (…a1b2)" */
+    fun keyLabel(company: String, n: Int, key: String): String =
+        "${label(company)} · Key $n" + if (key.length >= 4) " (…${key.takeLast(4)})" else ""
+
+    /** बटन पर: "Gemini K3" (एक ही key हो तो सिर्फ़ "Gemini") */
+    fun shortWithKey(company: String, n: Int, keys: Int): String = if (keys > 1 && n > 0) "${short(company)} K$n" else short(company)
+
+    /** key बदलने की खबर (चैट/History) */
+    fun keySwitchText(company: String, from: Int, to: Int, model: String): String =
+        "🔁 ${short(company)} Key $from की limit खत्म / जवाब नहीं — Key $to से जारी (${shortModel(model)})।"
+
     // ------------------------------------------------------------------ चयन (सेव)
     fun company(c: Context): String = Prefs.str(c, P_COMPANY, "").trim().let { if (it in COMPANIES) it else NONE }
 
@@ -120,6 +155,45 @@ object CoderPick {
     }
 
     fun setModel(c: Context, m: String) { Prefs.edit(c) { putString(P_MODEL, m.trim()) } }
+
+    /** Gemini की 5 slot वाली keys (खाली भी) - कोडिंग एजेंट की अपनी */
+    fun geminiRaw(c: Context): List<String> = demoKeys ?: GEMINI_SLOTS.map { Prefs.scopeKey(c, ApiScopes.CODER, it) }
+
+    /** सिर्फ़ debug डेमो (CI screenshot) - emulator में secret prefs नहीं खुलतीं, इसलिए नकली keys यहीं. release में हमेशा null */
+    @Volatile internal var demoKeys: List<String>? = null
+
+    /** चुनी key का नंबर (कोई न चुनी / हटी = पहली मौजूद) */
+    fun keyNo(c: Context): Int {
+        val have = keyNumbers(geminiRaw(c))
+        val n = Prefs.str(c, P_KEY, "0").trim().toIntOrNull() ?: 0
+        return if (n in have) n else have.firstOrNull() ?: 0
+    }
+
+    fun setKey(c: Context, n: Int) { Prefs.edit(c) { putString(P_KEY, n.toString()) } }
+
+    /** बटन का नाम (Gemini में key नंबर भी) */
+    fun buttonText(c: Context, id: String): String =
+        if (id == "gemini") shortWithKey(id, keyNo(c), keyNumbers(geminiRaw(c)).size) else short(id)
+
+    /**
+     * काम के बीच असल में कौन-सी key / मॉडल चली ([CoderAi.onUse]). अलग हो = सेव + बटन ताज़ा + चैट में खबर.
+     * पहले जैसा नियम: कंपनी कभी नहीं बदलती.
+     */
+    internal fun used(c: Context, id: String, key: String, model: String) {
+        if (company(c) != id) return
+        var moved = false
+        if (id == "gemini") {
+            val raw = geminiRaw(c)
+            val n = numberOf(raw, key)
+            val old = keyNo(c)
+            if (n > 0 && n != old) {
+                setKey(c, n); moved = true
+                CoderSession.add("s", keySwitchText(id, old, n, model))
+            }
+        }
+        if (model.isNotBlank() && model.trim() != model(c)) { setModel(c, model); moved = true }
+        if (moved) android.os.Handler(android.os.Looper.getMainLooper()).post { changed?.invoke() }
+    }
 
     // ------------------------------------------------------------------ मॉडल सूची
     /**
@@ -209,7 +283,10 @@ object CoderPick {
     fun chain(c: Context, sink: (String, String) -> Unit): CoderAi? {
         val id = company(c)
         if (id.isBlank()) return null
-        val key = keyFor(c, id)
+        // 2 दिसंबर 2026 (मालिक): Gemini = चुनी key पहले, उसकी limit पूरी खत्म = उसी कंपनी की अगली key
+        val raw = if (id == "gemini") geminiRaw(c) else emptyList()
+        val keyNos = if (id == "gemini") keyOrder(keyNo(c), keyNumbers(raw)) else emptyList()
+        val key = if (keyNos.isNotEmpty()) keyAt(raw, keyNos.first()) else keyFor(c, id)
         if (key.isBlank()) {
             CoderSession.add("s", "${label(id)} की key नहीं मिली — Settings → AI दिमाग में डालें (अभी पहले जैसा चलेगा)")
             return null
@@ -226,11 +303,16 @@ object CoderPick {
         CoderAi.onSwitch = { from, to, why -> CoderSession.add("s", switchText(id, from, to, why)) }
         CoderSession.add("s", startText(id, pl.chosen))
         // Gemini अपने अंदर ही उसी key के सारे फ्री मॉडल आज़माता है (fbs दोहराव होता)
-        val fbs = if (p.isGemini) emptyList() else pl.models.drop(1).map { m ->
+        val fbs = if (p.isGemini) keyNos.drop(1).map { n ->
+            CoderAi(p, keyAt(raw, n), pl.chosen, base, emptyList(), note = ", Gemini Key $n", sink = trySink).pinCompany(pl.models).keyFirst()
+        } else pl.models.drop(1).map { m ->
             CoderAi(p, key, m, base, emptyList(), note = ", उसी कंपनी का फ्री मॉडल", sink = trySink)
         }
         val root = CoderAi(p, key, pl.chosen, base, fbs, note = ", चुनी कंपनी", sink = trySink)
         root.pinCompany(pl.models)
+        if (p.isGemini) root.keyFirst()
+        // 2 दिसंबर 2026: असल में चली key/मॉडल = बटन पर वही दिखे
+        CoderAi.onUse = { k, m -> used(c.applicationContext, id, k, m) }
         // सब फेल = तुरंत रुककर बताओ (12 मिनट इंतज़ार नहीं, दूसरी कंपनी पर अपने आप नहीं)
         root.waitOnLimit = false
         root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
@@ -238,5 +320,5 @@ object CoderPick {
     }
 
     /** चयन हटा/बदला = पुराना व्यवहार (कोई छिपी खबर नहीं) */
-    fun disarm() { CoderAi.onSwitch = null }
+    fun disarm() { CoderAi.onSwitch = null; CoderAi.onUse = null }
 }

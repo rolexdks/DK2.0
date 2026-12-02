@@ -86,6 +86,14 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         if (models.isNotEmpty()) { chain = models; companyModels = models }
         return this
     }
+    /** 2 दिसंबर 2026 (मालिक, [CoderPick]): Gemini keys key-पहले (एक key के सारे मॉडल, फिर अगली key) - मॉडल-पहले नहीं */
+    @Volatile var keyFirst = false
+        private set
+    internal fun keyFirst(): CoderAi { keyFirst = true; return this }
+
+    /** इस key पर आख़िरी बार कौन-सा Gemini मॉडल चला (key के अंदर मॉडल बदला हो तो वही) */
+    @Volatile internal var lastModel = ""
+
     internal fun chipOnly(): CoderAi { chip = true; chain = emptyList(); return this }
     /** [alone] जैसा, पर इसी का मॉडल-क्रम / pin / रुकना वैसा ही (चिप के पीछे पुरानी chain बिल्कुल पहले जैसी) */
     internal fun aloneSame(): CoderAi = alone().also {
@@ -162,7 +170,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         // नवंबर 2026 (मालिक): कई Gemini keys (वही मॉडल-क्रम) = मॉडल-पहले: 3.8 Flash सारी keys पर, फिर अगला मॉडल सारी keys पर
         // ([GeminiModels.modelFirst]). अकेली key / दूसरी कंपनी = पहले जैसा (m = null: उसी key पर पूरा क्रम).
         val now = System.currentTimeMillis()
-        val groups = chain.filter { it.provider.isGemini }.groupBy { it.model to it.chain }.values.filter { it.size > 1 }
+        val groups = chain.filter { it.provider.isGemini && !it.keyFirst }.groupBy { it.model to it.chain }.values.filter { it.size > 1 }
         val steps = mutableListOf<Pair<CoderAi, String?>>()
         for (ai in ordered) {
             val g = groups.firstOrNull { ai in it }
@@ -200,6 +208,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     sink(why, "अपने आप ${ai.selfLabel} पर स्विच किया, काम बिना रुके जारी रहा")
                 }
                 setSticky(if (ai === this) null else ai.selfLabel)
+                onUse?.invoke(ai.keyForChain(), only ?: ai.lastModel.ifBlank { ai.model })   // 2 दिसंबर 2026: बटन पर असल key/मॉडल
                 return r
             } catch (e: java.io.IOException) {
                 // AiException (429/413/5xx/401...) ya network timeout - agla API
@@ -305,6 +314,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             while (true) {
                 try {
                     val r = geminiOnce(m, system, msgs, parts)
+                    lastModel = m
                     if (m != model && errs.isNotEmpty()) {
                         sink("Gemini ${errs.joinToString { it.first }}: ${reason(errs.last().second)}", "उसी API के $m मॉडल पर अपने आप स्विच किया")
                         onSwitch?.invoke(errs.last().first, m, reason(errs.last().second))
@@ -536,6 +546,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
          * null = पुराना व्यवहार (चैट में खबर नहीं). [CoderPick] इसे लगाता/हटाता है.
          */
         @Volatile var onSwitch: ((String, String, String) -> Unit)? = null
+
+        /** 2 दिसंबर 2026 (मालिक): हर सफल जवाब पर (key, मॉडल) - [CoderPick] बटन पर असल key/मॉडल दिखाता है. null = बंद */
+        @Volatile var onUse: ((String, String) -> Unit)? = null
 
         /** 404 (मॉडल मौजूद नहीं) वाला मॉडल इतनी देर chain में आख़िर में */
         const val GONE_MS = 6 * 60 * 60 * 1000L

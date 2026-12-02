@@ -212,6 +212,7 @@ class SevenTeam(
             (if (mediaNotes.isNotBlank()) "\n\nUSER'S PHOTOS / VIDEO - what the prompt engineer saw in them (the user attached them to this task):\n$mediaNotes" else "") +
             if (tb.isNotBlank()) "\n\n" + TeamMemory.HEADER + tb else ""
         val t0 = clock.start()
+        clock.sent(sys.length + msgs.sumOf { it.second.length })   // 2 दिसंबर 2026: कितना भेजा (≈ टोकन) - रिपोर्ट के लिए
         try {
             return if (media.isNotEmpty() && seesMedia(a)) ai.askMedia(a, sys, msgs, media) else ai.ask(a, sys, msgs)
         } finally {
@@ -233,6 +234,8 @@ class SevenTeam(
         val v = memory.version()
         if (v == briefVer && briefCache.isNotBlank()) return briefCache
         // नवंबर 2026 (तेज़): याद हर थोड़ी देर में बदलती है - हर बार नया AI सारांश = हर कदम पर एक फ़ालतू कॉल. 10 मिनट में एक बार, बीच में पक्का छोटा रूप
+        // 2 दिसंबर 2026 (मालिक नियम 4: "पूरा इतिहास नहीं, छोटा सार"): सोलो एजेंट = सार कोड से ही बनता है, सार के लिए अलग AI कॉल नहीं
+        if (solo) { clock.briefSkipped(); return memory.short(max) }
         if (fast && !CoderSpeed.briefByAi(briefCache.isBlank(), briefAt, System.currentTimeMillis())) { clock.briefSkipped(); return memory.short(max) }
         briefAt = System.currentTimeMillis()
         val sum = try { ai.ask(Agent.MANAGER, "You keep the team's memory and brief every member.", listOf("user" to memory.summaryAsk(max))) }
@@ -282,8 +285,15 @@ class SevenTeam(
         if (media.isNotEmpty()) seeMedia()
         ev(Agent.MANAGER, "काम समझ रहा हूँ…")
         val fileList = files.list()
+        // 2 दिसंबर 2026 (मालिक नियम 2: "एक जैसे सवाल का पहले से सेव जवाब"): वही सवाल, वही रिपो/फ़ाइलें = सेव जवाब, कोई AI कॉल नहीं
+        val askKey = AnswerCache.key(git?.let { "gh" } ?: "files", fileList.size.toString() + ":" + fileList.hashCode(), task)
+        if (media.isEmpty()) AnswerCache.get(askKey)?.let { saved ->
+            clock.saved("सेव जवाब")
+            ev(Agent.MANAGER, "यही सवाल पहले पूछा था — सेव जवाब दे रहा हूँ (कोई AI कॉल नहीं)")
+            return SevenPlus.Understanding(Seven.Kind.QUESTION, "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), saved, mediaNotes = mediaNotes)
+        }
         val m = askJson(Agent.MANAGER, "USER REQUEST:\n$task\n" + (if (media.isNotEmpty()) CoderMedia.describe(media) + "\n" else "") +
-            "\nMODE: $mode\nFILES IN WORKSPACE (${fileList.size}):\n" + fileList.take(listMax).joinToString("\n"))
+            "\nMODE: $mode\nFILES IN WORKSPACE (${fileList.size}):\n" + digest(fileList))
         var kind = Seven.kindOf(m?.optString("kind"), task)
         // v5.1: "जांच करो / समझाओ" और कुछ बदलना नहीं = सवाल (समझाने वाला), बदलाव नहीं
         if ((kind == Seven.Kind.FEATURE || kind == Seven.Kind.BUG) && Seven.explainOnly(task)) {
@@ -300,9 +310,10 @@ class SevenTeam(
             // सवाल = जवाब सिर्फ़ मैनेजर देता है और वहीं रुकता है (कोई branch / बदलाव / मंज़ूरी नहीं)
             var ans = m?.optString("answer").orEmpty().trim()
             if (ans.isBlank()) ans = askJson(Agent.MANAGER, "USER QUESTION:\n$task\n\nThis is a question (kind=question). Reply ONLY JSON {\"kind\":\"question\",\"answer\":\"simple Hindi answer\"}\n" +
-                "FILES IN WORKSPACE (${fileList.size}):\n" + fileList.take(listMax).joinToString("\n"))?.optString("answer").orEmpty().trim()
+                "FILES IN WORKSPACE (${fileList.size}):\n" + digest(fileList))?.optString("answer").orEmpty().trim()
             // v5.1 (मालिक: "कोडिंग एजेंट सवाल का जवाब अच्छे से नहीं देता"): मैनेजर काम समझाने वाले को सौंपता है - वह असली कोड पढ़कर गहराई से समझाता है
             val deep = explain(task, ans, Seven.handoff(m))
+            if (deep != null && media.isEmpty()) AnswerCache.put(askKey, deep)
             if (deep != null) return SevenPlus.Understanding(kind, brief0, "", "", emptyList(), emptyList(), emptyList(), emptyList(), deep, mediaNotes = mediaNotes)
             ev(Agent.MANAGER, "यह सवाल है — जवाब मैं (मैनेजर) दे रहा हूँ, कोड नहीं बदलेगा")
             return SevenPlus.Understanding(kind, brief0, "", "", emptyList(), emptyList(), emptyList(), emptyList(), ans.ifBlank { Seven.NO_ANSWER_HI }, mediaNotes = mediaNotes)
@@ -511,7 +522,10 @@ class SevenTeam(
         if (!coded && solo) {
             // एक-दिमाग: पूरा काम एक ही एजेंट (खोज → पढ़ना → सारे बदलाव → जाँच), हाथ-बदली नहीं
             ev(Agent.CODER, "एक ही एजेंट पूरा काम करेगा: पहले कोड खोजकर पढ़ेगा, फिर सारे बदलाव, फिर खुद जाँच\n" + Solo.phasesText(git != null))
-            val order = Solo.firstOrder(task, brief, spec, acceptance, notTouch, git != null, files.list().size,
+            // 2 दिसंबर 2026 (मालिक नियम 3): एक संदेश में कई काम = पहले पूरी सूची, हर काम की हालत स्क्रीन + सर्वर (काम की लाइन) पर
+            taskList = TaskSplit.split(task)
+            if (taskList.isNotEmpty()) { taskList = TaskSplit.mark(taskList, TaskSplit.RUNNING); ev(Agent.MANAGER, "📋 काम की सूची (${taskList.size}):\n" + TaskSplit.hindi(taskList)) }
+            val order = Solo.firstOrder(if (taskList.isEmpty()) task else task + "\n\n" + TaskSplit.forAi(taskList), brief, spec, acceptance, notTouch, git != null, files.list().size,
                 try { map(ws()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
@@ -681,13 +695,13 @@ class SevenTeam(
                 tried.add("सुधार $soloFixes: " + (errs.ifBlank { FixLoop.signature(t.log) }).lines().first().take(150))
                 ev(Agent.CODER, "✗ जाँच fail — वही कोडर असली गलती पढ़कर जड़ से ठीक कर रहा है (राउंड $soloFixes)")
                 val extra = (if (resNote.isNotBlank()) resNote + "\n" else "") + if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") else ""
-                if (!soloWork(Solo.failOrder(soloFixes, errs, t.log.take(maxOf(20_000, big / 6)), t.url, extra, tried.dropLast(1), repeat), Solo.FIX_TURNS))
+                if (!soloWork(Solo.failOrder(soloFixes, errs, lean(t.log), t.url, extra, tried.dropLast(1), repeat), Solo.FIX_TURNS))
                     return finish(false, lastBlock)
                 save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
                 continue
             }
             val d = debug("TEST/BUILD FAILED.\n" + triedNote + (if (resNote.isNotBlank()) resNote + "\n\n" else "") + (if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") + "\n\n" else "") +
-                (if (errs.isNotBlank()) "EXACT ERROR LINES FROM THE LOG:\n$errs\n\n" else "") + "FULL LOG (important part):\n${t.log.take(maxOf(30_000, big / 4))}", repeat)
+                (if (errs.isNotBlank()) "EXACT ERROR LINES FROM THE LOG:\n$errs\n\n" else "") + "FULL LOG (important part):\n${lean(t.log)}", repeat)
                 ?: fallbackDiag(t.log)
                 ?: return finish(false, "डिबगर टेस्ट फ़ेल होने की जड़ नहीं ढूँढ पाया (log में फ़ाइल:लाइन वाला कोई एरर भी नहीं मिला)")
             rootCause = d.second
@@ -842,6 +856,14 @@ class SevenTeam(
     /** इस काम में कोडर ने कौन-सी फ़ाइलें पढ़ीं - बिना पढ़े मौजूदा फ़ाइल पूरी दोबारा नहीं लिखनी */
     private val readSolo = mutableSetOf<String>()
     private var soloSummary = ""
+    /** 2 दिसंबर 2026: एक संदेश के कई काम ([TaskSplit]) - खाली = एक ही काम */
+    private var taskList: List<TaskSplit.Item> = emptyList()
+
+    /** 2 दिसंबर 2026 (मालिक नियम 4): fail पर सिर्फ़ गलती की लाइनें ±20 ([LogSlice]) - पूरा log नहीं */
+    private fun lean(log: String): String = LogSlice.around(log).also { if (it.length < log.length) clock.saved("छोटा log", log.length - it.length) }
+
+    /** 2 दिसंबर 2026: समझने वाली पहली कॉल में फ़ाइलों की पूरी सूची नहीं, फ़ोल्डर का छोटा नक्शा ([FileDigest]) */
+    private fun digest(list: List<String>): String = FileDigest.of(list.take(listMax)).also { clock.saved("", list.take(listMax).sumOf { it.length + 1 } - it.length) }
 
     /** एक बदलाव लागू करो (सुरक्षित फ़ाइल / binary / बिना पढ़े पूरी फ़ाइल = मना). @return नतीजा AI के लिए ("OK …" या वजह) */
     private suspend fun soloChange(a: Solo.Act, path: String): String {
@@ -1722,6 +1744,7 @@ class SevenTeam(
 
     private suspend fun finish(testOk: Boolean?, problem: String, pr: String = git?.prUrl.orEmpty()): Outcome {
         if (problem.isNotBlank()) ev(Agent.MANAGER, (if (testOk == null) "⚠ " else "✗ ") + problem)
+        if (taskList.isNotEmpty()) { taskList = TaskSplit.fromSummary(taskList, soloSummary, problem.isBlank() && testOk != false); ev(Agent.MANAGER, "📋 हर काम की हालत:\n" + TaskSplit.hindi(taskList)) }
         sink(Agent.MANAGER, clock.report())   // नवंबर 2026: समय कहाँ गया (अगली बार धीमेपन की वजह साफ़)
         when (testOk) {
             true -> note.state("✅ काम पूरा — build/tests पास, PR review के लिए तैयार", "merge सिर्फ़ आपकी हाँ से (\"हाँ, merge करो\")")
