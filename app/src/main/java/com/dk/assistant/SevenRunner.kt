@@ -404,6 +404,12 @@ object SevenRunner {
                     val repo = Prefs.ghRepo(c)
                     val wantNormal = normal || Prefs.coderNormal(c)
                     val gh = GitHub.fromPrefs(c)
+                    // 2 दिसंबर 2026: "नया रिपो X बनाओ" = रिपो + ढाँचा + DK सेटअप + (वेबसाइट) Pages, सब code से (AI कॉल नहीं)
+                    val newAsk = if (approved == null && resume == null && token && gh != null && !wantNormal) NewProject.parse(task) else null
+                    if (newAsk != null && gh != null) {
+                        say("d", withContext(Dispatchers.IO) { NewProjectRunner.create(c, gh, newAsk) })
+                        return@work
+                    }
                     var tokOk: Boolean? = null; var repoOk: Boolean? = null
                     if (token && !wantNormal && gh != null) withContext(Dispatchers.IO) {
                         tokOk = try { gh.me(); true } catch (e: GitHub.Err) { if (e.code == 401) false else null } catch (_: Exception) { null }

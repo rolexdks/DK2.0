@@ -41,3 +41,38 @@ object RepoSetupRunner {
         }
     }
 }
+
+/** 2 दिसंबर 2026: "नया रिपो X बनाओ" - रिपो + ढाँचा + DK सेटअप + (वेबसाइट) Pages, सब code से ([NewProject]) */
+object NewProjectRunner {
+    private fun asset(c: Context, name: String): String? = try { c.assets.open(name).bufferedReader().use { it.readText() } } catch (e: Exception) { Quiet.note(e); null }
+
+    /** IO thread पर. @return user के लिए संदेश */
+    fun create(c: Context, gh: GitHub, ask: NewProject.Ask): String = try {
+        val login = gh.me()
+        val name = NewProject.safeName(ask.name)
+        if (gh.repoExists("$login/$name")) "📦 $login/$name पहले से है — कोई दूसरा नाम बताइए, या ऊपर \"रिपो\" से इसे चुनकर काम बताइए"
+        else {
+            val repo = gh.createRepoAs(name, "DK कोडिंग एजेंट से बना (${ask.kind.hi})", private = !ask.public).ifBlank { "$login/$name" }
+            val base = gh.defaultBranch(repo)
+            val start = NewProject.scaffold(ask)
+            val setup = RepoSetup.files(ask.kind, start.keys + "README.md", ask.public) { asset(c, it) }
+            var note = ""
+            try { gh.commit(repo, base, start + setup, "DK: नया प्रोजेक्ट ${ask.kind.hi} — शुरुआती ढाँचा + DK सेटअप") }
+            catch (e: GitHub.Err) {
+                // workflow फ़ाइल की इजाज़त नहीं = बाकी ढाँचा फिर भी (CI बाद में \"रिपो सेटअप करो\" से)
+                gh.commit(repo, base, start + setup.filterKeys { !it.startsWith(".github/workflows/") }, "DK: नया प्रोजेक्ट ${ask.kind.hi} — शुरुआती ढाँचा")
+                note = "\n⚠ CI workflow नहीं जुड़ा: " + RepoSetup.advice(e.code, e.message.orEmpty()) + " — फिर \"रिपो सेटअप करो\" कहें"
+            }
+            val site = if (ask.kind == ProjectKind.Kind.WEB) try { gh.enablePages(repo, base) } catch (e: Exception) { Quiet.note(e); "" } else ""
+            Prefs.edit(c) { putString("gh_repo", repo); putString("gh_branch", "") }
+            "📦 नया रिपो बना: https://github.com/$repo (${if (ask.public) "public" else "private"}, ${ask.kind.hi})\n" +
+                "• ढाँचा: " + start.keys.joinToString() + "\n• DK सेटअप: " + setup.keys.joinToString().ifBlank { "—" } +
+                (if (ask.kind == ProjectKind.Kind.WEB) "\n• वेबसाइट: " + site.ifBlank { "https://${login.lowercase()}.github.io/$name/" } + " (GitHub Pages, 1-2 मिनट में चालू)" else "") +
+                "\n• यही रिपो अब चुना गया है — अब बताइए इसमें क्या बनाना है (हर बदलाव PR से)" + note
+        }
+    } catch (e: GitHub.Err) {
+        "📦 नया रिपो नहीं बना: " + if (e.code == 403 || e.code == 404) "token में Administration: Read and write (नया रिपो बनाने की इजाज़त) दें" else RepoSetup.advice(e.code, e.message.orEmpty())
+    } catch (e: Exception) {
+        Quiet.note(e); "📦 नया रिपो नहीं बना: ${e.message?.take(120) ?: e.javaClass.simpleName}"
+    }
+}

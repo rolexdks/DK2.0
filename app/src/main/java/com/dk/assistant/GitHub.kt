@@ -97,6 +97,11 @@ class GitHub(private val token: String) {
         JSONObject(post("/user/repos", JSONObject().put("name", name).put("description", description).put("private", false).put("auto_init", true)))
             .optString("full_name")
 
+    /** 2 दिसंबर 2026: नया रिपो - private/public चुनकर (README के साथ). [createRepo] (वेबसाइट Forge) वैसा ही रहा */
+    fun createRepoAs(name: String, description: String, private: Boolean): String =
+        JSONObject(post("/user/repos", JSONObject().put("name", name).put("description", description).put("private", private).put("auto_init", true)))
+            .optString("full_name")
+
     /** Pages चालू (पहले से चालू = ठीक). return = साइट का पता */
     fun enablePages(repo: String, branch: String): String {
         try { post("/repos/$repo/pages", JSONObject().put("source", JSONObject().put("branch", branch).put("path", "/"))) }
