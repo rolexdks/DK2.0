@@ -18,6 +18,11 @@ object CodeLive {
 
     const val MAX_ITEMS = 60
     const val MAX_CHARS = 300_000
+    /**
+     * 2 दिसंबर 2026 (crash की जड़ - memory): हर लिखाई की पूरी फ़ाइल + पहले वाली copy रखी जाती थी (60 तक) -
+     * एक बड़ी फ़ाइल (~150 KB) कई बार बदले तो दसियों MB. अब: एक फ़ाइल की सिर्फ़ आख़िरी लिखाई, और सब मिलाकर इतने अक्षर तक.
+     */
+    const val MAX_TOTAL_CHARS = 3_000_000
 
     data class Write(
         val id: Long, val who: String, val path: String, val text: String, val old: String?,
@@ -41,8 +46,7 @@ object CodeLive {
     fun put(who: String, path: String, text: String, old: String? = null): Write {
         val w = synchronized(items) {
             val x = Write(nextId++, who, path.trim().trimStart('/'), cut(text), old?.let { cut(it) })
-            items.add(x)
-            while (items.size > MAX_ITEMS) items.removeAt(0)
+            add(x)
             x
         }
         listeners.forEach { try { it(w) } catch (e: Exception) { Quiet.note(e) } }
@@ -53,13 +57,27 @@ object CodeLive {
     fun gone(who: String, path: String, old: String? = null): Write {
         val w = synchronized(items) {
             val x = Write(nextId++, who, path.trim().trimStart('/'), "", old?.let { cut(it) }, deleted = true)
-            items.add(x)
-            while (items.size > MAX_ITEMS) items.removeAt(0)
+            add(x)
             x
         }
         listeners.forEach { try { it(w) } catch (e: Exception) { Quiet.note(e) } }
         return w
     }
+
+    /** उसी फ़ाइल की पुरानी लिखाई हटाओ (टैब/पैनल सिर्फ़ आख़िरी दिखाते हैं), फिर गिनती और कुल अक्षरों की सीमा. items पर lock लेकर ही */
+    private fun add(x: Write) {
+        items.removeAll { it.who == x.who && it.path == x.path }
+        items.add(x)
+        while (items.size > MAX_ITEMS) items.removeAt(0)
+        var total = items.sumOf { it.text.length.toLong() + (it.old?.length ?: 0) }
+        while (items.size > 1 && total > MAX_TOTAL_CHARS) { val r = items.removeAt(0); total -= r.text.length + (r.old?.length ?: 0) }
+    }
+
+    /** id से लिखाई (चैट की "प्रीव्यू" लाइन के लिए). हट चुकी = null */
+    fun byId(id: Long): Write? = synchronized(items) { items.lastOrNull { it.id == id } }
+
+    /** इस फ़ाइल की आख़िरी लिखाई (उसी एजेंट की) */
+    fun lastOf(who: String, path: String): Write? = synchronized(items) { items.lastOrNull { it.who == who && it.path == path.trim().trimStart('/') } }
 
     private fun cut(t: String) = if (t.length > MAX_CHARS) t.take(MAX_CHARS) + "\n… (बहुत बड़ी फ़ाइल - आगे का हिस्सा यहाँ नहीं दिखता)" else t
 

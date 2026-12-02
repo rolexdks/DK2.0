@@ -60,6 +60,7 @@ internal fun CodingAgent.runTool(tool: String, path: String, c: Call, onStep: (S
                 return if (part.length > CoderContext.readChars(budget)) CoderContext.chunk(t, a, CoderContext.readChars(budget), path) else part
             }
             onStep("पढ़ रहा हूँ: $path")
+            CoderLive.file(path, CoderLive.HOW_READ)   // 2 दिसंबर 2026: लाइव दृश्य में "फ़ाइल पढ़ी"
             // बड़ी फ़ाइल पूरी नहीं - हिस्सों में (हर हिस्सा line नंबर के साथ, अगला हिस्सा कैसे पढ़ें)
             return if (t.length > CoderContext.readChars(budget)) CoderContext.chunk(t, 1, CoderContext.readChars(budget), path) else t
         }

@@ -141,6 +141,9 @@ object CoderTeam {
 
     /** 7-एजेंट सिस्टम: notification + आवाज़ (रिपोर्ट स्क्रीन पर पहले ही लिखी जा चुकी) */
     fun announce(c: Context, title0: String, text0: String, voice0: String, kind: String = CoderSound.DONE) {
+        // 2 दिसंबर 2026: कोडिंग टीम अब background (Dispatchers.Default) पर चलती है - DK की चैट (DKState) सिर्फ़ main thread पर बदले
+        val main = android.os.Looper.getMainLooper()
+        if (android.os.Looper.myLooper() != main) { android.os.Handler(main).post { announce(c, title0, text0, voice0, kind) }; return }
         // 14 नवंबर 2026: सूचना और आवाज़ में भी "कोडिंग टीम / मैनेजर" नहीं - सिर्फ़ DK एजेंट ([SoloVoice])
         val title = SoloVoice.clean(title0)
         val text = SoloVoice.clean(text0)

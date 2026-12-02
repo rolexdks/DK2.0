@@ -105,6 +105,13 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
     }
 
     fun chat(system: String, msgs: List<Pair<String, String>>, media: List<CoderMedia> = emptyList()): String {
+        // 2 दिसंबर 2026 (मालिक: लाइव "सोच रहा है…" बॉक्स): AI से पूछते समय सोच की पंक्ति, जवाब आते ही बॉक्स में (सिर्फ़ कोडिंग काम में)
+        if (!CoderLive.active) return chatRetry(system, msgs, media)
+        CoderLive.thinkStart()
+        try { return chatRetry(system, msgs, media).also { CoderLive.thinkText(it) } } finally { CoderLive.thinkEnd() }
+    }
+
+    private fun chatRetry(system: String, msgs: List<Pair<String, String>>, media: List<CoderMedia>): String {
         var attempt = 1
         var waitedSec = 0
         while (true) {

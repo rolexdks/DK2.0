@@ -36,6 +36,8 @@ class CodeLivePanel(
     private val match: (String) -> Boolean,
     private val extra: (() -> List<Pair<String, String>>)? = null,
     private val onCount: ((Int) -> Unit)? = null,
+    /** 2 दिसंबर 2026: फ़ाइल का GitHub लिंक (काम वाली branch पर). null = लिंक बटन नहीं */
+    private val linkFor: ((String) -> String?)? = null,
 ) : FrameLayout(act) {
     private val dp = resources.displayMetrics.density
     private val ui = Handler(Looper.getMainLooper())
@@ -61,6 +63,8 @@ class CodeLivePanel(
     private var revealing = false
 
     val isOpen: Boolean get() = visibility == View.VISIBLE
+    /** टैबलेट (≥720dp) = दाईं ओर पैनल; फ़ोन = नीचे से शीट */
+    private var wide = false
 
     private val listener: (CodeLive.Write) -> Unit = { w -> if (match(w.who)) ui.post { onWrite(w) } }
 
@@ -81,17 +85,25 @@ class CodeLivePanel(
         // बाहर छुआ = बंद (फ़ोन पर). पैनल दाईं ओर
         setBackgroundColor(com.dk.assistant.ui.ClayTheme.scrim(com.dk.assistant.ui.ClayPopup.DIM))
         setOnClickListener { close() }
-        val wide = resources.configuration.screenWidthDp >= 720
-        val w = (resources.displayMetrics.widthPixels * if (wide) 0.48f else 0.94f).toInt()
-        addView(panel, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.END))
+        // 2 दिसंबर 2026 (मालिक): टैबलेट पर दाईं तरफ़ पैनल, फ़ोन पर नीचे से शीट
+        wide = resources.configuration.screenWidthDp >= 720
+        if (wide) addView(panel, LayoutParams((resources.displayMetrics.widthPixels * 0.48f).toInt(), LayoutParams.MATCH_PARENT, Gravity.END))
+        else addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_FRAC).toInt(), Gravity.BOTTOM))
 
         // ---- ऊपर
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        title.apply { text = "</> लाइव कोड"; textSize = 15f; setTypeface(Typeface.DEFAULT, Typeface.BOLD) }
+        if (!wide) panel.addView(View(act).apply {        // शीट का हैंडल
+            background = GradientDrawable().apply { cornerRadius = 3 * dp; setColor(0x55FFFFFF) }
+        }, LinearLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt()).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (8 * dp).toInt() })
+        title.apply { text = "</> लाइव कोड"; textSize = 15f; setTypeface(Typeface.DEFAULT, Typeface.BOLD); maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.MIDDLE }
         head.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(btn("🎨 रंग") { themeScroll.visibility = if (themeScroll.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
-        head.addView(btn("⧉ कॉपी") { copy() })
-        head.addView(btn("✕") { close() })
+        // 2 दिसंबर 2026 (मालिक): कॉपी, डाउनलोड, लिंक, रिफ़्रेश, बंद के आइकन
+        head.addView(btn("🎨", "कोड का रंग") { themeScroll.visibility = if (themeScroll.visibility == View.VISIBLE) View.GONE else View.VISIBLE })
+        head.addView(btn("⧉", "कॉपी") { copy() })
+        head.addView(btn("⤓", "डाउनलोड") { download() })
+        if (linkFor != null) head.addView(btn("🔗", "लिंक") { link() })
+        head.addView(btn("↻", "रिफ़्रेश") { refresh() })
+        head.addView(btn("✕", "बंद") { close() })
         panel.addView(head)
         status.apply { textSize = 11.5f; maxLines = 2; setPadding(0, (2 * dp).toInt(), 0, (6 * dp).toInt()) }
         panel.addView(status)
@@ -121,9 +133,32 @@ class CodeLivePanel(
 
     fun toggle() = if (isOpen) close() else open()
 
-    fun open() {
+    /**
+     * 2 दिसंबर 2026 (मालिक: "कोड वाला पैनल अपने-आप न खुले, सिर्फ़ प्रीव्यू दबाने पर"): चैट की "प्रीव्यू" लाइन से -
+     * वही फ़ाइल (उसी लिखाई पर). लिखाई अब memory में नहीं (बहुत पुरानी) = उस फ़ाइल की आख़िरी लिखाई.
+     */
+    fun showWrite(id: Long, path: String) {
+        val w = CodeLive.byId(id) ?: CodeLive.lastOf(CodeLive.WHO_CODER, path)
+        follow = false
+        slideIn()
+        renderTabs()
+        if (w != null) show(w, animate = false)
+        else { shownKey = "path|$path"; title.text = path.substringAfterLast('/'); status.text = "यह फ़ाइल अभी पैनल में नहीं (सिर्फ़ पढ़ी गई)"; setCode("", path, IntRange.EMPTY, 0, false) }
+    }
+
+    private fun slideIn() {
+        val was = isOpen
         visibility = View.VISIBLE
         bringToFront()
+        if (was) return
+        panel.animate().cancel()
+        if (wide) { panel.translationX = 80 * dp; panel.translationY = 0f } else { panel.translationY = resources.displayMetrics.heightPixels * SHEET_FRAC; panel.translationX = 0f }
+        panel.alpha = 0.6f
+        panel.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(240).start()
+    }
+
+    fun open() {
+        slideIn()
         renderTabs()
         val l = CodeLive.latest(match)
         if (shownKey.isEmpty() || follow) { if (l != null) show(l, animate = false) else showDisk(null) }
@@ -146,6 +181,7 @@ class CodeLivePanel(
     /** फ़ाइल दिखाओ. animate = नया / बदला हिस्सा टाइप होता दिखे */
     private fun show(w: CodeLive.Write, animate: Boolean) {
         shownKey = key(w); shownId = w.id
+        title.text = "</> " + w.name
         status.text = "${CodeLive.whoLabel(w.who)} • " + CodeLive.status(w)
         if (w.deleted) { setCode(w.old.orEmpty(), w.path, IntRange.EMPTY, 0, false); markTabs(); return }
         val ch = if (w.isNew) IntRange.EMPTY else w.changed
@@ -265,11 +301,12 @@ class CodeLivePanel(
         b.setTextColor(if (on) t.keyword else t.fg)
     }
 
-    private fun btn(t: String, f: () -> Unit) = Button(act).apply {
-        text = t; isAllCaps = false; textSize = 12f; minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
-        val ph = (9 * dp).toInt(); setPadding(ph, (5 * dp).toInt(), ph, (5 * dp).toInt()); isFocusable = false
+    private fun btn(t: String, desc: String, f: () -> Unit) = Button(act).apply {
+        text = t; isAllCaps = false; textSize = 14f; minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
+        contentDescription = desc; tooltipText = desc
+        val ph = (8 * dp).toInt(); setPadding(ph, (5 * dp).toInt(), ph, (5 * dp).toInt()); isFocusable = false
         setOnClickListener { f() }
-        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * dp).toInt() }
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = (4 * dp).toInt() }
         btns.add(this)
     }
 
@@ -298,7 +335,9 @@ class CodeLivePanel(
     private fun applyTheme() {
         val t = theme
         panel.background = GradientDrawable().apply {
-            setColor(t.bg); cornerRadii = floatArrayOf(18 * dp, 18 * dp, 0f, 0f, 0f, 0f, 18 * dp, 18 * dp)
+            setColor(t.bg)
+            cornerRadii = if (wide) floatArrayOf(18 * dp, 18 * dp, 0f, 0f, 0f, 0f, 18 * dp, 18 * dp)
+                else floatArrayOf(20 * dp, 20 * dp, 20 * dp, 20 * dp, 0f, 0f, 0f, 0f)
             setStroke((1 * dp).toInt().coerceAtLeast(1), (t.keyword and 0x00FFFFFF) or 0x55000000)
         }
         val p = (12 * dp).toInt(); panel.setPadding(p, p, p, (6 * dp).toInt())
@@ -323,7 +362,41 @@ class CodeLivePanel(
         UiLang.toast(act, "कोड कॉपी हो गया", Toast.LENGTH_SHORT).show()
     }
 
+    private fun shownPath() = shownKey.substringAfter('|')
+
+    /** फ़ोन के Download/DK में (फ़ाइल का नाम वही) */
+    private fun download() {
+        if (shownText.isEmpty()) { UiLang.toast(act, "अभी कोई कोड नहीं", Toast.LENGTH_SHORT).show(); return }
+        val name = shownPath().substringAfterLast('/').ifBlank { "code.txt" }
+        try {
+            val where = LiveSave.toDownloads(act, name, "text/plain", shownText.toByteArray())
+            UiLang.toast(act, "सेव हुआ: $where", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Quiet.note(e)
+            UiLang.toast(act, "सेव नहीं हुआ: ${e.message?.take(80)}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** GitHub पर इस फ़ाइल का लिंक कॉपी */
+    private fun link() {
+        val url = linkFor?.invoke(shownPath())
+        if (url.isNullOrBlank()) { UiLang.toast(act, "इस फ़ाइल का GitHub लिंक अभी नहीं (branch push नहीं हुई)", Toast.LENGTH_SHORT).show(); return }
+        (act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", url))
+        UiLang.toast(act, "लिंक कॉपी हुआ", Toast.LENGTH_SHORT).show()
+    }
+
+    /** इसी फ़ाइल की सबसे नई लिखाई */
+    private fun refresh() {
+        val p = shownPath()
+        val w = CodeLive.files(match).firstOrNull { key(it) == shownKey } ?: CodeLive.latest(match)
+        renderTabs()
+        if (w != null) show(w, animate = false) else if (p.isNotBlank()) extra?.invoke()?.firstOrNull { it.first == p }?.let { showDisk(it) }
+    }
+
     companion object {
+        /** फ़ोन पर नीचे की शीट स्क्रीन की कितनी ऊँचाई ले */
+        const val SHEET_FRAC = 0.78f
+
         /** ऊपर के बटन का नाम: कितनी फ़ाइलें लिखी गईं */
         fun label(n: Int) = if (n > 0) "</> कोड ($n)" else "</> कोड"
     }

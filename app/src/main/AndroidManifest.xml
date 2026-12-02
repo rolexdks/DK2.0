@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <!-- v3.40: DK लाइव स्क्रीन शेयर (सिर्फ़ आपके कहने पर, बंद से शुरू) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- 2 दिसंबर 2026 (मालिक): कोडिंग एजेंट का लंबा काम (CoderWorkService) - ऐप पीछे जाने पर Android न मारे -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -540,6 +542,12 @@
             android:name=".KeepAliveService"
             android:exported="false"
             android:foregroundServiceType="microphone|location" />
+
+        <!-- 2 दिसंबर 2026: कोडिंग एजेंट का काम चलते समय सूचना + foreground (CoderWorkService) -->
+        <service
+            android:name=".CoderWorkService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- 15 नवंबर 2026 (DK AI Plus): नई सुविधाएँ - सब शुरू में बंद -->
         <receiver android:name=".plus.PlusBoot$Receiver" android:exported="false">

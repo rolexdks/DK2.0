@@ -94,7 +94,7 @@ object SevenRunner {
         }
         override suspend fun all(): Map<String, String>? = a.teamSnapshot()
         override suspend fun skippedPaths(): Set<String> = a.snapSkipped
-        override val whole: Boolean get() = a.teamSnapshot() != null
+        override val whole: Boolean get() = a.hasSnapshot
     }
 
     /** गिट एजेंट के हाथ = CodingAgent की सुरक्षित PR वाली सुविधाएँ */
@@ -264,23 +264,29 @@ object SevenRunner {
             val u = SevenPlus.Understanding(Seven.Kind.BUG, title, "रिपो डॉक्टर: $title — जड़ ढूँढकर ठीक करना, ताकि सारे checks पास हों", task,
                 listOf("जो check fail था वह पास हो", "बाकी सारे checks और पुराने tests पास हों", "कोई पुराना फ़ीचर न बदले"),
                 listOf("सारे मौजूदा फ़ीचर और tests"), emptyList(), emptyList())
-            val out = team.run(task, u)
+            // 2 दिसंबर 2026: भारी जाँचें main thread पर नहीं (crash की जड़ - ऊपर launchTeam देखें)
+            val out = withContext(Dispatchers.Default) { team.run(task, u) }
             DKLog.d("रिपो डॉक्टर - कोडिंग टीम की पूरी रिपोर्ट:\n" + out.report)
             say(if (out.testOk == true) "d" else "e", out.brief.ifBlank { out.short.ifBlank { out.report } })
             return out
         } finally {
             a.draftPr = false; a.prLater = false
-            withContext(NonCancellable) { try { a.dropEmptyBranch() } catch (e: Exception) { Quiet.note(e) } }
+            withContext(NonCancellable) { try { a.dropEmptyBranch() } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: खाली branch नहीं हटी: ${e.message}") } }
         }
     }
 
     /** 🔎 जाँचकर्ता को सौंपो: रिपो डॉक्टर की पढ़ाई + गहरी जाँच + step-by-step जवाब */
     private fun inspect(c: Context, task: String) {
+        // 2 दिसंबर 2026: टीम background पर चलती है - जाँचकर्ता (रिपो डॉक्टर) पहले की तरह main से शुरू हो
+        val main = android.os.Looper.getMainLooper()
+        if (android.os.Looper.myLooper() != main) { android.os.Handler(main).post { inspect(c, task) }; return }
         RepoDoctorRunner.scan(c, focus = RepoDoctor.prNumber(task), question = task)?.let { say("e", "${Seven.INSPECTOR_HI}: $it") }
     }
 
     /** काम वाली branch (या रुका काम / main) के ऐप के emulator screenshot */
     private fun shotsFor(c: Context) {
+        val main = android.os.Looper.getMainLooper()
+        if (android.os.Looper.myLooper() != main) { android.os.Handler(main).post { shotsFor(c) }; return }
         val gh = GitHub.fromPrefs(c)
         val repo = Prefs.ghRepo(c)
         if (gh == null || !repo.contains('/')) {
@@ -379,8 +385,12 @@ object SevenRunner {
             var hands: Git? = null
             var finished = false
             try {
+                // 2 दिसंबर 2026 (मालिक: "कोडिंग एजेंट चलते समय ऐप बार-बार क्रैश होकर फिर खुलता है" - जड़): पूरी टीम
+                // CoderSession.scope (Dispatchers.Main) पर चलती थी - पूरे रिपो की नाम-जाँच (SevenSymbols), PR जाँच, नक्शे सब
+                // main thread पर = स्क्रीन जाम (ANR) और OutOfMemoryError → ऐप बंद. अब भारी काम Dispatchers.Default पर;
+                // स्क्रीन की लाइनें CoderSession.add से (वह खुद main पर भेजता है).
                 // v5.1 (मालिक): जो काम लिया उसे पूरा करो - कोई समय-सीमा नहीं (अटकने की पहचान FixLoop/राउंड से)
-                run work@{
+                withContext(Dispatchers.Default) { run work@{
                     // 0. मोड चुनो
                     val token = Prefs.ghToken(c).isNotBlank()
                     val repo = Prefs.ghRepo(c)
@@ -506,16 +516,25 @@ object SevenRunner {
                         else if (ok) "कोडिंग का काम पूरा हो गया, बॉस। कोड स्क्रीन पर फ़ाइल-नाम के साथ है।"
                         else "कोडिंग का काम पूरा नहीं हो पाया। कोडिंग स्क्रीन पर वजह और हल लिखा है। ठीक करके आगे करो बोलिए, वहीं से शुरू होगा।",
                         kind = if (ok) CoderSound.DONE else CoderSound.WAIT)
-                }
+                } }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 say("e", ShortReport.text(null, "एक अंदर का कदम तय समय में पूरा नहीं हुआ"))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 say("e", ShortReport.text(null, "काम रोक दिया"))
             } catch (e: Exception) {
                 val raw = e.message ?: e.javaClass.simpleName
-                DKLog.d("कोडिंग टीम रुकी: $raw")
+                DKLog.d("कोडिंग टीम रुकी: ${e.javaClass.simpleName}: $raw\n" + android.util.Log.getStackTraceString(e).take(3000))
                 say("e", ShortReport.text(false, raw))
+            } catch (e: OutOfMemoryError) {
+                // 2 दिसंबर 2026: पहले यह Error किसी catch में नहीं आती थी → main thread पर uncaught → ऐप बंद होकर फिर खुलता था
+                SevenSymbols.clearCache()
+                DKLog.d("कोडिंग टीम: memory खत्म (OutOfMemoryError) - काम रोका, ऐप चालू")
+                say("e", ShortReport.text(false, "फ़ोन की memory कम पड़ गई (रिपो बहुत बड़ा) — काम रोका, ऐप बंद नहीं हुआ। \"वहीं से आगे\" दबाएँ।"))
+            } catch (e: Throwable) {
+                DKLog.d("कोडिंग टीम में अनचाही गलती: ${e.javaClass.simpleName}: ${e.message}\n" + android.util.Log.getStackTraceString(e).take(3000))
+                say("e", ShortReport.text(false, "${e.javaClass.simpleName}: ${e.message.orEmpty().take(200)}"))
             } finally {
+                SevenSymbols.clearCache()
                 // पूरा हुआ (पास/फ़ेल की रिपोर्ट) = चौकी साफ़. बीच में रुका = "pause" (बटन से आगे). मंज़ूरी का इंतज़ार = वही रहे
                 withContext(NonCancellable) {
                     val k = if (approvedNow != null) CoderHistory.checkpoint(c) else null
@@ -529,10 +548,10 @@ object SevenRunner {
                     }
                 }
                 // नवंबर 2026: कैसे भी ख़त्म हो (पास / fail / रोका) - codespace बंद, फ़्री घंटे न जलें
-                hands?.let { h -> withContext(NonCancellable + Dispatchers.IO) { try { h.close() } catch (e: Exception) { Quiet.note(e) } } }
+                hands?.let { h -> withContext(NonCancellable + Dispatchers.IO) { try { h.close() } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: codespace बंद नहीं हुआ: ${e.message}") } } }
                 agent?.let { a ->
                     a.draftPr = false; a.prLater = false
-                    withContext(NonCancellable) { try { a.dropEmptyBranch() } catch (e: Exception) { Quiet.note(e) } }
+                    withContext(NonCancellable) { try { a.dropEmptyBranch() } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: खाली branch नहीं हटी: ${e.message}") } }
                 }
             }
         }
