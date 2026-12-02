@@ -530,7 +530,8 @@ class SevenTeam(
             taskList = TaskSplit.split(task)
             if (taskList.isNotEmpty()) { taskList = TaskSplit.mark(taskList, TaskSplit.RUNNING); ev(Agent.MANAGER, "📋 काम की सूची (${taskList.size}):\n" + TaskSplit.hindi(taskList)) }
             issueStart()
-            val order = Solo.firstOrder(if (taskList.isEmpty()) task else task + "\n\n" + IssueTasks.forAi(taskList), brief, spec, acceptance, notTouch, git != null, files.list().size,
+            val impact = removalImpact()
+            val order = Solo.firstOrder((if (taskList.isEmpty()) task else task + "\n\n" + IssueTasks.forAi(taskList)) + if (impact.isNotBlank()) "\n\n" + impact else "", brief, spec, acceptance, notTouch, git != null, files.list().size,
                 try { map(ws()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
@@ -883,6 +884,22 @@ class SevenTeam(
             val url = g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey), close = false)
             if (url.isNotBlank()) ev(Agent.MANAGER, "📋 काम की सूची GitHub Issue में: $url")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
+    }
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "फ़ीचर हटाने से पहले असर की सूची"): हटाने वाला काम = काम के नामों (CamelCase / snake_case / "उद्धरण")
+     * के हर इस्तेमाल की सूची code से (कोड, res, Manifest, strings, tests). AI को खोज के चक्कर नहीं. backup पहले ही बन चुका.
+     */
+    private suspend fun removalImpact(): String {
+        if (!SafePr.removesOldFeature(task)) return ""
+        val terms = RemovalImpact.terms(task)
+        if (terms.isEmpty()) return ""
+        val hits = try { RemovalImpact.find(ws(), terms) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("असर की सूची", e); return "" }
+        val rep = RemovalImpact.report(hits)
+        if (rep.isBlank()) { ev(Agent.MANAGER, "🔎 हटाने का असर: \"${terms.joinToString()}\" रिपो में कहीं नहीं मिला"); return "" }
+        clock.saved("असर की सूची (खोज)")
+        ev(Agent.MANAGER, "🔎 हटाने से पहले असर (code से, ${hits.size} जगह)" + (if (backup.isNotBlank()) " — backup: $backup" else "") + ":\n" + rep.take(2_500))
+        return "REMOVAL IMPACT (found by code - every place that uses it; remove/adjust ALL of them, nothing may stay broken):\n" + rep.take(6_000) + "\n\n"
     }
 
     private suspend fun issueEnd(ok: Boolean, pr: String) {
@@ -1552,6 +1569,9 @@ class SevenTeam(
         SafePr.blockedIn(staged.keys, task).forEach { stat.add("$it: PROTECTED FILE changed but the task did not ask for it — revert this file (AGENTS.md)") }
         stat.addAll(uiTextCheck(staged))
         stat.addAll(prAudit(staged))
+        // 2 दिसंबर 2026: हटाई फ़ाइल का नाम (class / R.layout.x) बाकी रिपो में अब भी इस्तेमाल = push से पहले रोक (AI नहीं)
+        val gone = staged.filterValues { it == null }.keys
+        if (gone.isNotEmpty()) stat.addAll(RemovalImpact.dangling(gone.associateWith { files.original(it) }, ws()))
         return stat
     }
 
