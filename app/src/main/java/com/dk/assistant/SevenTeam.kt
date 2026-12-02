@@ -552,7 +552,7 @@ class SevenTeam(
             if (taskList.isNotEmpty()) { taskList = TaskSplit.mark(taskList, TaskSplit.RUNNING); ev(Agent.MANAGER, "📋 काम की सूची (${taskList.size}):\n" + TaskSplit.hindi(taskList)) }
             issueStart()
             val impact = removalImpact()
-            val order = Solo.firstOrder((if (taskList.isEmpty()) task else task + "\n\n" + IssueTasks.forAi(taskList)) + if (impact.isNotBlank()) "\n\n" + impact else "", brief, spec, acceptance, notTouch, git != null, files.list().size,
+            val order = Solo.firstOrder((if (taskList.isEmpty()) task else task + "\n\n" + (if (taskList.none { it.status == TaskSplit.DONE }) TaskSplit.forAi(taskList) else IssueTasks.forAi(taskList))) + if (impact.isNotBlank()) "\n\n" + impact else "", brief, spec, acceptance, notTouch, git != null, files.list().size,
                 try { map(ws()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
