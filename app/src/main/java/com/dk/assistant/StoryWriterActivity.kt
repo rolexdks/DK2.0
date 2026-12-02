@@ -65,6 +65,10 @@ class StoryWriterActivity : AppCompatActivity() {
     private lateinit var edtChars: EditText
     private lateinit var edtRef: EditText
     private var shown = 0
+    // 2 दिसंबर 2026 (मालिक की पटकथा-नियमावली): कहानी का प्रकार + सबसे ऊपर पात्र-परिचय
+    private var genre = ""
+    private lateinit var genreRow: LinearLayout
+    private lateinit var castView: TextView
     // 2 दिसंबर 2026 (मालिक: "कहानी ख़त्म होने पर DK डायरेक्टर बटन"): सीन/किरदार/म्यूज़िक/साउंड/बैकग्राउंड/ट्रांज़िशन + डाउनलोड लिंक
     private lateinit var directorCard: LinearLayout
     private lateinit var btnDirector: Button
@@ -133,6 +137,15 @@ class StoryWriterActivity : AppCompatActivity() {
             minLines = 3; maxLines = 8; gravity = Gravity.TOP or Gravity.START
         }
         form.addView(edtTopic, LinearLayout.LayoutParams(-1, -2))
+        genre = StorySession.genre
+        form.addView(label("कहानी का प्रकार (अपने-आप = शीर्षक/विषय से खुद समझेगा)"))
+        genreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        (listOf("") + StoryCraft.GENRES).forEach { g ->
+            genreRow.addView(pill(g.ifBlank { "अपने-आप" }) { genre = g; paintGenres() }.apply { tag = g },
+                LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        }
+        form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(genreRow) })
+        paintGenres()
         form.addView(label("कहानी कितनी लंबी हो?"))
         lengthRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         StoryPlan.LENGTHS.forEach { m ->
@@ -192,6 +205,11 @@ class StoryWriterActivity : AppCompatActivity() {
             setPadding((8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt(), 0); setTextIsSelectable(true); visibility = View.GONE
         }
         body.addView(titleView, LinearLayout.LayoutParams(-1, -2))
+        castView = TextView(this).apply {
+            textSize = 14.5f; setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.3f); setTextIsSelectable(true)
+            setBackgroundResource(R.drawable.glass_card); val p = (16 * dp).toInt(); setPadding(p, p, p, p); visibility = View.GONE
+        }
+        body.addView(castView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dp).toInt() })
         partsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(partsBox, LinearLayout.LayoutParams(-1, -2))
 
@@ -264,7 +282,7 @@ class StoryWriterActivity : AppCompatActivity() {
         if (customMin) minutes = StoryCraft.minutes(edtMinutes.text.toString()) ?: run { toast("मिनट 1 से 60 के बीच लिखें"); edtMinutes.requestFocus(); return }
         if (customChars) chars = StoryCraft.chars(edtChars.text.toString()) ?: run { toast("किरदार 1 से 15 के बीच लिखें"); edtChars.requestFocus(); return }
         val go = { shown = 0; partsBox.removeAllViews(); AgentHandoff.clear(LiveAgentRoute.Agent.STORY)
-            s.start(this, edtTopic.text.toString(), minutes, chars, edtRef.text.toString()) }
+            s.start(this, edtTopic.text.toString(), minutes, chars, edtRef.text.toString(), genre) }
         if (s.parts.isNotEmpty()) {
             UiDialog(this).setTitle("नई कहानी लिखें?")
                 .setMessage("अभी वाली कहानी स्क्रीन से हट जाएगी। चाहिए तो पहले 'सेव करें' दबाएँ।")
@@ -297,6 +315,9 @@ class StoryWriterActivity : AppCompatActivity() {
         while (shown < s.parts.size) { addPart(shown); shown++ }
         titleView.text = s.title
         titleView.visibility = if (s.title.isNotBlank()) View.VISIBLE else View.GONE
+        castView.text = "पात्र-परिचय\n" + s.cast
+        castView.visibility = if (s.cast.isNotBlank() && s.parts.isNotEmpty()) View.VISIBLE else View.GONE
+        for (i in 0 until genreRow.childCount) genreRow.getChildAt(i).isEnabled = !s.busy
 
         val next = s.parts.size + 1
         when {
@@ -545,6 +566,15 @@ class StoryWriterActivity : AppCompatActivity() {
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
         if (::edtMinutes.isInitialized) edtMinutes.visibility = if (customMin) View.VISIBLE else View.GONE
+    }
+
+    private fun paintGenres() {
+        for (i in 0 until genreRow.childCount) {
+            val b = genreRow.getChildAt(i) as Button
+            val on = b.tag == genre
+            b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
+            b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
     }
 
     private fun paintChars() {
