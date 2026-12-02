@@ -37,6 +37,15 @@ class GitHub(private val token: String) {
      * तब भी fail हो तभी गलती आगे (user को रिपोर्ट). 4xx (token/इजाज़त/नहीं मिला) पर दोबारा कोशिश नहीं.
      */
     private fun run(b: Request.Builder): String {
+        // 2 दिसंबर 2026 (मालिक: लाइव दृश्य "GitHub… listWorkflowRuns"): कोडिंग का काम चल रहा हो तभी (बाकी ऐप पर कोई असर नहीं)
+        if (!CoderLive.active) return runRetry(b)
+        val rq = b.build()
+        val id = CoderLive.toolStart(GhName.of(rq.method, rq.url.encodedPath), rq.method + " " + rq.url.encodedPath)
+        var ok = false
+        try { return runRetry(b).also { ok = true } } finally { CoderLive.toolEnd(id, ok) }
+    }
+
+    private fun runRetry(b: Request.Builder): String {
         var attempt = 1
         while (true) {
             try { return runOnce(b) } catch (e: Err) {
@@ -189,6 +198,9 @@ class GitHub(private val token: String) {
      */
     fun snapshot(repo: String, branch: String, skipped: MutableSet<String>? = null): Map<String, String> {
         val out = LinkedHashMap<String, String>()
+        val tool = CoderLive.toolStart("downloadZipball", "GET /repos/$repo/zipball/$branch")
+        var ok = false
+        try {
         val r = zipHttp.newCall(req("/repos/$repo/zipball/${enc(branch)}").get().build()).execute()
         r.use { resp ->
             if (!resp.isSuccessful) throw Err(resp.code, "repo zip नहीं मिला (${resp.code})")
@@ -198,17 +210,20 @@ class GitHub(private val token: String) {
             while (e != null) {
                 if (!e.isDirectory) {
                     val path = e.name.substringAfter('/')           // "owner-repo-sha/" hatao
-                    val bytes = zin.readBytes()
-                    total += bytes.size
-                    if (path.isNotBlank() && bytes.size <= 1_000_000 && !bytes.take(4000).contains(0.toByte()))
-                        out[path] = String(bytes, Charsets.UTF_8)
+                    // 2 दिसंबर 2026 (crash की जड़): पहले हर entry (2 MB के model, तस्वीरें…) पूरी memory में पढ़ी जाती थी,
+                    // फिर छोड़ी जाती थी. अब सिर्फ़ 1 MB तक, और binary दिखते ही बाकी बिना memory के पार.
+                    val r = readText(zin, SNAP_FILE_MAX)
+                    total += r.size
+                    if (path.isNotBlank() && r.bytes != null) out[path] = String(r.bytes, Charsets.UTF_8)
                     else if (path.isNotBlank()) skipped?.add(path)
                 }
                 if (total > 80_000_000L) { skipped?.add(TRUNCATED); break }   // bahut bada repo - baaki API se
                 e = zin.nextEntry
             }
         }
+        ok = true
         return out
+        } finally { CoderLive.toolEnd(tool, ok) }
     }
 
     data class Run(val id: Long, val name: String, val status: String, val conclusion: String, val url: String, val event: String = "")
@@ -547,6 +562,29 @@ class GitHub(private val token: String) {
     }
 
     companion object {
+        /** zip की एक entry: bytes = text (≤ [limit], binary नहीं), वरना null. size = कुल कितने byte थे */
+        internal class Read(val bytes: ByteArray?, val size: Long)
+
+        internal fun readText(input: java.io.InputStream, limit: Int): Read {
+            val buf = java.io.ByteArrayOutputStream(minOf(limit, 64 * 1024))
+            val chunk = ByteArray(16 * 1024)
+            var size = 0L; var keep = true
+            while (true) {
+                val n = input.read(chunk); if (n < 0) break
+                if (keep) {
+                    // पहले 4000 byte में 0 = binary (पहले जैसा नियम)
+                    val head = (4000 - size).coerceAtLeast(0).toInt().coerceAtMost(n)
+                    for (i in 0 until head) if (chunk[i] == 0.toByte()) { keep = false; break }
+                    if (keep && size + n > limit) keep = false
+                    if (keep) buf.write(chunk, 0, n) else buf.reset()
+                }
+                size += n
+            }
+            return Read(if (keep) buf.toByteArray() else null, size)
+        }
+
+        internal const val SNAP_FILE_MAX = 1_000_000
+
         private val http = com.dk.assistant.NetFix.builder()
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
         private val zipHttp = com.dk.assistant.NetFix.builder()

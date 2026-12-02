@@ -153,6 +153,7 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | `android.permission.FOREGROUND_SERVICE_MICROPHONE` | 🟠 | P13 |
 | `android.permission.FOREGROUND_SERVICE_LOCATION` | 🟠 | P9 |
 | `android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION` | 🔴 | A3 |
+| `android.permission.FOREGROUND_SERVICE_DATA_SYNC` | 🟢 | §7 (2 दिसंबर 2026: सिर्फ़ `CoderWorkService` - कोडिंग एजेंट का काम चलते समय सूचना; कोई नया डेटा नहीं पढ़ता) |
 | `android.permission.POST_NOTIFICATIONS` | 🟢 | §7 |
 | `android.permission.VIBRATE` | 🟢 | §7 |
 | `android.permission.WAKE_LOCK` | 🟡 | P25 |

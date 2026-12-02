@@ -204,6 +204,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         val p = pr ?: return@withContext ""
         try { gh.pullDetail(repo, p.number)?.body.orEmpty() } catch (_: Exception) { "" }
     }
+    /** 2 दिसंबर 2026: snapshot है या नहीं - सिर्फ़ यह जानने को पूरी map की नई copy न बने */
+    val hasSnapshot: Boolean get() = snap != null
     /** पूरा रिपो (बदलाव समेत) - नाम-जाँच के लिए. null = snapshot नहीं (बड़ा रिपो) */
     fun teamSnapshot(): Map<String, String>? = snap?.let { m ->
         HashMap(m).apply { staged.forEach { (p, c) -> if (c == null) remove(p) else put(p, c) } }
@@ -325,7 +327,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                 gh.createBranch(repo, name, baseBranch)
             }
             backupBranch = name
-            pr?.let { p -> try { gh.editPullBody(repo, p.number, SafePr.prBody(lastSummary, changeList().ifBlank { lastChangeText }, SafePr.protectedIn(staged.keys), backupBranch, rootCause, workNote)) } catch (e: Exception) { Quiet.note(e) } }
+            pr?.let { p -> try { gh.editPullBody(repo, p.number, SafePr.prBody(lastSummary, changeList().ifBlank { lastChangeText }, SafePr.protectedIn(staged.keys), backupBranch, rootCause, workNote)) } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: PR विवरण में backup नहीं जुड़ा: ${e.message}") } }
             name
         } catch (e: Exception) { DKLog.d("Coder: backup branch नहीं बनी: ${e.message}"); "" }
     }
@@ -621,7 +623,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         val sha = gh.mergePull(repo, p.number, "${lastTask.ifBlank { p.head.ifBlank { "DK changes" } }.take(90)} (#${p.number})")
         lastMergeSha = sha
         val br = branch
-        try { gh.deleteBranch(repo, br) } catch (e: Exception) { Quiet.note(e) }
+        try { gh.deleteBranch(repo, br) } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: branch $br नहीं हटी: ${e.message}") }
         reset()
         "✓ PR #${p.number} $baseBranch में merge हो गया (${sha.take(7)}), branch $br हटा दी"
     }

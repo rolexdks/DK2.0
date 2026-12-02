@@ -73,6 +73,30 @@ object SevenSymbols {
     )
 
     /**
+     * 2 दिसंबर 2026 (crash की जड़): पूरे रिपो का पाठ टुकड़ों (फ़ाइलों) में - "यह नाम कहीं इस्तेमाल हुआ?" हर फ़ाइल में अलग से.
+     * पहले सारी फ़ाइलें जोड़कर एक बहुत बड़ी String बनती थी (हर कदम पर दसियों MB).
+     */
+    class Corpus(private val parts: List<String>) {
+        fun has(re: Regex): Boolean = parts.any { re.containsMatchIn(it) }
+    }
+
+    /** [strip] का नतीजा हर फ़ाइल-पाठ के लिए एक ही बार (वही String दोबारा आए तो दोबारा नहीं). पाठ छूटते ही अपने-आप हटता है (weak) */
+    private val stripMemo = java.util.WeakHashMap<String, String>()
+
+    internal fun stripCached(src: String): String {
+        if (src.length < STRIP_MEMO_MIN) return strip(src)
+        synchronized(stripMemo) { stripMemo[src]?.let { return it } }
+        val s = strip(src)
+        synchronized(stripMemo) { stripMemo[src] = s }
+        return s
+    }
+
+    /** काम खत्म = याद खाली (बड़े रिपो की stripped copy memory में न रुके) */
+    fun clearCache() = synchronized(stripMemo) { stripMemo.clear() }
+
+    private const val STRIP_MEMO_MIN = 512
+
+    /**
      * comments और strings की लिखावट हटाओ (code और "${...}" के अंदर का code रहे), लाइनें वैसी ही रहें
      * (ताकि लाइन नंबर बदलें नहीं).
      */
@@ -295,10 +319,14 @@ object SevenSymbols {
         val lineStart = IntArray(fileLines.size + 1).also { a -> var p = 0; fileLines.forEachIndexed { k, l -> a[k] = p; p += l.length + 1 }; a[fileLines.size] = p }
         fun lineOf(pos: Int): Int { var lo = 0; var hi = fileLines.size - 1; while (lo < hi) { val m = (lo + hi + 1) / 2; if (lineStart[m] <= pos) lo = m else hi = m - 1 }; return lo }
         fun isNew(pos: Int) = lineOf(pos) in idx
-        val others = repo.filterKeys { it != path }.mapValues { strip(it.value) }
+        // 2 दिसंबर 2026 (मालिक: "कोडिंग एजेंट चलते समय ऐप क्रैश होकर फिर खुलता है" - जड़): यहाँ हर कदम पर पूरे रिपो
+        // (~1650 फ़ाइल, ~13.6M अक्षर) की नई stripped copy बनती थी और फिर सबको joinToString से एक बड़ी String में जोड़ा जाता था =
+        // हर बार ~27 MB + ~27-80 MB नई memory, वह भी main thread पर → OutOfMemoryError / स्क्रीन जाम → ऐप बंद.
+        // अब: हर फ़ाइल की stripped copy एक ही बार (stripCached), और "पहले कहीं इस्तेमाल हुआ?" फ़ाइल-दर-फ़ाइल (Corpus) - बड़ी जोड़ी String नहीं.
+        val others = repo.filterKeys { it != path }.mapValues { stripCached(it.value) }
         val all = others + (path to file)
         val oldStripped = strip(before ?: "")
-        val oldUse = others.values.joinToString("\n") + "\n" + oldStripped
+        val oldUse = Corpus(others.values.toList() + oldStripped)
         val out = linkedMapOf<String, Miss>()
 
         // 1) recv.name(  - recv के type में name है?
@@ -403,7 +431,7 @@ object SevenSymbols {
             // fun name( - यहीं declare हो रहा है
             if (Regex("\\bfun\\s+(?:<[^>]*>\\s*)?(?:[\\w.<>?]+\\.)?$").containsMatchIn(file.substring(maxOf(0, m.range.first - 60), m.range.first))) return@forEach
             if (all.values.any { declRe(name).containsMatchIn(it) || Regex("\\b(?:class|object|interface)\\s+${Regex.escape(name)}\\b").containsMatchIn(it) }) return@forEach
-            if (Regex("(?<![.\\w])${Regex.escape(name)}\\s*\\(").containsMatchIn(oldUse)) return@forEach      // पहले से इस्तेमाल = मौजूद (import)
+            if (Regex("(?<![.\\w])${Regex.escape(name)}\\s*\\(").let { oldUse.has(it) }) return@forEach      // पहले से इस्तेमाल = मौजूद (import)
             if (Regex("\\b${Regex.escape(name)}\\s*:").containsMatchIn(file)) return@forEach                // parameter (function type)
             if (Regex("(?m)^\\s*import\\s+[\\w.]*\\.${Regex.escape(name)}\\b").containsMatchIn(after)) return@forEach
             val soft = outerSuper || inReceiverBlock(fileLines, lineOf(m.range.first))
@@ -419,7 +447,7 @@ object SevenSymbols {
             if (name in TYPE_OK || name in BARE_OK || name in out || name.length < 2 || name.all { it.isUpperCase() || it == '_' || it.isDigit() }) return@forEach
             if (all.values.any { declares(it, name) }) return@forEach
             if (Regex("(?m)^\\s*import\\s+[\\w.]*\\b${Regex.escape(name)}\\b").containsMatchIn(after)) return@forEach
-            if (Regex("(?<![\\w])${Regex.escape(name)}\\b").containsMatchIn(oldUse)) return@forEach
+            if (oldUse.has(Regex("(?<![\\w])${Regex.escape(name)}\\b"))) return@forEach
             out[name] = Miss(name, "रिपो में \"$name\" नाम की class/object नहीं है और import भी नहीं", sure = true)
         }
         return out.values.toList()
@@ -436,11 +464,13 @@ object SevenSymbols {
     data class Proven(val names: Set<String> = emptySet(), val types: Set<String> = emptySet()) {
         val isEmpty get() = names.isEmpty() && types.isEmpty()
         fun plus(o: Proven) = Proven(names + o.names, types + o.types)
-        internal fun blocks(type: String, name: String, oldUse: String): Boolean {
+        internal fun blocks(type: String, name: String, oldUse: String): Boolean = blocks(type, name, Corpus(listOf(oldUse)))
+
+        internal fun blocks(type: String, name: String, oldUse: Corpus): Boolean {
             if (name in names) return true
             if (type !in types) return false
             // Android की parent class का असली नाम (setPadding, addView…) रिपो में कहीं न कहीं इस्तेमाल हुआ होता है - वह नहीं रोकते
-            return !Regex("(?<![\\w])${Regex.escape(name)}\\b").containsMatchIn(oldUse)
+            return !oldUse.has(Regex("(?<![\\w])${Regex.escape(name)}\\b"))
         }
         internal fun why(type: String, name: String, file: String) =
             if (name in names) "$type ($file) में $name नहीं है — पिछली बार CI (Kotlin compiler) ने यही नाम \"Unresolved reference\" बताया था, दोबारा मत लिखो"
@@ -453,7 +483,7 @@ object SevenSymbols {
     fun proven(log: String, files: Map<String, String>, repo: Map<String, String>): Proven {
         val names = CI_NAME.findAll(log).map { it.groupValues[1] }.filter { it !in KEYWORDS }.toSet()
         if (names.isEmpty()) return Proven()
-        val all = repo.mapValues { strip(it.value) } + files.mapValues { strip(it.value) }
+        val all = repo.mapValues { stripCached(it.value) } + files.mapValues { stripCached(it.value) }
         val types = HashSet<String>()
         for ((p, raw) in files) {
             if (!p.endsWith(".kt") && !p.endsWith(".java")) continue
