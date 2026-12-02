@@ -82,8 +82,6 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     var lastSha = ""
         private set
 
-    /** एक काम में ज़्यादा से ज़्यादा कदम (Settings → कोडिंग एजेंट; default 5) */
-    var maxSteps = DEFAULT_STEPS
     /** इस repo में लिखने की इजाज़त एक बार जाँच ली (हर push पर नहीं) */
     private var writeChecked = false
 
@@ -403,7 +401,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                 msgs.add("user" to FollowUp.forAi(add))
             }
             // पहले समझना: बदलाव से पहले के 2 पढ़ने वाले कदम सीमा में नहीं गिने जाते
-            if (++step > stepLimit(maxSteps, looks, changedFiles.size)) return@withContext Outcome("$maxSteps कदम हो गए, यहीं रोका। अब तक के बदलाव नीचे हैं। " +
+            if (++step > stepLimit(DEFAULT_STEPS, looks, changedFiles.size)) return@withContext Outcome("$DEFAULT_STEPS कदम हो गए, यहीं रोका। अब तक के बदलाव नीचे हैं। " +
                 "(ज़्यादा कदम चाहिए तो Settings → कोडिंग एजेंट → \"एक काम में ज़्यादा से ज़्यादा कदम\")", "DK: partial changes", false)
             val tLlm = System.currentTimeMillis()
             val reply = try { ai.chat(system(), view()) } catch (e: AiException) {
@@ -717,8 +715,6 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     }
 
     companion object {
-        /** एक काम में default कदम (Settings में 3-30) */
-        const val DEFAULT_STEPS = 15      // नवंबर 2026 (मालिक): 5 कदम में बड़ा काम अधूरा रह जाता था
         /** बदलाव से पहले समझने (पढ़ने) के लिए अलग कदम */
         const val READ_BONUS = 2
 
