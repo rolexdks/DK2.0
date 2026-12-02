@@ -163,13 +163,20 @@ object SevenRunner {
         private suspend fun test(onStep: (String) -> Unit): TeamTest {
             // नवंबर 2026: पहले Codespace sandbox (1-2 मिनट) - गलती हो तो CI (5-10 मिनट) का इंतज़ार नहीं; पास / न चले = पहले जैसा CI
             // नवंबर 2026: पास / न चला = तुरंत बंद (आगे CI का इंतज़ार codespace के घंटों में नहीं). fail = गरम रहे (सुधार के बाद तुरंत दोबारा)
+            var boxPass: TeamTest? = null
             box?.takeIf { a.lastSha.isNotBlank() && boxOk(onStep) }?.let { b ->
                 val r = withContext(Dispatchers.IO) { b.check(a.lastSha, onStep) }
                 if (r?.ok == false) return r
+                if (r?.ok == true) boxPass = r
                 withContext(Dispatchers.IO) { b.stop() }
             }
             val wfs = withContext(Dispatchers.IO) { a.teamWorkflows() }
-            if (wfs.isEmpty()) return TeamTest(null, SevenTeam.NO_CI, a.pr?.url.orEmpty())
+            // 2 दिसंबर 2026: CI नहीं पर Codespace में असली build/test पास = वही नतीजा (AI ड्राई-रन नहीं).
+            // CI नहीं = एक बार DK सेटअप PR (devcontainer + DK check workflow) ताकि अगली बार असली जाँच हो ([RepoSetup])
+            if (wfs.isEmpty()) {
+                c?.let { ctx -> withContext(Dispatchers.IO) { RepoSetupRunner.offer(ctx, a.gh, a.repo, onStep) } }
+                return boxPass ?: TeamTest(null, SevenTeam.NO_CI, a.pr?.url.orEmpty())
+            }
             if (a.pr == null) {
                 // नियम: PR बनाने से पहले build. फ़ोन पर compile नहीं -> GitHub पर इसी branch का build (PR के बिना)
                 val wf = Seven.dispatchable(wfs)
@@ -226,6 +233,19 @@ object SevenRunner {
             return if (why.isBlank()) url else "$url (draft नहीं हटा: ${why.take(120)} — GitHub पर \"Ready for review\" दबाएँ)"
         }
         override val prUrl: String get() = a.pr?.url.orEmpty()
+        // 2 दिसंबर 2026: काम-सूची GitHub Issue में (IssueTasks) - नंबर याद, हर बार खोज नहीं
+        private var issueNo = 0
+        override suspend fun issueLoad(key: String): String = withContext(Dispatchers.IO) {
+            val f = try { a.gh.issueFind(a.repo, IssueTasks.marker(key)) } catch (e: Exception) { Quiet.note(e); null }
+            if (f != null) issueNo = f.first
+            f?.second.orEmpty()
+        }
+        override suspend fun issueSave(key: String, title: String, body: String, close: Boolean): String = withContext(Dispatchers.IO) {
+            try {
+                if (issueNo > 0) a.gh.issueEdit(a.repo, issueNo, body, close)
+                else a.gh.issueCreate(a.repo, title, body).let { issueNo = it.first; it.second }
+            } catch (e: Exception) { Quiet.note(e); "" }
+        }
     }
 
     private fun say(role: String, t: String) = CoderSession.add(role, t)
@@ -397,6 +417,12 @@ object SevenRunner {
                     val repo = Prefs.ghRepo(c)
                     val wantNormal = normal || Prefs.coderNormal(c)
                     val gh = GitHub.fromPrefs(c)
+                    // 2 दिसंबर 2026: "नया रिपो X बनाओ" = रिपो + ढाँचा + DK सेटअप + (वेबसाइट) Pages, सब code से (AI कॉल नहीं)
+                    val newAsk = if (approved == null && resume == null && token && gh != null && !wantNormal) NewProject.parse(task) else null
+                    if (newAsk != null && gh != null) {
+                        say("d", withContext(Dispatchers.IO) { NewProjectRunner.create(c, gh, newAsk) })
+                        return@work
+                    }
                     var tokOk: Boolean? = null; var repoOk: Boolean? = null
                     if (token && !wantNormal && gh != null) withContext(Dispatchers.IO) {
                         tokOk = try { gh.me(); true } catch (e: GitHub.Err) { if (e.code == 401) false else null } catch (_: Exception) { null }
@@ -407,6 +433,11 @@ object SevenRunner {
                     if (d.blocked) {
                         say("e", "⚠ ${d.problem}")
                         CoderSession.offerNormal = task
+                        return@work
+                    }
+                    // 2 दिसंबर 2026: "रिपो सेटअप करो" = code से एक बार का DK सेटअप PR (AI कॉल नहीं)
+                    if (approved == null && resume == null && d.mode == Seven.Mode.GITHUB && gh != null && RepoSetup.asks(task)) {
+                        say("d", withContext(Dispatchers.IO) { RepoSetupRunner.open(c, gh, repo) })
                         return@work
                     }
                     val team: SevenTeam

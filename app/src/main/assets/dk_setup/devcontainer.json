@@ -1,0 +1,8 @@
+{
+  // DK सेटअप (2 दिसंबर 2026): DK कोडिंग एजेंट का Codespace. DK फ़ोन से इसे बनाता/चालू/बंद करता है.
+  // अंदर dk-runner.sh: dk-run/<sha> वाली माँग देखकर प्रोजेक्ट की तय build/test commands, नतीजा dk-result/<sha> branch में.
+  // universal image में Node, Python, Java पहले से हैं (Codespaces में cache - जल्दी चालू).
+  "name": "dk-sandbox",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postStartCommand": "bash .devcontainer/dk-runner-start.sh"
+}

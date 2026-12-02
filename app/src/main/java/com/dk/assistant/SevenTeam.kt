@@ -62,6 +62,10 @@ interface TeamGit {
     suspend fun saveNote(markdown: String) {}
     /** पहले से खुले PR का विवरण (उसमें पिछली काम-कॉपी). "" = PR नहीं / पढ़ नहीं पाया */
     suspend fun loadNote(): String = ""
+    /** 2 दिसंबर 2026: काम-सूची वाला खुला GitHub Issue (निशान [IssueTasks.marker]) का विवरण. "" = नहीं */
+    suspend fun issueLoad(key: String): String = ""
+    /** काम-सूची Issue बनाओ/बदलो. @return Issue का link ("" = नहीं बना) */
+    suspend fun issueSave(key: String, title: String, body: String, close: Boolean): String = ""
 }
 
 /**
@@ -292,6 +296,8 @@ class SevenTeam(
             ev(Agent.MANAGER, "यही सवाल पहले पूछा था — सेव जवाब दे रहा हूँ (कोई AI कॉल नहीं)")
             return SevenPlus.Understanding(Seven.Kind.QUESTION, "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), saved, mediaNotes = mediaNotes)
         }
+        // 2 दिसंबर 2026 (मालिक: "ऑडिट code से, AI सिर्फ़ सार"): सिर्फ़ ऑडिट माँगा = पूरी जाँच code से ([CodeAudit]), AI की एक ही कॉल (सार)
+        if (media.isEmpty() && CodeAudit.asks(task)) return audit(askKey)
         val m = askJson(Agent.MANAGER, "USER REQUEST:\n$task\n" + (if (media.isNotEmpty()) CoderMedia.describe(media) + "\n" else "") +
             "\nMODE: $mode\nFILES IN WORKSPACE (${fileList.size}):\n" + digest(fileList))
         var kind = Seven.kindOf(m?.optString("kind"), task)
@@ -324,6 +330,12 @@ class SevenTeam(
         if (reply0.isNotBlank()) ev(Agent.MANAGER, "आपके सवालों का जवाब:\n$reply0")
         // v5.1: काम के साथ "समझाओ" भी कहा = पहले समझाने वाला असली कोड से समझाए, फिर काम
         if (Seven.wantsExplain(task)) explain(task, reply0, Seven.handoff(m))?.let { ev(Agent.EXPLAINER, "समझ (असली कोड से):\n$it") }
+        // 2 दिसंबर 2026 (मालिक: "छोटे साफ़ काम पर AI कम"): मैनेजर ने छोटे साफ़ काम की पूरी समझ (असली फ़ाइल समेत) दे दी = प्रॉम्प्ट इंजीनियर के चक्कर नहीं
+        if (media.isEmpty() && !Seven.wantsExplain(task) && CallSaver.fastSpec(m, fileList)) {
+            clock.saved("प्रॉम्प्ट इंजीनियर (छोटा साफ़ काम)")
+            ev(Agent.MANAGER, "छोटा और साफ़ काम — समझ सीधे तैयार (प्रॉम्प्ट इंजीनियर की अलग कॉल नहीं) — आपकी मंज़ूरी का इंतज़ार")
+            return SevenPlus.Understanding.parse(m, k, brief0, acc0).copy(mediaNotes = mediaNotes, reply = reply0)
+        }
         ev(Agent.MANAGER, if (k == Seven.Kind.BUG) "यह बग ठीक करने का काम लगता है → पहले मैं आपकी बात साफ़ काम (spec) में बदलूँगा, फिर प्लानर जड़ ढूँढकर लिखेगा"
             else "यह नया फ़ीचर/बदलाव लगता है → पहले मैं साफ़ करूँगा कि ठीक-ठीक क्या और कहाँ, फिर प्लानर")
         ev(Agent.PROMPT, "आपकी बात को साफ़ काम में बदल रहा हूँ — रिपो का नक्शा देखकर जगह भी ढूँढ रहा हूँ…")
@@ -358,6 +370,18 @@ class SevenTeam(
         }
         ev(Agent.PROMPT, "पूरा spec नहीं बना — मैनेजर की समझ दिखा रहा हूँ")
         return SevenPlus.Understanding(k, brief0, brief0.ifBlank { task.take(300) }, brief0, acc0, emptyList(), emptyList(), emptyList(), mediaNotes = mediaNotes, reply = reply0)
+    }
+
+    private suspend fun audit(askKey: String): SevenPlus.Understanding {
+        ev(Agent.MANAGER, "🧾 ऑडिट: पूरा रिपो code से जाँच रहा हूँ (keys, tests, dead code, बड़ी फ़ाइलें, dependencies)…")
+        val w = try { ws() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+        val rep = CodeAudit.run(w, ProjectKind.detect(w.keys))
+        clock.saved("ऑडिट (code से)")
+        val sum = try { aiAsk(Agent.MANAGER, "You summarise an exact, code-computed audit for the owner in simple Hindi. Never invent findings.", listOf("user" to CodeAudit.summaryAsk(task, rep.text))).trim() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("ऑडिट का सार", e); "" }
+        val ans = (if (sum.isNotBlank() && !sum.startsWith("{")) "🧠 सार:\n$sum\n\n" else "") + rep.text
+        AnswerCache.put(askKey, ans)
+        return SevenPlus.Understanding(Seven.Kind.QUESTION, "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), ans, mediaNotes = mediaNotes)
     }
 
     /**
@@ -445,7 +469,8 @@ class SevenTeam(
     /** नवंबर 2026 (तेज़): failBase वाले commit का असली log - अगला सुधार उसी गलती पर निशाना लगाता है? ([FixAim]) */
     private var failLogCi = ""
 
-    private fun map(ws: Map<String, String>): String = repoMap ?: SevenPlus.RepoMap.build(ws, mapChars).also { repoMap = it }
+    // 2 दिसंबर 2026: नक्शा फ़ाइल में भी सेव (वही फ़ाइलें = दोबारा नहीं बनता) - [CallSaver.map]
+    private fun map(ws: Map<String, String>): String = repoMap ?: CallSaver.map(ws, mapChars, AnswerCache.dir) { SevenPlus.RepoMap.build(ws, mapChars) }.also { repoMap = it }
 
     /** @param pre user की मंज़ूर की हुई समझ (11-एजेंट). null = मैनेजर यहीं समझेगा (पुराना क्रम) */
     suspend fun run(userTask: String, pre: SevenPlus.Understanding? = null): Outcome {
@@ -525,7 +550,9 @@ class SevenTeam(
             // 2 दिसंबर 2026 (मालिक नियम 3): एक संदेश में कई काम = पहले पूरी सूची, हर काम की हालत स्क्रीन + सर्वर (काम की लाइन) पर
             taskList = TaskSplit.split(task)
             if (taskList.isNotEmpty()) { taskList = TaskSplit.mark(taskList, TaskSplit.RUNNING); ev(Agent.MANAGER, "📋 काम की सूची (${taskList.size}):\n" + TaskSplit.hindi(taskList)) }
-            val order = Solo.firstOrder(if (taskList.isEmpty()) task else task + "\n\n" + TaskSplit.forAi(taskList), brief, spec, acceptance, notTouch, git != null, files.list().size,
+            issueStart()
+            val impact = removalImpact()
+            val order = Solo.firstOrder((if (taskList.isEmpty()) task else task + "\n\n" + (if (taskList.none { it.status == TaskSplit.DONE }) TaskSplit.forAi(taskList) else IssueTasks.forAi(taskList))) + if (impact.isNotBlank()) "\n\n" + impact else "", brief, spec, acceptance, notTouch, git != null, files.list().size,
                 try { map(ws()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
@@ -612,6 +639,7 @@ class SevenTeam(
             if (t.ok == true) {
                 // QA: build पास - पर क्या काम सच में और पूरा हुआ? (PR से पहले)
                 if (full && !qaOk) {
+                    ciReal = t.url.isNotBlank()
                     val miss = qa()
                     if (miss.isNotEmpty()) {
                         qaRounds++
@@ -858,6 +886,53 @@ class SevenTeam(
     private var soloSummary = ""
     /** 2 दिसंबर 2026: एक संदेश के कई काम ([TaskSplit]) - खाली = एक ही काम */
     private var taskList: List<TaskSplit.Item> = emptyList()
+    private var issueKey = ""
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "हर काम की हालत बैकएंड में, वहीं से आगे"): कई काम (2+) + GitHub मोड = सूची GitHub Issue में.
+     * वही सूची पहले से हो = उसमें ✔ वाले काम पूरे मानो (AI को सिर्फ़ बाकी). सब code से, AI कॉल नहीं. कोई गलती = काम नहीं रुकता
+     */
+    private suspend fun issueStart() {
+        val g = git ?: return
+        if (taskList.size < TaskSplit.MIN_ITEMS) return
+        try {
+            issueKey = IssueTasks.key(taskList)
+            val done = IssueTasks.done(g.issueLoad(issueKey))
+            if (done.isNotEmpty()) {
+                taskList = IssueTasks.apply(taskList, done)
+                clock.saved("Issue से पूरे काम")
+                ev(Agent.MANAGER, "↩ GitHub Issue में ये काम पहले से पूरे (✔): " + done.sorted().joinToString { "T$it" } + " — दोबारा नहीं करूँगा")
+            }
+            val url = g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey), close = false)
+            if (url.isNotBlank()) ev(Agent.MANAGER, "📋 काम की सूची GitHub Issue में: $url")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
+    }
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "फ़ीचर हटाने से पहले असर की सूची"): हटाने वाला काम = काम के नामों (CamelCase / snake_case / "उद्धरण")
+     * के हर इस्तेमाल की सूची code से (कोड, res, Manifest, strings, tests). AI को खोज के चक्कर नहीं. backup पहले ही बन चुका.
+     */
+    private suspend fun removalImpact(): String {
+        if (!SafePr.removesOldFeature(task)) return ""
+        val terms = RemovalImpact.terms(task)
+        if (terms.isEmpty()) return ""
+        val hits = try { RemovalImpact.find(ws(), terms) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("असर की सूची", e); return "" }
+        val rep = RemovalImpact.report(hits)
+        if (rep.isBlank()) { ev(Agent.MANAGER, "🔎 हटाने का असर: \"${terms.joinToString()}\" रिपो में कहीं नहीं मिला"); return "" }
+        clock.saved("असर की सूची (खोज)")
+        ev(Agent.MANAGER, "🔎 हटाने से पहले असर (code से, ${hits.size} जगह)" + (if (backup.isNotBlank()) " — backup: $backup" else "") + ":\n" + rep.take(2_500))
+        return "REMOVAL IMPACT (found by code - every place that uses it; remove/adjust ALL of them, nothing may stay broken):\n" + rep.take(6_000) + "\n\n"
+    }
+
+    private suspend fun issueEnd(ok: Boolean, pr: String) {
+        val g = git ?: return
+        if (issueKey.isBlank()) return
+        try {
+            val all = ok && taskList.all { it.status == TaskSplit.DONE }
+            g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey, pr.substringBefore(" (")), close = false)
+            if (all) ev(Agent.MANAGER, "📋 GitHub Issue में सारे काम ✔ (merge के बाद Issue बंद कर सकते हैं)")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
+    }
 
     /** 2 दिसंबर 2026 (मालिक नियम 4): fail पर सिर्फ़ गलती की लाइनें ±20 ([LogSlice]) - पूरा log नहीं */
     private fun lean(log: String): String = LogSlice.around(log).also { if (it.length < log.length) clock.saved("छोटा log", log.length - it.length) }
@@ -1473,12 +1548,30 @@ class SevenTeam(
             when (r.ok) { false -> { failBase = HashMap(staged); failLogCi = r.log }; true -> { failBase = null; failLogCi = "" }; null -> {} }
             if (r.ok == null && r.log == NO_CI) {
                 noCi = true
-                ev(Agent.TESTER, "इस रिपो में GitHub Actions का कोई test/build नहीं — syntax जाँच + ड्राई-रन से जाँच रहा हूँ")
+                ev(Agent.TESTER, "इस रिपो में GitHub Actions का कोई test/build नहीं — पहले पक्की (बिना AI) जाँच, फिर ड्राई-रन")
+                kindCheck(staged)?.let { return it }
                 return dryRun(staged, "रिपो में CI नहीं: syntax जाँच + ड्राई-रन")
             }
             return r
         }
+        kindCheck(staged)?.let { return it }
         return dryRun(staged, "syntax जाँच + ड्राई-रन (फ़ोन पर build नहीं चलता)")
+    }
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "जो code से हो सकता है उसके लिए API कॉल नहीं"): CI नहीं = AI ड्राई-रन से पहले प्रोजेक्ट की तरह
+     * के हिसाब से पक्की जाँच ([ProjectKind.staticCheck]: HTML की टूटी लोकल फ़ाइलें, अधूरी HTML, package.json). गलती = AI कॉल के बिना fail.
+     */
+    private suspend fun kindCheck(staged: Map<String, String?>): TeamTest? {
+        val all = try { files.list() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        val kind = ProjectKind.detect(all)
+        val bad = ProjectKind.staticCheck(staged, all)
+        val cmds = ProjectKind.commands(kind, all)
+        ev(Agent.TESTER, "प्रोजेक्ट: ${kind.hi}" + (if (cmds.isNotEmpty()) " — असली जाँच की commands: " + cmds.joinToString(" → ") else "") +
+            if (bad.isEmpty()) "\n✓ पक्की जाँच साफ़ (AI के बिना)" else "")
+        if (bad.isEmpty()) return null
+        clock.saved("पक्की जाँच")
+        return TeamTest(false, "STATIC CHECK FAILED (${kind.name}):\n" + bad.joinToString("\n"))
     }
 
     /**
@@ -1498,6 +1591,9 @@ class SevenTeam(
         SafePr.blockedIn(staged.keys, task).forEach { stat.add("$it: PROTECTED FILE changed but the task did not ask for it — revert this file (AGENTS.md)") }
         stat.addAll(uiTextCheck(staged))
         stat.addAll(prAudit(staged))
+        // 2 दिसंबर 2026: हटाई फ़ाइल का नाम (class / R.layout.x) बाकी रिपो में अब भी इस्तेमाल = push से पहले रोक (AI नहीं)
+        val gone = staged.filterValues { it == null }.keys
+        if (gone.isNotEmpty()) stat.addAll(RemovalImpact.dangling(gone.associateWith { files.original(it) }, ws()))
         return stat
     }
 
@@ -1543,11 +1639,20 @@ class SevenTeam(
 
     // ------------------------------------------------------------------ QA एजेंट
     /** @return कमियाँ (खाली = काम पूरा और सही) */
+    /** 2 दिसंबर 2026: इस बार असली CI (link वाला) पास हुआ - तभी AI QA छोड़ी जा सकती है */
+    private var ciReal = false
+
     private suspend fun qa(): List<String> {
         val staged = files.staged()
         ev(Agent.QA, "build पास — अब जाँच रहा हूँ कि हर शर्त सच में पूरी हुई, कुछ नकली/अधूरा तो नहीं, पुराने फ़ीचर सलामत हैं…")
         val hard = mutableListOf<String>()
         staged.forEach { (p, c) -> if (c != null) hard.addAll(SevenPlus.Qa.scan(p, files.original(p), c)) }
+        // 2 दिसंबर 2026 (मालिक: "AI कम"): सोलो + CI सच में पास + छोटा बदलाव + पक्की QA जाँच साफ़ = अलग AI QA नहीं
+        if (solo && fast && ciReal && CallSaver.qaQuick(staged.map { (p, c) -> Triple(p, files.original(p), c) }, hard, acceptance)) {
+            clock.reviewSkipped(); clock.saved("AI QA (छोटा बदलाव, CI पास)")
+            ev(Agent.QA, "✓ छोटा बदलाव, build/tests पास, पक्की QA जाँच साफ़ — अलग AI QA नहीं (तेज़)")
+            return emptyList()
+        }
         val o = askJson(Agent.QA, "USER REQUEST:\n$task\n" + (if (spec.isNotBlank()) "SPEC (approved by the user):\n$spec\n" else if (brief.isNotBlank()) "BRIEF: $brief\n" else "") +
             "ACCEPTANCE:\n" + acceptance.joinToString("\n") { "- $it" } + "\n" +
             (if (notTouch.isNotEmpty()) "MUST STAY UNCHANGED:\n" + notTouch.joinToString("\n") { "- $it" } + "\n" else "") +
@@ -1744,7 +1849,12 @@ class SevenTeam(
 
     private suspend fun finish(testOk: Boolean?, problem: String, pr: String = git?.prUrl.orEmpty()): Outcome {
         if (problem.isNotBlank()) ev(Agent.MANAGER, (if (testOk == null) "⚠ " else "✗ ") + problem)
-        if (taskList.isNotEmpty()) { taskList = TaskSplit.fromSummary(taskList, soloSummary, problem.isBlank() && testOk != false); ev(Agent.MANAGER, "📋 हर काम की हालत:\n" + TaskSplit.hindi(taskList)) }
+        if (taskList.isNotEmpty()) {
+            val before = taskList.filter { it.status == TaskSplit.DONE }.map { it.no }.toSet()
+            taskList = IssueTasks.apply(TaskSplit.fromSummary(taskList, soloSummary, problem.isBlank() && testOk != false), before)
+            ev(Agent.MANAGER, "📋 हर काम की हालत:\n" + TaskSplit.hindi(taskList))
+            issueEnd(testOk == true, pr)
+        }
         sink(Agent.MANAGER, clock.report())   // नवंबर 2026: समय कहाँ गया (अगली बार धीमेपन की वजह साफ़)
         when (testOk) {
             true -> note.state("✅ काम पूरा — build/tests पास, PR review के लिए तैयार", "merge सिर्फ़ आपकी हाँ से (\"हाँ, merge करो\")")

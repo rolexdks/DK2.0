@@ -1,0 +1,82 @@
+# DK सेटअप (2 दिसंबर 2026): DK कोडिंग एजेंट की जाँच - हर PR पर, और DK branch पर PR से पहले (workflow_dispatch).
+# सिर्फ़ तय (allowlist) commands: प्रोजेक्ट की तरह फ़ाइलों से पहचानकर build/test/lint. Cache से दूसरी बार तेज़.
+name: DK check
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: project kind
+        id: kind
+        run: |
+          if { [ -f settings.gradle ] || [ -f settings.gradle.kts ] || [ -f build.gradle ] || [ -f build.gradle.kts ]; } && ls app/src/main/AndroidManifest.xml >/dev/null 2>&1; then k=android
+          elif [ -f pubspec.yaml ]; then k=flutter
+          elif [ -f settings.gradle ] || [ -f settings.gradle.kts ] || [ -f build.gradle ] || [ -f build.gradle.kts ]; then k=gradle
+          elif [ -f package.json ]; then k=node
+          elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || ls ./*.py >/dev/null 2>&1; then k=python
+          else k=web; fi
+          echo "kind=$k" >> "$GITHUB_OUTPUT"; echo "DK project: $k"
+      - if: steps.kind.outputs.kind == 'android' || steps.kind.outputs.kind == 'gradle'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.kind.outputs.kind == 'android' || steps.kind.outputs.kind == 'gradle'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.kind.outputs.kind == 'node'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - if: steps.kind.outputs.kind == 'node'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('package.json', 'package-lock.json') }}
+      - if: steps.kind.outputs.kind == 'python'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: steps.kind.outputs.kind == 'python'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ hashFiles('requirements.txt', 'pyproject.toml') }}
+      - if: steps.kind.outputs.kind == 'flutter'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: DK checks (build + tests)
+        run: |
+          set -e
+          case "${{ steps.kind.outputs.kind }}" in
+            android) G=gradle; [ -x ./gradlew ] && G=./gradlew; $G :app:testDebugUnitTest :app:assembleDebug --console=plain ;;
+            gradle) G=gradle; [ -x ./gradlew ] && G=./gradlew; $G test --console=plain ;;
+            node)
+              if [ -f package-lock.json ]; then npm ci; else npm install; fi
+              for s in lint test build; do
+                if node -e "process.exit((require('./package.json').scripts||{})['$s']?0:1)"; then npm run "$s"; fi
+              done ;;
+            python)
+              if [ -f requirements.txt ]; then pip install -q -r requirements.txt; fi
+              python -m compileall -q .
+              if ls test_*.py tests/test_*.py ./*_test.py >/dev/null 2>&1; then pip install -q pytest && python -m pytest -q; fi ;;
+            flutter) flutter pub get && flutter analyze && flutter test ;;
+            *)
+              # सादी वेबसाइट: हर HTML में जुड़ी लोकल फ़ाइलें सच में हैं?
+              bad=0
+              for f in $(git ls-files '*.html' '*.htm'); do
+                d=$(dirname "$f")
+                for r in $(grep -oE '(src|href)="[^"#?]+"' "$f" | sed -E 's/^(src|href)="//; s/"$//' | grep -vE '^(https?:|//|data:|mailto:|javascript:|\{)'); do
+                  case "$r" in /*) p="${r#/}" ;; *) p="$d/$r" ;; esac
+                  [ -e "$p" ] || [ -e "$p/index.html" ] || { echo "$f: links to $r but it is missing"; bad=1; }
+                done
+              done
+              exit $bad ;;
+          esac
