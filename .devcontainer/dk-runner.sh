@@ -36,7 +36,7 @@ setup_work() {
   echo "sdk.dir=$SDK" > "$WORK/local.properties"
 }
 
-gradle_bin() { command -v gradle || ls /usr/local/sdkman/candidates/gradle/current/bin/gradle 2>/dev/null; }
+gradle_bin() { command -v gradle || ls /usr/local/sdkman/candidates/gradle/current/bin/gradle 2>/dev/null || { [ -x ./gradlew ] && echo ./gradlew; }; }
 
 # 2 दिसंबर 2026: प्रोजेक्ट की तरह (app का ProjectKind.detect जैसा) - सिर्फ़ फ़ाइलों के नाम से
 dk_kind() {

@@ -174,6 +174,7 @@ object SevenRunner {
             // 2 दिसंबर 2026: CI नहीं पर Codespace में असली build/test पास = वही नतीजा (AI ड्राई-रन नहीं).
             // CI नहीं = एक बार DK सेटअप PR (devcontainer + DK check workflow) ताकि अगली बार असली जाँच हो ([RepoSetup])
             if (wfs.isEmpty()) {
+                c?.let { ctx -> withContext(Dispatchers.IO) { RepoSetupRunner.offer(ctx, a.gh, a.repo, onStep) } }
                 return boxPass ?: TeamTest(null, SevenTeam.NO_CI, a.pr?.url.orEmpty())
             }
             if (a.pr == null) {
@@ -413,6 +414,11 @@ object SevenRunner {
                     if (d.blocked) {
                         say("e", "⚠ ${d.problem}")
                         CoderSession.offerNormal = task
+                        return@work
+                    }
+                    // 2 दिसंबर 2026: "रिपो सेटअप करो" = code से एक बार का DK सेटअप PR (AI कॉल नहीं)
+                    if (approved == null && resume == null && d.mode == Seven.Mode.GITHUB && gh != null && RepoSetup.asks(task)) {
+                        say("d", withContext(Dispatchers.IO) { RepoSetupRunner.open(c, gh, repo) })
                         return@work
                     }
                     val team: SevenTeam
