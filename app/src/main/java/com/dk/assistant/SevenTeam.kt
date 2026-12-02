@@ -330,6 +330,12 @@ class SevenTeam(
         if (reply0.isNotBlank()) ev(Agent.MANAGER, "आपके सवालों का जवाब:\n$reply0")
         // v5.1: काम के साथ "समझाओ" भी कहा = पहले समझाने वाला असली कोड से समझाए, फिर काम
         if (Seven.wantsExplain(task)) explain(task, reply0, Seven.handoff(m))?.let { ev(Agent.EXPLAINER, "समझ (असली कोड से):\n$it") }
+        // 2 दिसंबर 2026 (मालिक: "छोटे साफ़ काम पर AI कम"): मैनेजर ने छोटे साफ़ काम की पूरी समझ (असली फ़ाइल समेत) दे दी = प्रॉम्प्ट इंजीनियर के चक्कर नहीं
+        if (media.isEmpty() && !Seven.wantsExplain(task) && CallSaver.fastSpec(m, fileList)) {
+            clock.saved("प्रॉम्प्ट इंजीनियर (छोटा साफ़ काम)")
+            ev(Agent.MANAGER, "छोटा और साफ़ काम — समझ सीधे तैयार (प्रॉम्प्ट इंजीनियर की अलग कॉल नहीं) — आपकी मंज़ूरी का इंतज़ार")
+            return SevenPlus.Understanding.parse(m, k, brief0, acc0).copy(mediaNotes = mediaNotes, reply = reply0)
+        }
         ev(Agent.MANAGER, if (k == Seven.Kind.BUG) "यह बग ठीक करने का काम लगता है → पहले मैं आपकी बात साफ़ काम (spec) में बदलूँगा, फिर प्लानर जड़ ढूँढकर लिखेगा"
             else "यह नया फ़ीचर/बदलाव लगता है → पहले मैं साफ़ करूँगा कि ठीक-ठीक क्या और कहाँ, फिर प्लानर")
         ev(Agent.PROMPT, "आपकी बात को साफ़ काम में बदल रहा हूँ — रिपो का नक्शा देखकर जगह भी ढूँढ रहा हूँ…")
@@ -463,7 +469,8 @@ class SevenTeam(
     /** नवंबर 2026 (तेज़): failBase वाले commit का असली log - अगला सुधार उसी गलती पर निशाना लगाता है? ([FixAim]) */
     private var failLogCi = ""
 
-    private fun map(ws: Map<String, String>): String = repoMap ?: SevenPlus.RepoMap.build(ws, mapChars).also { repoMap = it }
+    // 2 दिसंबर 2026: नक्शा फ़ाइल में भी सेव (वही फ़ाइलें = दोबारा नहीं बनता) - [CallSaver.map]
+    private fun map(ws: Map<String, String>): String = repoMap ?: CallSaver.map(ws, mapChars, AnswerCache.dir) { SevenPlus.RepoMap.build(ws, mapChars) }.also { repoMap = it }
 
     /** @param pre user की मंज़ूर की हुई समझ (11-एजेंट). null = मैनेजर यहीं समझेगा (पुराना क्रम) */
     suspend fun run(userTask: String, pre: SevenPlus.Understanding? = null): Outcome {
@@ -632,6 +639,7 @@ class SevenTeam(
             if (t.ok == true) {
                 // QA: build पास - पर क्या काम सच में और पूरा हुआ? (PR से पहले)
                 if (full && !qaOk) {
+                    ciReal = t.url.isNotBlank()
                     val miss = qa()
                     if (miss.isNotEmpty()) {
                         qaRounds++
@@ -1631,11 +1639,20 @@ class SevenTeam(
 
     // ------------------------------------------------------------------ QA एजेंट
     /** @return कमियाँ (खाली = काम पूरा और सही) */
+    /** 2 दिसंबर 2026: इस बार असली CI (link वाला) पास हुआ - तभी AI QA छोड़ी जा सकती है */
+    private var ciReal = false
+
     private suspend fun qa(): List<String> {
         val staged = files.staged()
         ev(Agent.QA, "build पास — अब जाँच रहा हूँ कि हर शर्त सच में पूरी हुई, कुछ नकली/अधूरा तो नहीं, पुराने फ़ीचर सलामत हैं…")
         val hard = mutableListOf<String>()
         staged.forEach { (p, c) -> if (c != null) hard.addAll(SevenPlus.Qa.scan(p, files.original(p), c)) }
+        // 2 दिसंबर 2026 (मालिक: "AI कम"): सोलो + CI सच में पास + छोटा बदलाव + पक्की QA जाँच साफ़ = अलग AI QA नहीं
+        if (solo && fast && ciReal && CallSaver.qaQuick(staged.map { (p, c) -> Triple(p, files.original(p), c) }, hard, acceptance)) {
+            clock.reviewSkipped(); clock.saved("AI QA (छोटा बदलाव, CI पास)")
+            ev(Agent.QA, "✓ छोटा बदलाव, build/tests पास, पक्की QA जाँच साफ़ — अलग AI QA नहीं (तेज़)")
+            return emptyList()
+        }
         val o = askJson(Agent.QA, "USER REQUEST:\n$task\n" + (if (spec.isNotBlank()) "SPEC (approved by the user):\n$spec\n" else if (brief.isNotBlank()) "BRIEF: $brief\n" else "") +
             "ACCEPTANCE:\n" + acceptance.joinToString("\n") { "- $it" } + "\n" +
             (if (notTouch.isNotEmpty()) "MUST STAY UNCHANGED:\n" + notTouch.joinToString("\n") { "- $it" } + "\n" else "") +
