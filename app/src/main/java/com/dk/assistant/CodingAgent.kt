@@ -401,7 +401,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                 msgs.add("user" to FollowUp.forAi(add))
             }
             // पहले समझना: बदलाव से पहले के 2 पढ़ने वाले कदम सीमा में नहीं गिने जाते
-            if (++step > stepLimit(DEFAULT_STEPS, looks, changedFiles.size)) return@withContext Outcome("$DEFAULT_STEPS कदम हो गए, यहीं रोका। अब तक के बदलाव नीचे हैं। " +
+            if (++step > stepLimit(maxSteps, looks, changedFiles.size)) return@withContext Outcome("$maxSteps कदम हो गए, यहीं रोका। अब तक के बदलाव नीचे हैं। " +
                 "(ज़्यादा कदम चाहिए तो Settings → कोडिंग एजेंट → \"एक काम में ज़्यादा से ज़्यादा कदम\")", "DK: partial changes", false)
             val tLlm = System.currentTimeMillis()
             val reply = try { ai.chat(system(), view()) } catch (e: AiException) {
