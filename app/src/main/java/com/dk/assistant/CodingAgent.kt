@@ -82,6 +82,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     var lastSha = ""
         private set
 
+    /** एक काम में ज़्यादा से ज़्यादा कदम (Settings → कोडिंग एजेंट; default 15) */
+    var maxSteps = 15
     /** इस repo में लिखने की इजाज़त एक बार जाँच ली (हर push पर नहीं) */
     private var writeChecked = false
 
