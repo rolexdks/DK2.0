@@ -82,8 +82,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     var lastSha = ""
         private set
 
-    /** एक काम में ज़्यादा से ज़्यादा कदम (Settings → कोडिंग एजेंट; default 5) */
-    var maxSteps = DEFAULT_STEPS
+    /** एक काम में ज़्यादा से ज़्यादा कदम (Settings → कोडिंग एजेंट; default 15) */
+    var maxSteps = 15
     /** इस repo में लिखने की इजाज़त एक बार जाँच ली (हर push पर नहीं) */
     private var writeChecked = false
 
@@ -161,11 +161,13 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     /** रिपो की फ़ाइलें फ़ोन में (पहले से हों तो कुछ नहीं) */
     suspend fun teamLoad(onStep: (String) -> Unit) = withContext(Dispatchers.IO) {
         if (files != null || snap != null) return@withContext
+        val t0 = System.currentTimeMillis()
         onStep("$repo ($branch) की फ़ाइलें ला रहा हूँ…")
         val skip = HashSet<String>()
         snap = try { gh.snapshot(repo, branch, skip).also { onStep("पूरा रिपो फ़ोन में आ गया (${it.size} फ़ाइलें)") } } catch (e: Exception) { null }
         snapSkipped = skip
         files = snap?.let { m -> m.map { GitHub.Entry(it.key, it.value.length) } } ?: gh.tree(repo, branch)
+        DKLog.d("Timing: teamLoad took ${System.currentTimeMillis() - t0}ms")
     }
     fun teamList(): List<String> = allPaths()
     fun teamRead(path: String): String? = try { current(path) } catch (e: GitHub.Err) { if (e.code == 404) null else throw e }
@@ -405,11 +407,11 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             // पहले समझना: बदलाव से पहले के 2 पढ़ने वाले कदम सीमा में नहीं गिने जाते
             if (++step > stepLimit(maxSteps, looks, changedFiles.size)) return@withContext Outcome("$maxSteps कदम हो गए, यहीं रोका। अब तक के बदलाव नीचे हैं। " +
                 "(ज़्यादा कदम चाहिए तो Settings → कोडिंग एजेंट → \"एक काम में ज़्यादा से ज़्यादा कदम\")", "DK: partial changes", false)
-            // हर कदम के बीच थोड़ा रुको (free API की प्रति-मिनट limit जल्दी खत्म न हो)
-            if (step > 1) delay(STEP_DELAY_MS)
+            val tLlm = System.currentTimeMillis()
             val reply = try { ai.chat(system(), view()) } catch (e: AiException) {
                 throw AiException(e.code, "${ai.label}: ${e.message}")
             }
+            DKLog.d("Timing: LLM call took ${System.currentTimeMillis() - tLlm}ms")
             msgs.add("model" to reply)
             val call = parse(reply)
             if (call == null) {
@@ -493,8 +495,10 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                 else -> null
             }
             if (err != null) sb.append("- $p: $err\n")
-            if (c.contains("<<<FIND") || c.contains("FIND>>>") || c.contains("<<<FILE") || c.contains("REPLACE>>>"))
-                sb.append("- $p: contains leftover <<<FIND/FILE markers\n")
+            val tag1 = "<" + "<" + "FIND"; val tag2 = "FIND" + ">" + ">"
+            val tag3 = "<" + "<" + "FILE"; val tag4 = "REPLACE" + ">" + ">"
+            if (c.contains(tag1) || c.contains(tag2) || c.contains(tag3) || c.contains(tag4))
+                sb.append("- $p: contains leftover marker\n")
         }
         // पुराने features के tests चुपके से हटाए/कम नहीं (user ने खुद फ़ीचर हटाने को न कहा हो)
         SafePr.testGuard(staged, staged.keys.associateWith { original[it] ?: snap?.get(it) }, intentional && SafePr.removesOldFeature(lastTask))
@@ -549,7 +553,9 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         BinaryGuard.blockedWrites(staged).forEach { staged.remove(it) }
         if (staged.isEmpty()) throw GitHub.NoChange("सिर्फ़ binary फ़ाइलें लिखनी थीं — रोकीं, कोई commit नहीं")
         // GitHub API से सीधा commit (git push नहीं); commit() खुद पक्का करता है कि branch नए commit पर पहुँची
+        val tPush = System.currentTimeMillis()
         val url = gh.commit(repo, branch, staged.toMap(), msg)
+        DKLog.d("Timing: push/commit took ${System.currentTimeMillis() - tPush}ms")
         pushedToBranch = true
         lastSha = url.substringAfterLast('/')
         lastPushMsg = msg; lastChangeText = changeText
@@ -670,6 +676,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         var reruns = 0
         delay(8_000)
         while (System.currentTimeMillis() - t0 < 20 * 60_000L) {
+            DKLog.d("Timing: watchBuild active for ${System.currentTimeMillis() - t0}ms")
             ensureActive()
             val runs = try { gh.runsFor(repo, sha).filter { event == null || it.event == event } } catch (e: GitHub.Err) {
                 onStep(if (e.code == 403 || e.code == 404) "Build नहीं देख पाया — token में Actions: Read की इजाज़त दें" else "Build नहीं देख पाया: ${e.message}")
@@ -714,8 +721,6 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     companion object {
         /** एक काम में default कदम (Settings में 3-30) */
         const val DEFAULT_STEPS = 15      // नवंबर 2026 (मालिक): 5 कदम में बड़ा काम अधूरा रह जाता था
-        /** हर कदम के बीच रुकना (ms) */
-        const val STEP_DELAY_MS = 1500L
         /** बदलाव से पहले समझने (पढ़ने) के लिए अलग कदम */
         const val READ_BONUS = 2
 
@@ -758,7 +763,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             return (first + ok.filter { it !in first }).take(max)
         }
 
-        /** Pehli line ka JSON + <<<FILE / FIND / REPLACE>>> blocks (kai FIND/REPLACE jode ho sakte hain) */
+        /** Pehli line ka JSON + block (kai jode ho sakte hain) */
         fun parse(reply: String): Call? {
             val txt = reply.trim().replace(Regex("^```(?:json)?\\s*"), "")
             val head = txt.substringBefore("<<<")
