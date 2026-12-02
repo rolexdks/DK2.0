@@ -907,6 +907,9 @@ class CodingActivity : AppCompatActivity() {
         super.onResume()
         refreshMeter()
         CoderSession.listener = { runOnUiThread { scheduleRender() } }
+        // 2 दिसंबर 2026 (मालिक): काम के बीच मॉडल/key अपने-आप बदली = दोनों बटन पर तुरंत नया नाम
+        CoderPick.changed = { if (!isFinishing && !isDestroyed) refreshPickButtons() }
+        refreshPickButtons()
         // app दोबारा खुली हो तो पिछला खुला PR (Merge card) वापस लाओ
         if (CoderSession.agent == null && problems().isEmpty()) CoderSession.agentFor(this)
         // ऐप बंद होने से रुका काम: अपने-आप वहीं से आगे (या "वहीं से आगे" बटन)
@@ -921,7 +924,7 @@ class CodingActivity : AppCompatActivity() {
         }
     }
 
-    override fun onPause() { CoderSession.listener = null; showBusy(false); super.onPause() }
+    override fun onPause() { CoderSession.listener = null; CoderPick.changed = null; showBusy(false); super.onPause() }
 
     override fun onDestroy() { CoderSession.starter = null; super.onDestroy() }
 
@@ -1281,7 +1284,7 @@ class CodingActivity : AppCompatActivity() {
         if (!::companyBtn.isInitialized) return
         val id = CoderPick.company(this)
         val m = CoderPick.model(this)
-        companyBtn.text = if (id.isBlank()) "कंपनी" else CoderPick.short(id)
+        companyBtn.text = if (id.isBlank()) "कंपनी" else CoderPick.buttonText(this, id)   // 2 दिसंबर 2026: Gemini में "K3" भी
         modelBtn.text = when {
             id.isBlank() -> "मॉडल"
             m.isBlank() -> "मॉडल"
@@ -1294,10 +1297,21 @@ class CodingActivity : AppCompatActivity() {
 
     /** बायाँ बटन: कंपनी (One AI / Gemini / Groq / OpenRouter / Z.ai / NVIDIA, और "कोई नहीं") */
     private fun pickCompany() {
-        val ids = listOf(CoderPick.NONE) + CoderPick.COMPANIES
-        val labels = ids.map { if (it.isBlank()) CoderPick.NONE_LABEL else CoderPick.label(it) }.toTypedArray()
+        // 2 दिसंबर 2026 (मालिक): Gemini की कई keys = हर key अलग विकल्प (Key 1 … Key 5), चुनी पर ✓
+        val raw = CoderPick.geminiRaw(this)
+        val nos = CoderPick.keyNumbers(raw)
+        val cur = CoderPick.company(this); val curKey = CoderPick.keyNo(this)
+        val rows = (listOf(CoderPick.NONE) + CoderPick.COMPANIES).flatMap { id ->
+            if (id == "gemini" && nos.size > 1) nos.map { id to it } else listOf(id to 0)
+        }
+        val labels = rows.map { (id, n) ->
+            val mark = if (id == cur && (n == 0 || n == curKey)) "✓ " else ""
+            mark + when { id.isBlank() -> CoderPick.NONE_LABEL; n > 0 -> CoderPick.keyLabel(id, n, CoderPick.keyAt(raw, n)); else -> CoderPick.label(id) }
+        }.toTypedArray()
         UiDialog(this, Glass.DIALOG).setTitle("कंपनी चुनें").setItems(labels) { _, i ->
-            val id = ids.getOrNull(i) ?: return@setItems
+            val (id, n) = rows.getOrNull(i) ?: return@setItems
+            if (n > 0) CoderPick.setKey(this, n)
+            if (id == cur && id.isNotBlank()) { refreshPickButtons(); CoderSession.add("s", "⚙ ${CoderPick.buttonText(this, id)} चुनी"); return@setItems }
             CoderPick.setCompany(this, id)
             refreshPickButtons()
             CoderSession.add("s", if (id.isBlank()) "⚙ कंपनी: कोई नहीं — पहले जैसा" else CoderPick.startText(id, CoderPick.model(this)))
