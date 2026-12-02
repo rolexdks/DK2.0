@@ -57,7 +57,9 @@ class SmoothPerfTest {
         assertEquals(listOf("x"), CrashLog.entries(CrashLog.push("", "x")))
         val app = src("DKApp.kt")
         assertTrue(app.contains("last_crash.txt") && app.contains("crash_history.txt"))
-        assertTrue(app.contains("v.requestLayout(); v.invalidate()"))
+        // 2 दिसंबर 2026: मुख्य धागे की गलती निगलने वाला Looper.loop() हटाया - अब Android के सामान्य रास्ते से जाए
+        assertTrue(!app.contains("android.os.Looper.loop()"))
+        assertTrue(app.contains("prev?.uncaughtException(t, e)"))
     }
 
     @Test fun talkAgentsThinkLessCodersUnchanged() {

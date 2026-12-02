@@ -179,6 +179,8 @@ object SettingsSearch {
         E("access", "DK कॉलिंग", "बोलकर कॉल उठाना, रिंग कौन-सी और कितनी तेज़", "call कॉल रिंग ring ringtone रिंगटोन घंटी उठाओ answer आवाज़ volume तेज़ धीमी"),
         E("access", "गड़बड़ी रिपोर्ट", "पिछली बार DK किस वजह से बंद हुआ"),
         E("access", "क्रैश रिपोर्ट", "आपकी मर्ज़ी से — शुरू से बंद", "crash क्रैश report रिपोर्ट bug बग भेजें send"),
+        E("access", "ऐप पिछली बार क्यों बंद हुआ (Android का रिकॉर्ड)", "सिस्टम, मेमोरी, ANR, crash या खुद बंद", "exit बंद क्यों anr memory मेमोरी crash क्रैश android रिकॉर्ड"),
+        E("access", "ऐप खुलने-बंद होने का क्रम", "आख़िरी स्क्रीन और सर्विस की घटनाएँ", "lifecycle क्रम log लॉग screen स्क्रीन service सर्विस खुला बंद"),
         // 15 नवंबर 2026: पुराने "DK AI Plus" पन्ने की सुविधाएँ अपनी सही जगह (SettingsExtra.kt)
         E("guard", "इमरजेंसी SOS", "\"DK, activate SOS\" - 10 सेकंड की गिनती, फिर 5 लोगों को लोकेशन SMS + WhatsApp और कॉल", "sos एसओएस emergency इमरजेंसी आपातकाल मदद help location लोकेशन"),
         E("access", "ड्राइविंग मोड", "गाड़ी चलाते समय आने वाली कॉल अपने-आप कटे और उसी नंबर पर आपका SMS जवाब जाए", "driving drive ड्राइविंग गाड़ी car कार call कॉल sms"),
