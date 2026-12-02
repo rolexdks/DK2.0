@@ -82,7 +82,7 @@ class DKReplyBubble(ctx: Context) : LinearLayout(ctx) {
         if (!isWorking) return
         wave.state = st
         // 15 नवंबर 2026: टाइपिंग एनीमेशन "बंद" = तरंग की खाली जगह भी नहीं
-        val off = (if (wave.agent) Prefs.typingStyleAgent(context) else Prefs.typingStyle(context)) == TypingStyles.OFF
+        val off = (wave.typingPreview ?: if (wave.agent) Prefs.typingStyleAgent(context) else Prefs.typingStyle(context)) == TypingStyles.OFF
         wave.visibility = if (off) GONE else VISIBLE
         val label = if (off && label0.isEmpty()) "सोच रहा हूँ…" else label0
         if (shownLabel == label) return
@@ -132,6 +132,8 @@ class DKReplyBubble(ctx: Context) : LinearLayout(ctx) {
 class DKInlineReply(private val list: LinearLayout, private val scroll: ScrollView?, private val widthFrac: Float = 0.82f,
                     /** DK कंप्यूटर / कोडिंग एजेंट: बुलबुले में उनका अलग टाइपिंग एनीमेशन (डिफ़ॉल्ट छोटा कंप्यूटर) */
                     private val agent: Boolean = false) {
+    /** 2 दिसंबर 2026: यही एनीमेशन हमेशा (कोडिंग एजेंट = DK का कंप्यूटर, कभी बिंदु नहीं). null = Settings वाला */
+    var forceStyle: String? = null
     private val ctx = list.context
     private val dp = ctx.resources.displayMetrics.density
     var bubble: DKReplyBubble? = null
@@ -146,6 +148,7 @@ class DKInlineReply(private val list: LinearLayout, private val scroll: ScrollVi
     fun show(label: String, st: WorkState = WorkState.THINKING) {
         val b = bubble ?: DKReplyBubble(ctx).also {
             it.wave.agent = agent
+            forceStyle?.let { f -> it.wave.typingPreview = f }
             it.setMaxTextWidth((ctx.resources.displayMetrics.widthPixels * widthFrac).toInt())
             bubble = it
             it.alpha = 0f

@@ -6,9 +6,15 @@ package com.dk.assistant
  * pure - JVM test से जाँचा ([CoderConfirmTest]).
  */
 object CoderConfirm {
-    /** हाँ पूछे बिना काम शुरू? कभी नहीं - एक-दिमाग मोड में भी पहले समझ दिखाकर मालिक की हाँ */
+    /**
+     * हाँ पूछे बिना काम शुरू?
+     * 2 दिसंबर 2026 (मालिक ने नियम बदला: "अनुमति नहीं माँगना - एजेंट बदलाव खुद लागू करे और बिना रुके आगे बढ़े।
+     * सिर्फ़ PR मर्ज करने की मंज़ूरी मुझसे माँगे, और कहीं नहीं"): काम साफ़ है = तुरंत शुरू (main फिर भी अछूता -
+     * नई branch + PR, merge सिर्फ़ मालिक की हाँ से). सिर्फ़ जब समझ में सच में सवाल हो (क्या करना है साफ़ नहीं) तब
+     * वह सवाल चैट में पूछा जाता है - यह मंज़ूरी नहीं, जवाब है.
+     */
     @Suppress("UNUSED_PARAMETER")
-    fun autoStart(solo: Boolean, needsAnswer: Boolean): Boolean = false
+    fun autoStart(solo: Boolean, needsAnswer: Boolean): Boolean = !needsAnswer
 
     /** popup का शीर्षक / संदेश - समझ में सवाल हों तो सवाल वाला */
     fun title(needsAnswer: Boolean): String = if (needsAnswer) "❓ काम से पहले एक बात साफ़ कीजिए" else "✍ मैंने आपकी बात ऐसे समझी"

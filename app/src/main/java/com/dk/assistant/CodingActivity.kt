@@ -41,7 +41,13 @@ object CoderSession {
     @Volatile var activeNote: String = ""
     /** 7-एजेंट नॉर्मल मोड: पिछले जवाबों की फ़ाइलें (अगले संदेश में आगे काम के लिए) */
     val normalFiles = LinkedHashMap<String, String>()
-    val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    /**
+     * 2 दिसंबर 2026 (मालिक: "कोडिंग एजेंट चलते समय ऐप क्रैश होकर दोबारा खुलता है") - जड़ सुधार:
+     * पहले यहाँ कोई CoroutineExceptionHandler नहीं था. काम के अंदर कोई भी न पकड़ी गलती (OutOfMemoryError भी) सीधे
+     * मुख्य धागे के uncaught handler तक जाती = पूरा ऐप बंद. अब गलती पकड़ी जाती है: पूरी रिपोर्ट लॉग में, चैट में साफ़ संदेश.
+     */
+    private val guard = kotlinx.coroutines.CoroutineExceptionHandler { _, e -> onUncaught(e) }
+    val scope = CoroutineScope(Dispatchers.Main + SupervisorJob() + guard)
     @Volatile var listener: (() -> Unit)? = null
     /** नवंबर 2026 (स्मूथ): 300 से ऊपर होने पर आगे से कितनी लाइनें हटीं - स्क्रीन इसी से नई लाइनें पहचानती है */
     @Volatile var dropped = 0L
@@ -56,7 +62,15 @@ object CoderSession {
         if (lines.takeLast(3).any { it.role == role && it.text == t }) return
         lines.add(Line(role, t)); if (lines.size > 300) { lines.removeAt(0); dropped++ }; listener?.invoke()
         if (role == "s") TaskStatus.step(TaskStatus.CODER, t)      // असली कदम (live status)
+        if (role == "s" && busy) { CoderLive.step(t); appCtx?.let { CoderWorkService.step(it, t) } }   // 2 दिसंबर 2026: लाइव दृश्य + सूचना
         CoderHistory.onLine(role, t)                                // इतिहास: फ़ोन में (ऐप बंद होकर खुले तो वही बातचीत)
+    }
+
+    /** 2 दिसंबर 2026: [guard] - काम की न पकड़ी गलती = लॉग + चैट में संदेश (ऐप बंद नहीं) */
+    private fun onUncaught(e: Throwable) {
+        DKLog.caught("CoderSession", e)
+        if (e is OutOfMemoryError) SevenSymbols.clearCache()
+        add("e", "काम में गलती आई (ऐप बंद नहीं हुआ): ${e.javaClass.simpleName}${e.message?.let { " - " + it.take(200) } ?: ""}")
     }
 
     init {
@@ -135,11 +149,17 @@ object CoderSession {
         val from = lines.size
         val j = scope.launch(block = block)
         job = j
-        if (task != null) CoderHistory.setStatus(c.applicationContext, "run")
+        if (task != null) {
+            CoderHistory.setStatusLater(c.applicationContext, "run")
+            // 2 दिसंबर 2026: लंबा काम = foreground service + सूचना (ऐप पीछे जाए / स्क्रीन बंद हो तो Android न मारे)
+            CoderLive.begin()
+            CoderWorkService.start(c.applicationContext, task)
+        }
         j.invokeOnCompletion { cause ->
+            if (task != null) { CoderLive.end(); appCtx?.let { CoderWorkService.stop(it) } }
             if (task != null) appCtx?.let { ctx ->
                 val last = lines.drop(from.coerceAtMost(lines.size)).lastOrNull { it.role == "d" || it.role == "e" }
-                CoderHistory.setStatus(ctx, CoderHistory.Logic.statusAfter(last?.role, cause is kotlinx.coroutines.CancellationException, SevenRunner.pending != null))
+                CoderHistory.setStatusLater(ctx, CoderHistory.Logic.statusAfter(last?.role, cause is kotlinx.coroutines.CancellationException, SevenRunner.pending != null))
             }
             if (task != null) {
                 val last = lines.drop(from.coerceAtMost(lines.size)).lastOrNull { it.role == "d" || it.role == "e" }
@@ -356,7 +376,8 @@ class CodingActivity : AppCompatActivity() {
         }
         col.addView(mediaScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() })
         col.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
-        inline = DKInlineReply(list, scroll, 0.82f, agent = true)
+        // 2 दिसंबर 2026 (मालिक: "चैट के नीचे तीन बिंदु न लगाओ - मेरा चुना DK का कंप्यूटर एनिमेशन ही चले, काम खत्म होते ही रुके")
+        inline = DKInlineReply(list, scroll, 0.82f, agent = true).apply { forceStyle = TypingStyles.COMPUTER }
 
         // बटन: काम चलते समय = रोकें; keyboard/माइक का भेजें = हमेशा भेजना (doSend खुद तय करता है)
         // नवंबर 2026: काम चलते समय डिब्बा खाली = रोकें; कुछ लिखा = भेजें (उसी काम का = साथ में, अलग = बाद में)
@@ -365,7 +386,9 @@ class CodingActivity : AppCompatActivity() {
         CoderSession.starter = { t -> runOnUiThread { edt.setText(t); doSend() } }
         composer.onSend = { doSend() }
         // कोडिंग एजेंट (और 7 एजेंट की टीम) की फ़ाइलें + इससे बने स्टूडियो ऐप की फ़ाइलें
-        codePanel = CodeLivePanel(this, { it == CodeLive.WHO_CODER || CodeLive.isStudio(it) }) { n -> codeBtn.text = UiLang.s(CodeLivePanel.label(n)) }
+        codePanel = CodeLivePanel(this, { it == CodeLive.WHO_CODER || CodeLive.isStudio(it) },
+            onCount = { n -> codeBtn.text = UiLang.s(CodeLivePanel.label(n)) },
+            linkFor = { path -> CoderSession.agent?.takeIf { it.branch.isNotBlank() && it.repo.contains('/') }?.let { "https://github.com/${it.repo}/blob/${it.branch}/$path" } })
         codePanel.attachTo(root)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { if (codePanel.isOpen) codePanel.close() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() } }
@@ -444,6 +467,8 @@ class CodingActivity : AppCompatActivity() {
     }
 
     private companion object {
+        /** debug डेमो कितनी देर "चलता" दिखे */
+        const val DEMO_MS = 10 * 60 * 1000L
         const val SOLO_LINE = "🧠 सिंगल एजेंट: एक ही एजेंट पूरा काम करता है। 📎 से फ़ोटो / वीडियो भेजकर भी पूछ सकते हैं, और \"यह क्यों / कैसे हो रहा है\" पूछें तो असली कोड पढ़कर समझाता है।"
     }
 
@@ -529,43 +554,8 @@ class CodingActivity : AppCompatActivity() {
         })
     }
 
-    /**
-     * 14 नवंबर 2026 (मालिक): काम देते ही एजेंट ने जो समझा वह तुरंत popup में - "✅ हाँ, सही समझा", सुझाए बदलाव,
-     * "✏️ कुछ बदलना है", "❌ रद्द". हर नई समझ पर एक ही बार (बंद करने पर नीचे वही बटन बने रहते हैं).
-     */
-    private var poppedFor: SevenPlus.Understanding? = null
-    private var understandDlg: android.app.Dialog? = null
-    private fun popUnderstanding() {
-        val p = SevenRunner.pending
-        if (p == null) { poppedFor = null; understandDlg?.dismiss(); understandDlg = null; return }
-        val u = p.u
-        if (u === poppedFor || CoderSession.busy || isFinishing || isDestroyed || u.answer.isNotBlank()) return
-        poppedFor = u
-        val choices = FollowUp.coder(u, false, null, false)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val ph = (20 * dp).toInt(); setPadding(ph, (8 * dp).toInt(), ph, (4 * dp).toInt()) }
-        box.addView(TextView(this).apply {
-            text = CoderConfirm.message(u.understood, u.brief, u.wants, u.questions); textSize = 14.5f
-            setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.15f); UiLang.keep(this)
-        })
-        var dlg: android.app.Dialog? = null
-        choices.forEach { ch ->
-            box.addView(TextView(this).apply {
-                text = ch.label; textSize = 15f; setTextColor(0xFFFFFFFF.toInt()); maxLines = 2
-                setBackgroundResource(if (ch.act == FollowUp.Act.TYPE) R.drawable.glass_pill else R.drawable.glass_card)
-                val ph = (14 * dp).toInt(); val pv = (11 * dp).toInt(); setPadding(ph, pv, ph, pv)
-                isClickable = true; isFocusable = true; contentDescription = ch.label
-                setOnClickListener {
-                    dlg?.dismiss()
-                    if (ch.act == FollowUp.Act.TYPE) { edt.setText(""); keepTyping() } else { edt.setText(ch.text); doSend() }
-                    render()
-                }
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
-        }
-        dlg = UiDialog(this, Glass.DIALOG).setTitle(CoderConfirm.title(u.questions.isNotEmpty()))
-            .setView(ScrollView(this).apply { addView(box) })
-            .setNegativeButton("बाद में", null).show()
-        understandDlg = dlg
-    }
+    // 2 दिसंबर 2026 (मालिक: "अनुमति नहीं माँगना - एक्शन कार्ड / लागू करो? वाला कोई सिस्टम नहीं"): समझ वाला popup हटाया.
+    // साफ़ काम बिना पूछे चलता है (CoderConfirm.autoStart); सिर्फ़ PR merge पर मंज़ूरी (confirmMerge).
 
     private suspend fun push(c: Context, round: Int = 0) {
         val a = CoderSession.agent ?: return
@@ -896,7 +886,10 @@ class CodingActivity : AppCompatActivity() {
     private var csMeter: TextView? = null
     private fun refreshMeter(force: Boolean = false, then: (() -> Unit)? = null) {
         CoderSession.scope.launch {
-            val u = withContext(Dispatchers.IO) { try { CodespaceUsage.init(this@CodingActivity).refresh(this@CodingActivity, force) } catch (_: Exception) { null } }
+            // 2 दिसंबर 2026 (crash): जवाब आने तक स्क्रीन बंद हो चुकी हो तो dialog न खोलो (BadTokenException = ऐप बंद)
+            val app = applicationContext
+            val u = withContext(Dispatchers.IO) { try { CodespaceUsage.init(app).refresh(app, force) } catch (e: Exception) { Quiet.note(e); null } }
+            if (isFinishing || isDestroyed) return@launch
             csMeter?.text = CodespaceMeter.line(u)
             then?.invoke()
         }
@@ -921,6 +914,7 @@ class CodingActivity : AppCompatActivity() {
         CoderSession.starter = { t -> runOnUiThread { edt.setText(t); doSend() } }
         CoderSession.runNext(this)
         render(); keepTyping()
+        maybeLiveDemo()
         // 7-एजेंट: बीच में GitHub जोड़ा (token है, रिपो नहीं, नॉर्मल खुद नहीं चुना) → रिपो चुनने का विकल्प
         if (!pickerShown && Prefs.ghToken(this).isNotBlank() && !Prefs.ghRepo(this).contains('/') && !Prefs.coderNormal(this)) {
             pickerShown = true; sevenPicker()
@@ -932,6 +926,65 @@ class CodingActivity : AppCompatActivity() {
     override fun onDestroy() { CoderSession.starter = null; super.onDestroy() }
 
     /** चलती पट्टी दिखाओ/छिपाओ. एक ही tick चलता है (दोबारा start नहीं होता). */
+    /**
+     * 2 दिसंबर 2026: सिर्फ़ debug APK - emulator के screenshot के लिए नकली काम (कोई GitHub / AI कॉल नहीं).
+     * `am start -n com.dk.assistant/.CodingActivity --ez dk_live_demo true [--ez dk_live_preview true]`. असली (release) ऐप में बंद.
+     */
+    private var demoDone = false
+    private fun maybeLiveDemo() {
+        if (!BuildConfig.DEBUG || demoDone || !intent.getBooleanExtra("dk_live_demo", false) || CoderSession.busy) return
+        demoDone = true
+        val preview = intent.getBooleanExtra("dk_live_preview", false)
+        CoderSession.add("u", "Settings में डार्क मोड का बटन जोड़ो")
+        CoderSession.launch(this) {
+            CoderLive.begin()
+            try {
+                suspend fun tool(n: String, d: String, ms: Long) { val id = CoderLive.toolStart(n, d); kotlinx.coroutines.delay(ms); CoderLive.toolEnd(id, true) }
+                CoderSession.add("s", "काम समझ लिया — Settings में नया स्विच")
+                CoderSession.add("s", "रिपॉज़िटरी क्लोन कर रहा हूँ…")
+                tool("downloadZipball", "GET /repos/demo/app/zipball/main", 400)
+                CoderSession.add("s", "पढ़ रहा हूँ: SettingsActivity.kt")
+                CoderLive.file("app/src/main/java/com/dk/assistant/SettingsActivity.kt", CoderLive.HOW_READ)
+                tool("getContent", "GET /repos/demo/app/contents/Prefs.kt", 300)
+                CoderSession.add("s", "नई branch बना रहा हूँ: feature/dk-dark-mode")
+                tool("createRef", "POST /repos/demo/app/git/refs", 300)
+                val old = "class ThemeSwitch {\n    fun on(c: Context) = Prefs.dark(c)\n}\n"
+                val code = (1..40).joinToString("\n") { i -> when (i) {
+                    1 -> "package com.dk.assistant"; 3 -> "/** डार्क मोड का स्विच */"; 4 -> "class ThemeSwitch {"
+                    5 -> "    fun on(c: Context) = Prefs.dark(c)"; 6 -> "    fun set(c: Context, v: Boolean) {"
+                    7 -> "        Prefs.edit(c) { putBoolean(\"dark\", v) }"; 8 -> "        AppCompatDelegate.setDefaultNightMode(if (v) MODE_NIGHT_YES else MODE_NIGHT_NO)"
+                    9 -> "    }"; 10 -> "}"; else -> if (i > 10) "// लाइन $i" else "" } }
+                val w = CodeLive.put(CodeLive.WHO_CODER, "app/src/main/java/com/dk/assistant/ThemeSwitch.kt", code, old)
+                CoderSession.add("s", "लिखा: ThemeSwitch.kt (${w.lines} लाइन)")
+                CoderLive.thinkStart()
+                CoderLive.thinkText("अब Settings की सूची में स्विच जोड़ना है।\nPrefs.dark() पहले से है, इसलिए नया key नहीं चाहिए।\n\nfun addDarkRow(box: LinearLayout) {\n    val sw = switch(box, \"डार्क मोड\", ThemeSwitch.on(this))\n    sw.setOnCheckedChangeListener { _, v -> ThemeSwitch.set(this, v) }\n}\n\nफिर CI चलाकर देखूँगा कि टेस्ट पास हैं…")
+                CoderSession.add("s", "GitHub पर CI की जाँच देख रहा हूँ…")
+                CoderLive.toolStart("listWorkflowRuns", "GET /repos/demo/app/actions/runs?head_sha=abc1234")
+                if (preview) runOnUiThread { codePanel.showWrite(w.id, w.path) }
+                kotlinx.coroutines.delay(DEMO_MS)
+            } finally { CoderLive.end() }
+        }
+        render()
+    }
+
+    /**
+     * 2 दिसंबर 2026 (मालिक): काम का लाइव दृश्य चैट में उसी जगह (काम वाले बुलबुले के ठीक ऊपर). काम खत्म = वहीं रुका
+     * (सिमटा हुआ "N कदम पूरे हुए" + फ़ाइलें), अगला काम = नया दृश्य उसके नीचे.
+     */
+    private var liveView: CoderLiveView? = null
+    private fun placeLive() {
+        val lv = liveView
+        if (lv != null && lv.parent == null) liveView = null           // सूची दोबारा बनी
+        if (CoderSession.busy && CoderLive.active) {
+            if (liveView == null) {
+                val v = CoderLiveView(this) { e -> codePanel.showWrite(e.ref, e.detail) }
+                list.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+                liveView = v
+                inline.keepLast()
+            }
+        } else liveView?.let { it.freeze(); liveView = null }
+    }
+
     private fun showBusy(on: Boolean) {
         if (on == busyOn) return
         busyOn = on
@@ -968,7 +1021,6 @@ class CodingActivity : AppCompatActivity() {
         ChoiceBar.icon(edt, send, CoderSession.busy)
         showBusy(CoderSession.busy)
         renderChoices()
-        popUnderstanding()
         val lines = CoderSession.lines
         // नवंबर 2026 (बग): 300 लाइन के बाद आगे से हटी लाइनें गिनो - पहले यहीं अटककर नए संदेश दिखना बंद हो जाते थे
         val drop = CoderSession.dropped
@@ -987,6 +1039,7 @@ class CodingActivity : AppCompatActivity() {
         }
         // नवंबर 2026 (स्मूथ): बहुत लंबी बातचीत में सबसे पुराने बुलबुले स्क्रीन से हटें (इतिहास में पूरी बची रहती है)
         UiPace.trimCount(list.childCount).let { if (it > 0) list.removeViews(0, it) }
+        placeLive()
         if (CoderSession.busy) inline.show(busyLabel(), WorkState.WORKING)
         else if (inline.bubble?.isWorking == true) inline.hide()
         // badlaav card
@@ -1028,13 +1081,8 @@ class CodingActivity : AppCompatActivity() {
             })
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             row.addView(smallBtn("Push करें", accent = true) {
-                UiDialog(this, Glass.DIALOG)
-                    .setTitle("GitHub पर push करें?")
-                    .setMessage("${a.repo} • " + (if (a.safePr && a.pr == null) "नई branch (feature/dk-…) → PR → ${a.baseBranch}" else a.branch) +
-                        "\n\n${a.changeList()}\n\nCommit: ${CoderSession.lastCommit.ifBlank { "DK: code changes" }}" +
-                        SafePr.protectedIn(a.staged.keys).let { if (it.isEmpty()) "" else "\n\n⚠ संवेदनशील फ़ाइलें: " + it.joinToString() })
-                    .setPositiveButton("Push करें") { _, _ -> CoderSession.launch(this) { push(applicationContext) }; render() }
-                    .setNegativeButton("रुको", null).show()
+                // 2 दिसंबर 2026 (मालिक): push से पहले कोई "पक्का?" नहीं - सीधे push (main अछूता: feature branch + PR)
+                CoderSession.launch(this) { push(applicationContext) }; render()
             }, LinearLayout.LayoutParams(0, (40 * dp).toInt(), 1f).apply { marginEnd = (8 * dp).toInt() })
             row.addView(smallBtn("फ़र्क देखें") { showDiff(a) }, LinearLayout.LayoutParams(0, (40 * dp).toInt(), 1f).apply { marginEnd = (8 * dp).toInt() })
             row.addView(smallBtn("हटाओ") {
@@ -1105,6 +1153,7 @@ class CodingActivity : AppCompatActivity() {
     /** Emulator screenshot की पट्टी ("i" लाइन): शीर्षक + तस्वीरें, टैप = बड़ी */
     private fun shotsCard(l: CoderSession.Line) {
         val (caption, paths) = Shots.parse(l.text)
+        if (CoderSession.busy) CoderLive.shot(caption.lineSequence().firstOrNull().orEmpty().take(60))
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundResource(R.drawable.glass_card)
             val p = (10 * dp).toInt(); setPadding(p, p, p, p)
@@ -1118,6 +1167,12 @@ class CodingActivity : AppCompatActivity() {
             if (bmp == null) return@forEach
             any = true
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            // 2 दिसंबर 2026 (मालिक: "स्क्रीनशॉट कार्ड - इमेज के ऊपर ज़ूम और डाउनलोड बटन")
+            col.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                addView(shotBtn("ज़ूम") { showBig(f) })
+                addView(shotBtn("डाउनलोड") { saveShot(f) }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * dp).toInt() })
+            }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = (5 * dp).toInt() })
             col.addView(android.widget.ImageView(this).apply {
                 setImageBitmap(bmp); adjustViewBounds = true; scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 contentDescription = "Emulator screenshot ${Shots.label(f.name)}"
@@ -1130,6 +1185,25 @@ class CodingActivity : AppCompatActivity() {
         else card.addView(TextView(this).apply { text = "(पुरानी तस्वीरें फ़ोन से हट चुकी हैं)"; textSize = 12f; setTextColor(0x99FFFFFF.toInt()) })
         list.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
         scroll.post { scroll.smoothScrollTo(0, list.height) }
+    }
+
+    private fun shotBtn(t: String, f: () -> Unit) = TextView(this).apply {
+        text = t; textSize = 11.5f; setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
+        val ph = (9 * dp).toInt(); setPadding(ph, (4 * dp).toInt(), ph, (4 * dp).toInt())
+        background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 11 * dp; setColor(0x33FFFFFF) }
+        isClickable = true; isFocusable = true; contentDescription = t; setOnClickListener { f() }
+    }
+
+    /** स्क्रीनशॉट फ़ोन के Download/DK में - फ़ाइल पढ़ना-लिखना main thread से हटकर */
+    private fun saveShot(f: java.io.File) {
+        val app = applicationContext
+        CoderSession.scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                try { LiveSave.toDownloads(app, f.name, if (f.name.endsWith(".png", true)) "image/png" else "image/jpeg", f.readBytes()) }
+                catch (e: Exception) { Quiet.note(e); null }
+            }
+            toast(if (r != null) "सेव हुआ: $r" else "स्क्रीनशॉट सेव नहीं हुआ")
+        }
     }
 
     private fun decodeSmall(f: java.io.File, maxH: Int): android.graphics.Bitmap? = try {

@@ -157,6 +157,18 @@ object CoderHistory {
             else -> ""
         }
 
+        /**
+         * 2 दिसंबर 2026 (मालिक: "क्रैश होकर तुरंत दोबारा खुलता है"): जड़ का एक हिस्सा - काम के बीच ऐप *crash* हुई तो चौकी
+         * "run" ही रह जाती थी, और खुलते ही [onReopen] = "auto" → वही काम → वही crash (3 बार तक). अब crash पर चौकी
+         * "pause" + आख़िरी पंक्ति में असली गलती: खुलने पर अपने-आप नहीं, सिर्फ़ "वहीं से आगे" बटन (पूरे हुए कदम बचे रहते हैं).
+         * Android ने ऐप चुपचाप मारी (crash नहीं) = पहले जैसा अपने-आप आगे.
+         */
+        fun afterCrash(k: Checkpoint?, e: Throwable): Checkpoint? {
+            if (k == null || k.stage != "run") return null
+            val why = (e.javaClass.simpleName + (e.message?.let { ": " + it.take(140) } ?: "")).replace('\n', ' ')
+            return k.copy(stage = "pause", last = "ऐप क्रैश: $why")
+        }
+
         /** "आगे बढ़ो", "continue", "वहीं से शुरू करो" जैसा छोटा संदेश = रुका काम आगे (नया काम नहीं) */
         fun isContinue(input: String): Boolean {
             val t = input.removePrefix("🎤").trim().lowercase().trimEnd('.', '।', '!', '?')
@@ -266,6 +278,22 @@ object CoderHistory {
     fun setStatus(c: Context, status: String) {
         val id = current.ifBlank { return }
         modify(c, id) { it.copy(status = status, updated = System.currentTimeMillis()) }
+    }
+
+    /** 2 दिसंबर 2026: वही, पर फ़ाइल का काम मुख्य धागे से हटकर (काम खत्म होने का callback मुख्य धागे पर आता है) */
+    fun setStatusLater(c: Context, status: String) {
+        val app = c.applicationContext
+        val id = current.ifBlank { return }
+        io.execute { try { modify(app, id) { it.copy(status = status, updated = System.currentTimeMillis()) } } catch (e: Exception) { Quiet.note(e) } }
+    }
+
+    /** ऐप crash हो रही है (DKApp का uncaught handler) - अभी, इसी धागे पर लिखो (process कुछ ही पल में बंद होगा) */
+    fun onCrash(c: Context, e: Throwable) {
+        try {
+            val k = Logic.afterCrash(checkpoint(c), e) ?: return
+            saveCheckpoint(c, k)
+            setStatus(c, "stop")
+        } catch (x: Throwable) { Quiet.note(x) }
     }
 
     /** "नया" बटन: अगला संदेश नया धागा बनाएगा */

@@ -125,7 +125,7 @@ class SevenTeam(
     private fun save(f: (TeamProgress) -> TeamProgress) {
         prog = f(prog).copy(changes = LinkedHashMap(changes), backup = backup, qaOk = qaOk,
             commit = commitMsg?.first.orEmpty(), title = commitMsg?.second.orEmpty())
-        try { onProgress?.invoke(prog) } catch (e: Exception) { Quiet.note(e) }
+        try { onProgress?.invoke(prog) } catch (e: Exception) { warn("प्रगति सेव", e) }
     }
 
     val mode get() = if (git != null) Seven.Mode.GITHUB else Seven.Mode.NORMAL
@@ -166,7 +166,7 @@ class SevenTeam(
         val g = git ?: return
         val md = note.markdown()
         if (md == noteSaved) return
-        try { g.saveNote(md); noteSaved = md } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
+        try { g.saveNote(md); noteSaved = md } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("काम-कॉपी सेव", e) }
     }
 
     /** प्लानर/डिबगर के लिए काम-कॉपी (नोट वाली फ़ाइलें बदली हैं या नहीं - अभी की content से) */
@@ -1592,7 +1592,20 @@ class SevenTeam(
     private suspend fun names(path: String, before: String?, after: String): List<SevenSymbols.Miss> = try {
         val ws = HashMap(workspace()); ws[path] = after
         SevenSymbols.check(path, before, after, ws, files.whole, ciProven)
-    } catch (e: Exception) { emptyList() }
+    } catch (e: Throwable) { warn("नाम-जाँच ($path)", e); emptyList() }
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "Quiet.note() वाली जगहों में असली गलती दिखाओ"): जाँच का कोई हिस्सा टूटे तो काम चलता रहे,
+     * पर गलती चुपचाप न निगले - Quiet में गिनती + स्क्रीन पर एक छोटी लाइन (हर जगह एक ही बार). OutOfMemoryError भी यहीं पकड़ी जाती है
+     * (पहले `catch (e: Exception)` उसे नहीं पकड़ता था → ऐप बंद). रुकवाया गया काम (Cancellation) आगे जाता है.
+     */
+    private val warned = HashSet<String>()
+    private fun warn(where: String, e: Throwable) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        if (e is OutOfMemoryError) SevenSymbols.clearCache()
+        Quiet.note(e)
+        if (synchronized(warned) { warned.add(where.substringBefore(" (")) }) ev(Agent.MANAGER, "⚠ $where नहीं हो पाई — ${e.javaClass.simpleName}" + (e.message?.let { ": " + it.take(140) } ?: "") + " (काम आगे चल रहा है)")
+    }
 
     /**
      * नवंबर 2026 (feature/dk-user-correction-follow-this-1110-1139, 4 CI राउंड): compiler का "Unresolved reference: X" सबूत याद रखो.
@@ -1610,7 +1623,7 @@ class SevenTeam(
                 if (p.types.isNotEmpty()) " (on ${p.types.joinToString()})" else "")
             ev(Agent.REVIEWER, "CI ने ये नाम गढ़े हुए पकड़े: ${p.names.take(8).joinToString()}" +
                 (if (p.types.isNotEmpty()) " — अब ${p.types.joinToString()} पर कोई भी अनजाना नाम push से पहले ही रुकेगा" else ""))
-        } catch (e: Exception) { Quiet.note(e) }
+        } catch (e: Throwable) { warn("CI से सीख", e) }
     }
 
     private suspend fun readMap(paths: Collection<String>): Map<String, String?> {
@@ -1637,7 +1650,7 @@ class SevenTeam(
     /** नवंबर 2026: इस फ़ाइल का code जिन repo classes को छूता है, उनकी असली API (constructor + public members) */
     private suspend fun relatedApi(path: String, code: String): String = try {
         SevenSymbols.apiOf(path, code, workspace(), maxOf(12_000, big / 25))
-    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" }
+    } catch (e: Throwable) { warn("API नक्शा", e); "" }
 
     /**
      * नवंबर 2026 (PR #252): layout या ui_en.tsv बदला हो तो UiTextTest वाली जाँच push से पहले यहीं (बिना CI, सेकंडों में).
@@ -1657,7 +1670,7 @@ class SevenTeam(
             if (miss.isEmpty()) emptyList()
             else listOf("$tsvPath: ${miss.size} layout text का English नहीं (UiTextTest fail होगा). हर एक के लिए नई लाइन \"हिंदी<TAB>English\" जोड़ें " +
                 "(पहले से मौजूद शब्द दोबारा न जोड़ें, layout का text न बदलें):\n" + miss.take(40).joinToString("\n"))
-        } catch (_: Exception) { emptyList() }
+        } catch (e: Throwable) { warn("UI text जाँच", e); emptyList() }
     }
 
     /**
@@ -1678,12 +1691,12 @@ class SevenTeam(
                 RefCheck.deadNewCode(staged, { p -> orig[p] }, all)
         }
         (audit + refs + RefCheck.unaskedDependencies(staged, { p -> orig[p] }, task)).distinct()
-    } catch (_: Exception) { emptyList() }
+    } catch (e: Throwable) { warn("PR की पूरी जाँच", e); emptyList() }
 
     /** CI log की गलती = रिपो में न मौजूद resource? (सिर्फ़ GitHub मोड, पूरा रिपो हो तब) */
     private suspend fun resourceNote(log: String): String = try {
         if (!files.whole) "" else RefCheck.ciMissing(log, ws(), try { files.skippedPaths() } catch (_: Exception) { emptySet() })
-    } catch (_: Exception) { "" }
+    } catch (e: Throwable) { warn("CI resource जाँच", e); "" }
 
     /** log से असली एरर लाइनें (Kotlin "e: file:line", error:, FAILED, Exception). नवंबर 2026: path रिपो वाले (CI/Codespace के नहीं) */
     private fun errorLines(log: String): String = log.lines().map { BuildLog.clean(it).trim() }.filter { l ->

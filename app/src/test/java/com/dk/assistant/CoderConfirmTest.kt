@@ -8,10 +8,24 @@ import java.io.File
 
 /** 14 नवंबर 2026 (मालिक): कोडिंग एजेंट पहले समझे, बताए, हाँ के बाद काम; PR जाँच समझ से पहले नहीं */
 class CoderConfirmTest {
-    @Test fun neverStartsWithoutYes() {
-        assertFalse(CoderConfirm.autoStart(solo = true, needsAnswer = false))
+    /**
+     * 2 दिसंबर 2026 (मालिक ने नियम बदला: "अनुमति नहीं माँगना… सिर्फ़ PR मर्ज करने की मंज़ूरी मुझसे माँगे, और कहीं नहीं").
+     * पुराना नियम (14 नवंबर: हर काम से पहले हाँ) मालिक ने खुद हटाया - साफ़ काम बिना रुके, सवाल हो तो सिर्फ़ सवाल.
+     */
+    @Test fun startsWithoutAsking_onlyQuestionsWait() {
+        assertTrue(CoderConfirm.autoStart(solo = true, needsAnswer = false))
+        assertTrue(CoderConfirm.autoStart(solo = false, needsAnswer = false))
         assertFalse(CoderConfirm.autoStart(solo = true, needsAnswer = true))
-        assertFalse(CoderConfirm.autoStart(solo = false, needsAnswer = false))
+    }
+
+    /** "लागू करो?" / समझ वाला popup नहीं, push से पहले पूछना नहीं - सिर्फ़ merge की मंज़ूरी बची */
+    @Test fun noApprovalPopups_exceptMerge() {
+        val src = listOf(File("src/main/java/com/dk/assistant/CodingActivity.kt"), File("app/src/main/java/com/dk/assistant/CodingActivity.kt"))
+            .first { it.exists() }.readText()
+        val render = src.substringAfter("    private fun render() {").substringBefore("\n    private fun ")
+        assertFalse(render.contains("popUnderstanding()"))
+        assertFalse(src.contains("GitHub पर push करें?"))
+        assertTrue(src.contains("fun confirmMerge("))
     }
 
     @Test fun repoDoctorKeywordsDoNotHijackSevenAgent() {
