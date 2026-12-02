@@ -41,15 +41,24 @@ object StoryCraft {
     val VILLAINS = listOf("सूदखोर महाजन", "लालची सगा रिश्तेदार (ज़मीन-जायदाद के लिए)", "धोखेबाज़ ठेकेदार", "ढोंगी बाबा",
         "दबंग मुखिया का बेटा", "जलनखोर पड़ोसी", "मोबाइल/ऑनलाइन ठग गिरोह", "भ्रष्ट बाबू/दलाल", "दहेज का लोभी परिवार",
         "मीठा बोलने वाला दोस्त जो पीठ में छुरा घोंपे", "नकली दवा/मिलावट करने वाला व्यापारी", "बच्चों से काम कराने वाला सेठ")
-    val SHAPES = listOf("सीधी कहानी, हर भाग में नया झटका", "शुरुआत अंत के एक दृश्य से, फिर पीछे से पूरी बात (फ़्लैशबैक)",
-        "दो अलग राहें जो बीच में आकर टकराती हैं", "एक राज़ जो धीरे-धीरे खुलता है", "उल्टी गिनती - तय दिन तक सब ठीक करना है",
-        "जिस पर सबको शक, वह बेकसूर निकले", "छोटी-सी गलती से बिगड़ती बात, फिर सुधार की लड़ाई")
+    const val NO_VILLAIN = "बिना खलनायक की कहानी (हालात / गलतफ़हमी / अपना ही डर)"
+
+    // 2 दिसंबर 2026 (मालिक की पटकथा-नियमावली): "जिस पर शक वो बेकसूर" जैसे घिसे ढांचे हटे; नए ढांचे हर बार अलग
+    val SHAPES = listOf("सीधी घटना, हर दृश्य में नया झटका", "पीछे मुड़कर देखती कहानी (अंत के एक दृश्य से शुरू, फिर पूरी बात)",
+        "एक ही रात की कहानी", "चिट्ठी या फ़ोन पर टिकी कहानी", "दो लोगों की सिर्फ़ बातचीत", NO_VILLAIN,
+        "बच्चे की नज़र से कहानी", "दो अलग राहें जो बीच में आकर टकराती हैं", "उल्टी गिनती - तय दिन तक सब ठीक करना है")
+    /** कहानी की जड़ - असली गाँव-कस्बे की समस्या, हर बार नई */
+    val PROBLEMS = listOf("कर्ज़ और साहूकार", "खेत का बँटवारा", "बाढ़ या सूखे में उजड़ी फसल", "परदेस कमाने गए बेटे का इंतज़ार",
+        "बूढ़े माँ-बाप को अकेला छोड़ जाना", "दहेज़", "बेटी की पढ़ाई", "इलाज के पैसे की कमी", "झूठा मुकदमा", "पंचायत का अन्याय",
+        "मज़दूरी का पैसा न मिलना", "ज़मीन पर कब्ज़ा")
+    val ENDINGS = listOf("दुखद", "मिला-जुला (कड़वा-मीठा)", "खुला अंत", "सुखद")
     val HOOKS = listOf("चौंकाने वाली एक लाइन का डायलॉग", "रात का कोई रहस्यमय दृश्य", "रोते हुए किरदार की पुकार", "झगड़े के बीच से शुरुआत",
         "किसी चिट्ठी / फ़ोन कॉल / खबर से शुरुआत", "किसी के ग़ायब होने से शुरुआत")
 
-    data class Pick(val setting: String, val villain: String, val shape: String, val hook: String)
+    data class Pick(val setting: String, val villain: String, val shape: String, val hook: String, val problem: String = "", val ending: String = "")
 
-    data class Past(val title: String, val topic: String, val names: List<String>, val villain: String, val shape: String, val setting: String, val at: Long)
+    data class Past(val title: String, val topic: String, val names: List<String>, val villain: String, val shape: String, val setting: String, val at: Long,
+                    val problem: String = "", val ending: String = "")
 
     /** पिछली कहानियों में कम से कम इस्तेमाल हुआ, फिर बेतरतीब (seed) */
     fun pick(history: List<Past>, seed: Long): Pick {
@@ -60,7 +69,8 @@ object StoryCraft {
             return left[r.nextInt(left.size)]
         }
         return Pick(fresh(SETTINGS, history.map { it.setting }), fresh(VILLAINS, history.map { it.villain }),
-            fresh(SHAPES, history.map { it.shape }), fresh(HOOKS, emptyList()))
+            fresh(SHAPES, history.map { it.shape }), fresh(HOOKS, emptyList()),
+            fresh(PROBLEMS, history.map { it.problem }.filter { it.isNotBlank() }), fresh(ENDINGS, history.map { it.ending }.filter { it.isNotBlank() }))
     }
 
     /** कहानी के किरदार (डायलॉग के लेबल "रामू (रोते हुए):" से) */
@@ -70,14 +80,15 @@ object StoryCraft {
         .entries.sortedByDescending { it.value }.map { it.key }.take(10)
 
     private val LABEL = Regex("""^([^\s:()"“]{2,20}(?:\s[^\s:()"“]{2,20})?)\s*(?:\([^)]{0,40}\))?\s*[:：]""")
-    private val NOT_NAMES = setOf("शीर्षक", "title", "नरेशन", "narrator", "कथावाचक", "नोट")
+    private val NOT_NAMES = setOf("शीर्षक", "title", "नरेशन", "narrator", "कथावाचक", "नोट", "नैरेशन", "सूत्रधार", "पात्र-परिचय", "पात्र")
 
     /** डायलॉग का हिस्सा (% अक्षर) - लेबल वाली लाइनें या उद्धरण चिह्न */
     fun dialogueShare(text: String): Int {
         val ls = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val all = ls.sumOf { it.length }
         if (all == 0) return 0
-        val dia = ls.filter { LABEL.containsMatchIn(it) || it.startsWith("\"") || it.startsWith("“") }.sumOf { it.length }
+        // 2 दिसंबर 2026: "नरेशन:" लेबल वाली लाइन डायलॉग नहीं; "(रेल की सीटी)" जैसे संकेत नरेशन में गिने
+        val dia = ls.filter { !isNarration(it) && !isCue(it) && (LABEL.containsMatchIn(it) || it.startsWith("\"") || it.startsWith("“")) }.sumOf { it.length }
         return dia * 100 / all
     }
 
@@ -96,7 +107,10 @@ object StoryCraft {
     fun firstExtra(chars: Int?, pick: Pick, history: List<Past>): String = buildString {
         if (chars != null) append("\nCHARACTERS: use exactly $chars named characters (plus the narrator). Every one of them must matter to the plot.")
         append("\nTHIS STORY'S OWN SHAPE (picked so it differs from earlier stories - follow it unless the user's topic clearly says otherwise):")
-        append("\n- जगह: ${pick.setting}\n- विलेन: ${pick.villain}\n- बनावट: ${pick.shape}\n- शुरुआत: ${pick.hook}")
+        append("\n- जगह: ${pick.setting}\n- विलेन: " + (if (pick.shape == NO_VILLAIN) "कोई नहीं - टकराव हालात/रिश्तों से" else pick.villain) +
+            "\n- बनावट (ढांचा): ${pick.shape}\n- शुरुआत: ${pick.hook}")
+        if (pick.problem.isNotBlank()) append("\n- कहानी की जड़ (असली समस्या; विषय/प्रकार कुछ और कहे तो वही): ${pick.problem}")
+        if (pick.ending.isNotBlank()) append("\n- अंत का रंग: ${pick.ending}")
         val recent = history.takeLast(12)
         if (recent.isNotEmpty()) {
             append("\nEARLIER STORIES (already written - the new story must be COMPLETELY different: new plot, new conflict, new twist, new villain, NO reused character names):")
@@ -136,7 +150,8 @@ object StoryCraft {
 
     /** AI जैसे लगने वाले घिसे वाक्यांश */
     val CLICHES = listOf("एक बार की बात है", "बहुत समय पहले की बात", "दिल को छू लेने वाला", "दिल को छू लेने वाली", "इस कहानी से हमें यह सीख मिलती है",
-        "आँखों से आँसुओं की धारा", "उसकी आँखों में चमक आ गई", "मानो समय थम गया", "यह सुनकर सब हैरान रह गए")
+        "आँखों से आँसुओं की धारा", "उसकी आँखों में चमक आ गई", "मानो समय थम गया", "यह सुनकर सब हैरान रह गए",
+        "एक गाँव में रहता था", "सबक यह है", "सीख यह है")
 
     fun cliches(text: String): List<String> = CLICHES.filter { text.contains(it) }
 
@@ -161,14 +176,78 @@ REFERENCE STORY (only if the user gives one): take ONLY its genre, mood, kind of
 NEVER THE SAME PATTERN: do not reuse the usual template (poor hero - rich villain - sudden help - happy end). Change the conflict, the setting, the structure, who the hero is (child, woman, elder, young man...), and the kind of ending each time.
 """.trim()
 
-    fun system(base: String): String = base + "\n" + RULES
+    /** 2 दिसंबर 2026 (मालिक की पूरी पटकथा-नियमावली) - सबसे ऊपर मान्य; ऊपर वाले नियम (मोरल लाइन, हर बार विलेन) इससे बदलते हैं */
+    val SCRIPT_RULES = """
+10. Owner's SCRIPT-WRITER rules (2 December 2026) - these OVERRIDE everything above (rules 1-9) wherever they differ
+You are a seasoned Hindi script writer (पटकथा लेखक) who has seen village life from very close. The story must feel fully human-written, hit the heart and bring tears. Nowhere should it feel machine-written.
+WRITING ORDER AND LABELS:
+- Part 1 only: after the title line, write the line "पात्र-परिचय:" and then one line per character: "- नाम (उम्र, रिश्ता): एक पंक्ति में स्वभाव". Then a line with only "---". Then the story.
+- Narration lines start with the label "नरेशन:" (e.g. "नरेशन: रात को आँगन में चूल्हा बुझ चुका था।").
+- Dialogue lines: name, the way of speaking in brackets, then the line: "रामू (दबी आवाज़ में): ...".
+- Sound cues on their own line in brackets: "(दूर रेल की सीटी)", "(दरवाज़े की चरमराहट)".
+- 80% dialogue, 20% narration. Narration is short and tells only what dialogue cannot show: place, weather, sound, hand movements, silence.
+HOOK: the very first line of the story is an event, question or sentence that makes the listener stop. No introduction, no "एक गाँव में रहता था..." - start in the middle of the event. The hook must not rest on a false scare; it must truly pay off later. Within the first 20 seconds the listener must feel attached to a character or hold an unanswered question.
+ROOT - REAL PROBLEMS: the centre is a problem that really happens in villages, small towns or poor city bastis and that the listener has seen or suffered (loan and moneylender, land partition, crops ruined by flood or drought, waiting for the son working far away, old parents left alone, dowry, a daughter's education, no money for treatment, false court cases, panchayat injustice, unpaid wages, land grabbing). A new problem every time. If the title/type is mysterious, magical or horror, the story is of that kind - but its root is still a real human pain. If the story is social, NEVER solve it with magic or miracle; the solution comes from the characters' own decisions.
+LANGUAGE: base is pure simple Hindi with only a light sweetness of eastern (UP / Bihar / Jharkhand) village speech - never full Bhojpuri or Maithili. Words and turns like "का हुआ", "अरे बाबू", "बबुआ", "बिटिया", "ई", "ऊ", "हम", "कहाँ जा रहे हो रे", "चलो न", "जाने दो", "बड़का", "छोटका", "माई", "बाबूजी", "दुआर", "खेत-खलिहान", "आँगन", "चूल्हा", "अहरा", "हल-बैल", "महाजन", "मुखिया जी", "पंचायत" (use "आप", not "रउआ"). Things of home, field, chulha, courtyard, fair and festival, so a villager says "ये तो मेरे घर की बात है". No hard or bookish words. NOT A SINGLE ENGLISH WORD in the story.
+Dialogue is short; people interrupt, leave things half-said, fall silent - write that ("वो... नहीं रे, कुछ नहीं।"). Each character speaks differently: the old man slow and measured, the young one sharp, the woman tired and patient, the moneylender sweet and cunning. No character announces his own intention or crime - everything shows through actions and talk.
+REAL EMOTION: build it with small concrete things, not screaming - an old money order sent by the son, cold roti made by mother, an unfinished letter, a broken chappal, an empty charpai, dry soil of the field. First make the listener love the character (habits, laugh, small things), only then the pain. In the heaviest moment the character goes silent or speaks very slow, short lines; keep "हे भगवान", wailing and fake lament to the minimum. At least one line must hit the heart directly with no explanation after it. The emotion must work whether only heard or only seen.
+STRUCTURE DIFFERENT EVERY TIME (most important): the story grows fully out of the title and type. Use the structure, ending type, setting, profession, relations, names and number of characters given in THIS STORY'S OWN SHAPE (or another fresh one) - never like earlier stories. Avoid these worn templates: "a cheat traps someone and later gets paid back", "the suspected one is innocent and the real culprit is one's own", "the police solve everything at the end", "the bad get punished and the good rewarded". In the first two scenes the listener must not guess what comes next. One twist he could not think of - but looking back, the clues were already there.
+NO SPOKEN MORAL (replaces the moral line of rules 4 and 9): never write a moral line, sermon or "सबक यह है" - not in narration, not from any character. The lesson is felt by itself from an event, decision or small act. The story ends on an image or a sound, not on talk.
+FIRM LOGIC: every event has a clear reason; every doubt raised is answered. No secret opens in one long speech - the truth comes out in many small pieces from several characters. Nothing is solved by coincidence - only by a character's own decision. No police, doctor or officer arrives at the end and fixes everything.
+VILLAIN (replaces rule 9 VILLAIN): only if the story needs one; a story with no villain is allowed when the shape says so.
+CHECK SILENTLY BEFORE GIVING EACH PART (do not print the check): first line worth stopping for? character list on top (part 1) and labels correct? real village problem and light eastern flavour? structure unlike earlier stories? any moral spoken - remove it. heaviest moment built from silence or a small thing? any secret opened in one speech or event by coincidence - fix it. any spelling mistake - fix it. any English word - replace it.
+""".trim()
+
+    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES
+
+    // ------------------------------------------------------------------ 2 दिसंबर 2026: पात्र-परिचय, नरेशन/आवाज़-संकेत, कहानी का प्रकार
+    /** कहानी का प्रकार (स्क्रीन पर चुनें; खाली = शीर्षक/विषय से AI खुद समझे) */
+    val GENRES = listOf("सामाजिक", "पारिवारिक", "रहस्यमय", "जादुई", "डरावनी")
+
+    fun genreExtra(genre: String): String {
+        val g = genre.trim()
+        return if (g.isBlank()) "\nकहानी का प्रकार: नहीं बताया - शीर्षक/विषय से खुद समझो।"
+        else "\nकहानी का प्रकार: $g" + (if (g == "सामाजिक" || g == "पारिवारिक") " (जादू/चमत्कार से हल नहीं - पात्रों के अपने फ़ैसले से)" else " (इसी तरह की कहानी, पर जड़ में असली इंसानी दुख)")
+    }
+
+    /** पहले भाग के लिए: पात्र-परिचय सबसे ऊपर, फिर --- फिर कहानी */
+    const val INTRO_EXTRA = "\nPart 1 layout: title line, then \"पात्र-परिचय:\" with one line per character \"- नाम (उम्र, रिश्ता): स्वभाव\", then a line \"---\", then the story (hook in the very first line). Narration lines start with \"नरेशन:\"; sound cues on their own line in brackets. No moral line anywhere."
+
+    private val CAST_HEAD = Regex("""^\s*[-*•]?\s*(पात्र[\s-]*परिचय|पात्र|किरदार)\s*[:：]?\s*$""")
+    private val SEP = Regex("""^\s*(-{3,}|—{2,}|_{3,}|\*{3,})\s*$""")
+    private val NARR = Regex("""^\s*(नरेशन|नैरेशन|कथावाचक|सूत्रधार)\s*(\([^)]{0,40}\))?\s*[:：]\s*""")
+    private val CUE = Regex("""^\s*[(\[][^()\[\]]{1,80}[)\]]\s*$""")
+
+    /** पहले भाग (शीर्षक हटने के बाद) से पात्र-परिचय अलग: (परिचय, बाकी कहानी). परिचय न हो = ("", वैसा ही) */
+    fun splitCast(text: String): Pair<String, String> {
+        val ls = text.lines()
+        val i = ls.indexOfFirst { it.isNotBlank() }
+        if (i < 0 || !CAST_HEAD.matches(ls[i])) return "" to text
+        val sep = ls.indexOfFirst { SEP.matches(it) }.takeIf { it > i }
+        val end = sep ?: run {
+            // --- न हो: परिचय की "- नाम (...)..." लाइनें जहाँ ख़त्म हों
+            var j = i + 1
+            while (j < ls.size && (ls[j].isBlank() || ls[j].trimStart().startsWith("-") || ls[j].trimStart().startsWith("•"))) j++
+            j
+        }
+        val cast = ls.subList(i + 1, end).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+        val rest = ls.drop(if (sep != null) end + 1 else end).joinToString("\n").trim()
+        if (cast.isBlank() || rest.isBlank()) return "" to text
+        return cast to rest
+    }
+
+    fun isNarration(line: String) = NARR.containsMatchIn(line)
+    fun isCue(line: String) = CUE.matches(line)
+    /** "नरेशन: ..." -> "..." */
+    fun stripNarr(line: String) = line.replace(NARR, "")
 
     // ------------------------------------------------------------------ पिछली कहानियाँ (JSON, prefs में)
     fun add(all: List<Past>, p: Past): List<Past> = (all.filterNot { it.title == p.title && it.at == p.at } + p).takeLast(HISTORY_MAX)
 
     fun json(all: List<Past>): String = JSONArray().apply {
         all.forEach { p ->
-            put(JSONObject().put("t", p.title).put("o", p.topic).put("n", JSONArray(p.names)).put("v", p.villain).put("s", p.shape).put("g", p.setting).put("a", p.at))
+            put(JSONObject().put("t", p.title).put("o", p.topic).put("n", JSONArray(p.names)).put("v", p.villain).put("s", p.shape).put("g", p.setting).put("a", p.at)
+                .put("p", p.problem).put("e", p.ending))
         }
     }.toString()
 
@@ -177,7 +256,8 @@ NEVER THE SAME PATTERN: do not reuse the usual template (poor hero - rich villai
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val n = o.optJSONArray("n")
-            Past(o.optString("t"), o.optString("o"), (0 until (n?.length() ?: 0)).map { n!!.optString(it) }, o.optString("v"), o.optString("s"), o.optString("g"), o.optLong("a"))
+            Past(o.optString("t"), o.optString("o"), (0 until (n?.length() ?: 0)).map { n!!.optString(it) }, o.optString("v"), o.optString("s"), o.optString("g"), o.optLong("a"),
+                o.optString("p"), o.optString("e"))
         }
     } catch (_: Exception) { emptyList() }
 }

@@ -40,7 +40,8 @@ object StoryPlan {
     fun request(topic: String, minutes: Int, part: Int, total: Int, extra: String = ""): String {
         val per = perPart(minutes, total)
         val stage = when {
-            part == total -> "This is the LAST part: bring the climax and a satisfying, heartfelt ending, then one short powerful moral line. The story must be fully complete at the end of this part."
+            // 2 दिसंबर 2026 (मालिक: "आख़िर में नैतिक पंक्ति/उपदेश बिल्कुल नहीं; सीख घटना से, अंत किसी तस्वीर या आवाज़ पर")
+            part == total -> "This is the LAST part: bring the climax and a satisfying, heartfelt ending. NO spoken moral line or sermon - the moral must be felt from an event, decision or small act; end on an image or a sound. The story must be fully complete at the end of this part."
             part == total - 1 -> "Build strongly towards the climax, but do NOT end the story yet."
             else -> "Keep the story moving with steady suspense. Do NOT end the story yet."
         }
@@ -263,6 +264,9 @@ object StorySession {
     var reference = ""
     /** पहले भाग की माँग में जुड़ी बात (किरदार + इस कहानी की अलग बनावट + पिछली कहानियाँ) - हर भाग में वही */
     var firstExtra = ""
+    /** 2 दिसंबर 2026: कहानी का प्रकार ("" = शीर्षक/विषय से AI समझे) और सबसे ऊपर का पात्र-परिचय */
+    var genre = ""
+    var cast = ""
     private var pick: StoryCraft.Pick? = null
     private var remembered = false
     var total = 0
@@ -282,12 +286,12 @@ object StorySession {
     private fun notifyUi() = listener?.invoke()
 
     /** Nayi kahani: pichhli saaf, bhaag 1 se */
-    fun start(c: Context, topic: String, minutes: Int, chars: Int? = null, reference: String = "") {
+    fun start(c: Context, topic: String, minutes: Int, chars: Int? = null, reference: String = "", genre: String = "") {
         if (busy) return
-        this.topic = topic.trim(); this.minutes = minutes; this.chars = chars; this.reference = reference.trim()
+        this.topic = topic.trim(); this.minutes = minutes; this.chars = chars; this.reference = reference.trim(); this.genre = genre.trim(); cast = ""
         // 2 दिसंबर 2026 (मालिक: "हर कहानी अलग, एक ही ढर्रे पर नहीं"): जगह/विलेन/बनावट/शुरुआत code से, पिछली कहानियों से अलग
         val past = history(c)
-        pick = StoryCraft.pick(past, System.nanoTime()).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.refExtra(this.reference) }
+        pick = StoryCraft.pick(past, System.nanoTime()).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.genreExtra(this.genre) + StoryCraft.INTRO_EXTRA + StoryCraft.refExtra(this.reference) }
         remembered = false
         total = StoryPlan.parts(minutes); title = ""; parts.clear(); error = null; stopped = false
         resume(c)
@@ -347,7 +351,7 @@ object StorySession {
         remembered = true
         val p = pick
         val past = StoryCraft.Past(title.ifBlank { topic.take(40) }, topic.take(120), StoryCraft.names(parts.joinToString("\n")),
-            p?.villain.orEmpty(), p?.shape.orEmpty(), p?.setting.orEmpty(), System.currentTimeMillis())
+            p?.villain.orEmpty(), p?.shape.orEmpty(), p?.setting.orEmpty(), System.currentTimeMillis(), p?.problem.orEmpty(), p?.ending.orEmpty())
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(HIST, StoryCraft.json(StoryCraft.add(history(c), past))).apply()
     }
 
@@ -356,13 +360,15 @@ object StorySession {
         val msgs = mutableListOf<Pair<String, String>>()
         parts.forEachIndexed { i, p ->
             msgs.add("user" to StoryPlan.request(topic, minutes, i + 1, total, if (i == 0) firstExtra else ""))
-            msgs.add("model" to (if (i == 0 && title.isNotBlank()) "शीर्षक: $title\n\n$p" else p))
+            msgs.add("model" to (if (i == 0) (if (title.isNotBlank()) "शीर्षक: $title\n\n" else "") + (if (cast.isNotBlank()) "पात्र-परिचय:\n$cast\n---\n" else "") + p else p))
         }
         // 2 दिसंबर 2026: पिछले भाग में डायलॉग कम/ज़्यादा = इसी माँग में सुधार (अलग AI कॉल नहीं)
         msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra else StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty())))
         val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs)
         var t = StoryPlan.clean(out.text)
         if (n == 1) { val (tt, rest) = StoryPlan.splitTitle(t); if (tt.isNotBlank()) { title = tt; t = rest } }
+        // 2 दिसंबर 2026: सबसे ऊपर का पात्र-परिचय अलग (स्क्रीन पर ऊपर दिखे, आवाज़ में न पढ़ा जाए)
+        if (n == 1) { val (cs, rest) = StoryCraft.splitCast(t); if (cs.isNotBlank()) { cast = cs; t = rest } }
         // 2 दिसंबर 2026 (मालिक: "रेफरेंस से मैच न करे, YouTube पर कॉपीराइट का झंझट नहीं"): इस भाग ने रेफरेंस की लाइनें उठाईं = एक बार नए शब्दों में
         val same = StoryCraft.copied(reference, t)
         if (same.size >= 2) {
@@ -370,7 +376,7 @@ object StorySession {
             val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
                 "These lines are copied from the reference story: " + same.take(6).joinToString("; ") { "\"$it\"" } +
                 ". Rewrite this SAME part completely in your own new words and new dialogue (same events of YOUR story, nothing from the reference). Only the story text."))
-            val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it } else it }
+            val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it }
             if (t2.isNotBlank() && StoryCraft.copied(reference, t2).size < same.size) t = t2
         }
         return StoryPlan.trimToSentence(t)
@@ -378,6 +384,7 @@ object StorySession {
 
     fun fullText(): String = buildString {
         if (title.isNotBlank()) append(title).append("\n\n")
+        if (cast.isNotBlank()) append("पात्र-परिचय:\n").append(cast).append("\n\n")
         parts.forEachIndexed { i, p -> if (i > 0) append("\n\n"); append(p) }
     }
 }
