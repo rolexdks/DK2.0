@@ -98,6 +98,8 @@ class StoryWriterActivity : AppCompatActivity() {
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((12 * dp).toInt(), 0, 0, 0) }
         titles.addView(TextView(this).apply { text = "स्टोरी राइटर एजेंट"; textSize = 20f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
         sub = TextView(this).apply { textSize = 12f; setTextColor(0x99FFFFFF.toInt()); maxLines = 2 }
+        // 2 दिसंबर 2026 (मालिक: "ऊपर मॉडल चुनने का ऑप्शन"): मॉडल वाली लाइन दबाओ = ताज़ा सूची से चुनो
+        sub.setOnClickListener { pickModel() }
         titles.addView(sub)
         top.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(top)
@@ -264,7 +266,8 @@ class StoryWriterActivity : AppCompatActivity() {
 
     private fun render() {
         val s = StorySession
-        sub.text = StoryAi.fromPrefs(this)?.let { "सिर्फ़ text • ${it.label}" } ?: "AI key नहीं — सेटिंग्स → AI दिमाग"
+        sub.text = StoryAi.fromPrefs(this)?.let { "सिर्फ़ text • ${it.label}" + (if (StoryAi.picked(this) == null) " (अपने-आप)" else "") + "  ▾ मॉडल बदलें" }
+            ?: "AI key नहीं — सेटिंग्स → AI दिमाग"
         btnWrite.text = if (s.busy) "रोकें" else "कहानी लिखो"
         // v3.5+: DK लाइव से शुरू हुई कहानी - स्क्रीन पहले से खुली हो तब भी विषय और लंबाई वही दिखे
         if (s.busy) {
@@ -410,6 +413,29 @@ class StoryWriterActivity : AppCompatActivity() {
                 val out = withContext(Dispatchers.IO) { com.dk.assistant.dkai.DkaiCastTts.shareable(f, java.io.File(StoryVoice.dir(this@StoryWriterActivity), "share")) }
                 com.dk.assistant.dkai.DkaiCastTts.share(this@StoryWriterActivity, out, StorySession.title.ifBlank { "कहानी" } + " - भाग ${i + 1}")
             } catch (e: Exception) { toast("शेयर नहीं हुआ: ${e.message?.take(80)}") }
+        }
+    }
+
+    /** ताज़ा मॉडल सूची (हर कंपनी जिसकी key है; बंद हुए हटे, नए आए, सिर्फ़ फ्री) -> कहानी का मॉडल */
+    private fun pickModel() {
+        if (StorySession.busy) { toast("कहानी लिखते समय मॉडल नहीं बदलता — पहले रोकें"); return }
+        toast("मॉडल की ताज़ा सूची ला रहा हूँ…")
+        lifecycleScope.launch {
+            try { com.dk.assistant.dkai.DkaiModelList.refreshCatalog(this@StoryWriterActivity) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { DKLog.d("कहानी: मॉडल सूची ${e.message?.take(60)}") }
+            val groups = com.dk.assistant.dkai.DkaiModelList.groups(this@StoryWriterActivity)
+            val rows = groups.flatMap { g -> g.entries.filter { !it.supportsVoice }.map { e -> StoryModels.label(e, g.title) to StoryModels.Pick(e.provider, e.model) } }
+            if (rows.isEmpty()) { toast("कोई मॉडल नहीं मिला — सेटिंग्स → AI दिमाग में key डालें"); return@launch }
+            val now = StoryAi.picked(this@StoryWriterActivity)
+            val names = listOf("अपने-आप — सबसे नया फ्री मॉडल" + if (now == null) "  ✓" else "") +
+                rows.map { (l, p) -> l + if (p == now) "  ✓" else "" }
+            UiDialog(this@StoryWriterActivity).setTitle("कहानी किस मॉडल से लिखूँ?")
+                .setItems(names.toTypedArray()) { _, i ->
+                    val p = if (i == 0) null else rows[i - 1].second
+                    StoryAi.pick(this@StoryWriterActivity, p)
+                    toast(if (p == null) "✓ अपने-आप: सबसे नया फ्री मॉडल" else "✓ कहानी: ${p.model} (न चले तो अपने-आप अगला)")
+                    render()
+                }.setNegativeButton("रद्द", null).show()
         }
     }
 
