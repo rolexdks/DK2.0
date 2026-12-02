@@ -160,7 +160,7 @@ object GroundView {
                 setBackgroundColor(0)
                 settings.javaScriptEnabled = false
                 isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
-                webViewClient = object : android.webkit.WebViewClient() {
+                webViewClient = object : SafeWebClient() {
                     override fun shouldOverrideUrlLoading(v: android.webkit.WebView, r: android.webkit.WebResourceRequest): Boolean {
                         SourcesView.open(c, r.url.toString()); return true
                     }

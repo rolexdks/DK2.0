@@ -15,7 +15,24 @@ class KeepAliveService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        LifeLog.add("Service KeepAlive onCreate")
+    }
+
+    /** 2 दिसंबर 2026: ऐप recents से हटाया - बाद में पता चले कि सर्विस क्यों रुकी */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        LifeLog.add("Service KeepAlive onTaskRemoved (ऐप recents से हटाया)")
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        LifeLog.add("Service KeepAlive onDestroy")
+        super.onDestroy()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        LifeLog.add("Service KeepAlive onStartCommand (id=$startId)")
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             nm.createNotificationChannel(

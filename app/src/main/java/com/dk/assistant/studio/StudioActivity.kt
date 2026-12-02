@@ -15,7 +15,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -152,7 +151,9 @@ class StudioActivity : AppCompatActivity() {
         settings.cacheMode = WebSettings.LOAD_NO_CACHE           // हर बदलाव तुरंत दिखे
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        webViewClient = object : WebViewClient() {
+        webViewClient = object : com.dk.assistant.SafeWebClient() {
+            // 2 दिसंबर 2026: preview का WebView renderer मरे तो पूरा ऐप न मरे
+            override fun gone(why: String) { addError("preview का WebView बंद हो गया ($why) — दोबारा चलाएँ") }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (request.url.host != HOST) return null
                 // preview में service worker नहीं (पुरानी फ़ाइलें cache न करे - हर बदलाव तुरंत दिखे). Chrome / Wi-Fi लिंक पर असली PWA

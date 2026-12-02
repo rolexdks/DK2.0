@@ -21,7 +21,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -196,7 +195,9 @@ class ForgeActivity : AppCompatActivity() {
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             isVerticalScrollBarEnabled = false; isHorizontalScrollBarEnabled = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            webViewClient = object : WebViewClient() {
+            webViewClient = object : com.dk.assistant.SafeWebClient() {
+                // 2 दिसंबर 2026: 3D scene का WebView renderer मरे तो पूरा ऐप न मरे - सिर्फ़ fallback दिखे
+                override fun gone(why: String) { ui.post { onSceneFailed() } }
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     if (request.url.host != ASSET_HOST) return WebResourceResponse("text/plain", "utf-8", null)  // scene से कोई network नहीं
                     return loader.shouldInterceptRequest(request.url)
@@ -257,7 +258,11 @@ class ForgeActivity : AppCompatActivity() {
         settings.useWideViewPort = true; settings.loadWithOverviewMode = true
         contentDescription = UiLang.s("बनी हुई वेबसाइट")
         // कोई JavascriptInterface नहीं - बनी वेबसाइट ऐप से बात नहीं कर सकती
-        webViewClient = object : WebViewClient() {
+        webViewClient = object : com.dk.assistant.SafeWebClient() {
+            // 2 दिसंबर 2026: बनी वेबसाइट का WebView renderer मरे तो ऐप बंद न हो - साफ़ संदेश
+            override fun gone(why: String) {
+                Toast.makeText(this@ForgeActivity, "वेबसाइट दिखाने वाला हिस्सा बंद हो गया ($why) — फिर से खोलें", Toast.LENGTH_LONG).show()
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
                 if (u.host == "localhost") return false               // पेज के अंदर के #anchor

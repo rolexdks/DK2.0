@@ -10,7 +10,6 @@ import android.graphics.Color
 import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import com.dk.assistant.agent.master.BrowserRules
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -167,7 +166,9 @@ return JSON.stringify(out);})()"""
         w.settings.userAgentString = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36"
         w.setBackgroundColor(Color.WHITE)
         w.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        w.webViewClient = object : WebViewClient() {
+        w.webViewClient = object : SafeWebClient() {
+            // 2 दिसंबर 2026: browser का renderer मरा = वह WebView हटाओ, अगली बार नया बने; ऐप बंद न हो
+            override fun gone(why: String) { web = null; loaded?.complete(Unit); DKLog.d("ब्राउज़र WebView बंद ($why) - ऐप चालू") }
             override fun onPageFinished(v: WebView?, url: String?) { loaded?.complete(Unit) }
             override fun shouldOverrideUrlLoading(v: WebView?, r: WebResourceRequest?): Boolean {
                 val s = r?.url?.scheme.orEmpty()
@@ -315,7 +316,7 @@ return JSON.stringify(out);})()"""
             v.setLayerType(View.LAYER_TYPE_SOFTWARE, null); v.setBackgroundColor(Color.WHITE)
             v.settings.useWideViewPort = false; v.settings.loadWithOverviewMode = false
             val d = CompletableDeferred<Unit>()
-            v.webViewClient = object : WebViewClient() { override fun onPageFinished(x: WebView?, u: String?) { d.complete(Unit) } }
+            v.webViewClient = object : SafeWebClient() { override fun onPageFinished(x: WebView?, u: String?) { d.complete(Unit) } }
             v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             v.layout(0, 0, w, h)
             v.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)

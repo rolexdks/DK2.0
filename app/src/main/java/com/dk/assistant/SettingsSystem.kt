@@ -443,6 +443,29 @@ internal fun SettingsActivity.secAccess() {
             button("शेयर करें") { CrashUi.share(this, DKApp.crashHistory(this).ifBlank { crash }) })
         hint(box, "DK खुद कुछ नहीं भेजता। \"रिपोर्ट भेजें\" = GitHub पर नया issue खुलेगा (key / token / नंबर / OTP छिपाकर) — पढ़कर आप खुद Submit करें।")
     }
+    // 2 दिसंबर 2026: Android का अपना रिकॉर्ड - बंद होने की असली वजह (exitProcess/killProcess भी यहीं पकड़ में आता है)
+    val exits = CrashInfo.recent(this)
+    if (exits.isNotBlank()) card("ऐप पिछली बार क्यों बंद हुआ (Android का रिकॉर्ड)", "सिस्टम, मेमोरी, ANR, crash या खुद बंद") { box ->
+        box.addView(TextView(this).apply {
+            text = exits; textSize = 11f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
+        })
+        row(box, button("कॉपी करें") {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("DK exit", exits)); toast("कॉपी हो गया — मुझे भेज दें")
+        })
+        hint(box, "यह Android 11+ का अपना रिकॉर्ड है। \"ऐप ने खुद बंद किया\" दिखे तो मतलब कोड में exitProcess/killProcess चला है; \"मेमोरी कम\" दिखे तो फ़ोन ने मारा।")
+    }
+    // 2 दिसंबर 2026: किस स्क्रीन/सर्विस ने किस क्रम में खुला-बंद हुआ (lifecycle_log.txt)
+    val life = LifeLog.read(this)
+    if (life.isNotBlank()) card("ऐप खुलने-बंद होने का क्रम", "आख़िरी स्क्रीन और सर्विस की घटनाएँ") { box ->
+        box.addView(TextView(this).apply {
+            text = life.takeLast(1800); textSize = 10f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
+        })
+        row(box, button("कॉपी करें") {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("DK lifecycle", life)); toast("कॉपी हो गया — मुझे भेज दें")
+        }, button("साफ़ करें") { LifeLog.clear(this); toast("साफ़ कर दिया") })
+    }
     card("क्रैश रिपोर्ट", "आपकी मर्ज़ी से — शुरू से बंद") { box ->
         val sw = switch(box, "DK बंद हो जाए तो अगली बार खुलते समय पूछो कि रिपोर्ट भेजूँ", Prefs.crashAsk(this))
         sw.setOnCheckedChangeListener { _, on -> Prefs.setCrashAsk(this, on) }
