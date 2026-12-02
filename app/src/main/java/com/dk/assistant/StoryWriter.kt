@@ -27,15 +27,20 @@ object StoryPlan {
     val LENGTHS = listOf(10, 15, 20, 25, 30)
 
     fun words(minutes: Int) = minutes * WORDS_PER_MIN
-    fun parts(minutes: Int) = ceil(words(minutes).toDouble() / WORDS_PER_PART).toInt().coerceAtLeast(2)
+    // 2 दिसंबर 2026 (मालिक: "कस्टम 1-2 मिनट भी"): एक भाग जितनी छोटी कहानी = 1 भाग; बाकी पहले जैसा (कम से कम 2)
+    fun parts(minutes: Int) = if (words(minutes) <= WORDS_PER_PART) 1 else ceil(words(minutes).toDouble() / WORDS_PER_PART).toInt().coerceAtLeast(2)
+
+    /** हर भाग के शब्द: छोटी (कस्टम) कहानी पर पूरे 450 नहीं, उतने ही जितनी लंबाई; बाकी पहले जैसा 450 */
+    fun perPart(minutes: Int, total: Int): Int =
+        if (total * WORDS_PER_PART > words(minutes) * 3 / 2) ceil(words(minutes).toDouble() / total.coerceAtLeast(1)).toInt() else WORDS_PER_PART
     /** 10 min: 1 twist, 20 min: 2, 30 min: 3 (system prompt ke hisaab se) */
     fun twists(minutes: Int) = when { minutes <= 14 -> 1; minutes <= 24 -> 2; else -> 3 }
 
     /** Is bhaag ki request (user turn). part = 1..total */
-    fun request(topic: String, minutes: Int, part: Int, total: Int): String {
-        val per = WORDS_PER_PART
+    fun request(topic: String, minutes: Int, part: Int, total: Int, extra: String = ""): String {
+        val per = perPart(minutes, total)
         val stage = when {
-            part == total -> "This is the LAST part: bring the climax and a satisfying, heartfelt ending. The story must be fully complete at the end of this part."
+            part == total -> "This is the LAST part: bring the climax and a satisfying, heartfelt ending, then one short powerful moral line. The story must be fully complete at the end of this part."
             part == total - 1 -> "Build strongly towards the climax, but do NOT end the story yet."
             else -> "Keep the story moving with steady suspense. Do NOT end the story yet."
         }
@@ -46,10 +51,10 @@ object StoryPlan {
             "कहानी का विषय / निर्देश: $t\n" +
                 "कहानी की लंबाई: $minutes मिनट (लगभग ${words(minutes)} शब्द), कुल $total भाग, हर भाग लगभग $per शब्द। " +
                 "Twists: ${twists(minutes)}.\n\n" +
-                "Now write ONLY part 1 of $total. First line: the story title as \"शीर्षक: <title>\". Then start the story with a strong hook. $common"
+                "Now write ONLY part 1 of $total. First line: the story title as \"शीर्षक: <title>\". Then start the story with a strong hook. $common" + extra
         } else {
             "Now write ONLY part $part of $total. Continue exactly from where part ${part - 1} ended - same names, same facts, nothing new without setup. " +
-                "Start directly with a dialogue line. Do not repeat the title. $common"
+                "Start directly with a dialogue line. Do not repeat the title. $common" + extra
         }
     }
 
@@ -200,6 +205,14 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
 object StorySession {
     var topic = ""
     var minutes = 10
+    /** 2 दिसंबर 2026: कितने किरदार (null = AI खुद तय करे) */
+    var chars: Int? = null
+    /** 2 दिसंबर 2026: रेफरेंस कहानी (सिर्फ़ अंदाज़ के लिए; नक़ल code से जाँची जाती है) */
+    var reference = ""
+    /** पहले भाग की माँग में जुड़ी बात (किरदार + इस कहानी की अलग बनावट + पिछली कहानियाँ) - हर भाग में वही */
+    var firstExtra = ""
+    private var pick: StoryCraft.Pick? = null
+    private var remembered = false
     var total = 0
     var title = ""
     val parts = mutableListOf<String>()
@@ -215,9 +228,13 @@ object StorySession {
     private fun notifyUi() = listener?.invoke()
 
     /** Nayi kahani: pichhli saaf, bhaag 1 se */
-    fun start(c: Context, topic: String, minutes: Int) {
+    fun start(c: Context, topic: String, minutes: Int, chars: Int? = null, reference: String = "") {
         if (busy) return
-        this.topic = topic.trim(); this.minutes = minutes
+        this.topic = topic.trim(); this.minutes = minutes; this.chars = chars; this.reference = reference.trim()
+        // 2 दिसंबर 2026 (मालिक: "हर कहानी अलग, एक ही ढर्रे पर नहीं"): जगह/विलेन/बनावट/शुरुआत code से, पिछली कहानियों से अलग
+        val past = history(c)
+        pick = StoryCraft.pick(past, System.nanoTime()).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.refExtra(this.reference) }
+        remembered = false
         total = StoryPlan.parts(minutes); title = ""; parts.clear(); error = null; stopped = false
         resume(c)
     }
@@ -246,6 +263,7 @@ object StorySession {
                 error = "भाग ${parts.size + 1} नहीं लिख पाया: " + (e.message ?: e.javaClass.simpleName).take(200)
                 DKLog.d("Story गलती: ${e.javaClass.simpleName} ${e.message}")
             } finally {
+                if (done) remember(app)
                 notifyUi()
                 // v3.102: DK लाइव चल रही हो तो कहानी का सच्चा नतीजा उसे (वही बोलकर बताए)
                 LiveReport.note(LiveConnect.storyDoneNote(title, parts.size, total, if (done) null else error))
@@ -254,17 +272,44 @@ object StorySession {
         notifyUi()
     }
 
+    private const val PREFS = "dk_story"
+    private const val HIST = "history"
+
+    /** लिखी जा चुकी कहानियाँ (शीर्षक, किरदार, विलेन, बनावट) - नई कहानी इनसे अलग */
+    fun history(c: Context): List<StoryCraft.Past> =
+        StoryCraft.parse(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(HIST, null))
+
+    private fun remember(c: Context) {
+        if (remembered || parts.isEmpty()) return
+        remembered = true
+        val p = pick
+        val past = StoryCraft.Past(title.ifBlank { topic.take(40) }, topic.take(120), StoryCraft.names(parts.joinToString("\n")),
+            p?.villain.orEmpty(), p?.shape.orEmpty(), p?.setting.orEmpty(), System.currentTimeMillis())
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(HIST, StoryCraft.json(StoryCraft.add(history(c), past))).apply()
+    }
+
     /** Ek bhaag: pichhle saare bhaag context me (user request / model jawab ki jodi) */
     private fun writePart(ai: StoryAi, n: Int): String {
         val msgs = mutableListOf<Pair<String, String>>()
         parts.forEachIndexed { i, p ->
-            msgs.add("user" to StoryPlan.request(topic, minutes, i + 1, total))
+            msgs.add("user" to StoryPlan.request(topic, minutes, i + 1, total, if (i == 0) firstExtra else ""))
             msgs.add("model" to (if (i == 0 && title.isNotBlank()) "शीर्षक: $title\n\n$p" else p))
         }
-        msgs.add("user" to StoryPlan.request(topic, minutes, n, total))
-        val out = ai.write(StoryPrompt.SYSTEM, msgs)
+        // 2 दिसंबर 2026: पिछले भाग में डायलॉग कम/ज़्यादा = इसी माँग में सुधार (अलग AI कॉल नहीं)
+        msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra else StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty())))
+        val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs)
         var t = StoryPlan.clean(out.text)
         if (n == 1) { val (tt, rest) = StoryPlan.splitTitle(t); if (tt.isNotBlank()) { title = tt; t = rest } }
+        // 2 दिसंबर 2026 (मालिक: "रेफरेंस से मैच न करे, YouTube पर कॉपीराइट का झंझट नहीं"): इस भाग ने रेफरेंस की लाइनें उठाईं = एक बार नए शब्दों में
+        val same = StoryCraft.copied(reference, t)
+        if (same.size >= 2) {
+            DKLog.d("Story: भाग $n में रेफरेंस से ${same.size} टुकड़े मिले - नए शब्दों में दोबारा")
+            val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
+                "These lines are copied from the reference story: " + same.take(6).joinToString("; ") { "\"$it\"" } +
+                ". Rewrite this SAME part completely in your own new words and new dialogue (same events of YOUR story, nothing from the reference). Only the story text."))
+            val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it } else it }
+            if (t2.isNotBlank() && StoryCraft.copied(reference, t2).size < same.size) t = t2
+        }
         return StoryPlan.trimToSentence(t)
     }
 

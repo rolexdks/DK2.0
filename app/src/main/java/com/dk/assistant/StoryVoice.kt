@@ -72,16 +72,20 @@ object StoryVoice {
             .map { DkaiKit.Line("Narrator", true, it, "calm storytelling") }
 
     /** आवाज़ बनाओ (IO). [step] = (टुकड़ा, कुल). लौटाता है WAV + किरदार-सूची */
-    suspend fun render(c: Context, part: Int, lines: List<DkaiKit.Line>, step: (Int, Int) -> Unit): Pair<File, Map<String, DkaiKit.StudioVoice>> {
+    suspend fun render(c: Context, part: Int, lines: List<DkaiKit.Line>, engine: StoryCraft.Tts = StoryCraft.Tts.AUTO,
+                       step: (Int, Int) -> Unit): Pair<File, Map<String, DkaiKit.StudioVoice>> {
         sync()
+        // 2 दिसंबर 2026 (मालिक: "टॉगल - Gemini से या ऑफ़लाइन TTS से"): OFFLINE = सिर्फ़ फ़ोन वाली, GEMINI = सिर्फ़ Gemini, AUTO = पहले जैसा
+        if (engine == StoryCraft.Tts.OFFLINE && !St3Store.coreReady(c))
+            throw IllegalStateException("ऑफ़लाइन (फ़ोन वाली) आवाज़ का मुख्य मॉडल अभी डाउनलोड नहीं — सेटिंग्स → आवाज़ → \"आवाज़ें खोलें\" से डाउनलोड करें, या Gemini चुनें")
         // 20 नवंबर 2026 (मालिक): फ़ोन वाली आवाज़ (Supertonic 3) का मुख्य मॉडल फ़ोन में = कहानी उसी से (पुरुष + महिला, भाव के साथ).
         // वह न चले = पहले जैसा Gemini
-        if (St3Store.coreReady(c)) {
+        if (engine != StoryCraft.Tts.GEMINI) if (St3Store.coreReady(c)) {
             try { return renderOffline(c, part, lines, step) }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 DKLog.d("कहानी की आवाज़: फ़ोन वाली आवाज़ नहीं बनी (${e.message?.take(80)}) - Gemini से")
-                if (DkaiCastTts.keys(c).isEmpty()) throw e
+                if (engine == StoryCraft.Tts.OFFLINE || DkaiCastTts.keys(c).isEmpty()) throw e
             }
         }
         val keys = DkaiCastTts.keys(c)

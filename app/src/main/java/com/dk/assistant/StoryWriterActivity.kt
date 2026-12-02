@@ -56,6 +56,14 @@ class StoryWriterActivity : AppCompatActivity() {
     private lateinit var partsBox: LinearLayout
     private lateinit var actions: LinearLayout
     private var minutes = 10
+    // 2 दिसंबर 2026 (मालिक: "कस्टम मिनट / किरदार, रेफरेंस कहानी, आवाज़ Gemini या ऑफ़लाइन"): कस्टम लंबाई, किरदार, रेफरेंस
+    private var customMin = false
+    private var chars: Int? = null
+    private var customChars = false
+    private lateinit var edtMinutes: EditText
+    private lateinit var charRow: LinearLayout
+    private lateinit var edtChars: EditText
+    private lateinit var edtRef: EditText
     private var shown = 0
     private val dp get() = resources.displayMetrics.density
 
@@ -72,6 +80,8 @@ class StoryWriterActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         minutes = StorySession.minutes
+        customMin = minutes !in StoryPlan.LENGTHS
+        chars = StorySession.chars; customChars = chars != null && chars !in CHAR_PILLS
         val root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.bg)) }
         root.addView(AuroraView(this), FrameLayout.LayoutParams(-1, -1))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = (14 * dp).toInt(); setPadding(p, p, p, p) }
@@ -118,10 +128,39 @@ class StoryWriterActivity : AppCompatActivity() {
         form.addView(label("कहानी कितनी लंबी हो?"))
         lengthRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         StoryPlan.LENGTHS.forEach { m ->
-            lengthRow.addView(pill("$m मिनट") { minutes = m; paintLengths() }.apply { tag = m },
+            lengthRow.addView(pill("$m मिनट") { minutes = m; customMin = false; paintLengths() }.apply { tag = m },
                 LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
         }
+        lengthRow.addView(pill("कस्टम") { customMin = true; paintLengths(); edtMinutes.requestFocus() }.apply { tag = CUSTOM },
+            LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
         form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(lengthRow) })
+        edtMinutes = numberBox("कितने मिनट? (1 से 60, जैसे 2 या 5)", if (customMin) minutes.toString() else "")
+        form.addView(edtMinutes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+        form.addView(label("कितने किरदार?"))
+        charRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        charRow.addView(pill("अपने-आप") { chars = null; customChars = false; paintChars() }.apply { tag = 0 },
+            LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        CHAR_PILLS.forEach { n ->
+            charRow.addView(pill("$n") { chars = n; customChars = false; paintChars() }.apply { tag = n },
+                LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        }
+        charRow.addView(pill("कस्टम") { customChars = true; paintChars(); edtChars.requestFocus() }.apply { tag = CUSTOM },
+            LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(charRow) })
+        edtChars = numberBox("कितने किरदार? (1 से 15)", if (customChars) chars.toString() else "")
+        form.addView(edtChars, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+        form.addView(label("रेफरेंस कहानी (चाहें तो) — इसी तरह की, पर बिल्कुल नई कहानी बनेगी, मैच नहीं करेगी"))
+        edtRef = EditText(this).apply {
+            setText(StorySession.reference)
+            hint = "यहाँ कोई कहानी चिपकाएँ — उसका अंदाज़ लिया जाएगा; नाम, डायलॉग, ट्विस्ट, क्लाइमेक्स सब नया"
+            setBackgroundResource(R.drawable.glass_input)
+            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x66FFFFFF); textSize = 14f
+            val pd = (12 * dp).toInt(); setPadding(pd + 4, pd, pd, pd)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2; maxLines = 6; gravity = Gravity.TOP or Gravity.START
+        }
+        form.addView(edtRef, LinearLayout.LayoutParams(-1, -2))
+        paintChars()
         btnWrite = Button(this).apply {
             isAllCaps = false; textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
             setBackgroundResource(R.drawable.btn_accent)
@@ -198,7 +237,7 @@ class StoryWriterActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // v3.102: DK लाइव से शुरू हुई कहानी - विषय और लंबाई भी पन्ने पर दिखे
-        if (StorySession.busy) { if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic); minutes = StorySession.minutes; paintLengths() }
+        if (StorySession.busy) { if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic); minutes = StorySession.minutes; customMin = minutes !in StoryPlan.LENGTHS; paintLengths() }
         StorySession.listener = { runOnUiThread { render() } }; render()
     }
     override fun onPause() { super.onPause(); StorySession.listener = null }
@@ -212,7 +251,10 @@ class StoryWriterActivity : AppCompatActivity() {
             toast("पहले सेटिंग्स → AI दिमाग → DK चैट में AI key डालें")
             startActivity(Intent(this, SettingsActivity::class.java).putExtra("section", "brain")); return
         }
-        val go = { shown = 0; partsBox.removeAllViews(); AgentHandoff.clear(LiveAgentRoute.Agent.STORY); s.start(this, edtTopic.text.toString(), minutes) }
+        if (customMin) minutes = StoryCraft.minutes(edtMinutes.text.toString()) ?: run { toast("मिनट 1 से 60 के बीच लिखें"); edtMinutes.requestFocus(); return }
+        if (customChars) chars = StoryCraft.chars(edtChars.text.toString()) ?: run { toast("किरदार 1 से 15 के बीच लिखें"); edtChars.requestFocus(); return }
+        val go = { shown = 0; partsBox.removeAllViews(); AgentHandoff.clear(LiveAgentRoute.Agent.STORY)
+            s.start(this, edtTopic.text.toString(), minutes, chars, edtRef.text.toString()) }
         if (s.parts.isNotEmpty()) {
             UiDialog(this).setTitle("नई कहानी लिखें?")
                 .setMessage("अभी वाली कहानी स्क्रीन से हट जाएगी। चाहिए तो पहले 'सेव करें' दबाएँ।")
@@ -227,12 +269,16 @@ class StoryWriterActivity : AppCompatActivity() {
         // v3.5+: DK लाइव से शुरू हुई कहानी - स्क्रीन पहले से खुली हो तब भी विषय और लंबाई वही दिखे
         if (s.busy) {
             if (edtTopic.text.toString() != s.topic) edtTopic.setText(s.topic)
-            if (minutes != s.minutes) { minutes = s.minutes; paintLengths() }
+            if (minutes != s.minutes) {
+                minutes = s.minutes; customMin = minutes !in StoryPlan.LENGTHS
+                if (customMin) edtMinutes.setText(minutes.toString())
+                paintLengths()
+            }
         }
         val banner = AgentHandoff.banner(LiveAgentRoute.Agent.STORY)
         liveCard.visibility = if (banner != null) View.VISIBLE else View.GONE
         if (banner != null) liveNote.text = banner + if (s.busy) "\nस्टोरी राइटर लिख रहा है ↓" else if (s.done) "\n✓ लिख दी" else ""
-        edtTopic.isEnabled = !s.busy
+        edtTopic.isEnabled = !s.busy; edtRef.isEnabled = !s.busy
         for (i in 0 until lengthRow.childCount) lengthRow.getChildAt(i).isEnabled = !s.busy
 
         // naye bhaag jodo (pehle wale waise hi rahein)
@@ -295,6 +341,16 @@ class StoryWriterActivity : AppCompatActivity() {
         val play = pill("▶ चलाएँ") { b -> togglePlay(i, b as Button) }
         val share = pill("शेयर") { shareVoice(i) }
         fun showReady(ready: Boolean) { play.visibility = if (ready) View.VISIBLE else View.GONE; share.visibility = play.visibility; make.text = if (ready) "आवाज़ फिर से बनाएँ" else "इस भाग की आवाज़ बनाएँ" }
+        // 2 दिसंबर 2026 (मालिक: "आवाज़ बनाते समय टॉगल - Gemini से या ऑफ़लाइन TTS से"): चुनाव सब भागों के लिए याद रहता है
+        val engineRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        engineRow.addView(TextView(this).apply { setText("आवाज़ किससे:"); textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()) },
+            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * dp).toInt() })
+        val enginePills = StoryCraft.Tts.values().map { e -> e to pill(e.hi) { setTts(e); refreshEngines() } }
+        enginePills.forEach { (_, b) -> engineRow.addView(b, LinearLayout.LayoutParams(-2, (34 * dp).toInt()).apply { marginEnd = (6 * dp).toInt() }) }
+        engineViews.add(enginePills)
+        paintEngine(enginePills)
+        col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(engineRow) },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (8 * dp).toInt() })
         make = pill("इस भाग की आवाज़ बनाएँ") {
             if (i in voiceBusy) return@pill
             voiceBusy.add(i); make.isEnabled = false; make.text = "किरदार बना रहा हूँ…"
@@ -302,7 +358,7 @@ class StoryWriterActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 try {
                     val lines = StoryVoice.script(this@StoryWriterActivity, text)
-                    val (_, cast) = StoryVoice.render(this@StoryWriterActivity, i, lines) { a, n -> runOnUiThread { make.text = "आवाज़ $a / $n बन रही है…" } }
+                    val (_, cast) = StoryVoice.render(this@StoryWriterActivity, i, lines, tts()) { a, n -> runOnUiThread { make.text = "आवाज़ $a / $n बन रही है…" } }
                     val tones = lines.groupBy { it.speaker }.mapValues { (_, ls) -> ls.map { it.tone }.firstOrNull { it.isNotBlank() }.orEmpty() }
                     info.text = "किरदार (${cast.size}):\n" + cast.entries.joinToString("\n") { (n, v) -> "• " + com.dk.assistant.dkai.DkaiKit.castLine(n, v, tones[n].orEmpty()) }
                     info.visibility = View.VISIBLE
@@ -357,15 +413,46 @@ class StoryWriterActivity : AppCompatActivity() {
         }
     }
 
+    private val engineViews = mutableListOf<List<Pair<StoryCraft.Tts, Button>>>()
+    private fun tts() = StoryCraft.tts(getSharedPreferences("dk_story", MODE_PRIVATE).getString("tts", null))
+    private fun setTts(e: StoryCraft.Tts) {
+        getSharedPreferences("dk_story", MODE_PRIVATE).edit().putString("tts", e.name).apply()
+        toast("कहानी की आवाज़: " + e.hi + if (e == StoryCraft.Tts.OFFLINE && !com.dk.assistant.voice.st3.St3Store.coreReady(this)) " — फ़ोन वाली आवाज़ का मॉडल पहले डाउनलोड करें (सेटिंग्स → आवाज़)" else "")
+    }
+    private fun paintEngine(ps: List<Pair<StoryCraft.Tts, Button>>) {
+        val now = tts()
+        ps.forEach { (e, b) -> val on = e == now; b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill); b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL) }
+    }
+    private fun refreshEngines() = engineViews.forEach { paintEngine(it) }
+
     override fun onDestroy() { stopPlay(); super.onDestroy() }
 
     private fun paintLengths() {
         for (i in 0 until lengthRow.childCount) {
             val b = lengthRow.getChildAt(i) as Button
-            val on = b.tag == minutes
+            val on = if (customMin) b.tag == CUSTOM else b.tag == minutes
             b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
+        if (::edtMinutes.isInitialized) edtMinutes.visibility = if (customMin) View.VISIBLE else View.GONE
+    }
+
+    private fun paintChars() {
+        for (i in 0 until charRow.childCount) {
+            val b = charRow.getChildAt(i) as Button
+            val on = if (customChars) b.tag == CUSTOM else b.tag == (chars ?: 0)
+            b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
+            b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        }
+        edtChars.visibility = if (customChars) View.VISIBLE else View.GONE
+    }
+
+    private fun numberBox(h: String, v: String) = EditText(this).apply {
+        setText(v); hint = h
+        setBackgroundResource(R.drawable.glass_input)
+        setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x66FFFFFF); textSize = 15f
+        val pd = (12 * dp).toInt(); setPadding(pd + 4, pd, pd, pd)
+        inputType = InputType.TYPE_CLASS_NUMBER; maxLines = 1
     }
 
     private fun copy(t: String, msg: String) {
@@ -417,4 +504,9 @@ class StoryWriterActivity : AppCompatActivity() {
     }
 
     private fun toast(t: String) = UiLang.toast(this, t, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        const val CUSTOM = -1
+        val CHAR_PILLS = listOf(2, 3, 4, 5)
+    }
 }
