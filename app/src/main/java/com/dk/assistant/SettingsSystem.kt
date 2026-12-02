@@ -447,7 +447,7 @@ internal fun SettingsActivity.secAccess() {
     val exits = CrashInfo.recent(this)
     if (exits.isNotBlank()) card("ऐप पिछली बार क्यों बंद हुआ (Android का रिकॉर्ड)", "सिस्टम, मेमोरी, ANR, crash या खुद बंद") { box ->
         box.addView(TextView(this).apply {
-            text = exits; textSize = 11f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable = true
+            text = exits; textSize = 11f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
         })
         row(box, button("कॉपी करें") {
             val cm = getSystemService(android.content.ClipboardManager::class.java)
@@ -459,7 +459,7 @@ internal fun SettingsActivity.secAccess() {
     val life = LifeLog.read(this)
     if (life.isNotBlank()) card("ऐप खुलने-बंद होने का क्रम", "आख़िरी स्क्रीन और सर्विस की घटनाएँ") { box ->
         box.addView(TextView(this).apply {
-            text = life.takeLast(1800); textSize = 10f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable = true
+            text = life.takeLast(1800); textSize = 10f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
         })
         row(box, button("कॉपी करें") {
             val cm = getSystemService(android.content.ClipboardManager::class.java)
