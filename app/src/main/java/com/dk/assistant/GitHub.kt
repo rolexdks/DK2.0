@@ -118,6 +118,20 @@ class GitHub(private val token: String) {
     fun issueEdit(repo: String, number: Int, body: String, close: Boolean): String =
         JSONObject(patch("/repos/$repo/issues/$number", JSONObject().put("body", body).put("state", if (close) "closed" else "open"))).optString("html_url")
 
+    /** 2 दिसंबर 2026: इस commit के fail हुए checks की annotations (फ़ाइल:लाइन) - [CheckNotes] */
+    fun annotations(repo: String, sha: String): List<String> {
+        val runs = JSONObject(get("/repos/$repo/commits/$sha/check-runs?per_page=50")).optJSONArray("check_runs") ?: return emptyList()
+        val out = mutableListOf<String>()
+        for (i in 0 until runs.length()) {
+            val r = runs.optJSONObject(i) ?: continue
+            if (r.optString("conclusion") !in setOf("failure", "timed_out", "action_required")) continue
+            if ((r.optJSONObject("output")?.optInt("annotations_count", 0) ?: 0) == 0) continue
+            out.addAll(CheckNotes.format(JSONArray(get("/repos/$repo/check-runs/${r.optLong("id")}/annotations?per_page=50"))))
+            if (out.size >= CheckNotes.MAX) break
+        }
+        return out
+    }
+
     /** Pages चालू (पहले से चालू = ठीक). return = साइट का पता */
     fun enablePages(repo: String, branch: String): String {
         try { post("/repos/$repo/pages", JSONObject().put("source", JSONObject().put("branch", branch).put("path", "/"))) }

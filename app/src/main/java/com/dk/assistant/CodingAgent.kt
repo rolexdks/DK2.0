@@ -692,9 +692,11 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             if (failedEarly != null || runs.all { it.status == "completed" }) {
                 val bad = failedEarly
                     ?: return@withContext Build(true, runs.first().url, "")
-                val log = try { gh.failureLog(repo, bad.id) } catch (e: Exception) { "(log नहीं मिला: ${e.message})" }
+                val log0 = try { gh.failureLog(repo, bad.id) } catch (e: Exception) { "(log नहीं मिला: ${e.message})" }
+                // 2 दिसंबर 2026: GitHub Checks की पक्की फ़ाइल:लाइन गलतियाँ log के ऊपर (न मिलें = log वैसा ही)
+                val log = CheckNotes.prefix(try { gh.annotations(repo, sha) } catch (e: Exception) { Quiet.note(e); emptyList() }, log0)
                 // GitHub की अपनी दिक्कत (नेटवर्क/runner) - code नहीं बदलना; वही job अपने-आप दोबारा (2 बार तक)
-                if (Retry.isInfraFailure(log) && reruns < Retry.ATTEMPTS - 1) {
+                if (Retry.isInfraFailure(log0) && reruns < Retry.ATTEMPTS - 1) {
                     reruns++
                     val ok = try { gh.rerunFailed(repo, bad.id); true } catch (e: Exception) { DKLog.d("Coder: rerun नहीं हुआ: ${e.message}"); false }
                     if (ok) {
