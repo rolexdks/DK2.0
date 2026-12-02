@@ -17,6 +17,9 @@ class DKApp : Application() {
         super.onCreate()
         DKLog.toLogcat = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         DKBug.init(this)      // नवंबर 2026: DK Inspector पूरे ऐप से जुड़ा - लॉग + हर हिस्से की गलती फ़ाइल में (सबसे पहले)
+        LifeLog.init(this)
+        LifeLog.add("Application.onCreate शुरू (नया process खुला)")
+        registerActivityLifecycleCallbacks(LifeLog.Trace)   // 2 दिसंबर 2026: हर स्क्रीन का क्रम lifecycle_log.txt में
         DKState.init(this)
         DkSelf.models = { com.dk.assistant.dkai.DkAiModels.info(this) }   // 29 नवंबर 2026: DK को अपने सारे DK AI मॉडल पता हों
         // 29 नवंबर 2026 (मालिक: "A to Z सारे मॉडल पता हों"): ऐप खुलते ही पीछे से ताज़ा सूची (picker खोले बिना भी DK को पता रहे)
@@ -36,7 +39,10 @@ class DKApp : Application() {
         registerActivityLifecycleCallbacks(ScreenAwake)   // v4.1: DK सामने = स्क्रीन जगी (wake lock नहीं)
         StatusNotify.install(this)
         // v3.88: लोकल याददाश्त - ऐप खुलते ही सार, और रोज़ एक बार (नवंबर 2026: कुछ भी अपने-आप नहीं मिटता)
-        try { LocalMemory.maintain(this, "ऐप खुला"); LocalMemory.scheduleDaily(this) } catch (e: Exception) { Quiet.note(e) }
+        // 2 दिसंबर 2026: फ़ाइल पढ़ने/लिखने वाला यह काम मुख्य धागे से हटाया (ANR न हो)
+        Thread({
+            try { LocalMemory.maintain(this, "ऐप खुला"); LocalMemory.scheduleDaily(this) } catch (e: Exception) { Quiet.note(e) }
+        }, "dk-memory-daily").start()
         // v5.1: DK Inspector - हर 20 मिनट जाँच (inexact, फ़ोन नहीं जगाता; Accessibility चालू हो तो पक्का timer भी)
         try { com.dk.assistant.inspector.Inspector.schedule(this) } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate", ex) }
         // नवंबर 2026: Active apps से Stop के बाद रुका फ़ोन कंट्रोल - हर ~15 मिनट जाँच + ऐप शुरू होते ही (A11yWatch)
@@ -66,27 +72,16 @@ class DKApp : Application() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             saveCrash("[${t.name}]", e)
-            // Background thread ki galti se poora app (aur Accessibility) band na ho.
-            // Baar-baar crash hone par Android khud Accessibility OFF kar deta tha.
+            LifeLog.add("गलती (${t.name}): ${e.javaClass.simpleName} - ${e.message}")
+            // Background thread की गलती: पूरा ऐप (और Accessibility) बंद न हो - पूरी रिपोर्ट crash_log.txt में जाती है.
             if (t !== android.os.Looper.getMainLooper().thread) {
-                DKLog.d("Background galti sambhali: ${e.message}")
+                DKLog.d("Background गलती सँभाली (crash_log.txt में सेव): ${e.message}")
                 return@setDefaultUncaughtExceptionHandler
             }
+            // 2 दिसंबर 2026 (जड़ सुधार): पहले मुख्य धागे की गलती चुपचाप निगलकर Looper.loop() दोबारा चलाया जाता था.
+            // Android में यह समर्थित नहीं है - स्क्रीन आधी बनी रह जाती थी और ऐप "बंद होकर फिर खुलता" दिखता था.
+            // अब गलती Android के सामान्य रास्ते से जाती है, पर पूरी रिपोर्ट पहले फ़ोन में सेव हो जाती है.
             prev?.uncaughtException(t, e)
-        }
-        // Main thread par galti: crash ki jagah log karke chalte raho (max 20 baar)
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
-            var saved = 0
-            while (true) {
-                try { android.os.Looper.loop() } catch (e: Throwable) {
-                    saved++
-                    saveCrash("[main, sambhala gaya]", e)
-                    if (saved > 20) throw e
-                    // नवंबर 2026 ("स्क्रीन डूबकर फिर चालू"): गलती बीच frame में हो तो स्क्रीन अधूरी/काली रह जाती थी -
-                    // अब सामने वाली स्क्रीन को फिर से नाप + draw करवाओ (data/काम नहीं छूता)
-                    try { top?.get()?.window?.decorView?.let { v -> v.post { v.requestLayout(); v.invalidate() } } } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate/3", ex) }
-                }
-            }
         }
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -103,7 +98,7 @@ class DKApp : Application() {
         })
     }
 
-    /** सामने वाली स्क्रीन (गलती के बाद दोबारा draw के लिए) */
+    /** सामने वाली स्क्रीन (निजता कार्ड को) */
     @Volatile private var top: java.lang.ref.WeakReference<Activity>? = null
 
     /**
@@ -114,8 +109,10 @@ class DKApp : Application() {
         try {
             val head = java.text.SimpleDateFormat("dd MMM HH:mm:ss", java.util.Locale.US).format(java.util.Date()) +
                 " $where version ${Updater.currentName(this)}"
-            val entry = head + "\n" + e.stackTraceToString().take(4000)
+            val entry = head + "\n" + LifeLog.device(this) + "\n" + e.stackTraceToString().take(6000)
             File(filesDir, "last_crash.txt").writeText(entry)
+            // 2 दिसंबर 2026: साफ़ नाम वाली फ़ाइल (मालिक/एजेंट को भेजने के लिए)
+            File(filesDir, "crash_log.txt").writeText(entry)
             val h = File(filesDir, "crash_history.txt")
             val old = try { if (h.exists()) h.readText() else "" } catch (_: Exception) { "" }
             h.writeText(CrashLog.push(old, entry))
