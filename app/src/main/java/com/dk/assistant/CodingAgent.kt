@@ -557,7 +557,6 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         pushedToBranch = true
         lastSha = url.substringAfterLast('/')
         lastPushMsg = msg; lastChangeText = changeText
-...
         // ab GitHub par yahi naya code hai (repo ki copy bhi)
         val m = snap?.toMutableMap()
         staged.forEach { (p, c) -> original[p] = c; if (m != null) { if (c == null) m.remove(p) else m[p] = c } }
