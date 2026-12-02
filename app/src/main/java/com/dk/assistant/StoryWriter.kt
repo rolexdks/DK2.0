@@ -111,6 +111,12 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
     fun write(system: String, msgs: List<Pair<String, String>>): Out {
         val after = next ?: return writeOwn(system, msgs)
         return try { writeOwn(system, msgs) } catch (e: java.io.IOException) {
+            if (stopped) throw e            // 2 दिसंबर 2026: "रोकें" = अगले मॉडल पर नहीं जाना
+            onFail?.invoke(e)
+            after.write(system, msgs)
+        } catch (e: AiException) {
+            // 2 दिसंबर 2026 (मालिक: "मॉडल काम नहीं कर रहा"): चुना मॉडल बंद/हटा/कोटा ख़त्म = पीछे वाला (सबसे नया / पुराना रास्ता)
+            if (stopped || e.code !in listOf(0, 400, 403, 404, 429, 500, 503)) throw e
             onFail?.invoke(e)
             after.write(system, msgs)
         }
@@ -165,7 +171,7 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
         return Out(ch.optJSONObject("message")?.optString("content").orEmpty(), ch.optString("finish_reason") == "length")
     }
 
-    private fun exec(req: Request): String = http.newCall(req).execute().use { r ->
+    private fun exec(req: Request): String = http.newCall(req).also { now = it; if (stopped) it.cancel() }.execute().use { r ->
         val s = r.body?.string() ?: ""
         if (!r.isSuccessful) {
             val m = try { JSONObject(s).optJSONObject("error")?.optString("message") ?: s.take(200) } catch (_: Exception) { s.take(200) }
@@ -176,11 +182,57 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
 
     companion object {
         private val JSON = "application/json".toMediaType()
+
+        /** 2 दिसंबर 2026 (मालिक: "स्टॉप करूँ तो तुरंत रुके"): अभी चल रही HTTP कॉल - रोकते ही काट दी जाती है (पहले 3 मिनट तक इंतज़ार) */
+        @Volatile private var now: okhttp3.Call? = null
+        @Volatile var stopped = false
+        fun cancelNow() { stopped = true; try { now?.cancel() } catch (e: Exception) { Quiet.note(e) } }
+
+        /** स्टोरी स्क्रीन पर खुद चुना मॉडल ([StoryModels]) - "" = अपने-आप */
+        const val PREFS = "dk_story"
+        const val MODEL = "model"
+
+        fun picked(c: Context): StoryModels.Pick? = StoryModels.decode(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(MODEL, null))
+
+        fun pick(c: Context, p: StoryModels.Pick?) {
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(MODEL, StoryModels.encode(p)).apply()
+        }
+
+        /** कंपनी + मॉडल -> StoryAi (उस कंपनी की ऐप में डली key से). key नहीं = null */
+        private fun of(c: Context, p: StoryModels.Pick): StoryAi? {
+            val prov = Providers.byId(p.provider) ?: return null
+            val key = com.dk.assistant.dkai.SelectedModel.keyFor(c, prov.id)
+            val base = if (prov.isGemini) "" else Prefs.baseUrl(c, prov.id).ifBlank { prov.baseUrl }
+            if (key.isBlank() || (!prov.isGemini && base.isBlank())) return null
+            return StoryAi(prov, key, p.model, base).also { it.only = true }
+        }
         private val http = com.dk.assistant.NetFix.builder().connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(150, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
 
         /** "AI दिमाग" wali company. null = key/model nahi */
         fun fromPrefs(c: Context): StoryAi? {
+            // 2 दिसंबर 2026: स्टोरी स्क्रीन पर चुना मॉडल सबसे पहले; सूची से हट गया = अपने-आप. न चले = सबसे नया फ्री, फिर पुराना रास्ता
+            val groups = try { com.dk.assistant.dkai.DkaiModelList.groups(c) } catch (e: Exception) { Quiet.note(e); emptyList() }
+            val mine = picked(c)?.takeIf { StoryModels.stillThere(it, groups) }?.let { of(c, it) }
+            val old = fromPrefsOld(c)
+            val fresh = StoryModels.newest(groups, mine?.let { StoryModels.Pick(it.provider.id, it.model) })?.let { of(c, it) }
+                ?.takeIf { f -> old == null || f.model != old.model }
+            if (mine != null) {
+                fresh?.next = old
+                mine.next = fresh ?: old
+                return mine
+            }
+            if (old == null) return fresh
+            if (fresh != null) {
+                var tail: StoryAi = old
+                while (tail.next != null) tail = tail.next!!
+                tail.next = fresh
+            }
+            return old
+        }
+
+        /** पहले जैसा क्रम (चिप → AI दिमाग का पिन → चालू कंपनी) */
+        private fun fromPrefsOld(c: Context): StoryAi? {
             val auto = fromPrefsAuto(c)
             // 20 नवंबर 2026 (मालिक): चिप का चुना मॉडल पहले (अकेला); न चले = बताकर पुराना रास्ता. Auto = पहले जैसा
             val r = com.dk.assistant.dkai.SelectedModel.resolve(c) ?: return auto
@@ -222,7 +274,9 @@ object StorySession {
     var job: Job? = null
     val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile var listener: (() -> Unit)? = null
-    val busy get() = job?.isActive == true
+    // 2 दिसंबर 2026: "रोकें" दबाते ही busy नहीं (पुराना काम पीछे ख़त्म होता रहे); [gen] = पुराना काम नई कहानी का हाल न बदले
+    val busy get() = job?.isActive == true && !stopped
+    private var gen = 0
     val done get() = total > 0 && parts.size >= total
 
     private fun notifyUi() = listener?.invoke()
@@ -239,13 +293,20 @@ object StorySession {
         resume(c)
     }
 
-    fun stop() { stopped = true; job?.cancel() }
+    // 2 दिसंबर 2026 (मालिक: "स्टॉप तुरंत"): चल रही AI कॉल भी उसी पल काटो, स्क्रीन तुरंत बताए
+    fun stop() {
+        stopped = true; StoryAi.cancelNow(); job?.cancel()
+        error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+        notifyUi()
+    }
 
     /** Agla bhaag (ya galti wala bhaag dobara) se poora hone tak */
     fun resume(c: Context) {
         if (busy || total == 0 || done) return
         val app = c.applicationContext
-        error = null; stopped = false
+        job?.cancel()
+        val g = ++gen
+        error = null; stopped = false; StoryAi.stopped = false
         job = scope.launch {
             try {
                 val ai = StoryAi.fromPrefs(app) ?: run { error = "कहानी के लिए AI key नहीं मिली — सेटिंग्स → AI दिमाग → DK चैट में key डालें"; return@launch }
@@ -253,17 +314,19 @@ object StorySession {
                     val n = parts.size + 1
                     notifyUi()
                     val text = withContext(Dispatchers.IO) { writePart(ai, n) }
+                    if (g != gen) return@launch
                     if (text.isBlank()) throw AiException(0, "AI ने खाली भाग दिया")
                     parts.add(text)
                     DKLog.d("Story: भाग $n/$total (${StoryPlan.wordCount(text)} शब्द)")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                if (stopped) error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+                if (stopped && g == gen) error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
             } catch (e: Exception) {
-                error = "भाग ${parts.size + 1} नहीं लिख पाया: " + (e.message ?: e.javaClass.simpleName).take(200)
+                if (g == gen) error = if (stopped) "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
+                    else "भाग ${parts.size + 1} नहीं लिख पाया: " + (e.message ?: e.javaClass.simpleName).take(200)
                 DKLog.d("Story गलती: ${e.javaClass.simpleName} ${e.message}")
             } finally {
-                if (done) remember(app)
+                if (done && g == gen) remember(app)
                 notifyUi()
                 // v3.102: DK लाइव चल रही हो तो कहानी का सच्चा नतीजा उसे (वही बोलकर बताए)
                 LiveReport.note(LiveConnect.storyDoneNote(title, parts.size, total, if (done) null else error))
