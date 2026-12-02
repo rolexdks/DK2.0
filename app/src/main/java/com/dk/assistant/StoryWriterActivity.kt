@@ -343,7 +343,7 @@ class StoryWriterActivity : AppCompatActivity() {
         fun showReady(ready: Boolean) { play.visibility = if (ready) View.VISIBLE else View.GONE; share.visibility = play.visibility; make.text = if (ready) "आवाज़ फिर से बनाएँ" else "इस भाग की आवाज़ बनाएँ" }
         // 2 दिसंबर 2026 (मालिक: "आवाज़ बनाते समय टॉगल - Gemini से या ऑफ़लाइन TTS से"): चुनाव सब भागों के लिए याद रहता है
         val engineRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        engineRow.addView(TextView(this).apply { text = "आवाज़ किससे:"; textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()) },
+        engineRow.addView(TextView(this).apply { setText("आवाज़ किससे:"); textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()) },
             LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * dp).toInt() })
         val enginePills = StoryCraft.Tts.values().map { e -> e to pill(e.hi) { setTts(e); refreshEngines() } }
         enginePills.forEach { (_, b) -> engineRow.addView(b, LinearLayout.LayoutParams(-2, (34 * dp).toInt()).apply { marginEnd = (6 * dp).toInt() }) }
