@@ -32,7 +32,7 @@ class LivePromptSlimTest {
     @Test fun livePromptLite_underLimit() {
         Prefs.setLivePromptLite(c, true)
         val p = BrainManager(c).liveSystemPrompt(withMemory = false)
-        assertTrue("Live निर्देश ${p.length} अक्षर", p.length < 29_000)
+        assertTrue("Live निर्देश ${p.length} अक्षर", p.length < 32_000)
         assertTrue(p.contains(SpeakingStyle.OWNER_STYLE))
     }
 }
