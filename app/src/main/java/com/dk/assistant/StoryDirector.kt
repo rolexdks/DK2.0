@@ -138,14 +138,17 @@ Output in this order:
 6. 🖼 बैकग्राउंड की पूरी सूची - every location once, with scene numbers, each with a खोज-BG line.
 7. ✨ इफेक्ट और ट्रांज़िशन - a short summary list of which effects/transitions are used where, and editing tips (CapCut / Kinemaster / Premiere / any editor) like keeping music 15-25% under voice, adding silence before a twist, subtitles style.
 8. 📌 थंबनेल + शुरुआत - one thumbnail idea (scene, expression, 2-4 word Hindi text) and how the first 5 seconds should hook the viewer.
+   Right below the thumbnail idea add the line "थंबनेल AI प्रॉम्प्ट (English):" followed by ONE detailed English image prompt for that thumbnail, ready to paste into any AI image tool: style, characters (same look as in section 2), expression, pose, background, lighting, colour grade, framing with empty space for text, the Hindi text in double quotes with position and style, "YouTube thumbnail, 16:9, 1280x720, ultra sharp, high contrast", ending with --ar 16:9. (For a reference-based thumbnail the app also has the separate "DK थंबनेल डिज़ाइनर".)
 """.trim()
 
     /** डायरेक्टर से माँग: पूरी कहानी + कितने सीन */
-    fun request(title: String, parts: List<String>, chars: Int?): String = buildString {
+    fun request(title: String, parts: List<String>, chars: Int?, cast: String = ""): String = buildString {
         append("यह कहानी पूरी लिखी जा चुकी है। अब डायरेक्टर की तरह इसका पूरा वीडियो प्लान समझाओ (ऊपर बताए क्रम में)।\n")
         append("कुल भाग: ${parts.size}. लगभग ${scenes(parts.size)} सीन बनाओ (एक जैसे लगातार हिस्सों को एक सीन में जोड़ो)।\n")
         if (chars != null) append("किरदार: लगभग $chars (सबका विवरण दो)।\n")
-        append("\nशीर्षक: ").append(title.ifBlank { "(बिना शीर्षक)" }).append("\n\n<<<कहानी\n")
+        append("\nशीर्षक: ").append(title.ifBlank { "(बिना शीर्षक)" }).append("\n")
+        if (cast.isNotBlank()) append("पात्र-परिचय (लेखक का):\n").append(cast.trim()).append("\n")
+        append("\n<<<कहानी\n")
         parts.forEachIndexed { i, p -> append("[भाग ${i + 1}]\n").append(p.trim()).append("\n\n") }
         append(">>>")
     }
@@ -184,7 +187,7 @@ object StoryDirectorSession {
             try {
                 val ai = StoryAi.fromPrefs(app) ?: run { error = "AI key नहीं मिली — सेटिंग्स → AI दिमाग"; return@launch }
                 val out = withContext(Dispatchers.IO) {
-                    val msgs = mutableListOf("user" to StoryDirector.request(title, snap, StorySession.chars))
+                    val msgs = mutableListOf("user" to StoryDirector.request(title, snap, StorySession.chars, StorySession.cast))
                     var r = ai.write(StoryDirector.SYSTEM, msgs)
                     val sb = StringBuilder(r.text)
                     var round = 0

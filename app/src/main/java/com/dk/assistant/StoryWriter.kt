@@ -123,6 +123,61 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
         }
     }
 
+    /**
+     * 2 दिसंबर 2026 (DK थंबनेल डिज़ाइनर): फ़ोटो के साथ एक सवाल. फ़ोटो नहीं = [write].
+     * यह मॉडल फ़ोटो न देख सके / न चले = पीछे वाला ([next]); कोई न चले = आख़िरी गलती.
+     */
+    fun see(system: String, text: String, img: ByteArray?, mime: String = "image/jpeg"): Out {
+        if (img == null) return write(system, listOf("user" to text))
+        val b64 = android.util.Base64.encodeToString(img, android.util.Base64.NO_WRAP)
+        return try { if (provider.isGemini) geminiImg(system, text, b64, mime) else openAiImg(system, text, b64, mime) }
+        catch (e: java.io.IOException) {
+            val after = next
+            if (stopped || after == null) throw e
+            DKLog.d("Story: $model फ़ोटो नहीं -> अगला (${e.message?.take(60)})")
+            after.see(system, text, img, mime)
+        }
+    }
+
+    private fun geminiImg(system: String, text: String, b64: String, mime: String): Out {
+        var last: AiException? = null
+        for (m in if (only) listOf(model) else OneKeyLanes.order(OneKeyLanes.Lane.HEAVY, GeminiModels.order(model, GeminiClient.BACKUP_MODELS))) {
+            try {
+                val parts = JSONArray().put(JSONObject().put("text", text))
+                    .put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64)))
+                val body = JSONObject()
+                    .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
+                    .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+                    .put("generationConfig", JSONObject().put("maxOutputTokens", 8192).put("temperature", 0.8))
+                val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
+                    .header("x-goog-api-key", key).post(body.toString().toRequestBody(JSON)).build()
+                val c = JSONObject(exec(req)).optJSONArray("candidates")?.optJSONObject(0) ?: throw AiException(0, "Gemini ने खाली जवाब दिया")
+                val p = c.optJSONObject("content")?.optJSONArray("parts") ?: throw AiException(0, "Gemini ने खाली जवाब दिया (${c.optString("finishReason")})")
+                val sb = StringBuilder()
+                for (i in 0 until p.length()) { val x = p.optJSONObject(i) ?: continue; if (!x.optBoolean("thought")) sb.append(x.optString("text")) }
+                return Out(sb.toString(), c.optString("finishReason") == "MAX_TOKENS")
+            } catch (e: AiException) {
+                last = e
+                if (e.code !in listOf(404, 429, 500, 503)) throw e
+            }
+        }
+        throw last ?: AiException(0, "Gemini से जवाब नहीं मिला")
+    }
+
+    private fun openAiImg(system: String, text: String, b64: String, mime: String): Out {
+        val content = JSONArray().put(JSONObject().put("type", "text").put("text", text))
+            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$b64")))
+        val arr = JSONArray().put(JSONObject().put("role", "system").put("content", system))
+            .put(JSONObject().put("role", "user").put("content", content))
+        val body = JSONObject().put("model", model).put("messages", arr).put("max_tokens", 4000).put("temperature", 0.8)
+        val req = Request.Builder().url(base.trimEnd('/') + "/chat/completions")
+            .header("Authorization", "Bearer $key")
+            .header("HTTP-Referer", "https://github.com/dk-assistant").header("X-Title", "DK Thumbnail Designer")
+            .post(body.toString().toRequestBody(JSON)).build()
+        val ch = JSONObject(exec(req)).optJSONArray("choices")?.optJSONObject(0) ?: throw AiException(0, "${provider.name} ने खाली जवाब दिया")
+        return Out(ch.optJSONObject("message")?.optString("content").orEmpty(), ch.optString("finish_reason") == "length")
+    }
+
     private fun writeOwn(system: String, msgs: List<Pair<String, String>>): Out =
         if (provider.isGemini) gemini(system, msgs) else openAi(system, msgs, 6000)
 
@@ -363,7 +418,8 @@ object StorySession {
             msgs.add("model" to (if (i == 0) (if (title.isNotBlank()) "शीर्षक: $title\n\n" else "") + (if (cast.isNotBlank()) "पात्र-परिचय:\n$cast\n---\n" else "") + p else p))
         }
         // 2 दिसंबर 2026: पिछले भाग में डायलॉग कम/ज़्यादा = इसी माँग में सुधार (अलग AI कॉल नहीं)
-        msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra else StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty())))
+        msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra else StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty()) + StoryCraft.repeatNote(parts) +
+            (if (n == total && n > 1) " Before writing this LAST part, silently review the WHOLE story above (logic, continuity, missing/sudden characters, repeated lines, believable climax, clear message) and make this ending fix any loose thread." else "")))
         val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs)
         var t = StoryPlan.clean(out.text)
         if (n == 1) { val (tt, rest) = StoryPlan.splitTitle(t); if (tt.isNotBlank()) { title = tt; t = rest } }
