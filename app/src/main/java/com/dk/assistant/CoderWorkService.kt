@@ -47,7 +47,11 @@ class CoderWorkService : Service() {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() { if (inst === this) inst = null; releaseWake(); super.onDestroy() }
+    override fun onDestroy() {
+        if (inst === this) inst = null
+        releaseWake()
+        super.onDestroy()
+    }
 
     private fun stopNow() {
         if (inst === this) inst = null

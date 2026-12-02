@@ -99,10 +99,21 @@ object CoderLive {
     }
 
     /** स्क्रीनशॉट बना (चैट में इमेज कार्ड अलग से आता है - यहाँ सिर्फ़ कदम) */
-    fun shot(name: String) = synchronized(lock) { if (active) push(Kind.SHOT, name, "", State.DONE, 0L); Unit }
+    fun shot(name: String) {
+        synchronized(lock) {
+            if (!active) return
+            push(Kind.SHOT, name, "", State.DONE, 0L)
+        }
+    }
 
     /** AI से पूछना शुरू = "सोच रहा है…" */
-    fun thinkStart() = synchronized(lock) { if (active) { thinking = true; changed() } }
+    fun thinkStart() {
+        synchronized(lock) {
+            if (!active) return
+            thinking = true
+            changed()
+        }
+    }
 
     /** AI का जवाब/सोच आया - बॉक्स में (आख़िरी [MAX_THINK] अक्षर ही) */
     fun thinkText(t: String) = synchronized(lock) {
@@ -113,7 +124,13 @@ object CoderLive {
         changed()
     }
 
-    fun thinkEnd() = synchronized(lock) { if (thinking) { thinking = false; changed() } }
+    fun thinkEnd() {
+        synchronized(lock) {
+            if (!thinking) return
+            thinking = false
+            changed()
+        }
+    }
 
     // ------------------------------------------------------------------ स्क्रीन के लिए
     data class View(
