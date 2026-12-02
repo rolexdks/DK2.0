@@ -108,6 +108,15 @@ object CoderSpeed {
         fun reviewSkipped() { skippedReviews++ }
         fun briefSkipped() { skippedBriefs++ }
 
+        /** 2 दिसंबर 2026 (मालिक नियम 9): कितने अक्षर AI को भेजे (≈ ÷4 = टोकन) और औज़ारों ने कितने/कितनी कॉल बचाईं */
+        var sentChars = 0L; private set
+        var savedChars = 0L; private set
+        var savedCalls = 0; private set
+        fun sent(chars: Int) { sentChars += chars.coerceAtLeast(0) }
+        /** what खाली नहीं = एक पूरी AI कॉल बची (जैसे सेव जवाब); chars = भेजने से बचे अक्षर */
+        fun saved(what: String, chars: Int = 0) { if (what.isNotBlank() && chars == 0) savedCalls++; savedChars += chars.coerceAtLeast(0) }
+        fun tokens(chars: Long) = (chars + 3) / 4
+
         /** आख़िर की एक लाइन: कुल समय, AI में कितना, कितनी कॉल, कितनी बचीं */
         fun report(): String {
             val total = (now() - startedAt).coerceAtLeast(0)
@@ -116,7 +125,10 @@ object CoderSpeed {
                 "build/tests/GitHub/limit का इंतज़ार ${mins(other)}" +
                 (if (skippedReviews + skippedBriefs > 0) " • बचाई कॉल: ${skippedReviews + skippedBriefs} (छोटे साफ़ बदलाव का AI रिव्यू $skippedReviews, सारांश $skippedBriefs)" else "") +
                 (if (byWho.isNotEmpty()) "\n⏱ किसने कितना: ${top()}" else "") +
-                (if (builds > 0) " • build/tests के $builds राउंड: ${mins(buildMs)}" else "")
+                (if (builds > 0) " • build/tests के $builds राउंड: ${mins(buildMs)}" else "") +
+                (if (sentChars + savedChars > 0 || savedCalls > 0) "\n📊 AI को भेजा ≈ ${tokens(sentChars)} टोकन" +
+                    (if (savedChars > 0) " • औज़ारों ने ≈ ${tokens(savedChars)} टोकन बचाए (छोटा log / फ़ाइल-नक्शा)" else "") +
+                    (if (savedCalls > 0) " • सेव जवाब से $savedCalls AI कॉल बचीं" else "") else "")
         }
     }
 

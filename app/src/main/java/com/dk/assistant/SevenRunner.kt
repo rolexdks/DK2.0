@@ -378,6 +378,7 @@ object SevenRunner {
         if (approved != null && resume == null) CoderHistory.saveCheckpoint(c, CoderHistory.Checkpoint(CoderHistory.current, task, approved, "run", normal,
             Prefs.ghRepo(c), Prefs.ghBranch(c)))
         val workTask = if (resume != null) task + CoderHistory.Logic.resumeNote(resume) else task
+        if (AnswerCache.dir == null) AnswerCache.dir = c.applicationContext.filesDir   // 2 दिसंबर 2026: एक जैसे सवाल का सेव जवाब (फ़ोन में)
         CoderSession.launch(c, task) {
             /** मंज़ूर समझ: user की "हाँ" से, या एक-दिमाग मोड में साफ़ काम पर अपने-आप ([SoloStart]) */
             var approvedNow = approved
