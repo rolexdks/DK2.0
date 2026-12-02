@@ -157,7 +157,10 @@ object CoderPick {
     fun setModel(c: Context, m: String) { Prefs.edit(c) { putString(P_MODEL, m.trim()) } }
 
     /** Gemini की 5 slot वाली keys (खाली भी) - कोडिंग एजेंट की अपनी */
-    fun geminiRaw(c: Context): List<String> = GEMINI_SLOTS.map { Prefs.scopeKey(c, ApiScopes.CODER, it) }
+    fun geminiRaw(c: Context): List<String> = demoKeys ?: GEMINI_SLOTS.map { Prefs.scopeKey(c, ApiScopes.CODER, it) }
+
+    /** सिर्फ़ debug डेमो (CI screenshot) - emulator में secret prefs नहीं खुलतीं, इसलिए नकली keys यहीं. release में हमेशा null */
+    @Volatile internal var demoKeys: List<String>? = null
 
     /** चुनी key का नंबर (कोई न चुनी / हटी = पहली मौजूद) */
     fun keyNo(c: Context): Int {
