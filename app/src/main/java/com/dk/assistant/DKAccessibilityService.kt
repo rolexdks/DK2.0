@@ -90,6 +90,7 @@ class DKAccessibilityService : AccessibilityService() {
     // ---------------------------------------------------------------- lifecycle
     override fun onServiceConnected() {
         super.onServiceConnected()
+        LifeLog.add("Service Accessibility onServiceConnected")
         instance = this
         DKState.earUp = { voiceUp() }   // 22 नवंबर 2026: लाइव की घड़ी जुड़ने (LISTENING) से, CONNECTING से नहीं
         try { PayGuard.onServiceBack(this) } catch (e: Exception) { Quiet.note(e) }
@@ -177,6 +178,7 @@ class DKAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        LifeLog.add("Service Accessibility onUnbind")
         DKLog.d("Accessibility service unbind hua")
         return super.onUnbind(intent)
     }
@@ -184,6 +186,7 @@ class DKAccessibilityService : AccessibilityService() {
     override fun onInterrupt() { agent.stop() }
 
     override fun onDestroy() {
+        LifeLog.add("Service Accessibility onDestroy")
         AiRouter.onStop = null
         try { (getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(netBack) } catch (e: Exception) { Quiet.note(e) }
         LiveNet.unregister(this)
