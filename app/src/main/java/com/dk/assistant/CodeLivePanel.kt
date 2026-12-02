@@ -35,9 +35,9 @@ class CodeLivePanel(
     private val act: Activity,
     private val match: (String) -> Boolean,
     private val extra: (() -> List<Pair<String, String>>)? = null,
-    private val onCount: ((Int) -> Unit)? = null,
-    /** 2 दिसंबर 2026: फ़ाइल का GitHub लिंक (काम वाली branch पर). null = लिंक बटन नहीं */
+    /** 2 दिसंबर 2026: फ़ाइल का GitHub लिंक (काम वाली branch पर). null = लिंक बटन नहीं. onCount से पहले, ताकि पुराने trailing-lambda वाले कॉल वैसे ही चलें */
     private val linkFor: ((String) -> String?)? = null,
+    private val onCount: ((Int) -> Unit)? = null,
 ) : FrameLayout(act) {
     private val dp = resources.displayMetrics.density
     private val ui = Handler(Looper.getMainLooper())
