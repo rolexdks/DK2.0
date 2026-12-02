@@ -88,7 +88,10 @@ class CodeLivePanel(
         // 2 दिसंबर 2026 (मालिक): टैबलेट पर दाईं तरफ़ पैनल, फ़ोन पर नीचे से शीट
         wide = resources.configuration.screenWidthDp >= 720
         if (wide) addView(panel, LayoutParams((resources.displayMetrics.widthPixels * 0.48f).toInt(), LayoutParams.MATCH_PARENT, Gravity.END))
-        else addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * SHEET_FRAC).toInt(), Gravity.BOTTOM))
+        // 2 दिसंबर 2026: ऊपर से तय जगह छोड़कर नीचे तक (कीबोर्ड से स्क्रीन छोटी हो तब भी शीट का ऊपरी हिस्सा - नाम और बटन - दिखे)
+        else addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.BOTTOM).apply {
+            topMargin = (resources.displayMetrics.heightPixels * (1f - SHEET_FRAC)).toInt()
+        })
 
         // ---- ऊपर
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -147,6 +150,7 @@ class CodeLivePanel(
     }
 
     private fun slideIn() {
+        hideKeyboard()
         val was = isOpen
         visibility = View.VISIBLE
         bringToFront()
@@ -155,6 +159,15 @@ class CodeLivePanel(
         if (wide) { panel.translationX = 80 * dp; panel.translationY = 0f } else { panel.translationY = resources.displayMetrics.heightPixels * SHEET_FRAC; panel.translationX = 0f }
         panel.alpha = 0.6f
         panel.animate().translationX(0f).translationY(0f).alpha(1f).setDuration(240).start()
+    }
+
+    /** कोड पढ़ते समय कीबोर्ड बंद (वरना शीट आधी ढक जाती) */
+    private fun hideKeyboard() {
+        try {
+            val imm = act.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(act.window.decorView.windowToken, 0)
+            act.currentFocus?.clearFocus()
+        } catch (e: Exception) { Quiet.note(e) }
     }
 
     fun open() {
