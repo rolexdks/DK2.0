@@ -233,6 +233,19 @@ object SevenRunner {
             return if (why.isBlank()) url else "$url (draft नहीं हटा: ${why.take(120)} — GitHub पर \"Ready for review\" दबाएँ)"
         }
         override val prUrl: String get() = a.pr?.url.orEmpty()
+        // 2 दिसंबर 2026: काम-सूची GitHub Issue में (IssueTasks) - नंबर याद, हर बार खोज नहीं
+        private var issueNo = 0
+        override suspend fun issueLoad(key: String): String = withContext(Dispatchers.IO) {
+            val f = try { a.gh.issueFind(a.repo, IssueTasks.marker(key)) } catch (e: Exception) { Quiet.note(e); null }
+            if (f != null) issueNo = f.first
+            f?.second.orEmpty()
+        }
+        override suspend fun issueSave(key: String, title: String, body: String, close: Boolean): String = withContext(Dispatchers.IO) {
+            try {
+                if (issueNo > 0) a.gh.issueEdit(a.repo, issueNo, body, close)
+                else a.gh.issueCreate(a.repo, title, body).let { issueNo = it.first; it.second }
+            } catch (e: Exception) { Quiet.note(e); "" }
+        }
     }
 
     private fun say(role: String, t: String) = CoderSession.add(role, t)

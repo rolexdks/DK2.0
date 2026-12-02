@@ -102,6 +102,22 @@ class GitHub(private val token: String) {
         JSONObject(post("/user/repos", JSONObject().put("name", name).put("description", description).put("private", private).put("auto_init", true)))
             .optString("full_name")
 
+    /** 2 दिसंबर 2026: खुला Issue जिसके विवरण में यह निशान हो (DK की काम-सूची). null = नहीं मिला. PR नहीं गिने */
+    fun issueFind(repo: String, marker: String): Pair<Int, String>? {
+        val a = JSONArray(get("/repos/$repo/issues?state=open&per_page=50"))
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .firstOrNull { !it.has("pull_request") && it.optString("body").contains(marker) }
+            ?.let { it.optInt("number") to it.optString("body") }
+    }
+
+    /** नया Issue. @return number to html_url */
+    fun issueCreate(repo: String, title: String, body: String): Pair<Int, String> =
+        JSONObject(post("/repos/$repo/issues", JSONObject().put("title", title).put("body", body))).let { it.optInt("number") to it.optString("html_url") }
+
+    /** Issue का विवरण बदलो; close = सब काम पूरे */
+    fun issueEdit(repo: String, number: Int, body: String, close: Boolean): String =
+        JSONObject(patch("/repos/$repo/issues/$number", JSONObject().put("body", body).put("state", if (close) "closed" else "open"))).optString("html_url")
+
     /** Pages चालू (पहले से चालू = ठीक). return = साइट का पता */
     fun enablePages(repo: String, branch: String): String {
         try { post("/repos/$repo/pages", JSONObject().put("source", JSONObject().put("branch", branch).put("path", "/"))) }

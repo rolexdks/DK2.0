@@ -62,6 +62,10 @@ interface TeamGit {
     suspend fun saveNote(markdown: String) {}
     /** पहले से खुले PR का विवरण (उसमें पिछली काम-कॉपी). "" = PR नहीं / पढ़ नहीं पाया */
     suspend fun loadNote(): String = ""
+    /** 2 दिसंबर 2026: काम-सूची वाला खुला GitHub Issue (निशान [IssueTasks.marker]) का विवरण. "" = नहीं */
+    suspend fun issueLoad(key: String): String = ""
+    /** काम-सूची Issue बनाओ/बदलो. @return Issue का link ("" = नहीं बना) */
+    suspend fun issueSave(key: String, title: String, body: String, close: Boolean): String = ""
 }
 
 /**
@@ -525,7 +529,8 @@ class SevenTeam(
             // 2 दिसंबर 2026 (मालिक नियम 3): एक संदेश में कई काम = पहले पूरी सूची, हर काम की हालत स्क्रीन + सर्वर (काम की लाइन) पर
             taskList = TaskSplit.split(task)
             if (taskList.isNotEmpty()) { taskList = TaskSplit.mark(taskList, TaskSplit.RUNNING); ev(Agent.MANAGER, "📋 काम की सूची (${taskList.size}):\n" + TaskSplit.hindi(taskList)) }
-            val order = Solo.firstOrder(if (taskList.isEmpty()) task else task + "\n\n" + TaskSplit.forAi(taskList), brief, spec, acceptance, notTouch, git != null, files.list().size,
+            issueStart()
+            val order = Solo.firstOrder(if (taskList.isEmpty()) task else task + "\n\n" + IssueTasks.forAi(taskList), brief, spec, acceptance, notTouch, git != null, files.list().size,
                 try { map(ws()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
@@ -858,6 +863,37 @@ class SevenTeam(
     private var soloSummary = ""
     /** 2 दिसंबर 2026: एक संदेश के कई काम ([TaskSplit]) - खाली = एक ही काम */
     private var taskList: List<TaskSplit.Item> = emptyList()
+    private var issueKey = ""
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "हर काम की हालत बैकएंड में, वहीं से आगे"): कई काम (2+) + GitHub मोड = सूची GitHub Issue में.
+     * वही सूची पहले से हो = उसमें ✔ वाले काम पूरे मानो (AI को सिर्फ़ बाकी). सब code से, AI कॉल नहीं. कोई गलती = काम नहीं रुकता
+     */
+    private suspend fun issueStart() {
+        val g = git ?: return
+        if (taskList.size < TaskSplit.MIN_ITEMS) return
+        try {
+            issueKey = IssueTasks.key(taskList)
+            val done = IssueTasks.done(g.issueLoad(issueKey))
+            if (done.isNotEmpty()) {
+                taskList = IssueTasks.apply(taskList, done)
+                clock.saved("Issue से पूरे काम")
+                ev(Agent.MANAGER, "↩ GitHub Issue में ये काम पहले से पूरे (✔): " + done.sorted().joinToString { "T$it" } + " — दोबारा नहीं करूँगा")
+            }
+            val url = g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey), close = false)
+            if (url.isNotBlank()) ev(Agent.MANAGER, "📋 काम की सूची GitHub Issue में: $url")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
+    }
+
+    private suspend fun issueEnd(ok: Boolean, pr: String) {
+        val g = git ?: return
+        if (issueKey.isBlank()) return
+        try {
+            val all = ok && taskList.all { it.status == TaskSplit.DONE }
+            g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey, pr.substringBefore(" (")), close = false)
+            if (all) ev(Agent.MANAGER, "📋 GitHub Issue में सारे काम ✔ (merge के बाद Issue बंद कर सकते हैं)")
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
+    }
 
     /** 2 दिसंबर 2026 (मालिक नियम 4): fail पर सिर्फ़ गलती की लाइनें ±20 ([LogSlice]) - पूरा log नहीं */
     private fun lean(log: String): String = LogSlice.around(log).also { if (it.length < log.length) clock.saved("छोटा log", log.length - it.length) }
@@ -1762,7 +1798,12 @@ class SevenTeam(
 
     private suspend fun finish(testOk: Boolean?, problem: String, pr: String = git?.prUrl.orEmpty()): Outcome {
         if (problem.isNotBlank()) ev(Agent.MANAGER, (if (testOk == null) "⚠ " else "✗ ") + problem)
-        if (taskList.isNotEmpty()) { taskList = TaskSplit.fromSummary(taskList, soloSummary, problem.isBlank() && testOk != false); ev(Agent.MANAGER, "📋 हर काम की हालत:\n" + TaskSplit.hindi(taskList)) }
+        if (taskList.isNotEmpty()) {
+            val before = taskList.filter { it.status == TaskSplit.DONE }.map { it.no }.toSet()
+            taskList = IssueTasks.apply(TaskSplit.fromSummary(taskList, soloSummary, problem.isBlank() && testOk != false), before)
+            ev(Agent.MANAGER, "📋 हर काम की हालत:\n" + TaskSplit.hindi(taskList))
+            issueEnd(testOk == true, pr)
+        }
         sink(Agent.MANAGER, clock.report())   // नवंबर 2026: समय कहाँ गया (अगली बार धीमेपन की वजह साफ़)
         when (testOk) {
             true -> note.state("✅ काम पूरा — build/tests पास, PR review के लिए तैयार", "merge सिर्फ़ आपकी हाँ से (\"हाँ, merge करो\")")
