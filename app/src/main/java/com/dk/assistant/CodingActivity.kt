@@ -942,7 +942,7 @@ class CodingActivity : AppCompatActivity() {
     private fun maybePickDemo() {
         if (!BuildConfig.DEBUG || pickDemoDone || !intent.getBooleanExtra("dk_pick_demo", false)) return
         pickDemoDone = true
-        Prefs.edit(this) { CoderPick.GEMINI_SLOTS.forEachIndexed { i, slot -> putString(ApiScopes.pref(ApiScopes.CODER, "key", slot), "AIza-demo-key-${i + 1}${i + 1}${i + 1}${i + 1}") } }
+        CoderPick.demoKeys = (1..5).map { "AIza-demo-key-$it$it$it$it" }
         CoderPick.setCompany(this, "gemini"); CoderPick.setKey(this, 3)
         refreshPickButtons()
         if (intent.getBooleanExtra("dk_pick_switch", false)) {
