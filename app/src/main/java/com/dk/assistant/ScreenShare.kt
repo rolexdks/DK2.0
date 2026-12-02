@@ -86,6 +86,7 @@ class ScreenShareService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        LifeLog.add("Service ScreenShare onStartCommand (id=$startId)")
         if (intent?.action == ACTION_STOP) { shutdown("सूचना से बंद"); return START_NOT_STICKY }
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("data", Intent::class.java)
