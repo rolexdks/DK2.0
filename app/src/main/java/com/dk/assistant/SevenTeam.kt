@@ -296,6 +296,8 @@ class SevenTeam(
             ev(Agent.MANAGER, "यही सवाल पहले पूछा था — सेव जवाब दे रहा हूँ (कोई AI कॉल नहीं)")
             return SevenPlus.Understanding(Seven.Kind.QUESTION, "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), saved, mediaNotes = mediaNotes)
         }
+        // 2 दिसंबर 2026 (मालिक: "ऑडिट code से, AI सिर्फ़ सार"): सिर्फ़ ऑडिट माँगा = पूरी जाँच code से ([CodeAudit]), AI की एक ही कॉल (सार)
+        if (media.isEmpty() && CodeAudit.asks(task)) return audit(askKey)
         val m = askJson(Agent.MANAGER, "USER REQUEST:\n$task\n" + (if (media.isNotEmpty()) CoderMedia.describe(media) + "\n" else "") +
             "\nMODE: $mode\nFILES IN WORKSPACE (${fileList.size}):\n" + digest(fileList))
         var kind = Seven.kindOf(m?.optString("kind"), task)
@@ -362,6 +364,18 @@ class SevenTeam(
         }
         ev(Agent.PROMPT, "पूरा spec नहीं बना — मैनेजर की समझ दिखा रहा हूँ")
         return SevenPlus.Understanding(k, brief0, brief0.ifBlank { task.take(300) }, brief0, acc0, emptyList(), emptyList(), emptyList(), mediaNotes = mediaNotes, reply = reply0)
+    }
+
+    private suspend fun audit(askKey: String): SevenPlus.Understanding {
+        ev(Agent.MANAGER, "🧾 ऑडिट: पूरा रिपो code से जाँच रहा हूँ (keys, tests, dead code, बड़ी फ़ाइलें, dependencies)…")
+        val w = try { ws() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyMap() }
+        val rep = CodeAudit.run(w, ProjectKind.detect(w.keys))
+        clock.saved("ऑडिट (code से)")
+        val sum = try { aiAsk(Agent.MANAGER, "You summarise an exact, code-computed audit for the owner in simple Hindi. Never invent findings.", listOf("user" to CodeAudit.summaryAsk(task, rep.text))).trim() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("ऑडिट का सार", e); "" }
+        val ans = (if (sum.isNotBlank() && !sum.startsWith("{")) "🧠 सार:\n$sum\n\n" else "") + rep.text
+        AnswerCache.put(askKey, ans)
+        return SevenPlus.Understanding(Seven.Kind.QUESTION, "", "", "", emptyList(), emptyList(), emptyList(), emptyList(), ans, mediaNotes = mediaNotes)
     }
 
     /**
