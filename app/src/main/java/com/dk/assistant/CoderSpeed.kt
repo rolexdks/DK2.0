@@ -114,7 +114,10 @@ object CoderSpeed {
         var savedCalls = 0; private set
         fun sent(chars: Int) { sentChars += chars.coerceAtLeast(0) }
         /** what खाली नहीं = एक पूरी AI कॉल बची (जैसे सेव जवाब); chars = भेजने से बचे अक्षर */
-        fun saved(what: String, chars: Int = 0) { if (what.isNotBlank() && chars == 0) savedCalls++; savedChars += chars.coerceAtLeast(0) }
+        fun saved(what: String, chars: Int = 0) {
+            if (what.isNotBlank() && chars == 0) savedCalls++
+            savedChars += chars.coerceAtLeast(0)
+        }
         fun tokens(chars: Long) = (chars + 3) / 4
 
         /** आख़िर की एक लाइन: कुल समय, AI में कितना, कितनी कॉल, कितनी बचीं */
