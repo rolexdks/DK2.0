@@ -163,13 +163,19 @@ object SevenRunner {
         private suspend fun test(onStep: (String) -> Unit): TeamTest {
             // नवंबर 2026: पहले Codespace sandbox (1-2 मिनट) - गलती हो तो CI (5-10 मिनट) का इंतज़ार नहीं; पास / न चले = पहले जैसा CI
             // नवंबर 2026: पास / न चला = तुरंत बंद (आगे CI का इंतज़ार codespace के घंटों में नहीं). fail = गरम रहे (सुधार के बाद तुरंत दोबारा)
+            var boxPass: TeamTest? = null
             box?.takeIf { a.lastSha.isNotBlank() && boxOk(onStep) }?.let { b ->
                 val r = withContext(Dispatchers.IO) { b.check(a.lastSha, onStep) }
                 if (r?.ok == false) return r
+                if (r?.ok == true) boxPass = r
                 withContext(Dispatchers.IO) { b.stop() }
             }
             val wfs = withContext(Dispatchers.IO) { a.teamWorkflows() }
-            if (wfs.isEmpty()) return TeamTest(null, SevenTeam.NO_CI, a.pr?.url.orEmpty())
+            // 2 दिसंबर 2026: CI नहीं पर Codespace में असली build/test पास = वही नतीजा (AI ड्राई-रन नहीं).
+            // CI नहीं = एक बार DK सेटअप PR (devcontainer + DK check workflow) ताकि अगली बार असली जाँच हो ([RepoSetup])
+            if (wfs.isEmpty()) {
+                return boxPass ?: TeamTest(null, SevenTeam.NO_CI, a.pr?.url.orEmpty())
+            }
             if (a.pr == null) {
                 // नियम: PR बनाने से पहले build. फ़ोन पर compile नहीं -> GitHub पर इसी branch का build (PR के बिना)
                 val wf = Seven.dispatchable(wfs)

@@ -177,7 +177,7 @@ object Sandbox {
 
     data class R(val ok: Boolean, val secs: Int, val log: String)
 
-    fun toTest(r: R): TeamTest = TeamTest(r.ok, if (r.ok) "" else "Codespace sandbox (gradle :app:testDebugUnitTest):\n" + r.log, "",
+    fun toTest(r: R): TeamTest = TeamTest(r.ok, if (r.ok) "" else "Codespace sandbox (DK runner - प्रोजेक्ट की तय build/test commands):\n" + r.log, "",
         if (r.ok) "Codespace sandbox में compile + unit tests पास (${r.secs}s)" else "", TeamTest.BRANCH)
 
     /** गलती -> छोटी वजह (एक बार बताओ, फिर इस काम में sandbox बंद) */

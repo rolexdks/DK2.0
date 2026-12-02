@@ -1473,12 +1473,30 @@ class SevenTeam(
             when (r.ok) { false -> { failBase = HashMap(staged); failLogCi = r.log }; true -> { failBase = null; failLogCi = "" }; null -> {} }
             if (r.ok == null && r.log == NO_CI) {
                 noCi = true
-                ev(Agent.TESTER, "इस रिपो में GitHub Actions का कोई test/build नहीं — syntax जाँच + ड्राई-रन से जाँच रहा हूँ")
+                ev(Agent.TESTER, "इस रिपो में GitHub Actions का कोई test/build नहीं — पहले पक्की (बिना AI) जाँच, फिर ड्राई-रन")
+                kindCheck(staged)?.let { return it }
                 return dryRun(staged, "रिपो में CI नहीं: syntax जाँच + ड्राई-रन")
             }
             return r
         }
+        kindCheck(staged)?.let { return it }
         return dryRun(staged, "syntax जाँच + ड्राई-रन (फ़ोन पर build नहीं चलता)")
+    }
+
+    /**
+     * 2 दिसंबर 2026 (मालिक: "जो code से हो सकता है उसके लिए API कॉल नहीं"): CI नहीं = AI ड्राई-रन से पहले प्रोजेक्ट की तरह
+     * के हिसाब से पक्की जाँच ([ProjectKind.staticCheck]: HTML की टूटी लोकल फ़ाइलें, अधूरी HTML, package.json). गलती = AI कॉल के बिना fail.
+     */
+    private suspend fun kindCheck(staged: Map<String, String?>): TeamTest? {
+        val all = try { files.list() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        val kind = ProjectKind.detect(all)
+        val bad = ProjectKind.staticCheck(staged, all)
+        val cmds = ProjectKind.commands(kind, all)
+        ev(Agent.TESTER, "प्रोजेक्ट: ${kind.hi}" + (if (cmds.isNotEmpty()) " — असली जाँच की commands: " + cmds.joinToString(" → ") else "") +
+            if (bad.isEmpty()) "\n✓ पक्की जाँच साफ़ (AI के बिना)" else "")
+        if (bad.isEmpty()) return null
+        clock.saved("पक्की जाँच")
+        return TeamTest(false, "STATIC CHECK FAILED (${kind.name}):\n" + bad.joinToString("\n"))
     }
 
     /**

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # DK sandbox runner (नवंबर 2026).
 # माँग:  refs/heads/dk-run/<sha12>  (DK फ़ोन से बनाता है - नया commit नहीं, सिर्फ़ ref)
-# काम:   उसी commit पर  gradle :app:testDebugUnitTest  (compile + सारे unit tests). कोई और command कभी नहीं.
+# काम:   उसी commit पर प्रोजेक्ट की तरह के हिसाब से तय (allowlist) commands - कोई और command कभी नहीं:
+#         Android: gradle :app:testDebugUnitTest | Gradle: gradle test | Node: npm ci/install, lint, test, build (जो scripts हों)
+#         Python: pip install -r requirements.txt, compileall, pytest (tests हों तो) | Flutter: pub get, analyze, test
+#         (2 दिसंबर 2026: पहले सिर्फ़ Android; यही सूची app में ProjectKind.ALLOW)
 # नतीजा: refs/heads/dk-result/<sha12>  -> dk-result.txt  (पहली लाइन "DK-RESULT OK|FAIL", फिर secs=, फिर log)
 set -u
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,6 +38,37 @@ setup_work() {
 
 gradle_bin() { command -v gradle || ls /usr/local/sdkman/candidates/gradle/current/bin/gradle 2>/dev/null; }
 
+# 2 दिसंबर 2026: प्रोजेक्ट की तरह (app का ProjectKind.detect जैसा) - सिर्फ़ फ़ाइलों के नाम से
+dk_kind() {
+  if { [ -f settings.gradle ] || [ -f settings.gradle.kts ] || [ -f build.gradle ] || [ -f build.gradle.kts ]; } && ls app/src/main/AndroidManifest.xml >/dev/null 2>&1; then echo android
+  elif [ -f pubspec.yaml ]; then echo flutter
+  elif [ -f settings.gradle ] || [ -f settings.gradle.kts ] || [ -f build.gradle ] || [ -f build.gradle.kts ]; then echo gradle
+  elif [ -f package.json ]; then echo node
+  elif [ -f requirements.txt ] || [ -f pyproject.toml ] || [ -f setup.py ] || ls ./*.py >/dev/null 2>&1; then echo python
+  else echo web; fi
+}
+
+# तय commands ही (allowlist). पहली fail पर रुको (set -e)
+dk_checks() {
+  set -e
+  local k; k=$(dk_kind); echo "DK project: $k"
+  case "$k" in
+    android) "$(gradle_bin)" :app:testDebugUnitTest --console=plain ;;
+    gradle) if [ -x ./gradlew ]; then ./gradlew test --console=plain; else "$(gradle_bin)" test --console=plain; fi ;;
+    node)
+      if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      for s in lint test build; do
+        if node -e "process.exit((require('./package.json').scripts||{})['$s']?0:1)"; then npm run "$s"; fi
+      done ;;
+    python)
+      if [ -f requirements.txt ]; then python3 -m pip install -q -r requirements.txt; fi
+      python3 -m compileall -q .
+      if ls test_*.py tests/test_*.py ./*_test.py >/dev/null 2>&1; then python3 -m pip install -q pytest && python3 -m pytest -q; fi ;;
+    flutter) flutter pub get && flutter analyze && flutter test ;;
+    *) echo "सादी वेबसाइट / अनजान - चलाने को कोई build नहीं (app की पक्की जाँच काफ़ी)" ;;
+  esac
+}
+
 result_push() { # $1=key $2=file
   local blob tree c
   blob=$(git -C "$WORK" hash-object -w "$2") || return 1
@@ -51,7 +85,7 @@ run_one() { # $1=sha $2=key
     rc=99
   else
     git -C "$WORK" checkout -q -f "$sha" && git -C "$WORK" clean -q -fd -e local.properties
-    ( cd "$WORK" && timeout 25m "$(gradle_bin)" :app:testDebugUnitTest --console=plain ) >"$out" 2>&1
+    ( cd "$WORK" && timeout 25m bash -c "$(declare -f dk_kind dk_checks gradle_bin); dk_checks" ) >"$out" 2>&1
     rc=$?
   fi
   secs=$(( $(date +%s) - t0 ))
@@ -69,10 +103,12 @@ run_one() { # $1=sha $2=key
 }
 
 log "DK runner शुरू"
-setup_sdk || log "SDK setup fail - फिर भी माँग देखता रहूँगा (अगली बार फिर कोशिश)"
+# 2 दिसंबर 2026: Android SDK सिर्फ़ Android प्रोजेक्ट में (Node/Python/वेबसाइट में बेकार के मिनट नहीं)
+NEED_SDK=0; [ "$(cd "$SRC" && dk_kind)" = android ] && NEED_SDK=1
+[ "$NEED_SDK" = 1 ] && { setup_sdk || log "SDK setup fail - फिर भी माँग देखता रहूँगा (अगली बार फिर कोशिश)"; }
 setup_work || { log "clone fail"; exit 1; }
 while true; do
-  setup_sdk >/dev/null 2>&1 || true
+  [ "$NEED_SDK" = 1 ] && { setup_sdk >/dev/null 2>&1 || true; }
   git ls-remote origin 'refs/heads/dk-run/*' 2>/dev/null | while read -r sha ref; do
     key="${ref#refs/heads/dk-run/}"
     case "$key" in *[!0-9a-f]*|"") continue ;; esac   # सिर्फ़ sha वाले नाम - कोई और कभी नहीं
