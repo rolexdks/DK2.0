@@ -51,7 +51,7 @@ object StoryCraft {
     val PROBLEMS = listOf("कर्ज़ और साहूकार", "खेत का बँटवारा", "बाढ़ या सूखे में उजड़ी फसल", "परदेस कमाने गए बेटे का इंतज़ार",
         "बूढ़े माँ-बाप को अकेला छोड़ जाना", "दहेज़", "बेटी की पढ़ाई", "इलाज के पैसे की कमी", "झूठा मुकदमा", "पंचायत का अन्याय",
         "मज़दूरी का पैसा न मिलना", "ज़मीन पर कब्ज़ा")
-    val ENDINGS = listOf("दुखद", "मिला-जुला (कड़वा-मीठा)", "खुला अंत", "सुखद")
+    val ENDINGS = listOf("दुखद", "मिला-जुला (कड़वा-मीठा)", "खुला-सा अंत (मुख्य संघर्ष सुलझे, एक भावना खुली रहे)", "सुखद")
     val HOOKS = listOf("चौंकाने वाली एक लाइन का डायलॉग", "रात का कोई रहस्यमय दृश्य", "रोते हुए किरदार की पुकार", "झगड़े के बीच से शुरुआत",
         "किसी चिट्ठी / फ़ोन कॉल / खबर से शुरुआत", "किसी के ग़ायब होने से शुरुआत")
 
@@ -198,7 +198,41 @@ VILLAIN (replaces rule 9 VILLAIN): only if the story needs one; a story with no 
 CHECK SILENTLY BEFORE GIVING EACH PART (do not print the check): first line worth stopping for? character list on top (part 1) and labels correct? real village problem and light eastern flavour? structure unlike earlier stories? any moral spoken - remove it. heaviest moment built from silence or a small thing? any secret opened in one speech or event by coincidence - fix it. any spelling mistake - fix it. any English word - replace it.
 """.trim()
 
-    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES
+    /** 2 दिसंबर 2026 रात (मालिक: "DK STORY WRITER – PROFESSIONAL STORY QUALITY RULES") - नियम 10 के साथ; सीख साफ़ हो पर बोली न जाए */
+    val QUALITY_RULES = """
+11. DK STORY WRITER - PROFESSIONAL STORY QUALITY RULES (2 December 2026, night) - apply together with rule 10
+Goal: not just a story, but an original, natural, emotional and logical story that holds the viewer till the very end.
+LOGIC: every event has a clear cause and a result. No character appears suddenly without a proper reason. Time, place, relations and events stay continuous across ALL parts (same names, ages, relations, what each person knows). No secret or proof appears out of nowhere.
+REAL CHARACTERS: each character has his own personality, way of speaking and way of thinking. No change in behaviour without a reason shown in the story. Show feelings not only by dialogue but by behaviour and the situation (what the hands do, what they avoid, what they leave uneaten).
+NATURAL DIALOGUE: like ordinary people talk. Never reuse the same threat, the same emotional line or the same sentence again and again. Every dialogue moves the story or reveals the character's thinking. Avoid filmy and artificial dialogue.
+EMOTIONAL DEPTH: sorrow, joy, anger, fear and love grow out of real situations. Do not rush emotional scenes to finish them - give them a few beats. Give the viewer enough time to connect with the characters before testing them.
+SUSPENSE AND CLIMAX: secrets come out slowly, piece by piece. No reveal at the end without a base laid earlier. The climax gives a satisfying resolution of the MAIN conflict (even when an emotion is left open).
+MORAL / SOCIAL MESSAGE: every story carries ONE clear, meaningful, positive, humane and memorable message. It comes naturally out of the events - the final decision, act or image must make it so clear that any viewer could say it in one line. Never make a story "moral" by adding a sermon at the end (rule 10 still holds: no lecture line).
+NARRATION AND CINEMATIC QUALITY: keep the right balance of narration and dialogue; no unnecessary narration in every scene. Give sound cues only where they really make the scene better (not on every line). Write scenes visually - clear place, time of day, light, who stands where, one clear action - so each scene can be turned easily into AI video.
+FINAL SELF-REVIEW (silently, before giving each part, and for the LAST part over the WHOLE story): any logic mistake? any character suddenly missing or appearing? any dialogue repeated? is the conflict clear? is the climax believable? is the ending powerful? is the message connected to the story? Fix every mistake first, only then give the text.
+CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by AI. Priority: originality, reality, emotional depth, logical continuity.
+""".trim()
+
+    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES
+
+    // ------------------------------------------------------------------ दोहराए संवाद (code से पकड़, अगले भाग की माँग में - अलग AI कॉल नहीं)
+    private fun said(line: String): String {
+        val t = line.trim()
+        val m = LABEL.find(t) ?: return ""
+        return t.substring(m.range.last + 1).trim().trim('"', '“', '”', '।', '!', '?', ' ')
+    }
+
+    /** पिछले भागों में जो संवाद (12+ अक्षर) एक से ज़्यादा बार आया, या आख़िरी भाग ने पहले वाला दोहराया */
+    fun repeats(parts: List<String>): List<String> {
+        val seen = HashMap<String, Int>()
+        parts.forEach { p -> p.lines().map { said(it) }.filter { it.length >= 12 }.forEach { seen[it] = (seen[it] ?: 0) + 1 } }
+        return seen.filter { it.value > 1 }.keys.take(5).toList()
+    }
+
+    fun repeatNote(parts: List<String>): String {
+        val r = repeats(parts)
+        return if (r.isEmpty()) "" else " These dialogue lines were already used more than once - never use them (or the same threat / emotional line) again: " + r.joinToString("; ") { "\"${it.take(80)}\"" } + "."
+    }
 
     // ------------------------------------------------------------------ 2 दिसंबर 2026: पात्र-परिचय, नरेशन/आवाज़-संकेत, कहानी का प्रकार
     /** कहानी का प्रकार (स्क्रीन पर चुनें; खाली = शीर्षक/विषय से AI खुद समझे) */
