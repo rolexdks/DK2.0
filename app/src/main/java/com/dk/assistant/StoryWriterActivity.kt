@@ -487,7 +487,7 @@ class StoryWriterActivity : AppCompatActivity() {
             text = "🖼 DK थंबनेल डिज़ाइनर"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
         })
         thumbCard.addView(TextView(this).apply {
-            text = "कहानी के हिसाब से थंबनेल का आइडिया + किसी भी AI इमेज टूल के लिए तैयार प्रॉम्प्ट। कोई थंबनेल रेफरेंस में दें तो बिल्कुल उसी अंदाज़ में, पर आपकी कहानी पर।"
+            text = "कहानी के हिसाब से हिंदी थंबनेल टेक्स्ट (ऊपर + नीचे की लाइन) + 2D storybook स्टाइल का तैयार प्रॉम्प्ट, एक टैप में कॉपी। रेफरेंस थंबनेल दें तो उसका लेआउट, पर आपकी कहानी पर।"
             textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()); setLineSpacing(0f, 1.2f); setPadding(0, (4 * dp).toInt(), 0, 0)
         })
         btnThumbOpen = Button(this).apply {
