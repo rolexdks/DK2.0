@@ -97,7 +97,7 @@ data class StoryBible(
         if (climax.isNotBlank()) append("\n- Climax: ").append(climax)
         if (resolution.isNotBlank()) append("\n- Resolution: ").append(resolution)
         if (clues.isNotEmpty()) { append("\n- CLUE LEDGER (every clue must get its clear answer by the end):"); clues.forEach { append("\n  • ").append(it) } }
-        if (moral.isNotBlank()) append("\n- Moral idea (write it fresh at the very end under \"Moral:\"): ").append(moral)
+        if (moral.isNotBlank()) append("\n- Moral idea (the lesson the story must make felt - follow the USER SETTINGS MORAL LINE rule for whether a \"Moral:\" heading is written): ").append(moral)
         if (beats.isNotEmpty()) { append("\n- PART-BY-PART:"); beats.forEachIndexed { i, b -> append("\n  ${i + 1}. ").append(b) } }
     }
 
@@ -401,7 +401,7 @@ Reply with ONLY JSON: {"issues":[{"part":<number>,"problem":"<short Hindi>","fix
     /** सुधरा भाग तभी लो जब छोटा न हुआ हो, जाँच में बिगड़ा न हो, और आख़िरी भाग में Moral बचा हो */
     fun better(old: String, new: String, k: Int, total: Int, bible: StoryBible?, parts: List<String>, opts: StoryOptions? = null): Boolean {
         if (new.isBlank() || StoryPlan.wordCount(new) * 10 < StoryPlan.wordCount(old) * 6) return false
-        if (k == total && StoryMoral.split(new).second.isBlank()) return false
+        if (k == total && (opts?.moralLine ?: true) && StoryMoral.split(new).second.isBlank()) return false
         val before = parts.take(k - 1)
         // 3 दिसंबर 2026: फ़ॉर्म की settings (भाषा/अनुपात) के हिसाब से जाँच
         fun check(t: String) = StoryCheck.part(t, k, total, bible, before).let { i -> opts?.adjust(i, t, k) ?: i }

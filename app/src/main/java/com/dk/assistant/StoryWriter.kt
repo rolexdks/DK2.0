@@ -417,7 +417,7 @@ object StorySession {
                     DKLog.d("Story: भाग $n/$total (${StoryPlan.wordCount(text)} शब्द)")
                 }
                 // 2 दिसंबर 2026 रात: पूरी कहानी की आख़िरी जाँच → कमी वाले भाग (2 तक) सुधार. न चले = कहानी वैसी ही
-                if (!checked && g == gen) { checked = true; finalCheck(ai, g); ensureLength(ai, g) }
+                if (!checked && g == gen) { checked = true; finalCheck(ai, g); ensureLength(ai, g); unifySpelling() }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (stopped && g == gen && !done) error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
             } catch (e: Exception) {
@@ -446,8 +446,10 @@ object StorySession {
         if (remembered || parts.isEmpty()) return
         remembered = true
         val p = pick
+        val edges = StoryCraft.edgeLines(parts)
         val past = StoryCraft.Past(title.ifBlank { topic.take(40) }, topic.take(120), StoryCraft.names(parts.joinToString("\n")),
-            p?.villain.orEmpty(), p?.shape.orEmpty(), p?.setting.orEmpty(), System.currentTimeMillis(), p?.problem.orEmpty(), p?.ending.orEmpty())
+            p?.villain.orEmpty(), p?.shape.orEmpty(), p?.setting.orEmpty(), System.currentTimeMillis(), p?.problem.orEmpty(), p?.ending.orEmpty(),
+            p?.hook.orEmpty(), p?.twist.orEmpty(), edges.first, edges.second)
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(HIST, StoryCraft.json(StoryCraft.add(history(c), past))).apply()
     }
 
@@ -491,7 +493,7 @@ object StorySession {
             try {
                 val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
                     "Checking this part found these problems: " + StoryCheck.note(issues) + ". Rewrite this SAME part (same events from your plan, same names) fixing all of them. " +
-                    (if (n == total) "Keep the ending and the final \"Moral:\" section. " else "No moral in this part. ") + "Only the story text." + opts.reminder(n, total)))
+                    (if (n == total) (if (opts.moralLine) "Keep the ending and the final \"Moral:\" section. " else "Keep the ending (no \"Moral:\" line). ") else "No moral in this part. ") + "Only the story text." + opts.reminder(n, total)))
                 val t2 = opts.polish(StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it })
                 val i2 = opts.adjust(StoryCheck.part(t2, n, total, bible, parts), t2, n)
                 if (t2.isNotBlank() && StoryPlan.wordCount(t2) * 10 >= StoryPlan.wordCount(t) * 6 && StoryCheck.score(i2) < StoryCheck.score(issues)) { t = t2; issues = i2 }
@@ -508,7 +510,7 @@ object StorySession {
                 val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
                     "This part has only ${StoryPlan.wordCount(t)} words (counted by code) - it must be about $want words (never above ${StoryVeteran.MAX_PART}). " +
                     "Rewrite this SAME part longer by adding REAL scenes that fit the plan (a real exchange of dialogue, a small action, a clue that matters later) - no filler, no repetition, same events and names. " +
-                    (if (n == total) "Keep the ending and the final \"Moral:\" section. " else "No moral in this part. ") + "Only the story text." + opts.reminder(n, total)))
+                    (if (n == total) (if (opts.moralLine) "Keep the ending and the final \"Moral:\" section. " else "Keep the ending (no \"Moral:\" line). ") else "No moral in this part. ") + "Only the story text." + opts.reminder(n, total)))
                 val t2 = opts.polish(StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it })
                 if (StoryVeteran.grown(t, t2, n, total, bible, (parts + t2).take(n), opts)) {
                     DKLog.d("Story: भाग $n छोटा था (${StoryPlan.wordCount(t)}) - बढ़ाकर ${StoryPlan.wordCount(t2)} शब्द")
@@ -540,6 +542,8 @@ object StorySession {
 
     /** आख़िरी भाग: कहानी + "Moral:" (न हो/कमज़ोर = छोटी AI कॉल से नई; न चले = योजना वाली सीख) */
     private fun ensureMoral(ai: StoryAi, t: String): String {
+        // 3 दिसंबर 2026, 1 बजे (मालिक: "सीख अलग से लिखकर न बताई जाए"): Moral लाइन OFF = कोई "Moral:" नहीं, सीख कहानी से
+        if (!opts.moralLine) return StoryPlan.trimToSentence(StoryMoral.split(t).first)
         val (story0, moral0) = StoryMoral.split(t)
         val story = StoryPlan.trimToSentence(story0)
         var moral = moral0
@@ -589,10 +593,10 @@ object StorySession {
                 val old = parts[k - 1]
                 val want = StoryPlan.wordCount(old) + (min - have) + 30
                 val t2 = withContext(Dispatchers.IO) {
-                    var x = StoryPlan.clean(ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryVeteran.growRequest(bible, parts, k, want) + opts.rules())).text)
+                    var x = StoryPlan.clean(ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryVeteran.growRequest(bible, parts, k, want, opts.moralLine) + opts.rules())).text)
                     if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
                     x = opts.polish(x)
-                    if (k < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x)) else x
+                    if (k < total || !opts.moralLine) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x)) else x
                 }
                 if (g != gen) return
                 if (StoryVeteran.grown(old, t2, k, total, bible, parts, opts)) parts[k - 1] = t2
@@ -638,7 +642,7 @@ object StorySession {
                     var x = StoryPlan.clean(out.text)
                     if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
                     x = opts.polish(x)
-                    if (k < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x))
+                    if (k < total || !opts.moralLine) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x))
                     else StoryMoral.split(x).let { (st, m) -> StoryMoral.format(StoryPlan.trimToSentence(st), m.takeIf { !StoryMoral.weak(it) } ?: StoryMoral.split(old).second) }
                 }
                 if (g != gen) return null
@@ -650,6 +654,13 @@ object StorySession {
         }
         DKLog.d("Story: जाँच राउंड $round - ${findings.size} code बातें, ${fixes.size} AI बातें, $fixed भाग सुधरे")
         return fixed
+    }
+
+    /** 3 दिसंबर 2026, 1 बजे (मालिक: "मजदूरी या मज़दूरी पूरी कहानी में एक ही तरह"): code से एक जैसी वर्तनी */
+    fun unifySpelling() {
+        if (!opts.hindiFamily || parts.isEmpty()) return
+        val u = StorySpell.unify(parts)
+        u.forEachIndexed { i, t -> if (parts[i] != t) parts[i] = t }
     }
 
     fun fullText(): String = buildString {

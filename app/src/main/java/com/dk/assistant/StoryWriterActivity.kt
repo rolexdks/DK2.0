@@ -2,6 +2,7 @@ package com.dk.assistant
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.ColorStateList
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Typeface
@@ -68,12 +69,12 @@ class StoryWriterActivity : AppCompatActivity() {
     /** 3 दिसंबर 2026 दोपहर: स्क्रीन पर दिखे भागों का text - जाँच/सुधार से भाग बदले तो दोबारा बने (पहले पुराना ही दिखता रहता) */
     private val shownTexts = mutableListOf<String>()
     private var rebuilding = false
-    /** हर भाग की "इस पार्ट को जाँचो" बटन, नतीजा, "सुधार लगाओ" */
-    private val partAudit = HashMap<Int, Triple<Button, TextView, Button>>()
+    /** हर भाग का "दोबारा जाँचो" बटन (हरा/लाल, लाल = "दोबारा लिखो"), लाल का छोटा सार, पूरा नतीजा */
+    private val partAudit = HashMap<Int, Triple<Button, TextView, TextView>>()
     private lateinit var auditCard: LinearLayout
     private lateinit var btnAudit: Button
     private lateinit var auditText: TextView
-    private lateinit var btnAuditApply: Button
+    private lateinit var auditBrief: TextView
     // 2 दिसंबर 2026 (मालिक की पटकथा-नियमावली): कहानी का प्रकार + सबसे ऊपर पात्र-परिचय
     private var genre = ""
     private lateinit var genreRow: LinearLayout
@@ -264,6 +265,8 @@ class StoryWriterActivity : AppCompatActivity() {
         // 3 दिसंबर 2026 दोपहर (मालिक: "emotion cue ONLY where the voice artist needs it, NOT before every line"): default = ज़रूरत पर
         optRow(form, "डायलॉग में (भाव) संकेत", listOf("need" to "ज़रूरत पर", "every" to "हर डायलॉग में", "off" to "OFF"),
             { if (!opts.emotionCue) "off" else if (opts.cueEvery) "every" else "need" }, { opts = opts.copy(emotionCue = it != "off", cueEvery = it == "every") }, null, "")
+        // 3 दिसंबर 2026, 1 बजे (मालिक: "सीख अलग से लिखकर न बताई जाए, दृश्य या संवाद से अपने आप निकले"): default OFF
+        optRow(form, "आख़िर में अलग सीख (Moral:)", listOf("off" to "OFF (सीख कहानी से)", "on" to "ON"), { if (opts.moralLine) "on" else "off" }, { opts = opts.copy(moralLine = it == "on") }, null, "")
         form.addView(label("रेफरेंस कहानी (चाहें तो) — इसी तरह की, पर बिल्कुल नई कहानी बनेगी, मैच नहीं करेगी"))
         edtRef = EditText(this).apply {
             setText(StorySession.reference)
@@ -462,28 +465,47 @@ class StoryWriterActivity : AppCompatActivity() {
             text = "कहानी की जाँच"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
         })
         auditCard.addView(TextView(this).apply {
-            text = "9 बातें: शब्द (code से गिने), हर चुना विकल्प, किरदार, शीर्षक का केंद्र, कारण-सुराग, असलियत, सीख और अंत, हुक-ट्विस्ट-क्लाइमेक्स, घिसे वाक्य/लंबे संवाद/नरेशन के ढेर"
+            text = "शब्द (code से गिने), हर चुना विकल्प, किरदार, शीर्षक का केंद्र, कारण-सुराग, असलियत, सीख और अंत, हुक-ट्विस्ट-क्लाइमेक्स, विलेन, समय-क्रम, वर्तनी, पूर्वी बोली, घिसे वाक्य/लंबे संवाद/नरेशन के ढेर · हरा = कोई गलती नहीं, लाल = \"दोबारा लिखो\" (सिर्फ़ गलत भाग, 3 बार तक)"
             textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()); setLineSpacing(0f, 1.2f); setPadding(0, (4 * dp).toInt(), 0, 0)
         })
         btnAudit = Button(this).apply {
             isAllCaps = false; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
             setBackgroundResource(R.drawable.btn_accent)
-            setOnClickListener { if (StoryAuditSession.running == -1) StoryAuditSession.stop() else StoryAuditSession.start(this@StoryWriterActivity, -1) }
+            setOnClickListener { StoryAuditSession.tap(this@StoryWriterActivity, -1) }
         }
         auditCard.addView(btnAudit, LinearLayout.LayoutParams(-1, (48 * dp).toInt()).apply { topMargin = (12 * dp).toInt() })
         auditText = TextView(this).apply {
             textSize = 14f; setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.25f); setTextIsSelectable(true)
             setPadding(0, (12 * dp).toInt(), 0, 0); visibility = View.GONE
         }
+        auditBrief = briefView()
+        auditCard.addView(auditBrief)
         auditCard.addView(auditText)
-        btnAuditApply = pill("सुधार लगाओ") { applyAudit(-1) }.apply { visibility = View.GONE }
-        auditCard.addView(btnAuditApply, LinearLayout.LayoutParams(-1, (44 * dp).toInt()).apply { topMargin = (10 * dp).toInt() })
     }
 
-    private fun applyAudit(which: Int) {
-        val n = StoryAuditSession.apply(which)
-        if (n > 0) { toast("$n भाग सुधार दिए"); StorySession.listener?.invoke() }
-        render()
+    /** लाल बटन के नीचे: कौन-सी गलती किस जगह (छोटे में) */
+    private fun briefView() = TextView(this).apply {
+        textSize = 13f; setTextColor(0xFFFFCDD2.toInt()); setLineSpacing(0f, 1.2f); setPadding(0, (8 * dp).toInt(), 0, 0); visibility = View.GONE
+    }
+
+    /** 3 दिसंबर 2026, 1 बजे (मालिक): जाँच के बाद हरा = कोई गलती नहीं, लाल = गलती (नाम "दोबारा लिखो") */
+    private fun paintAudit(btn: Button, brief: TextView, which: Int, idle: String) {
+        val a = StoryAuditSession
+        val l = a.light(which)
+        btn.text = when {
+            a.running == which -> a.phase.ifBlank { "जाँच रहा हूँ…" } + " (रोकें)"
+            l == StoryRecheck.Light.RED -> StoryRecheck.REWRITE
+            l == StoryRecheck.Light.GREEN -> "✓ $idle"
+            else -> idle
+        }
+        btn.backgroundTintList = when (l) {
+            StoryRecheck.Light.GREEN -> ColorStateList.valueOf(StoryRecheck.GREEN)
+            StoryRecheck.Light.RED -> ColorStateList.valueOf(StoryRecheck.RED)
+            else -> null
+        }
+        val b = if (l == StoryRecheck.Light.RED) a.brief[which].orEmpty() else if (l == StoryRecheck.Light.GREEN) StoryAudit.NONE + " — कहानी साफ़ है" else ""
+        brief.text = b; brief.visibility = if (b.isBlank()) View.GONE else View.VISIBLE
+        brief.setTextColor(if (l == StoryRecheck.Light.GREEN) 0xFFC8E6C9.toInt() else 0xFFFFCDD2.toInt())
     }
 
     private fun renderAudit() {
@@ -492,18 +514,16 @@ class StoryWriterActivity : AppCompatActivity() {
         if (!a.busy) a.sync(StoryDirector.key(s.title, s.parts))
         val free = !s.busy && !a.busy
         auditCard.visibility = if (s.done && !s.busy) View.VISIBLE else View.GONE
-        btnAudit.text = if (a.running == -1) "जाँच रहा हूँ… (रोकें)" else "पूरी कहानी दोबारा जाँचो"
+        paintAudit(btnAudit, auditBrief, -1, StoryRecheck.WHOLE)
         btnAudit.isEnabled = free || a.running == -1
         val whole = a.shown[-1]
         auditText.text = whole.orEmpty(); auditText.visibility = if (whole.isNullOrBlank()) View.GONE else View.VISIBLE
-        btnAuditApply.visibility = if (a.fixes[-1].orEmpty().isNotEmpty() && free) View.VISIBLE else View.GONE
         partAudit.forEach { (i, v) ->
-            val (btn, rep, fix) = v
-            btn.text = if (a.running == i) "जाँच रहा हूँ… (रोकें)" else "इस पार्ट को जाँचो"
+            val (btn, rep, brief) = v
+            paintAudit(btn, brief, i, StoryRecheck.CHECK)
             btn.isEnabled = free || a.running == i
             val t = a.shown[i]
             rep.text = t.orEmpty(); rep.visibility = if (t.isNullOrBlank()) View.GONE else View.VISIBLE
-            fix.visibility = if (a.fixes[i].orEmpty().isNotEmpty() && free) View.VISIBLE else View.GONE
         }
     }
 
@@ -724,17 +744,17 @@ class StoryWriterActivity : AppCompatActivity() {
             this.text = text; textSize = 16f; setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.3f)
             setTextIsSelectable(true); setPadding(0, (10 * dp).toInt(), 0, 0)
         })
-        // 3 दिसंबर 2026 दोपहर (मालिक: "After EVERY part, a button 'इस पार्ट को जाँचो'")
-        val chk = pill("इस पार्ट को जाँचो") { if (StoryAuditSession.running == i) StoryAuditSession.stop() else StoryAuditSession.start(this, i) }
+        // 3 दिसंबर 2026, 1 बजे (मालिक: "हर भाग के बाद 'दोबारा जाँचो' बटन; हरा/लाल; लाल = 'दोबारा लिखो'")
+        val chk = pill(StoryRecheck.CHECK) { StoryAuditSession.tap(this, i) }
         val rep = TextView(this).apply {
             textSize = 13.5f; setTextColor(0xFFE6F0FF.toInt()); setLineSpacing(0f, 1.25f); setTextIsSelectable(true)
             setPadding(0, (8 * dp).toInt(), 0, 0); visibility = View.GONE
         }
-        val fix = pill("सुधार लगाओ") { applyAudit(i) }.apply { visibility = View.GONE }
+        val brief = briefView()
         box.addView(chk, LinearLayout.LayoutParams(-1, (40 * dp).toInt()).apply { topMargin = (10 * dp).toInt() })
+        box.addView(brief)
         box.addView(rep)
-        box.addView(fix, LinearLayout.LayoutParams(-1, (40 * dp).toInt()).apply { topMargin = (8 * dp).toInt() })
-        partAudit[i] = Triple(chk, rep, fix)
+        partAudit[i] = Triple(chk, rep, brief)
         box.addView(voiceRow(i, text))
         if (!rebuilding && i == s.parts.size - 1 && i > 0) scroll.post { scroll.smoothScrollTo(0, box.top) }
     }
