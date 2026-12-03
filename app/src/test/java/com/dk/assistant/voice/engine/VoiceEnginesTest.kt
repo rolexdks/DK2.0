@@ -37,8 +37,9 @@ class VoiceEnginesTest {
     /** नवंबर 2026 (मालिक): Kokoro पूरी तरह हटाया - डिफ़ॉल्ट Direct Gemini Live Voice (DK लाइव), बैकअप Gemini TTS */
     @Test fun directLiveIsTheDefaultEngine_kokoroGone() {
         val native = src("voice/engine/LiveNativeEngine.kt"); val tts = src("voice/engine/GeminiTtsEngine.kt")
-        assertTrue(native.contains("override val defaultOn = true"))
-        assertTrue(tts.contains("override val defaultOn = false"))
+        // 3 दिसंबर 2026 (मालिक: "डिफ़ॉल्ट Gemini TTS"): अब Gemini TTS डिफ़ॉल्ट, DK लाइव बैकअप
+        assertTrue(native.contains("override val defaultOn = false"))
+        assertTrue(tts.contains("override val defaultOn = true"))
         assertTrue(native.contains("override val title = \"DK लाइव"))
         assertTrue(native.contains("Direct Gemini Live Voice"))
         val list = src("voice/engine/VoiceEngines.kt")
@@ -51,6 +52,17 @@ class VoiceEnginesTest {
         for (bad in listOf("sherpa", "kokoro_model", "model.onnx", "dkFetch")) assertFalse(bad, gradle.contains(bad))
         assertFalse(gradle.contains("implementation(files(sherpaAar))"))
         assertFalse(gradle.contains("kokoroAssets"))
+    }
+
+    /** 3 दिसंबर 2026 (मालिक): हर फ़ोन पर (नया इंस्टॉल + अपडेट) एक बार Gemini TTS, फिर यूज़र की पसंद */
+    @Test fun geminiTtsBecomesDefaultOnceThenUserChoiceStays() {
+        for (old in listOf(null, VoiceEngines.LIVE_NATIVE, VoiceEngines.GEMINI_TTS, VoiceEngines.ST3_OFFLINE, VoiceEngines.OLD_KOKORO_ID))
+            assertEquals("$old", VoiceEngines.GEMINI_TTS, VoiceEngines.ttsMigrated(old, done = false))
+        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.ttsMigrated(VoiceEngines.LIVE_NATIVE, done = true))
+        assertEquals(VoiceEngines.ST3_OFFLINE, VoiceEngines.ttsMigrated(VoiceEngines.ST3_OFFLINE, done = true))
+        for (old in listOf(VoiceEngines.OLD_KOKORO_ID, VoiceEngines.OLD_PIPER_ID, VoiceEngines.OLD_EDGE_ID, VoiceEngines.OLD_SUPERTONIC_ID, VoiceEngines.OLD_SUPERTONIC3_ID))
+            assertEquals(old, VoiceEngines.GEMINI_TTS, VoiceEngines.ttsMigrated(old, done = true))
+        assertEquals("gemini_tts_default_v3", VoiceEngines.TTS_KEY)
     }
 
     @Test fun directLiveBecomesDefaultOnceThenUserChoiceStays() {

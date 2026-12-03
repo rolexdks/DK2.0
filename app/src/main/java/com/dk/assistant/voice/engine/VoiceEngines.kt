@@ -56,6 +56,20 @@ object VoiceEngines {
         else -> saved
     }
 
+    /**
+     * 3 दिसंबर 2026 (मालिक: "बाय डिफ़ॉल्ट Gemini TTS - कोई भी फ़ोन हो, पहले से इंस्टॉल हो तो अपडेट आते ही Gemini TTS हो जाए;
+     * Gemini TTS ज़्यादा भावना से बोलता है"): एक बार हर फ़ोन (नया इंस्टॉल + अपडेट) पर Gemini TTS चालू. उसके बाद यूज़र जो
+     * चुने (DK लाइव / फ़ोन वाली आवाज़) वही रहे. हटाए गए इंजन की पुरानी पसंद = Gemini TTS. बैकअप: branch backup/dk-live-default-before
+     */
+    const val TTS_KEY = "gemini_tts_default_v3"
+
+    /** pure (JVM test) */
+    fun ttsMigrated(saved: String?, done: Boolean): String = when {
+        !done -> GEMINI_TTS
+        saved == null || saved in REMOVED -> GEMINI_TTS
+        else -> saved
+    }
+
     val all: List<VoiceEngine> by lazy {
         CLASSES.mapNotNull { n ->
             try { Class.forName(n).getField("INSTANCE").get(null) as? VoiceEngine } catch (_: Throwable) { null }
@@ -72,6 +86,8 @@ object VoiceEngines {
     fun activeId(c: Context): String {
         val p = sp(c)
         wipeOldOffline(c)
+        // हटाया गया पुराना इंजन (Piper / Edge...) = सीधे Gemini TTS (बीच की Direct Live migration उसे Live न बना दे)
+        val wasRemoved = p.getString("active", null) in REMOVED
         if (!p.getBoolean(MIGRATE_KEY, false)) {
             val m = migrated(p.getString("active", null), false)
             val ed = p.edit().putBoolean(MIGRATE_KEY, true)
@@ -86,9 +102,13 @@ object VoiceEngines {
             // पुराने Kokoro की फ़ोन में कॉपी की हुई फ़ाइलें (espeak-ng-data) - जगह खाली करो
             try { java.io.File(c.applicationContext.filesDir, "kokoro_model").deleteRecursively() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.activeId", ex) }
         }
+        if (!p.getBoolean(TTS_KEY, false) || wasRemoved || p.getString("active", null) in REMOVED) {
+            val done = p.getBoolean(TTS_KEY, false) && !wasRemoved
+            p.edit().putBoolean(TTS_KEY, true).putString("active", ttsMigrated(p.getString("active", null), done)).apply()
+        }
         val saved = p.getString("active", null)
-        if (byId(saved) != null) return saved!!
-        return all.firstOrNull { it.defaultOn }?.id ?: LIVE_NATIVE
+        if (saved != null && byId(saved) != null) return saved
+        return all.firstOrNull { it.defaultOn }?.id ?: GEMINI_TTS
     }
 
     fun active(c: Context): VoiceEngine? = byId(activeId(c))
@@ -124,7 +144,7 @@ object VoiceEngines {
         // DK की आम settings में पड़ी पुरानी TTS चाबियाँ (साँस/ठहराव वाला स्विच)
         try { com.dk.assistant.Prefs.edit(app) { remove("piper_breath") } } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("VoiceEngines.wipeOldOffline/4", ex) }
         val ed = p.edit().putBoolean(WIPE_KEY, true)
-        if (p.getString("active", null) in REMOVED) ed.putString("active", LIVE_NATIVE)
+        if (p.getString("active", null) in REMOVED) ed.putString("active", GEMINI_TTS)   // 3 दिसंबर 2026: डिफ़ॉल्ट अब Gemini TTS
         ed.apply()
     }
 

@@ -28,11 +28,22 @@ class VoiceModeBehaviorTest {
     private fun open() = Robolectric.buildActivity(SettingsActivity::class.java,
         Intent(c, SettingsActivity::class.java).putExtra("section", "voice")).setup()
 
-    @Test fun freshInstallSpeaksWithDirectLive() {
+    /** 3 दिसंबर 2026 (मालिक: "डिफ़ॉल्ट Gemini TTS - ज़्यादा भावना"): नया इंस्टॉल = Gemini TTS (पहले Direct Live) */
+    @Test fun freshInstallSpeaksWithGeminiTts() {
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
+        assertFalse(VoiceModeController.directLive(c))
+        // ऐप दोबारा खुले - तब भी Gemini TTS
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
+    }
+
+    /** पहले से इंस्टॉल फ़ोन (DK लाइव चालू था, पुराने सारे migration हो चुके) - अपडेट आते ही Gemini TTS; फिर यूज़र DK लाइव चुने तो वही रहे */
+    @Test fun updatedPhoneMovesToGeminiTtsOnceThenUserChoiceStays() {
+        VoiceEngines.sp(c).edit().putString("active", VoiceEngines.LIVE_NATIVE).putBoolean(VoiceEngines.MIGRATE_KEY, true)
+            .putBoolean(VoiceEngines.DIRECT_KEY, true).putBoolean(VoiceEngines.WIPE_KEY, true).commit()
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceModeController.setDirectLive(c, true))
         assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
-        assertTrue(VoiceModeController.directLive(c))
-        // ऐप दोबारा खुले - तब भी Direct Live
-        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))   // दोबारा खुलने पर भी ज़बरदस्ती Gemini TTS नहीं
     }
 
     /** पुराना Kokoro डिफ़ॉल्ट वाला फ़ोन (अपडेट) = Direct Live; Kokoro की कॉपी फ़ाइलें मिटें */
@@ -41,13 +52,14 @@ class VoiceModeBehaviorTest {
         java.io.File(dir, "x.bin").writeText("x")
         VoiceEngines.sp(c).edit().putString("active", VoiceEngines.OLD_KOKORO_ID).putBoolean(VoiceEngines.MIGRATE_KEY, true)
             .putBoolean("kokoro_default_v1", true).commit()
-        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))   // 3 दिसंबर 2026: डिफ़ॉल्ट अब Gemini TTS
         assertFalse(dir.exists())
     }
 
     /** migration के बाद यूज़र ने Gemini TTS चुना = ऐप दोबारा खुलने पर भी वही (ज़बरदस्ती Direct नहीं) */
     @Test fun userPickedGeminiTtsStays() {
-        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceModeController.setDirectLive(c, true))
         assertEquals(VoiceEngines.GEMINI_TTS, VoiceModeController.setDirectLive(c, false))
         assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
     }
@@ -56,7 +68,7 @@ class VoiceModeBehaviorTest {
         for (old in listOf(VoiceEngines.OLD_PIPER_ID, VoiceEngines.OLD_EDGE_ID)) {
             VoiceEngines.sp(c).edit().putString("active", old).putBoolean(VoiceEngines.MIGRATE_KEY, true)
                 .putBoolean(VoiceEngines.DIRECT_KEY, true).commit()
-            assertEquals(old, VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+            assertEquals(old, VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
         }
     }
 
@@ -70,7 +82,7 @@ class VoiceModeBehaviorTest {
         c.getSharedPreferences("dk_piper", Context.MODE_PRIVATE).edit().putString("voice", "x").commit()
         VoiceEngines.sp(c).edit().putString("active", VoiceEngines.OLD_SUPERTONIC_ID).putBoolean(VoiceEngines.MIGRATE_KEY, true)
             .putBoolean(VoiceEngines.DIRECT_KEY, true).commit()
-        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
         val until = System.currentTimeMillis() + 5_000
         while ((st.exists() || pp.exists()) && System.currentTimeMillis() < until) Thread.sleep(20)
         assertFalse(java.io.File(c.filesDir, "supertonic").exists())
@@ -89,7 +101,7 @@ class VoiceModeBehaviorTest {
         c.getSharedPreferences("dk_supertonic3", Context.MODE_PRIVATE).edit().putBoolean("on", true).putInt("speed", 120).commit()
         VoiceEngines.sp(c).edit().putString("active", VoiceEngines.OLD_SUPERTONIC3_ID).putBoolean(VoiceEngines.MIGRATE_KEY, true)
             .putBoolean(VoiceEngines.DIRECT_KEY, true).putBoolean("old_offline_tts_wiped_v1", true).commit()
-        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
         val until = System.currentTimeMillis() + 5_000
         while (st.exists() && System.currentTimeMillis() < until) Thread.sleep(20)
         assertFalse(java.io.File(c.filesDir, "supertonic3").exists())
@@ -102,7 +114,7 @@ class VoiceModeBehaviorTest {
         val s = open().get()
         val live = Ui.switch(s, LiveNativeEngine.title)
         val tts = Ui.switch(s, GeminiTtsEngine.title)
-        assertTrue(live.isChecked); assertFalse(tts.isChecked)
+        assertFalse(live.isChecked); assertTrue(tts.isChecked)   // 3 दिसंबर 2026: डिफ़ॉल्ट Gemini TTS
         assertFalse(Ui.hasText(s, "Kokoro"))
         assertFalse(Ui.hasText(s, "Supertonic"))
         // सिर्फ़ दो इंजन: डायरेक्ट Live + Gemini TTS
@@ -120,19 +132,20 @@ class VoiceModeBehaviorTest {
         val s = open()
         val live = Ui.switch(s.get(), LiveNativeEngine.title)
         val tts = Ui.switch(s.get(), GeminiTtsEngine.title)
-        assertTrue(live.isChecked)
-        live.isChecked = false
-        assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))   // अपने-आप Gemini TTS नहीं
-        assertTrue(live.isChecked); assertFalse(tts.isChecked)
-        tts.isChecked = true
-        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
-        assertTrue(tts.isChecked); assertFalse(live.isChecked)          // एक समय में एक
-        s.pause().stop().destroy()
-        // दोबारा खोलो: Gemini TTS चालू ही दिखे (सेव); Direct फिर चालू करो
-        val again = open()
-        assertTrue(Ui.switch(again.get(), GeminiTtsEngine.title).isChecked)
-        Ui.switch(again.get(), LiveNativeEngine.title).isChecked = true
+        // 3 दिसंबर 2026: शुरुआत Gemini TTS से (डिफ़ॉल्ट); बाकी जाँच वैसी ही
+        assertTrue(tts.isChecked)
+        tts.isChecked = false
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))   // अपने-आप DK लाइव नहीं
+        assertTrue(tts.isChecked); assertFalse(live.isChecked)
+        live.isChecked = true
         assertEquals(VoiceEngines.LIVE_NATIVE, VoiceEngines.activeId(c))
+        assertTrue(live.isChecked); assertFalse(tts.isChecked)          // एक समय में एक
+        s.pause().stop().destroy()
+        // दोबारा खोलो: DK लाइव चालू ही दिखे (सेव); Gemini TTS फिर चालू करो
+        val again = open()
+        assertTrue(Ui.switch(again.get(), LiveNativeEngine.title).isChecked)
+        Ui.switch(again.get(), GeminiTtsEngine.title).isChecked = true
+        assertEquals(VoiceEngines.GEMINI_TTS, VoiceEngines.activeId(c))
     }
 
     @Test fun tuneIsSaved() {
