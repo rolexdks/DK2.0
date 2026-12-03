@@ -868,9 +868,15 @@ class BrainManager(private val ctx: Context) {
 
     /** 30 नवंबर 2026 (मालिक): DK की आवाज़ के नियम. Supertonic = पूरा ([laugh]/[breath]), दूसरी आवाज़ = छोटा, JARVIS/FRIDAY/VENOM = कुछ नहीं (उनके अपने नियम).
      *  हर prompt बनते समय JarvisMode.refresh = चैट का temperature (AiClients -> VoiceTune.temperature()) भी अभी के मोड से */
-    private fun exprTagsBlock(): String = com.dk.assistant.voice.engine.ExprTags.prompt(
-        JarvisMode.refresh(ctx) || AssistantPersona.active(ctx) != null,
-        try { com.dk.assistant.voice.engine.VoiceEngines.activeId(ctx) == com.dk.assistant.voice.engine.St3VoiceEngine.ID } catch (e: Exception) { false })
+    private fun exprTagsBlock(): String {
+        // 3 दिसंबर 2026 (मालिक): Gemini TTS = ठहराव/साँस/हँसी/आह के टैग, Gemini Live सीधी आवाज़ = वही असली आवाज़ से
+        val id = try { com.dk.assistant.voice.engine.VoiceEngines.activeId(ctx) } catch (e: Exception) { null }
+        return com.dk.assistant.voice.engine.ExprTags.prompt(
+            JarvisMode.refresh(ctx) || AssistantPersona.active(ctx) != null,
+            id == com.dk.assistant.voice.engine.St3VoiceEngine.ID,
+            gemini = id == com.dk.assistant.voice.engine.VoiceEngines.GEMINI_TTS,
+            live = id == com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE)
+    }
 
     /** Baatcheet ke liye chhota prompt = tez jawab. */
     private fun buildChatPrompt(): String {

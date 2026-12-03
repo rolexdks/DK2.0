@@ -106,8 +106,11 @@ object GeminiTts {
         var last: Exception? = null
         for (m in order) {
             try {
-                val said = if (d == com.dk.assistant.voice.engine.VoiceFeel.Delivery.NORMAL) text
-                    else com.dk.assistant.voice.engine.VoiceFeel.ttsText(text, d, m !in OLD_MODELS && m.startsWith("gemini-3.8"))
+                // 3 दिसंबर 2026 (मालिक): ठहराव/साँस/हँसी/आह के टैग इस मॉडल की भाषा में (3.8 = < >, पुराने = [ ])
+                val v38 = m !in OLD_MODELS && m.startsWith("gemini-3.8")
+                val tagged = com.dk.assistant.voice.engine.ExprTags.forTts(text0, v38).ifBlank { text }
+                val said = if (d == com.dk.assistant.voice.engine.VoiceFeel.Delivery.NORMAL) tagged
+                    else com.dk.assistant.voice.engine.VoiceFeel.ttsText(tagged, d, v38)
                 val wav = if (m in OLD_MODELS) legacy(key, m, said, voice, st) else interactions(key, m, said, voice, st)
                 workingModel = m
                 return wav

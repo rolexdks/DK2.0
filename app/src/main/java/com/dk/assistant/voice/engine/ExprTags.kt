@@ -23,18 +23,61 @@ fun sanitizeForSupertonic(rawText: String): String {
 
 /** [laugh] / [breath]: Supertonic 3 के लिए <laugh> / <breath>, बाक़ी आवाज़ों और स्क्रीन के लिए हटाना (pure) */
 object ExprTags {
-    private val TAG = Regex("\\s*\\[(laugh|breath)]\\s*")
     private val ANY = Regex("\\[(laugh|breath)]")
 
-    /** Gemini से आया जवाब -> Supertonic 3 (<laugh>, <breath> उसके अपने टैग; [ ] वह बोल देता) */
-    fun toSt3(raw: String): String =
-        sanitizeForSupertonic(raw).replace(ANY) { "<${it.groupValues[1]}>" }.replace(Regex("\\s+"), " ").trim()
+    /**
+     * 3 दिसंबर 2026 (मालिक: "ठहराव, साँस, हल्की हँसी, आह - इंसान जैसी आवाज़, Gemini TTS और Gemini Live दोनों में"):
+     * आवाज़ के सारे टैग - [short pause] [long pause] [breath] [chuckle] [sigh] [laugh], [ ] या < > दोनों तरह से लिखे हों.
+     */
+    private val VOCAL = Regex("\\s*[\\[<]\\s*(short pause|long pause|breath|chuckles?|sighs?|laugh(?:s|ing|ter)?)\\s*[\\]>]\\s*", RegexOption.IGNORE_CASE)
+
+    /** टैग का एक नाम: short pause / long pause / breath / chuckle / sigh / laugh */
+    private fun name(raw: String): String = raw.lowercase().trim().let {
+        when {
+            it.startsWith("chuckle") -> "chuckle"
+            it.startsWith("sigh") -> "sigh"
+            it.startsWith("laugh") -> "laugh"
+            else -> it
+        }
+    }
+
+    /** Gemini से आया जवाब -> Supertonic 3 (<laugh>, <breath> उसके अपने टैग; [ ] वह बोल देता). ठहराव/आह जैसे बाक़ी टैग हटते हैं (मालिक: Supertonic में सिर्फ़ ये दो) */
+    fun toSt3(raw: String): String {
+        val pre = if (raw.contains('<') || raw.contains('[')) raw.replace(VOCAL) { m ->
+            when (name(m.groupValues[1])) { "laugh", "chuckle" -> " [laugh] "; "breath" -> " [breath] "; else -> " " }
+        } else raw
+        return sanitizeForSupertonic(pre).replace(ANY) { "<${it.groupValues[1]}>" }.replace(Regex("\\s+"), " ").trim()
+    }
 
     /** दूसरी आवाज़ें (फ़ोन की, Live की) और चैट में दिखना: टैग पूरी तरह हटाओ */
     fun strip(raw: String): String {
-        if (!raw.contains('[')) return raw
-        return raw.replace(TAG, " ").replace(Regex(" {2,}"), " ").trim()
+        if (!raw.contains('[') && !raw.contains('<')) return raw
+        return raw.replace(VOCAL, " ").replace(Regex(" {2,}"), " ").trim()
     }
+
+    /**
+     * 3 दिसंबर 2026 (मालिक): Gemini TTS के लिए असली आवाज़ वाले टैग - टैग बोले नहीं जाते, उनकी जगह ठहराव / साँस / हँसी / आह.
+     * 3.8 मॉडल = `<short pause>` `<long pause>` `<breath>` `<chuckle>` `<sigh>` `<laugh>` (Google: नए मॉडल में < >).
+     * पुराने मॉडल (3.1 / 2.5) = `[short pause]` `[long pause]` `[sigh]` `[laughing]`; साँस वहाँ नहीं - हटती है.
+     * दो टैग साथ-साथ नहीं (पहला रहता है).
+     */
+    fun forTts(raw: String, v38: Boolean): String {
+        if (!raw.contains('[') && !raw.contains('<')) return raw
+        var t = raw.replace(VOCAL) { m ->
+            val n = name(m.groupValues[1])
+            val tag = if (v38) "<$n>" else when (n) {
+                "short pause", "long pause", "sigh" -> "[$n]"
+                "laugh", "chuckle" -> "[laughing]"
+                else -> ""
+            }
+            if (tag.isEmpty()) " " else " $tag "
+        }
+        t = t.replace(Regex("([<\\[](?:short pause|long pause|breath|chuckle|sigh|laugh|laughing)[>\\]])(?:\\s*[<\\[](?:short pause|long pause|breath|chuckle|sigh|laugh|laughing)[>\\]])+"), "\$1")
+        return t.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** टुकड़े में टैग के अलावा कुछ बोलने लायक है? (सिर्फ़ "[short pause]" वाला टुकड़ा TTS को न जाए) */
+    fun hasWords(raw: String): Boolean = strip(raw).any { it.isLetterOrDigit() }
 
     /** Gemini TTS: [laugh] = उसका अपना "[laughing]" (VoiceFeel हँसी वाला अंदाज़ पकड़ता है), [breath] हटता है */
     fun forGemini(raw: String): String {
@@ -64,10 +107,27 @@ object ExprTags {
     /** JARVIS मोड: Supertonic हो तब भी कोई हँसी/साँस टैग नहीं */
     const val JARVIS_TAGS = "- Never write [laugh], [breath], [sigh] or any other bracket tag, emoji, *, - or **. Numbers and times in spoken words (500 = पांच सौ, 4:30 = साढ़े चार).\n"
 
-    /** pure: कौन-सा हिस्सा (jarvis = JARVIS के नियम JarvisMode.block में ही) */
-    fun prompt(jarvis: Boolean, st3: Boolean): String = when {
+    /**
+     * 3 दिसंबर 2026 (मालिक): Gemini TTS चालू हो तब - जवाब में आवाज़ के टैग (कोड इन्हें Gemini के असली ठहराव/साँस/हँसी/आह में बदलता है,
+     * स्क्रीन और दूसरी आवाज़ों से हटाता है). भाषा / लहजा / स्वभाव के नियम पहले से ऊपर हैं - यहाँ सिर्फ़ टैग. छोटा (Live की 29,000 सीमा).
+     */
+    const val DK_GEMINI = "\nVOICE TAGS (Gemini TTS speaks your reply; these tags are never read aloud, they become real sounds): " +
+        "[short pause] after a greeting or question, or before the key point (max 1-2 per paragraph); " +
+        "[long pause] only when moving to a new topic (max 1); [breath] a light breath before a longer explanation or after a warm opening (max 1-2); " +
+        "[chuckle] only at light, funny or warm moments, never in serious, sad or technical answers (max 1); [sigh] only for gentle empathy. " +
+        "Use them sparingly and naturally, never two tags back-to-back, no other brackets. Commas, ... and -- also make soft pauses.\n"
+
+    /** 3 दिसंबर 2026 (मालिक): Gemini Live की सीधी आवाज़ - टैग नहीं, वही चीज़ें अपनी असली आवाज़ से (छोटा, Live की 29,000 सीमा) */
+    const val DK_LIVE = "\nVOCAL TOUCHES (direct voice, do them for real, never say or write their names): a light soft breath before a longer explanation; " +
+        "a short pause after a greeting or question, or before the key point; a longer pause only when changing topic; a gentle chuckle only at light, warm moments; " +
+        "a soft sigh for empathy. Sparingly, never two together, never over-acted.\n"
+
+    /** pure: कौन-सा हिस्सा (jarvis = JARVIS के नियम JarvisMode.block में ही). gemini = Gemini TTS बोले, live = Gemini Live सीधी आवाज़ */
+    fun prompt(jarvis: Boolean, st3: Boolean, gemini: Boolean = false, live: Boolean = false): String = when {
         jarvis -> ""
         st3 -> DK_ST3
+        gemini -> DK_GEMINI
+        live -> DK_LIVE
         else -> DK_OTHER
     }
 }
