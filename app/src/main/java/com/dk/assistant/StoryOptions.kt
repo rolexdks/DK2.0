@@ -41,9 +41,13 @@ data class StoryOptions(
     val audience: String = StoryOpt.AUDIENCE,
     /** 3 दिसंबर 2026 दोपहर (मालिक: "cue ONLY where the voice artist needs it, NOT before every line"): false = ज़रूरत पर (default), true = हर डायलॉग में */
     val cueEvery: Boolean = false,
+    /** 3 दिसंबर 2026, 1 बजे (मालिक: "सीख अलग से लिखकर न बताई जाए - दृश्य या संवाद से अपने आप निकले"): false = कोई "Moral:" लाइन नहीं (default), true = आख़िर में "Moral:" */
+    val moralLine: Boolean = false,
 ) {
     val english get() = language == LANG_EN
     /** हिन्दी/मिक्स/भोजपुरी = अंग्रेज़ी शब्द और मराठी शब्द की code-जाँच; English/कस्टम भाषा = नहीं */
+    /** हिंदी + पूर्वी टोन / हिंदी-भोजपुरी मिक्स = एक जैसा हल्का पूर्वी लहजा (code-जाँच) */
+    val eastern get() = language == LANG_EAST || language == LANG_MIX
     val hindiFamily get() = language == LANG_HI || language == LANG_EAST || language == LANG_MIX || language == LANG_BHO
 
     /** संवाद का लक्ष्य % (कस्टम में पहली संख्या, जैसे "65/35" → 65; समझ न आए = null, code-जाँच नहीं) */
@@ -90,6 +94,13 @@ data class StoryOptions(
 
     private fun yes(b: Boolean) = if (b) "ON" else "OFF"
 
+    /** आख़िरी भाग की माँग: Moral लाइन ON = पुराना "Moral:" ब्लॉक, OFF = सीख किसी दृश्य/संवाद से, कोई "Moral:" नहीं */
+    fun endNote(k: Int, total: Int): String = when {
+        k < total -> "Do not write any moral in this part."
+        moralLine -> "This is the LAST part: keep the ending and finish with a line \"Moral:\" and the moral under it."
+        else -> NO_MORAL_END
+    }
+
     /** पहले भाग + योजना की माँग में: सख़्त नियम (पहले के हर नियम से ऊपर) */
     fun rules(): String = buildString {
         append("\n\nUSER STORY SETTINGS - STRICT RULES (chosen by the user in the form; where they differ from ANY earlier rule, system rule, style or plan, THESE WIN):")
@@ -108,6 +119,8 @@ data class StoryOptions(
         append("\n- LANGUAGE: ").append(StoryOpt.languageRule(language, languageCustom))
         if (endingText().isNotBlank()) append("\n- ENDING SETUP: the story must be built toward this ending from the very first part - plant the setup, clues and emotions early, so the ending feels earned. No sudden, unexplained ending.")
         if (twist == StoryOpt.TWIST_NONE) append("\n- NO TWIST: a straight, honest story - no surprise reveal, no last-minute turn.")
+        append("\n- MORAL LINE: ").append(if (moralLine) "ON - after the story ends, write the line \"Moral:\" and the lesson under it (only once, at the very end)."
+            else "OFF - NO \"Moral:\" heading and no lesson written separately anywhere; the lesson must come out of a scene or a dialogue by itself (this overrides every earlier rule that asks for a Moral: block).")
         append("\n- HOOK AT START: ").append(if (hook) "ON - the very first dialogue line must grab attention (a question, a shock, a strong emotion)." else "OFF - begin calmly and naturally, no special hook line.")
         append("\n- EMOTION CUE: ").append(when {
             emotionCue && cueEvery -> "ON (every line) - every dialogue line is \"Name (emotion): line\", e.g. ${if (english) "Ravi (angry): Where were you?" else "राघव (गुस्से में): तुम कहाँ थे?"}"
@@ -119,7 +132,7 @@ data class StoryOptions(
         append("narration thin and spread out (only at scene changes); no story jumps - show every beat; keep it unpredictable; EVERY part (including part 1, right after the title")
         append(if (english) " and the Characters list" else " and the पात्र-परिचय")
         append(") starts with a dialogue line.")
-        if (english) append("\n- FORMAT IN ENGLISH: first line \"Title: <title>\", then \"Characters:\" list, narration lines start with \"Narration:\", the final heading stays exactly \"Moral:\" with the moral in English.")
+        if (english) append("\n- FORMAT IN ENGLISH: first line \"Title: <title>\", then \"Characters:\" list, narration lines start with \"Narration:\"" + (if (moralLine) ", the final heading stays exactly \"Moral:\" with the moral in English." else "."))
     }
 
     /** हर भाग की माँग में छोटी याद (लंबी कहानी में भी नियम न भूले) */
@@ -128,6 +141,7 @@ data class StoryOptions(
         endingText().takeIf { it.isNotBlank() }?.let { append("; ending: $it") }
         toneText().takeIf { it.isNotBlank() }?.let { append("; tone: $it") }
         append("; emotion cue ${if (emotionCue && !cueEvery) "only where the voice artist needs it (not every line)" else yes(emotionCue)}; start this part with a dialogue line.")
+        if (n == total && !moralLine) append(" NO \"Moral:\" line - the lesson comes out of the last scene or a dialogue.")
         if (n == total && endingText().isNotBlank()) append(" ENDING OVERRIDE: this LAST part must land exactly on the chosen ending (${endingText()}), set up by the earlier parts - this replaces any \"heartfelt/resolve everything\" wording above.")
     }
 
@@ -142,6 +156,14 @@ data class StoryOptions(
         val d = dialogueTarget()
         if (ratio == StoryOpt.CUSTOM) r = r.replace("about 70-80% dialogue and 20-30% narration", ratioText())
         else if (d != null && d != 80) r = r.replace("about 70-80% dialogue and 20-30% narration", "about $d% dialogue and ${100 - d}% narration")
+        // 3 दिसंबर 2026, 1 बजे (मालिक: "चुनी हुई लंबाई सच में लागू"): कस्टम "500 शब्द" जैसा शब्द-लक्ष्य = हर भाग की माँग भी उसी हिसाब से (मिनट गोल करने से ज़्यादा नहीं)
+        targetWords()?.let { tw ->
+            val total = StoryPlan.parts(minutes); val per = StoryPlan.perPart(minutes, total)
+            val tp = ceil(tw.toDouble() / total).toInt()
+            if (tp != per) r = r.replace(Regex("Write about $per (\\S+) words"), "Write about $tp \$1 words")
+                .replace("(लगभग ${StoryPlan.words(minutes)} शब्द)", "(लगभग $tw शब्द)").replace("हर भाग लगभग $per शब्द", "हर भाग लगभग $tp शब्द")
+        }
+        if (!moralLine) r = r.replace(MORAL_ASK, NO_MORAL_ASK).replace(MORAL_KEEP, NO_MORAL_END)
         if (endingText().isNotBlank()) r = r.replace("bring the climax and a satisfying, heartfelt ending.", "bring the climax and the ending the user chose (${endingText()}), set up by the earlier parts.")
         return r
     }
@@ -186,8 +208,25 @@ data class StoryOptions(
             val mr = StoryOpt.marathi(text)
             if (mr.isNotEmpty()) out.add(StoryCheck.Issue(mr.size >= 2, "Marathi words used: ${mr.joinToString()} - NO Marathi at all, use Hindi words"))
         }
-        if (language == LANG_MIX && words > 150 && StoryOpt.bhojpuri(text) == 0) out.add(StoryCheck.Issue(false, "no Bhojpuri touch - add light, widely understood Bhojpuri words in some dialogues (काका, का हो, रउआ, ना त)"))
-        if (language == LANG_MIX || language == LANG_BHO) {
+        if (!moralLine) out.removeAll { it.text == "no Moral: at the end" }
+        if (hindiFamily) {
+            val f = StorySpell.foreign(text)
+            if (f.isNotEmpty()) out.add(StoryCheck.Issue(true, "letters of another script (Urdu/Arabic or other) used: ${f.joinToString(" ")} - only Devanagari letters"))
+            val br = StorySpell.broken(text)
+            if (br.isNotEmpty()) out.add(StoryCheck.Issue(false, "broken words: " + br.take(3).joinToString { "\"$it\"" } + " - write the full, correct word"))
+            val mx = StorySpell.mixed(text)
+            if (mx.isNotEmpty()) out.add(StoryCheck.Issue(false, "same word spelled two ways: " + mx.take(3).joinToString() + " - use one spelling everywhere"))
+        }
+        if (eastern) {
+            val nar = StoryDialect.narrationEast(text)
+            if (nar.isNotEmpty()) out.add(StoryCheck.Issue(false, "eastern words in narration (\"${nar.first().take(50)}\") - narration only in simple Hindi, eastern touch only inside dialogue"))
+            val hv = StoryDialect.heavyLines(text)
+            if (hv.isNotEmpty()) out.add(StoryCheck.Issue(hv.size >= 3, "${hv.size} dialogue line(s) in heavy Bhojpuri (e.g. \"${hv.first().take(60)}\") - keep the eastern touch light (काका, दादा, अरे भैया), widely understood words only"))
+            val sh = StoryDialect.share(text)
+            if (language == LANG_MIX && sh != null && sh < StoryDialect.MIX_MIN) out.add(StoryCheck.Issue(false, "almost no eastern touch ($sh% of dialogue lines) - keep a light eastern tone (about 20%), mainly through काका, दादा, अरे भैया"))
+            if (sh != null && sh > StoryDialect.MIX_MAX) out.add(StoryCheck.Issue(false, "eastern words in $sh% of dialogue lines - too heavy; keep about 80% Hindi, 20% light eastern"))
+        }
+        if (language == LANG_BHO) {
             val heavy = text.lines().filter { StoryCraft.isNarration(it) && StoryOpt.bhojpuri(it) > 0 }
             if (heavy.isNotEmpty()) out.add(StoryCheck.Issue(false, "Bhojpuri in narration - keep narration in simple Hindi, Bhojpuri only inside dialogue"))
         }
@@ -206,7 +245,7 @@ data class StoryOptions(
     }
 
     /** code से पक्का: लाइन के आख़िर का "..." → पूरा वाक्य; भाव-संकेत OFF = "नाम (भाव):" → "नाम:" */
-    fun polish(text: String): String = StoryReview.grammar(StoryFix.spell(text)).lines().joinToString("\n") { l ->
+    fun polish(text: String): String = StoryReview.grammar(StoryFix.spell(if (hindiFamily) StorySpell.strip(text) else text)).lines().joinToString("\n") { l ->
         var x = l.trimEnd()
         if (x.endsWith("...") || x.endsWith("…")) x = x.trimEnd('.', '…', ' ').let { if (it.isEmpty()) it else it + if (english) "." else "।" }
         if (!emotionCue && !StoryCraft.isNarration(x)) x = StoryOpt.CUE_AFTER_NAME.replace(x) { m -> m.groupValues[1] + m.groupValues[2] }
@@ -217,13 +256,16 @@ data class StoryOptions(
     fun pick(p: StoryCraft.Pick): StoryCraft.Pick = p.copy(
         setting = settingText().ifBlank { p.setting },
         ending = endingText().ifBlank { p.ending },
+        // 3 दिसंबर 2026, 1 बजे: हुक OFF = कोई "शुरुआत" वाला चुनाव नहीं; ट्विस्ट "कोई नहीं" = मोड़ की किस्म नहीं (फ़ॉर्म सच में लागू)
+        hook = if (hook) p.hook else "",
+        twist = if (twist == StoryOpt.TWIST_NONE) "" else p.twist,
     )
 
     fun toJson(): String = JSONObject().apply {
         put("language", language); put("languageCustom", languageCustom); put("length", length); put("lengthCustom", lengthCustom); put("minutes", minutes)
         put("genre", genre); put("genreCustom", genreCustom); put("tone", tone); put("toneCustom", toneCustom); put("ending", ending); put("endingCustom", endingCustom)
         put("ratio", ratio); put("ratioCustom", ratioCustom); put("setting", setting); put("settingCustom", settingCustom); put("twist", twist); put("twistCustom", twistCustom)
-        put("hook", hook); put("emotionCue", emotionCue); put("cueEvery", cueEvery); chars?.let { put("chars", it) }; put("styles", JSONArray(styles.map { it.name }))
+        put("hook", hook); put("emotionCue", emotionCue); put("cueEvery", cueEvery); put("moralLine", moralLine); chars?.let { put("chars", it) }; put("styles", JSONArray(styles.map { it.name }))
     }.toString()
 
     companion object {
@@ -233,6 +275,12 @@ data class StoryOptions(
         const val LANG_EN = "en"
         const val LANG_MIX = "mix"
         const val LANG_BHO = "bho"
+
+        /** [StoryPlan.request] / [StoryQuality.rewrite] की Moral वाली बात (Moral लाइन OFF = बदलो) */
+        const val MORAL_ASK = "Then, as the very last thing, write a line with exactly \"Moral:\" and under it 2-4 strong lines of the story's own deep lesson (not generic). Nothing after the moral."
+        const val NO_MORAL_ASK = "Do NOT write a \"Moral:\" line or any separate lesson - the lesson must come out of the last scene or a dialogue by itself. Nothing after the final scene."
+        const val MORAL_KEEP = "This is the LAST part: keep the ending and finish with a line \"Moral:\" and the moral under it."
+        const val NO_MORAL_END = "This is the LAST part: keep the ending; end on a scene, an image or a dialogue - NO \"Moral:\" heading and no lesson written separately."
 
         /** सेव की हुई (टूटी/पुरानी हो तो default) */
         fun fromJson(s: String?): StoryOptions {
@@ -246,7 +294,7 @@ data class StoryOptions(
                     o.optString("genre"), o.optString("genreCustom"), o.optString("tone"), o.optString("toneCustom"), o.optString("ending"), o.optString("endingCustom"),
                     o.optString("ratio", "80"), o.optString("ratioCustom"), o.optString("setting"), o.optString("settingCustom"), o.optString("twist"), o.optString("twistCustom"),
                     o.optBoolean("hook", true), o.optBoolean("emotionCue", true), if (o.has("chars")) o.optInt("chars").takeIf { it in 1..15 } else null, styles,
-                    StoryOpt.AUDIENCE, o.optBoolean("cueEvery", false),
+                    StoryOpt.AUDIENCE, o.optBoolean("cueEvery", false), o.optBoolean("moralLine", false),
                 )
             } catch (e: Exception) { StoryOptions() }
         }
@@ -270,25 +318,31 @@ object StoryOpt {
         Choice(StoryOptions.LANG_HI, "हिन्दी", "pure, simple Hindi (Devanagari) as people really speak it in villages, towns and cities - not bookish"),
         Choice(StoryOptions.LANG_EAST, "हिन्दी + पूर्वी टोन (यूपी-बिहार-झारखंड)", "simple spoken Hindi with the tone and household words of eastern UP, Bihar and Jharkhand villages (Devanagari)"),
         Choice(StoryOptions.LANG_EN, "English", "simple, natural English - 100% English"),
-        Choice(StoryOptions.LANG_MIX, "हिन्दी + भोजपुरी मिक्स", "Hindi + Bhojpuri mix (80% Hindi, 20% Bhojpuri)"),
+        Choice(StoryOptions.LANG_MIX, "हिन्दी + पूर्वी (हिन्दी-भोजपुरी मिक्स)", "Hindi with a light eastern (Bhojpuri) tone - about 80% Hindi, 20% Bhojpuri flavour"),
         Choice(StoryOptions.LANG_BHO, "भोजपुरी", "Bhojpuri (heavier, but only widely understood words)"),
     )
 
     fun languageRule(id: String, custom: String): String = when (id) {
         StoryOptions.LANG_EN -> "100% English everywhere - title, character list, narration, dialogue, emotion cues and the moral. Not a single Hindi word or Devanagari letter. This overrides every earlier \"pure Hindi / no English\" rule. Indian names are fine, written in English letters."
-        StoryOptions.LANG_MIX -> "80% simple Hindi, 20% Bhojpuri. Bhojpuri ONLY inside character dialogue and only widely understood words (काका, दादा, अरे भैया, का हो, रउआ, ना त, हम, बा, कहाँ जात बाड़ऽ). Narration stays in simple Hindi. No character speaks full heavy Bhojpuri. NO Marathi words at all (no आहे, नाही, काय, मला, आणि)."
+        StoryOptions.LANG_MIX -> "about 80% simple Hindi and 20% light eastern (Bhojpuri) flavour - the SAME light level from the first part to the last. NARRATION ONLY in simple Hindi - not one eastern word in narration. " +
+            "The eastern touch lives ONLY inside character dialogue and stays light - mainly through address words (काका, दादा, अरे भैया, बबुआ, माई, बाबूजी) plus a few words everyone in Bihar, UP and Jharkhand understands (का हो, काहे, तनिक, हम, ना त, चलो न, ई, ऊ). " +
+            "No heavy or rare Bhojpuri (no हमनी, रउरा, बाड़ऽ, बानी, नइखे, no गइल-भइल-आइल chains). " + StoryOpt.SAME_VOICE + " NO Marathi words at all (no आहे, नाही, काय, मला, आणि)."
         StoryOptions.LANG_BHO -> "Dialogue mostly in Bhojpuri, but only widely understood, easy Bhojpuri words (काका, दादा, अरे भैया, का हो, रउआ, ना त, बा, हमनी) - nothing rare or regional-only. Narration in simple Hindi with a light Bhojpuri touch. NO Marathi words at all, no English words."
         StoryOptions.LANG_EAST -> "simple everyday spoken Hindi with ONLY the tone (लहजा) and household words of eastern UP, Bihar and Jharkhand villages - " +
             "e.g. का हुआ, काहे, तनिक, अरे बाबू, बबुआ, बिटिया, माई, बाबूजी, दुआर, ओसारा, भउजी, चलो न, जाने दो, and now and then हम (for मैं), ई, ऊ - in dialogue, naturally. " +
-            "NOT full Bhojpuri, Maithili or Magahi sentences - every listener across India must understand easily. Narration in simple spoken Hindi. Not bookish. No Marathi words, no English words."
+            "NOT full Bhojpuri, Maithili or Magahi sentences - every listener across India must understand easily. Narration in simple spoken Hindi only (no eastern words in narration). Not bookish. " +
+            "Keep this light tone the same in every part; no heavy Bhojpuri words (हमनी, रउरा, बाड़ऽ, बानी, नइखे, गइल-भइल). " + SAME_VOICE + " No Marathi words, no English words."
         CUSTOM -> "the user's own language instruction - follow EXACTLY: \"${custom.trim()}\"."
         else -> "pure, simple everyday Hindi in Devanagari, the way people really talk at home and in the market in villages, towns and cities - NOT bookish or literary " +
             "(e.g. \"घर चलो\", not \"गृह की ओर प्रस्थान करो\"); no Bhojpuri sentences, no Marathi words, no English words."
     }
 
+    /** मालिक: "कोई पात्र कहीं पूरी हिंदी और कहीं भारी भोजपुरी न बोले; हर पात्र का लहजा दूसरों से थोड़ा अलग" */
+    const val SAME_VOICE = "EVERY CHARACTER KEEPS ONE WAY OF SPEAKING through the whole story - nobody speaks pure Hindi in one scene and heavy Bhojpuri in another - and each character sounds a little different from the others (e.g. the elder uses a few more eastern words, the young one fewer)."
+
     fun shortLang(id: String, custom: String): String = when (id) {
         StoryOptions.LANG_EN -> "100% English"
-        StoryOptions.LANG_MIX -> "Hindi + Bhojpuri mix 80/20 (Bhojpuri only in dialogue, narration simple Hindi, no Marathi)"
+        StoryOptions.LANG_MIX -> "Hindi + light eastern (Bhojpuri) 80/20 - narration simple Hindi only, eastern only in dialogue mostly via काका/दादा/अरे भैया, same light level in every part, each character's way of speaking consistent, no Marathi"
         StoryOptions.LANG_BHO -> "Bhojpuri dialogue with only common words, narration simple Hindi, no Marathi"
         StoryOptions.LANG_EAST -> "simple spoken Hindi with eastern UP-Bihar-Jharkhand village tone and household words only (not full Bhojpuri), narration simple Hindi, no Marathi/English"
         CUSTOM -> "language exactly: \"${custom.trim()}\""

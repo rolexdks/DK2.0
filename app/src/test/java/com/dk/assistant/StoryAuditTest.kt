@@ -120,7 +120,7 @@ class StoryAuditTest {
         assertEquals("भाग 1 छोटा" to true, r.previous[0])
         assertEquals("मोहन: मैं लौट आया।", r.fixed[2])
         val txt = r.text(listOf("कुल शब्द: 100"))
-        assertTrue(txt.contains("ठीक हुई")); assertTrue(txt.contains("मोहन गायब")); assertTrue(txt.contains("सुधार लगाओ"))
+        assertTrue(txt.contains("ठीक हुई")); assertTrue(txt.contains("मोहन गायब")); assertTrue(txt.contains(StoryRecheck.REWRITE))
         val none = StoryAudit.parse("""{"previous":[],"problems":[],"no_problem":true,"weakest":"भाग 2 का अंत"}""", 3)
         assertTrue(none.none); assertTrue(none.text(emptyList()).contains(StoryAudit.NONE))
         assertTrue(StoryAudit.parse("बेकार", 3).problems.isEmpty())
@@ -141,7 +141,7 @@ class StoryAuditTest {
     @Test fun uiWired() {
         val dir = listOf("src/main/java/com/dk/assistant", "app/src/main/java/com/dk/assistant").map { File(it) }.first { it.exists() }
         val ui = File(dir, "StoryWriterActivity.kt").readText()
-        listOf("\"इस पार्ट को जाँचो\"", "\"पूरी कहानी दोबारा जाँचो\"", "\"सुधार लगाओ\"", "StoryAuditSession.listener", "AUTO_STYLE", "\"ज़रूरत पर\"", "लक्ष्य \${StoryVeteran.minWords(")
+        listOf("StoryRecheck.CHECK", "StoryRecheck.WHOLE", "StoryRecheck.REWRITE", "backgroundTintList", "StoryAuditSession.tap(", "StoryAuditSession.listener", "AUTO_STYLE", "\"ज़रूरत पर\"", "लक्ष्य \${StoryVeteran.minWords(")
             .forEach { assertTrue(it, ui.contains(it)) }
         val w = File(dir, "StoryWriter.kt").readText()
         assertTrue(w.contains("ensureLength(ai, g)"))

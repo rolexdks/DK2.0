@@ -46,19 +46,34 @@ object StoryCraft {
     // 2 दिसंबर 2026 (मालिक की पटकथा-नियमावली): "जिस पर शक वो बेकसूर" जैसे घिसे ढांचे हटे; नए ढांचे हर बार अलग
     val SHAPES = listOf("सीधी घटना, हर दृश्य में नया झटका", "पीछे मुड़कर देखती कहानी (अंत के एक दृश्य से शुरू, फिर पूरी बात)",
         "एक ही रात की कहानी", "चिट्ठी या फ़ोन पर टिकी कहानी", "दो लोगों की सिर्फ़ बातचीत", NO_VILLAIN,
-        "बच्चे की नज़र से कहानी", "दो अलग राहें जो बीच में आकर टकराती हैं", "उल्टी गिनती - तय दिन तक सब ठीक करना है")
+        "बच्चे की नज़र से कहानी", "दो अलग राहें जो बीच में आकर टकराती हैं", "उल्टी गिनती - तय दिन तक सब ठीक करना है",
+        // 3 दिसंबर 2026, 1 बजे: और ढाँचे
+        "एक चीज़ के हाथ बदलने की कहानी (हर हाथ में नया राज़)", "तीन दिन, हर दिन एक नया झटका", "एक बूढ़े की याद से खुलती बात",
+        "गवाह की नज़र से - जो सब देख रहा था पर चुप था", "एक दावत / शादी के एक दिन की कहानी")
     /** कहानी की जड़ - असली गाँव-कस्बे की समस्या, हर बार नई */
     val PROBLEMS = listOf("कर्ज़ और साहूकार", "खेत का बँटवारा", "बाढ़ या सूखे में उजड़ी फसल", "परदेस कमाने गए बेटे का इंतज़ार",
         "बूढ़े माँ-बाप को अकेला छोड़ जाना", "दहेज़", "बेटी की पढ़ाई", "इलाज के पैसे की कमी", "झूठा मुकदमा", "पंचायत का अन्याय",
         "मज़दूरी का पैसा न मिलना", "ज़मीन पर कब्ज़ा")
     val ENDINGS = listOf("दुखद", "मिला-जुला (कड़वा-मीठा)", "खुला-सा अंत (मुख्य संघर्ष सुलझे, एक भावना खुली रहे)", "सुखद")
     val HOOKS = listOf("चौंकाने वाली एक लाइन का डायलॉग", "रात का कोई रहस्यमय दृश्य", "रोते हुए किरदार की पुकार", "झगड़े के बीच से शुरुआत",
-        "किसी चिट्ठी / फ़ोन कॉल / खबर से शुरुआत", "किसी के ग़ायब होने से शुरुआत")
+        "किसी चिट्ठी / फ़ोन कॉल / खबर से शुरुआत", "किसी के ग़ायब होने से शुरुआत",
+        // 3 दिसंबर 2026, 1 बजे (मालिक: "एक जैसी शुरुआत बार-बार नहीं"): और तरह की शुरुआतें, पिछली कहानियों से अलग चुनी जाती हैं
+        "किसी चीज़ के टूटने / खोने की आवाज़ से", "बच्चे का एक भोला-सा पर चुभने वाला सवाल", "किसी के झूठ के पकड़े जाने का पल",
+        "भीड़ के बीच एक अपमान", "किसी के दरवाज़े पर अजनबी की दस्तक", "कोई वादा जो आज टूटने वाला है", "पैसे या कागज़ की एक गिनती जो कम पड़ती है",
+        "दो लोगों की फुसफुसाहट जो कोई और सुन लेता है")
+    /** 3 दिसंबर 2026, 1 बजे (मालिक: "एक जैसा मोड़ बार-बार नहीं"): मोड़ की किस्म - पिछली कहानियों से अलग */
+    val TWIST_KINDS = listOf("जिस पर भरोसा था, वही असली चाल चल रहा था", "जो चीज़ बेकार समझी गई, वही सबसे बड़ा सबूत निकली",
+        "हीरो की अपनी छोटी गलती से सब उलझा", "विलेन की मदद करने वाला ही उसके ख़िलाफ़ गवाह बना", "एक पुराना कागज़ / चिट्ठी सब बदल देती है",
+        "जिसे कमज़ोर समझा, उसी ने रास्ता निकाला", "जो मरा / खोया समझा गया, वो सामने आ गया", "दो अलग झगड़ों की जड़ एक ही निकली",
+        "विलेन का अपना लालच ही उसका जाल बना", "कहानी जिस दिन की लगी, असल में बात उससे बहुत पहले की थी", "बच्चे / बूढ़े ने जो देखा था, वही चाबी बना",
+        "मदद की जो पेशकश हुई, वही असली धोखा थी")
 
-    data class Pick(val setting: String, val villain: String, val shape: String, val hook: String, val problem: String = "", val ending: String = "")
+    data class Pick(val setting: String, val villain: String, val shape: String, val hook: String, val problem: String = "", val ending: String = "", val twist: String = "")
 
     data class Past(val title: String, val topic: String, val names: List<String>, val villain: String, val shape: String, val setting: String, val at: Long,
-                    val problem: String = "", val ending: String = "")
+                    val problem: String = "", val ending: String = "",
+                    /** 3 दिसंबर 2026, 1 बजे: शुरुआत/मोड़ की किस्म + पहली और आख़िरी लाइन - अगली कहानी इनसे अलग */
+                    val hook: String = "", val twist: String = "", val opening: String = "", val closing: String = "")
 
     /** पिछली कहानियों में कम से कम इस्तेमाल हुआ, फिर बेतरतीब (seed) */
     fun pick(history: List<Past>, seed: Long): Pick {
@@ -69,8 +84,9 @@ object StoryCraft {
             return left[r.nextInt(left.size)]
         }
         return Pick(fresh(SETTINGS, history.map { it.setting }), fresh(VILLAINS, history.map { it.villain }),
-            fresh(SHAPES, history.map { it.shape }), fresh(HOOKS, emptyList()),
-            fresh(PROBLEMS, history.map { it.problem }.filter { it.isNotBlank() }), fresh(ENDINGS, history.map { it.ending }.filter { it.isNotBlank() }))
+            fresh(SHAPES, history.map { it.shape }), fresh(HOOKS, history.map { it.hook }.filter { it.isNotBlank() }),
+            fresh(PROBLEMS, history.map { it.problem }.filter { it.isNotBlank() }), fresh(ENDINGS, history.map { it.ending }.filter { it.isNotBlank() }),
+            fresh(TWIST_KINDS, history.map { it.twist }.filter { it.isNotBlank() }))
     }
 
     /** कहानी के किरदार (डायलॉग के लेबल "रामू (रोते हुए):" से) */
@@ -110,13 +126,18 @@ object StoryCraft {
         if (chars != null) append("\nCHARACTERS: use exactly $chars named characters (plus the narrator). Every one of them must matter to the plot.")
         append("\nTHIS STORY'S OWN SHAPE (picked so it differs from earlier stories - follow it unless the user's topic clearly says otherwise):")
         append("\n- जगह: ${pick.setting}\n- विलेन: " + (if (pick.shape == NO_VILLAIN) "कोई नहीं - टकराव हालात/रिश्तों से" else pick.villain) +
-            "\n- बनावट (ढांचा): ${pick.shape}\n- शुरुआत: ${pick.hook}")
+            "\n- बनावट (ढांचा): ${pick.shape}" + (if (pick.hook.isNotBlank()) "\n- शुरुआत: ${pick.hook}" else ""))
+        if (pick.twist.isNotBlank()) append("\n- मोड़ की किस्म (इसी तरह का, पर अपनी कहानी के हिसाब से नया): ${pick.twist}")
         if (pick.problem.isNotBlank()) append("\n- कहानी की जड़ (असली समस्या; विषय/प्रकार कुछ और कहे तो वही): ${pick.problem}")
         if (pick.ending.isNotBlank()) append("\n- अंत का रंग: ${pick.ending}")
         val recent = history.takeLast(12)
         if (recent.isNotEmpty()) {
             append("\nEARLIER STORIES (already written - the new story must be COMPLETELY different: new plot, new conflict, new twist, new villain, NO reused character names):")
             recent.forEach { p -> append("\n- \"${p.title.take(60)}\"" + (if (p.names.isNotEmpty()) " (names: ${p.names.take(5).joinToString()})" else "")) }
+            val starts = recent.map { it.opening }.filter { it.isNotBlank() }.takeLast(6)
+            val ends = recent.map { it.closing }.filter { it.isNotBlank() }.takeLast(6)
+            if (starts.isNotEmpty()) append("\nEARLIER OPENING LINES - never start in this way again (not the same kind of line, event or words):" + starts.joinToString("") { "\n- \"$it\"" })
+            if (ends.isNotEmpty()) append("\nEARLIER LAST LINES - never end in this way again:" + ends.joinToString("") { "\n- \"$it\"" })
         }
     }
 
@@ -215,7 +236,7 @@ FINAL SELF-REVIEW (silently, before giving each part, and for the LAST part over
 CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by AI. Priority: originality, reality, emotional depth, logical continuity.
 """.trim()
 
-    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES + "\n" + StoryAdvanced.RULES + "\n" + StoryFix.RULES + "\n" + StoryReview.RULES + "\n" + StoryVeteran.RULES
+    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES + "\n" + StoryAdvanced.RULES + "\n" + StoryFix.RULES + "\n" + StoryReview.RULES + "\n" + StoryVeteran.RULES + "\n" + StoryHuman.RULES
 
     // ------------------------------------------------------------------ दोहराए संवाद (code से पकड़, अगले भाग की माँग में - अलग AI कॉल नहीं)
     private fun said(line: String): String {
@@ -277,13 +298,22 @@ CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by
     /** "नरेशन: ..." -> "..." */
     fun stripNarr(line: String) = line.replace(NARR, "")
 
+    /** कहानी की पहली / आख़िरी असली लाइन (शीर्षक, परिचय, Moral, आवाज़-संकेत छोड़कर) - अगली कहानी इनसे अलग शुरू/ख़त्म हो */
+    fun edgeLines(parts: List<String>): Pair<String, String> {
+        val ls = parts.flatMap { it.lines() }.map { it.trim() }
+        val story = ls.takeWhile { !StoryMoral.isHead(it.substringBefore(':')) && !StoryMoral.isHead(it) }
+            .filter { it.isNotEmpty() && !isCue(it) && !SEP.matches(it) }
+        fun cut(l: String) = stripNarr(l).take(90)
+        return (story.firstOrNull()?.let { cut(it) } ?: "") to (story.lastOrNull()?.let { cut(it) } ?: "")
+    }
+
     // ------------------------------------------------------------------ पिछली कहानियाँ (JSON, prefs में)
     fun add(all: List<Past>, p: Past): List<Past> = (all.filterNot { it.title == p.title && it.at == p.at } + p).takeLast(HISTORY_MAX)
 
     fun json(all: List<Past>): String = JSONArray().apply {
         all.forEach { p ->
             put(JSONObject().put("t", p.title).put("o", p.topic).put("n", JSONArray(p.names)).put("v", p.villain).put("s", p.shape).put("g", p.setting).put("a", p.at)
-                .put("p", p.problem).put("e", p.ending))
+                .put("p", p.problem).put("e", p.ending).put("h", p.hook).put("w", p.twist).put("f", p.opening).put("l", p.closing))
         }
     }.toString()
 
@@ -293,7 +323,7 @@ CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             val n = o.optJSONArray("n")
             Past(o.optString("t"), o.optString("o"), (0 until (n?.length() ?: 0)).map { n!!.optString(it) }, o.optString("v"), o.optString("s"), o.optString("g"), o.optLong("a"),
-                o.optString("p"), o.optString("e"))
+                o.optString("p"), o.optString("e"), o.optString("h"), o.optString("w"), o.optString("f"), o.optString("l"))
         }
     } catch (_: Exception) { emptyList() }
 }

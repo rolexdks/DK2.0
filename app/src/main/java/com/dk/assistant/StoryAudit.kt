@@ -50,7 +50,7 @@ SELF-CHECK BEFORE GIVING ANYTHING: write carefully line by line; then silently a
     fun growTarget(parts: List<String>): Int? = parts.indices.filter { StoryPlan.wordCount(parts[it]) < MAX_PART - 20 }.minByOrNull { StoryPlan.wordCount(parts[it]) }
 
     /** एक भाग को [want] शब्द तक बढ़ाने की माँग (असली सीन, भराव नहीं) */
-    fun growRequest(bible: StoryBible?, parts: List<String>, k: Int, want: Int): String = buildString {
+    fun growRequest(bible: StoryBible?, parts: List<String>, k: Int, want: Int, moral: Boolean = true): String = buildString {
         if (bible != null) append(bible.brief()).append("\n\n")
         parts.getOrNull(k - 2)?.let { append("[भाग ${k - 1} - पहले का, वैसा ही रहेगा]\n").append(it.takeLast(1200)).append("\n\n") }
         append("[भाग $k - इसे लंबा करना है]\n").append(parts[k - 1]).append("\n\n")
@@ -60,7 +60,7 @@ SELF-CHECK BEFORE GIVING ANYTHING: write carefully line by line; then silently a
         append("(never above $MAX_PART) by adding REAL new beats that fit the plan - a short scene, a real exchange of dialogue, a small action or clue that matters later. ")
         append("NO filler, no repetition of earlier lines, no new main character without setup. Same events, names and facts; start and end at the same points so it joins the parts before and after. ")
         append("Same format (नरेशन: lines, \"नाम (संकेत): लाइन\" dialogue). ")
-        append(if (k == parts.size) "This is the LAST part: keep the ending and the final \"Moral:\" block exactly at the end." else "No moral in this part.")
+        append(if (k < parts.size) "No moral in this part." else if (moral) "This is the LAST part: keep the ending and the final \"Moral:\" block exactly at the end." else StoryOptions.NO_MORAL_END)
         append(" Output only the story text of part $k.")
     }
 
@@ -68,7 +68,7 @@ SELF-CHECK BEFORE GIVING ANYTHING: write carefully line by line; then silently a
     fun grown(old: String, new: String, k: Int, total: Int, bible: StoryBible?, parts: List<String>, opts: StoryOptions?): Boolean {
         val a = StoryPlan.wordCount(old); val b = StoryPlan.wordCount(new)
         if (new.isBlank() || b <= a + 20 || b > MAX_PART + 60) return false
-        if (k == total && StoryMoral.split(new).second.isBlank()) return false
+        if (k == total && (opts?.moralLine ?: true) && StoryMoral.split(new).second.isBlank()) return false
         fun check(t: String) = StoryCheck.part(t, k, total, bible, parts.take(k - 1)).let { i -> opts?.adjust(i, t, k) ?: i }
         return StoryCheck.score(check(new)) <= StoryCheck.score(check(old)) + 1
     }
@@ -118,48 +118,96 @@ SELF-CHECK BEFORE GIVING ANYTHING: write carefully line by line; then silently a
         return Triple(has(all.take(third.coerceAtLeast(1))), has(all.substring(third, (2 * third).coerceAtMost(all.length))), has(all.drop(2 * third)))
     }
 
-    /** एक भाग का नाप (बटन "इस पार्ट को जाँचो") */
-    fun measurePart(text: String, n: Int, total: Int, perPart: Int, opts: StoryOptions, bible: StoryBible?, earlier: List<String>): List<String> {
-        val out = mutableListOf<String>()
-        val w = StoryPlan.wordCount(text)
-        out.add("शब्द: $w (इस भाग का लक्ष्य लगभग $perPart, सीमा $MAX_PART)" + when { w < perPart * 9 / 10 -> " - कम"; w > MAX_PART -> " - ज़्यादा"; else -> " - ठीक" })
-        opts.dialogueTarget()?.let { t -> val d = StoryCraft.dialogueShare(text); out.add("संवाद: लगभग $d% (चुना: $t%)" + if (kotlin.math.abs(d - t) > 3) " - फ़र्क़ 3% से ज़्यादा" else " - ठीक") }
-        val (c, all) = cueShare(text)
-        if (all > 0) out.add("(संकेत) वाली लाइनें: $c / $all")
-        StoryFix.longLines(text).takeIf { it.isNotEmpty() }?.let { out.add("लंबे संवाद: ${it.size} (जैसे \"${it.first().take(60)}\")") }
-        narrationBlocks(text).takeIf { it > 0 }?.let { out.add("नरेशन के ढेर: $it") }
-        trailing(text).takeIf { it > 0 }?.let { out.add("\"...\" पर ख़त्म लाइनें: $it") }
-        banned(text).takeIf { it.isNotEmpty() }?.let { out.add("मना किए घिसे वाक्य: " + it.joinToString()) }
-        StoryCraft.cliches(text).takeIf { it.isNotEmpty() }?.let { out.add("घिसे वाक्य: " + it.joinToString()) }
-        out.addAll(opts.adjust(StoryCheck.part(text, n, total, bible, earlier), text, n).map { (if (it.severe) "बड़ी कमी: " else "कमी: ") + it.text })
-        return out.distinct()
-    }
+    /** एक भाग का नाप (बटन "दोबारा जाँचो") - सिर्फ़ लाइनें (पुराना) */
+    fun measurePart(text: String, n: Int, total: Int, perPart: Int, opts: StoryOptions, bible: StoryBible?, earlier: List<String>): List<String> =
+        partFindings(text, n, total, perPart, opts, bible, earlier).map { it.text }
 
-    /** पूरी कहानी का नाप (बटन "पूरी कहानी दोबारा जाँचो" + आख़िरी जाँच) */
-    fun measure(parts: List<String>, opts: StoryOptions, minutes: Int, bible: StoryBible?): List<String> {
-        val out = mutableListOf<String>()
-        val w = total(parts); val min = minWords(opts, minutes)
-        out.add("कुल शब्द (code से गिने): $w / कम से कम $min (${if (min > 0) w * 100 / min else 100}%)" + if (w < min) " - कम है, असली सीन जोड़ो" else " - ठीक")
-        val all = parts.joinToString("\n")
-        opts.dialogueTarget()?.let { t ->
-            out.add("कुल संवाद: लगभग ${StoryCraft.dialogueShare(all)}% (चुना: $t%)")
-            parts.forEachIndexed { i, p -> val d = StoryCraft.dialogueShare(p); if (StoryPlan.wordCount(p) > 120 && kotlin.math.abs(d - t) > 3) out.add("भाग ${i + 1}: संवाद लगभग $d% (चुना $t%, फ़र्क़ 3% से ज़्यादा)") }
+    /** 3 दिसंबर 2026, 1 बजे: एक भाग का नाप + कौन-सी बात असली गलती है ([StoryRecheck.Finding.bad] = बटन लाल) */
+    fun partFindings(text: String, n: Int, total: Int, perPart: Int, opts: StoryOptions, bible: StoryBible?, earlier: List<String>): List<StoryRecheck.Finding> {
+        val out = mutableListOf<StoryRecheck.Finding>()
+        fun add(t: String, bad: Boolean) { if (out.none { it.text == t }) out.add(StoryRecheck.Finding(t, bad, n)) }
+        val w = StoryPlan.wordCount(text)
+        add("शब्द: $w (इस भाग का लक्ष्य लगभग $perPart, सीमा $MAX_PART)" + when { w < perPart * 9 / 10 -> " - कम"; w > MAX_PART -> " - ज़्यादा"; else -> " - ठीक" },
+            w < perPart * 9 / 10 || w > MAX_PART + 60)
+        opts.dialogueTarget()?.let { t -> val d = StoryCraft.dialogueShare(text); val gap = kotlin.math.abs(d - t)
+            add("संवाद: लगभग $d% (चुना: $t%)" + if (gap > 3) " - फ़र्क़ 3% से ज़्यादा" else " - ठीक", w > 120 && gap > RATIO_BAD) }
+        val (c, all) = cueShare(text)
+        if (all > 0) add("(संकेत) वाली लाइनें: $c / $all", false)
+        StoryFix.longLines(text).takeIf { it.isNotEmpty() }?.let { add("लंबे संवाद: ${it.size} (जैसे \"${it.first().take(60)}\")", true) }
+        narrationBlocks(text).takeIf { it > 0 }?.let { add("नरेशन के ढेर: $it", true) }
+        trailing(text).takeIf { it > 0 }?.let { add("\"...\" पर ख़त्म लाइनें: $it", true) }
+        banned(text).takeIf { it.isNotEmpty() }?.let { add("मना किए घिसे वाक्य: " + it.joinToString(), true) }
+        StoryCraft.cliches(text).takeIf { it.isNotEmpty() }?.let { add("घिसे वाक्य: " + it.joinToString(), true) }
+        if (!opts.moralLine && StoryMoral.split(text).second.isNotBlank()) add("अलग से \"Moral:\" लिखा है - सीख दृश्य/संवाद से निकले (Moral लाइन बंद है)", true)
+        opts.adjust(StoryCheck.part(text, n, total, bible, earlier), text, n).forEach {
+            add((if (it.severe) "बड़ी कमी: " else "कमी: ") + it.text, it.severe || !it.text.contains("% dialogue, target is"))
         }
-        val (c, n) = cueShare(all)
-        if (n >= 8 && !opts.cueEvery && opts.emotionCue && c * 10 > n * 8) out.add("लगभग हर लाइन पर (संकेत): $c / $n - सिर्फ़ ज़रूरत वाली लाइनों पर रखो")
-        if (bible != null) {
-            dialogueCounts(parts, bible.names()).filter { it.value < 2 }.forEach { (k, v) -> out.add("किरदार $k के सिर्फ़ $v संवाद (कम से कम 2 चाहिए; उसका अंत भी दिखे)") }
-            bible.core.takeIf { it.isNotBlank() }?.let { core -> coreSpots(parts, core)?.let { (a, b, e) ->
-                if (!(a && b && e)) out.add("शीर्षक का केंद्र \"$core\" - शुरू: ${if (a) "हाँ" else "नहीं"}, बीच: ${if (b) "हाँ" else "नहीं"}, अंत: ${if (e) "हाँ" else "नहीं"}")
-            } }
-        }
-        banned(all).takeIf { it.isNotEmpty() }?.let { out.add("मना किए घिसे वाक्य: " + it.joinToString()) }
-        trailing(all).takeIf { it > 0 }?.let { out.add("\"...\" पर ख़त्म लाइनें: $it") }
-        narrationBlocks(all).takeIf { it > 0 }?.let { out.add("नरेशन के ढेर: $it") }
-        StoryFix.longLines(all).takeIf { it.isNotEmpty() }?.let { out.add("लंबे संवाद (15+ शब्द): ${it.size}") }
-        if (opts.hindiFamily) StoryOpt.marathi(all).takeIf { it.isNotEmpty() }?.let { out.add("मराठी शब्द: " + it.joinToString()) }
         return out
     }
+
+    /** पूरी कहानी का नाप (बटन "पूरी कहानी दोबारा जाँचो" + आख़िरी जाँच) - सिर्फ़ लाइनें (पुराना) */
+    fun measure(parts: List<String>, opts: StoryOptions, minutes: Int, bible: StoryBible?): List<String> = findings(parts, opts, minutes, bible).map { it.text }
+
+    /** 3 दिसंबर 2026, 1 बजे: पूरी कहानी का नाप, हर गलती के साथ भाग नंबर (जहाँ पता हो) */
+    fun findings(parts: List<String>, opts: StoryOptions, minutes: Int, bible: StoryBible?): List<StoryRecheck.Finding> {
+        val out = mutableListOf<StoryRecheck.Finding>()
+        fun add(t: String, bad: Boolean, part: Int = 0) { if (out.none { it.text == t }) out.add(StoryRecheck.Finding(t, bad, part)) }
+        val w = total(parts); val min = minWords(opts, minutes)
+        add("कुल शब्द (code से गिने): $w / कम से कम $min (${if (min > 0) w * 100 / min else 100}%)" + if (w < min) " - कम है, असली सीन जोड़ो" else " - ठीक", w < min,
+            if (w < min) (growTarget(parts)?.plus(1) ?: 0) else 0)
+        val all = parts.joinToString("\n")
+        opts.dialogueTarget()?.let { t ->
+            add("कुल संवाद: लगभग ${StoryCraft.dialogueShare(all)}% (चुना: $t%)", false)
+            parts.forEachIndexed { i, p -> val d = StoryCraft.dialogueShare(p); val gap = kotlin.math.abs(d - t)
+                if (StoryPlan.wordCount(p) > 120 && gap > 3) add("भाग ${i + 1}: संवाद लगभग $d% (चुना $t%, फ़र्क़ 3% से ज़्यादा)", gap > RATIO_BAD, i + 1) }
+        }
+        val (c, n) = cueShare(all)
+        if (n >= 8 && !opts.cueEvery && opts.emotionCue && c * 10 > n * 8) add("लगभग हर लाइन पर (संकेत): $c / $n - सिर्फ़ ज़रूरत वाली लाइनों पर रखो", true)
+        if (bible != null) {
+            dialogueCounts(parts, bible.names()).filter { it.value < 2 }.forEach { (k, v) -> add("किरदार $k के सिर्फ़ $v संवाद (कम से कम 2 चाहिए; उसका अंत भी दिखे)", true) }
+            bible.core.takeIf { it.isNotBlank() }?.let { core -> coreSpots(parts, core)?.let { (a, b, e) ->
+                if (!(a && b && e)) add("शीर्षक का केंद्र \"$core\" - शुरू: ${if (a) "हाँ" else "नहीं"}, बीच: ${if (b) "हाँ" else "नहीं"}, अंत: ${if (e) "हाँ" else "नहीं"}", true,
+                    if (!e) parts.size else if (!a) 1 else 0)
+            } }
+        }
+        // मालिक: "चुनी हुई ... सच में लागू हो रहे हैं या नहीं" - किरदारों की गिनती code से
+        opts.chars?.let { want ->
+            val got = speakers(parts).size
+            if (got != want) add("बोलने वाले किरदार: $got (चुना: $want)", kotlin.math.abs(got - want) >= 2 || got < want)
+        }
+        parts.forEachIndexed { i, p ->
+            val k = i + 1
+            banned(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: मना किए घिसे वाक्य: " + it.joinToString(), true, k) }
+            trailing(p).takeIf { it > 0 }?.let { add("भाग $k: \"...\" पर ख़त्म लाइनें: $it", true, k) }
+            narrationBlocks(p).takeIf { it > 0 }?.let { add("भाग $k: नरेशन के ढेर: $it", true, k) }
+            StoryFix.longLines(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: लंबे संवाद (15+ शब्द): ${it.size}", true, k) }
+            if (opts.hindiFamily) {
+                StoryOpt.marathi(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: मराठी शब्द: " + it.joinToString(), true, k) }
+                StorySpell.foreign(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: दूसरी लिपि के अक्षर: " + it.joinToString(" "), true, k) }
+                StorySpell.broken(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: टूटे शब्द: " + it.take(3).joinToString { x -> "\"$x\"" }, true, k) }
+            }
+            if (opts.eastern) {
+                StoryDialect.narrationEast(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: नरेशन में पूर्वी शब्द (\"${it.first().take(40)}\") - नरेशन सिर्फ़ सरल हिंदी", true, k) }
+                StoryDialect.heavyLines(p).takeIf { it.isNotEmpty() }?.let { add("भाग $k: भारी भोजपुरी (\"${it.first().take(50)}\") - हल्का पूर्वी लहजा रखो", true, k) }
+            }
+            if (!opts.moralLine && StoryMoral.split(p).second.isNotBlank()) add("भाग $k: अलग से \"Moral:\" लिखा है - सीख दृश्य/संवाद से निकले", true, k)
+        }
+        if (opts.moralLine && parts.isNotEmpty() && StoryMoral.split(parts.last()).second.isBlank()) add("आख़िर में \"Moral:\" नहीं (Moral लाइन चुनी है)", true, parts.size)
+        if (opts.hindiFamily) StorySpell.mixed(all).takeIf { it.isNotEmpty() }?.let { add("एक शब्द दो तरह लिखा: " + it.take(4).joinToString(), true) }
+        if (opts.eastern) {
+            StoryDialect.drift(parts).takeIf { it.isNotEmpty() }?.let { add("बोली बदली: ${it.joinToString()} कहीं भारी भोजपुरी, कहीं पूरी हिंदी - हर पात्र की बोली एक जैसी रखो", true) }
+            StoryDialect.share(all)?.let { sh ->
+                add("पूर्वी लहजे वाले संवाद: लगभग $sh% (लक्ष्य लगभग 20%)", (opts.language == StoryOptions.LANG_MIX && sh < StoryDialect.MIX_MIN) || sh > StoryDialect.MIX_MAX)
+            }
+        }
+        return out
+    }
+
+    /** बोलने वाले किरदार (नरेटर / Moral छोड़कर) */
+    fun speakers(parts: List<String>): Set<String> = parts.flatMap { it.lines() }.mapNotNull { speaker(it) }.toSet()
+
+    /** अनुपात इतने % से ज़्यादा दूर = बटन लाल (3-8% = सिर्फ़ जानकारी) */
+    const val RATIO_BAD = 8
 }
 
 /** बटन वाली AI जाँच - हर बार नई, अलग जाँच (पिछली बातें सिर्फ़ "ठीक हुई या नहीं" बताने को) */
@@ -179,7 +227,8 @@ Reply in EXACTLY this format, nothing else:
 $START<number>>>>
 <full corrected text of that part, same format: नरेशन: lines, "नाम (संकेत): लाइन" dialogue>
 $END
-Rules: if you find NO real problem, set "no_problem": true, say nothing false, and only strengthen the weakest section (one part). Fix at most $MAX_PARTS parts per check, the most important first. A corrected part must keep the same events, names and facts, join smoothly with the parts before and after, never exceed 600 words, and must not make the story shorter than its minimum - if a fix removes words, add real scenes. The LAST part keeps the ending and the final "Moral:" block at the very end. Write the corrected text in the language chosen in the form.
+Rules: if you find NO real problem, set "no_problem": true, say nothing false, and only strengthen the weakest section (one part). Fix at most $MAX_PARTS parts per check, the most important first. A corrected part must keep the same events, names and facts, join smoothly with the parts before and after, never exceed 600 words, and must not make the story shorter than its minimum - if a fix removes words, add real scenes. The LAST part keeps the ending (and a final "Moral:" block ONLY if the USER SETTINGS say MORAL LINE: ON - otherwise no "Moral:" anywhere). Write the corrected text in the language chosen in the form.
+A PROBLEM is only a real fault against the points below (or a clear logic / language error) - a small matter of taste is NOT a problem. If the story is truly clean, say so.
 """.trim()
 
     /** "पूरी कहानी दोबारा जाँचो" - मालिक के 9 बिंदु */
@@ -194,10 +243,18 @@ CHECK THE WHOLE STORY ON ALL 9 POINTS:
 7. the lesson matches what the hero did; the ending is a scene, not a lecture;
 8. hook in the first 15 seconds, a new twist/problem about every 2 minutes, a darkest moment, a climax;
 9. clichés, a cue before every line, long dialogues, narration blocks, "..." endings, forbidden words (English/Marathi/bookish).
+ALSO CHECK (owner, 3 December 2026, 1 PM):
+10. the very first line is a sharp hook; at least one twist nobody could guess beforehand; no predictable stretch where the viewer already knows what comes next;
+11. the villain is strong, his own words make the viewer angry, and at the end he is punished or exposed in a SHOWN scene; every character has a job in the plot (nobody only cries or watches);
+12. the timeline is clear (morning/evening/night, which day - no confusion counting days); the central object (e.g. रोटी) keeps ONE meaning from start to end; no jumps; nothing appears suddenly without being prepared earlier;
+13. the lesson is not written separately (unless MORAL LINE is ON) but comes out of a scene or a dialogue; narration very little and spread; feelings shown, not named; every dialogue a complete, short, natural sentence; dialogue/narration ratio;
+14. spelling: the same word always written the same way (मज़दूरी / मजदूरी), no broken word, no Urdu/Arabic or other-script letter (like "د"); and if the language is Hindi + eastern: the same light eastern tone everywhere (about 80% Hindi / 20% eastern), narration only simple Hindi, eastern words only in dialogue (mainly काका, दादा, अरे भैया), only widely understood eastern words, no Marathi, and NO character changing dialect (pure Hindi in one place, heavy Bhojpuri in another) - each character consistent and a little different from the others.
 """.trim()
 
     val PART_POINTS = """
-CHECK ONLY THIS ONE PART: continuity with the earlier parts (names, facts, places, time), character/condition mismatches (e.g. an illiterate person reading), word count (MEASURED), long dialogue lines, narration blocks, clichés, lines trailing off with "...", over-used emotion cues, and whether the selected options are being followed in this part. Use "part": the part number for every problem.
+CHECK ONLY THIS ONE PART: continuity with the earlier parts (names, facts, places, time), character/condition mismatches (e.g. an illiterate person reading), word count (MEASURED), long dialogue lines, narration blocks, clichés, lines trailing off with "...", over-used emotion cues, and whether the selected options are being followed in this part.
+ALSO (owner, 3 December 2026, 1 PM): hook (part 1: the very first line), unpredictable turns (no predictable stretch), villain strong (and in the last part punished or exposed in a shown scene), every character has a job, clear timeline (day/night, which day), the central object keeps one meaning, no jumps, nothing sudden without preparation, no separate lesson line (unless MORAL LINE is ON), narration little and spread, feelings shown not named, every dialogue complete, short and natural, dialogue/narration ratio, spelling the same everywhere, no broken word, no Urdu/Arabic or other-script letter, and - for Hindi + eastern - narration only simple Hindi, light eastern words only in dialogue, no Marathi, every character's dialect the same as in the earlier parts.
+Use "part": the part number for every problem.
 """.trim()
 
     private fun previous(prev: List<String>) = if (prev.isEmpty()) "" else "\nPROBLEMS LISTED BY THE PREVIOUS CHECK (say for each whether it is now fixed):\n" + prev.joinToString("\n") { "- $it" } + "\n"
@@ -241,7 +298,7 @@ CHECK ONLY THIS ONE PART: continuity with the earlier parts (names, facts, place
                 append("मिली गलतियाँ (${problems.size}):\n")
                 problems.forEachIndexed { i, p -> append("${i + 1}. ").append(p.line()).append('\n') }
             }
-            if (fixed.isNotEmpty()) append("\nसुधरे भाग तैयार: ").append(fixed.keys.sorted().joinToString { "भाग $it" }).append(" — \"सुधार लगाओ\" दबाएँ\n")
+            if (fixed.isNotEmpty()) append("\nसुधरे भाग तैयार: ").append(fixed.keys.sorted().joinToString { "भाग $it" }).append(" — \"${StoryRecheck.REWRITE}\" दबाएँ\n")
             if (measured.isNotEmpty()) append("\ncode से नाप:\n").append(measured.joinToString("\n") { "• $it" })
         }.trim()
 
@@ -272,76 +329,154 @@ CHECK ONLY THIS ONE PART: continuity with the earlier parts (names, facts, place
     }
 
     /** सुधरा भाग तभी लगे जब खाली न हो, सीमा में हो, आख़िरी भाग का Moral बचा हो, और पूरी कहानी न्यूनतम से छोटी न हो */
-    fun acceptable(parts: List<String>, k: Int, new: String, min: Int): Boolean {
+    fun acceptable(parts: List<String>, k: Int, new: String, min: Int, moral: Boolean = true): Boolean {
         if (new.isBlank() || k !in 1..parts.size) return false
         if (StoryPlan.wordCount(new) > StoryVeteran.MAX_PART + 60) return false
         if (StoryPlan.wordCount(new) * 10 < StoryPlan.wordCount(parts[k - 1]) * 7) return false
-        if (k == parts.size && StoryMoral.split(new).second.isBlank()) return false
+        if (moral && k == parts.size && StoryMoral.split(new).second.isBlank()) return false
         val after = StoryVeteran.total(parts) - StoryPlan.wordCount(parts[k - 1]) + StoryPlan.wordCount(new)
         return after >= min || after >= StoryVeteran.total(parts)
     }
 }
 
-/** बटन वाली जाँच का काम - स्क्रीन बंद/घूमने पर भी बना रहे */
+/**
+ * बटन वाली जाँच का काम - स्क्रीन बंद/घूमने पर भी बना रहे.
+ * 3 दिसंबर 2026, 1 बजे (मालिक): जाँच के बाद बटन हरा (कोई गलती नहीं) / लाल (गलती + छोटे में कहाँ); लाल = "दोबारा लिखो" -
+ * सिर्फ़ गलत भाग दोबारा, फिर अपने-आप जाँच; [StoryRecheck.MAX_ROUNDS] बार तक, फिर भी बचे तो साफ़ बताओ क्या बचा.
+ */
 object StoryAuditSession {
     /** -1 = पूरी कहानी; 0.. = भाग */
     @Volatile var running: Int? = null
+    /** चल रहा काम (बटन पर): जाँच / दोबारा लिखना (राउंड) */
+    @Volatile var phase = ""
     var job: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile var listener: (() -> Unit)? = null
     val busy get() = job?.isActive == true
 
-    /** भाग (0..) / पूरी (-1) -> दिखने वाला नतीजा, सुधरे भाग, पिछली बातें */
+    /** भाग (0..) / पूरी (-1) -> दिखने वाला नतीजा, रंग, लाल का छोटा सार, सुधरे भाग, पिछली बातें */
     val shown = HashMap<Int, String>()
+    val lights = HashMap<Int, StoryRecheck.Light>()
+    val brief = HashMap<Int, String>()
     val fixes = HashMap<Int, Map<Int, String>>()
+    private val last = HashMap<Int, Pair<List<StoryAudit.Problem>, List<StoryRecheck.Finding>>>()
     private val prev = HashMap<Int, List<String>>()
+    /** जाँच के वक़्त का text - कहानी उसके बाद बदली = रंग हटे */
+    private val checked = HashMap<Int, String>()
     var key = ""
 
     /** कहानी बदली (नई कहानी) = पुराने नतीजे साफ़ */
-    fun sync(k: String) { if (k != key) { key = k; shown.clear(); fixes.clear(); prev.clear() } }
+    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); last.clear(); prev.clear(); checked.clear() } }
 
-    fun stop() { StoryAi.cancelNow(); job?.cancel(); running = null; listener?.invoke() }
+    private fun textOf(which: Int): String = if (which < 0) StorySession.parts.joinToString("\n\u0000\n") else StorySession.parts.getOrNull(which).orEmpty()
 
-    fun start(c: Context, which: Int) {
+    /** बटन का रंग (जाँच के बाद वह हिस्सा बदला = NONE) */
+    fun light(which: Int): StoryRecheck.Light = if (checked[which] != textOf(which)) StoryRecheck.Light.NONE else lights[which] ?: StoryRecheck.Light.NONE
+
+    fun stop() { StoryAi.cancelNow(); job?.cancel(); running = null; phase = ""; listener?.invoke() }
+
+    /** बटन दबा: लाल = दोबारा लिखो, नहीं तो जाँचो */
+    fun tap(c: Context, which: Int) { if (running == which) stop() else if (light(which) == StoryRecheck.Light.RED) rewrite(c, which) else start(c, which) }
+
+    fun start(c: Context, which: Int) = launch(c, which, false)
+    fun rewrite(c: Context, which: Int) = launch(c, which, true)
+
+    private fun launch(c: Context, which: Int, fix: Boolean) {
         if (busy || StorySession.busy) return
         val s = StorySession
         if (s.parts.isEmpty() || (which >= 0 && which >= s.parts.size)) return
         val app = c.applicationContext
-        running = which; shown.remove(which); fixes.remove(which)
+        running = which
         StoryAi.stopped = false
-        val parts = s.parts.toList(); val opts = s.opts; val bible = s.bible; val minutes = s.minutes
         job = scope.launch {
             try {
                 val ai = StoryAi.fromPrefs(app) ?: run { shown[which] = "AI key नहीं मिली — सेटिंग्स → AI दिमाग"; return@launch }
-                val measured = if (which < 0) StoryVeteran.measure(parts, opts, minutes, bible)
-                    else StoryVeteran.measurePart(parts[which], which + 1, parts.size, StoryPlan.perPart(minutes, parts.size), opts, bible, parts.take(which))
-                val ask = if (which < 0) StoryAudit.wholeRequest(opts, bible, measured, prev[which].orEmpty(), s.title, parts)
-                    else StoryAudit.partRequest(opts, bible, measured, prev[which].orEmpty(), parts, which + 1)
-                val out = withContext(Dispatchers.IO) { ai.write(StoryAudit.SYSTEM, listOf("user" to ask)).text }
-                val r = StoryAudit.parse(out, parts.size)
-                val min = StoryVeteran.minWords(opts, minutes)
-                val ok = r.fixed.filter { (k, t) -> (which < 0 || k == which + 1) && StoryAudit.acceptable(parts, k, opts.polish(t), min) }.mapValues { opts.polish(it.value) }
-                shown[which] = r.copy(fixed = ok).text(measured)
-                fixes[which] = ok
-                prev[which] = r.problemLines()
-                DKLog.d("Story जाँच ${if (which < 0) "पूरी" else "भाग ${which + 1}"}: ${r.problems.size} बातें, ${ok.size} सुधरे भाग")
+                if (!fix || last[which] == null) { phase = "जाँच रहा हूँ…"; listener?.invoke(); check(ai, which) }
+                else {
+                    var round = 0
+                    while (round < StoryRecheck.MAX_ROUNDS) {
+                        round++
+                        phase = "दोबारा लिख रहा हूँ (बार $round/${StoryRecheck.MAX_ROUNDS})…"; listener?.invoke()
+                        fixParts(ai, which)
+                        phase = "फिर से जाँच रहा हूँ (बार $round/${StoryRecheck.MAX_ROUNDS})…"; listener?.invoke()
+                        if (check(ai, which)) break
+                    }
+                    if (lights[which] == StoryRecheck.Light.RED) {
+                        brief[which] = "$round बार दोबारा लिखा, फिर भी बाकी:\n" + brief[which].orEmpty()
+                        shown[which] = "$round बार दोबारा लिखा, फिर भी ये बातें बचीं — चाहें तो हाथ से ठीक करें या फिर से \"${StoryRecheck.REWRITE}\" दबाएँ.\n\n" + shown[which].orEmpty()
+                    } else shown[which] = "✓ $round बार में ठीक हो गया.\n\n" + shown[which].orEmpty()
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                shown[which] = "जाँच रोक दी"
+                shown[which] = "रोक दिया"
             } catch (e: Exception) {
                 shown[which] = "जाँच नहीं हो पाई: " + (e.message ?: e.javaClass.simpleName).take(160)
-            } finally { running = null; listener?.invoke() }
+            } finally { running = null; phase = ""; key = StoryDirector.key(s.title, s.parts); listener?.invoke() }
         }
         listener?.invoke()
     }
 
-    /** "सुधार लगाओ" - सुधरे भाग कहानी में (कहानी उसी बीच बदली न हो) */
+    /** एक जाँच: code का नाप + AI. true = हरा */
+    private suspend fun check(ai: StoryAi, which: Int): Boolean {
+        val s = StorySession
+        s.unifySpelling()
+        val parts = s.parts.toList(); val opts = s.opts; val bible = s.bible; val minutes = s.minutes
+        if (which >= parts.size) return false
+        val found = if (which < 0) StoryVeteran.findings(parts, opts, minutes, bible)
+            else StoryVeteran.partFindings(parts[which], which + 1, parts.size, StoryPlan.perPart(minutes, parts.size), opts, bible, parts.take(which))
+        val measured = found.map { (if (it.bad) "✗ " else "") + it.text }
+        val ask = if (which < 0) StoryAudit.wholeRequest(opts, bible, measured, prev[which].orEmpty(), s.title, parts)
+            else StoryAudit.partRequest(opts, bible, measured, prev[which].orEmpty(), parts, which + 1)
+        val out = withContext(Dispatchers.IO) { ai.write(StoryAudit.SYSTEM, listOf("user" to ask)).text }
+        val r0 = StoryAudit.parse(out, parts.size)
+        val r = if (which >= 0) r0.copy(problems = r0.problems.map { it.copy(part = which + 1) }) else r0
+        val min = StoryVeteran.minWords(opts, minutes)
+        val light = StoryRecheck.light(r.problems, found)
+        val ok = if (light != StoryRecheck.Light.RED) emptyMap() else r.fixed.filter { (k, t) -> (which < 0 || k == which + 1) && StoryAudit.acceptable(parts, k, clean(opts, t, k, parts.size), min, opts.moralLine) }
+            .mapValues { clean(opts, it.value, it.key, parts.size) }
+        lights[which] = light; last[which] = r.problems to found; fixes[which] = ok; prev[which] = r.problemLines(); checked[which] = textOf(which)
+        brief[which] = if (light == StoryRecheck.Light.RED) StoryRecheck.summary(r.problems, found) else ""
+        shown[which] = r.copy(fixed = emptyMap(), weakest = "").text(measured)
+        DKLog.d("Story जाँच ${if (which < 0) "पूरी" else "भाग ${which + 1}"}: $light, ${r.problems.size} AI बातें, ${found.count { it.bad }} code गलतियाँ")
+        return light == StoryRecheck.Light.GREEN
+    }
+
+    /** AI का लिखा भाग → कहानी के ढाँचे में (शीर्षक/परिचय हटाओ, polish, Moral नियम) */
+    private fun clean(opts: StoryOptions, raw: String, k: Int, total: Int): String {
+        var x = StoryPlan.clean(raw)
+        if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
+        x = opts.polish(x)
+        return if (k < total || !opts.moralLine) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x)) else x
+    }
+
+    /** सिर्फ़ गलत भाग दोबारा (जाँच ने सुधरा भाग दिया हो तो पहले वही), बाकी कहानी वैसी ही */
+    private suspend fun fixParts(ai: StoryAi, which: Int) {
+        val s = StorySession
+        val (probs, found) = last[which] ?: return
+        val opts = s.opts; val bible = s.bible
+        val min = StoryVeteran.minWords(opts, s.minutes)
+        val ready = fixes.remove(which).orEmpty()
+        for (k in StoryRecheck.targets(which, s.parts.size, probs, found)) {
+            val parts = s.parts.toList()
+            if (k !in 1..parts.size) continue
+            var t = ready[k]?.takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
+            if (t == null) {
+                val list = StoryRecheck.problemsFor(k, probs, found).ifEmpty { listOf("कमज़ोर हिस्सा मज़बूत करो") }
+                val raw = withContext(Dispatchers.IO) { ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryRecheck.rewriteRequest(opts, bible, parts, k, list, min))).text }
+                t = clean(opts, raw, k, parts.size).takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
+            }
+            if (t != null && s.parts.size == parts.size) s.parts[k - 1] = t
+        }
+        s.unifySpelling()
+    }
+
+    /** पुराना "सुधार लगाओ" (अब "दोबारा लिखो" इसी रास्ते) - जाँच के सुधरे भाग कहानी में */
     fun apply(which: Int): Int {
         val f = fixes[which] ?: return 0
         val s = StorySession
         var n = 0
         f.forEach { (k, t) -> if (k in 1..s.parts.size) { s.parts[k - 1] = t; n++ } }
         fixes.remove(which)
-        shown[which] = (shown[which].orEmpty().substringBefore("\nसुधरे भाग तैयार") + "\n\n✓ $n भाग सुधार दिए — चाहें तो फिर से जाँचें").trim()
+        s.unifySpelling()
         key = StoryDirector.key(s.title, s.parts)
         listener?.invoke()
         return n
