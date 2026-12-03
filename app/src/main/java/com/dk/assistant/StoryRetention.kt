@@ -61,7 +61,7 @@ R9. Does the lesson come out of the events (not a lecture)?
         return out
     }
 
-    private val LABEL = Regex("^(narration|narrator|नरेशन|कथावाचक)\s*[:：]")
+    private val LABEL = Regex("^(narration|narrator|नरेशन|कथावाचक)\\s*[:：]")
 
     fun slowStart(text: String): Boolean {
         val first = text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !StoryCraft.isCue(it) } ?: return false
