@@ -65,6 +65,15 @@ class StoryWriterActivity : AppCompatActivity() {
     private lateinit var edtChars: EditText
     private lateinit var edtRef: EditText
     private var shown = 0
+    /** 3 दिसंबर 2026 दोपहर: स्क्रीन पर दिखे भागों का text - जाँच/सुधार से भाग बदले तो दोबारा बने (पहले पुराना ही दिखता रहता) */
+    private val shownTexts = mutableListOf<String>()
+    private var rebuilding = false
+    /** हर भाग की "इस पार्ट को जाँचो" बटन, नतीजा, "सुधार लगाओ" */
+    private val partAudit = HashMap<Int, Triple<Button, TextView, Button>>()
+    private lateinit var auditCard: LinearLayout
+    private lateinit var btnAudit: Button
+    private lateinit var auditText: TextView
+    private lateinit var btnAuditApply: Button
     // 2 दिसंबर 2026 (मालिक की पटकथा-नियमावली): कहानी का प्रकार + सबसे ऊपर पात्र-परिचय
     private var genre = ""
     private lateinit var genreRow: LinearLayout
@@ -193,8 +202,11 @@ class StoryWriterActivity : AppCompatActivity() {
         boxTone = optRow(form, "टोन", listOf("" to "अपने-आप") + StoryOpt.TONES.map { it.id to it.label }, { opts.tone }, { opts = opts.copy(tone = it) },
             "अपना टोन लिखें (जैसे: हल्का-फुल्का पर गहरा)", opts.toneCustom)
         styles.clear(); styles.addAll(if (fresh) opts.styles else StorySession.styles)
-        form.addView(label("कहानी की शैली (एक चुनें, या 3 तक मिलाकर; कोई नहीं = अपने-आप)"))
+        form.addView(label("कहानी की शैली (अपने-आप = विषय/शीर्षक से खुद चुनेगा; या 3 तक मिलाकर)"))
         styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // 3 दिसंबर 2026 दोपहर (मालिक: "स्टोरी स्टाइल में 'अपने-आप' - पहले से चुना रहे"): कोई शैली नहीं = अपने-आप
+        styleRow.addView(pill("अपने-आप") { styles.clear(); paintStyles() }.apply { tag = AUTO_STYLE },
+            LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
         StoryStyle.values().forEach { st ->
             styleRow.addView(pill(st.hi) {
                 if (st in styles) styles.remove(st)
@@ -249,7 +261,9 @@ class StoryWriterActivity : AppCompatActivity() {
         boxTwist = optRow(form, "ट्विस्ट कितना?", listOf("" to "अपने-आप") + StoryOpt.TWISTS.map { it.id to it.label }, { opts.twist }, { opts = opts.copy(twist = it) },
             "अपना ट्विस्ट लिखें (जैसे: आख़िर में पता चले कि चिट्ठी माँ ने लिखी थी)", opts.twistCustom)
         optRow(form, "शुरुआत में हुक", listOf("on" to "ON", "off" to "OFF"), { if (opts.hook) "on" else "off" }, { opts = opts.copy(hook = it == "on") }, null, "")
-        optRow(form, "हर डायलॉग में (भाव) संकेत", listOf("on" to "ON", "off" to "OFF"), { if (opts.emotionCue) "on" else "off" }, { opts = opts.copy(emotionCue = it == "on") }, null, "")
+        // 3 दिसंबर 2026 दोपहर (मालिक: "emotion cue ONLY where the voice artist needs it, NOT before every line"): default = ज़रूरत पर
+        optRow(form, "डायलॉग में (भाव) संकेत", listOf("need" to "ज़रूरत पर", "every" to "हर डायलॉग में", "off" to "OFF"),
+            { if (!opts.emotionCue) "off" else if (opts.cueEvery) "every" else "need" }, { opts = opts.copy(emotionCue = it != "off", cueEvery = it == "every") }, null, "")
         form.addView(label("रेफरेंस कहानी (चाहें तो) — इसी तरह की, पर बिल्कुल नई कहानी बनेगी, मैच नहीं करेगी"))
         edtRef = EditText(this).apply {
             setText(StorySession.reference)
@@ -335,6 +349,7 @@ class StoryWriterActivity : AppCompatActivity() {
                 .show()
         }, LinearLayout.LayoutParams(0, (44 * dp).toInt(), 1f))
         body.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        buildAudit(body)
         buildDirector(body)
         buildThumb(body)
 
@@ -354,9 +369,10 @@ class StoryWriterActivity : AppCompatActivity() {
         }
         StorySession.listener = { runOnUiThread { render() } }
         StoryDirectorSession.listener = { runOnUiThread { render() } }
-        StoryThumbSession.listener = { runOnUiThread { render() } }; render()
+        StoryThumbSession.listener = { runOnUiThread { render() } }
+        StoryAuditSession.listener = { runOnUiThread { render() } }; render()
     }
-    override fun onPause() { super.onPause(); saveForm(); StorySession.listener = null; StoryDirectorSession.listener = null; StoryThumbSession.listener = null }
+    override fun onPause() { super.onPause(); saveForm(); StorySession.listener = null; StoryDirectorSession.listener = null; StoryThumbSession.listener = null; StoryAuditSession.listener = null }
 
     private fun onWrite() {
         val s = StorySession
@@ -404,8 +420,9 @@ class StoryWriterActivity : AppCompatActivity() {
         for (i in 0 until lengthRow.childCount) lengthRow.getChildAt(i).isEnabled = !s.busy
 
         // naye bhaag jodo (pehle wale waise hi rahein)
-        if (shown > s.parts.size) { shown = 0; partsBox.removeAllViews() }
+        if (shown > s.parts.size || (0 until shown).any { shownTexts.getOrNull(it) != s.parts[it] }) { shown = 0; partsBox.removeAllViews(); partAudit.clear(); rebuilding = true }
         while (shown < s.parts.size) { addPart(shown); shown++ }
+        rebuilding = false
         titleView.text = s.title
         titleView.visibility = if (s.title.isNotBlank()) View.VISIBLE else View.GONE
         castView.text = "पात्र-परिचय\n" + s.cast
@@ -427,14 +444,67 @@ class StoryWriterActivity : AppCompatActivity() {
             s.done -> {
                 status.visibility = View.VISIBLE; progress.visibility = View.GONE; btnRetry.visibility = View.GONE
                 val w = s.parts.sumOf { StoryPlan.wordCount(it) }
-                txtStatus.text = "✓ कहानी पूरी — ${s.total} भाग, लगभग $w शब्द (~${(w + StoryPlan.WORDS_PER_MIN / 2) / StoryPlan.WORDS_PER_MIN} मिनट)" +
+                txtStatus.text = "✓ कहानी पूरी — ${s.total} भाग, लगभग $w शब्द (~${(w + StoryPlan.SPEAK_WPM / 2) / StoryPlan.SPEAK_WPM} मिनट)" +
                     (if (s.qualityNote.isNotBlank()) "\n✓ ${s.qualityNote}" else "")
             }
             else -> status.visibility = View.GONE
         }
         actions.visibility = if (s.parts.isNotEmpty() && !s.busy) View.VISIBLE else View.GONE
+        renderAudit()
         renderDirector()
         renderThumb()
+    }
+
+    // ================================================================== 3 दिसंबर 2026 दोपहर: "इस पार्ट को जाँचो" / "पूरी कहानी दोबारा जाँचो" (हर बार नई जाँच)
+    private fun buildAudit(body: LinearLayout) {
+        auditCard = card(body).apply { visibility = View.GONE }
+        auditCard.addView(TextView(this).apply {
+            text = "कहानी की जाँच"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+        })
+        auditCard.addView(TextView(this).apply {
+            text = "9 बातें: शब्द (code से गिने), हर चुना विकल्प, किरदार, शीर्षक का केंद्र, कारण-सुराग, असलियत, सीख और अंत, हुक-ट्विस्ट-क्लाइमेक्स, घिसे वाक्य/लंबे संवाद/नरेशन के ढेर"
+            textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()); setLineSpacing(0f, 1.2f); setPadding(0, (4 * dp).toInt(), 0, 0)
+        })
+        btnAudit = Button(this).apply {
+            isAllCaps = false; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundResource(R.drawable.btn_accent)
+            setOnClickListener { if (StoryAuditSession.running == -1) StoryAuditSession.stop() else StoryAuditSession.start(this@StoryWriterActivity, -1) }
+        }
+        auditCard.addView(btnAudit, LinearLayout.LayoutParams(-1, (48 * dp).toInt()).apply { topMargin = (12 * dp).toInt() })
+        auditText = TextView(this).apply {
+            textSize = 14f; setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.25f); setTextIsSelectable(true)
+            setPadding(0, (12 * dp).toInt(), 0, 0); visibility = View.GONE
+        }
+        auditCard.addView(auditText)
+        btnAuditApply = pill("सुधार लगाओ") { applyAudit(-1) }.apply { visibility = View.GONE }
+        auditCard.addView(btnAuditApply, LinearLayout.LayoutParams(-1, (44 * dp).toInt()).apply { topMargin = (10 * dp).toInt() })
+    }
+
+    private fun applyAudit(which: Int) {
+        val n = StoryAuditSession.apply(which)
+        if (n > 0) { toast("$n भाग सुधार दिए"); StorySession.listener?.invoke() }
+        render()
+    }
+
+    private fun renderAudit() {
+        val s = StorySession
+        val a = StoryAuditSession
+        if (!a.busy) a.sync(StoryDirector.key(s.title, s.parts))
+        val free = !s.busy && !a.busy
+        auditCard.visibility = if (s.done && !s.busy) View.VISIBLE else View.GONE
+        btnAudit.text = if (a.running == -1) "जाँच रहा हूँ… (रोकें)" else "पूरी कहानी दोबारा जाँचो"
+        btnAudit.isEnabled = free || a.running == -1
+        val whole = a.shown[-1]
+        auditText.text = whole.orEmpty(); auditText.visibility = if (whole.isNullOrBlank()) View.GONE else View.VISIBLE
+        btnAuditApply.visibility = if (a.fixes[-1].orEmpty().isNotEmpty() && free) View.VISIBLE else View.GONE
+        partAudit.forEach { (i, v) ->
+            val (btn, rep, fix) = v
+            btn.text = if (a.running == i) "जाँच रहा हूँ… (रोकें)" else "इस पार्ट को जाँचो"
+            btn.isEnabled = free || a.running == i
+            val t = a.shown[i]
+            rep.text = t.orEmpty(); rep.visibility = if (t.isNullOrBlank()) View.GONE else View.VISIBLE
+            fix.visibility = if (a.fixes[i].orEmpty().isNotEmpty() && free) View.VISIBLE else View.GONE
+        }
     }
 
     // ================================================================== 2 दिसंबर 2026: DK डायरेक्टर (कहानी पूरी होने के बाद ही)
@@ -639,10 +709,14 @@ class StoryWriterActivity : AppCompatActivity() {
     private fun addPart(i: Int) {
         val s = StorySession
         val text = s.parts[i]
+        if (shownTexts.size > i) shownTexts.subList(i, shownTexts.size).clear()
+        shownTexts.add(text)
         val box = card(partsBox)
         val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(TextView(this).apply {
-            this.text = "भाग ${i + 1} / ${s.total}"; textSize = 14f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFF9FD3FF.toInt())
+            // 3 दिसंबर 2026 दोपहर (मालिक: "Show each part's word count and the running total"): code से गिने शब्द
+            val run = s.parts.take(i + 1).sumOf { StoryPlan.wordCount(it) }
+            this.text = "भाग ${i + 1} / ${s.total}\n${StoryPlan.wordCount(text)} शब्द · कुल $run / लक्ष्य ${StoryVeteran.minWords(s.opts, s.minutes)}"; textSize = 14f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFF9FD3FF.toInt())
         }, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(pill("यह भाग कॉपी करें") { copy(text, "भाग ${i + 1} कॉपी हो गया") }, LinearLayout.LayoutParams(-2, (36 * dp).toInt()))
         box.addView(head)
@@ -650,8 +724,19 @@ class StoryWriterActivity : AppCompatActivity() {
             this.text = text; textSize = 16f; setTextColor(0xF2FFFFFF.toInt()); setLineSpacing(0f, 1.3f)
             setTextIsSelectable(true); setPadding(0, (10 * dp).toInt(), 0, 0)
         })
+        // 3 दिसंबर 2026 दोपहर (मालिक: "After EVERY part, a button 'इस पार्ट को जाँचो'")
+        val chk = pill("इस पार्ट को जाँचो") { if (StoryAuditSession.running == i) StoryAuditSession.stop() else StoryAuditSession.start(this, i) }
+        val rep = TextView(this).apply {
+            textSize = 13.5f; setTextColor(0xFFE6F0FF.toInt()); setLineSpacing(0f, 1.25f); setTextIsSelectable(true)
+            setPadding(0, (8 * dp).toInt(), 0, 0); visibility = View.GONE
+        }
+        val fix = pill("सुधार लगाओ") { applyAudit(i) }.apply { visibility = View.GONE }
+        box.addView(chk, LinearLayout.LayoutParams(-1, (40 * dp).toInt()).apply { topMargin = (10 * dp).toInt() })
+        box.addView(rep)
+        box.addView(fix, LinearLayout.LayoutParams(-1, (40 * dp).toInt()).apply { topMargin = (8 * dp).toInt() })
+        partAudit[i] = Triple(chk, rep, fix)
         box.addView(voiceRow(i, text))
-        if (i == s.parts.size - 1 && i > 0) scroll.post { scroll.smoothScrollTo(0, box.top) }
+        if (!rebuilding && i == s.parts.size - 1 && i > 0) scroll.post { scroll.smoothScrollTo(0, box.top) }
     }
 
     // ================================================================== 14 नवंबर 2026: हर भाग की आवाज़ (बटन से, अपने-आप नहीं)
@@ -869,7 +954,7 @@ class StoryWriterActivity : AppCompatActivity() {
     private fun paintStyles() {
         for (i in 0 until styleRow.childCount) {
             val b = styleRow.getChildAt(i) as Button
-            val on = b.tag in styles
+            val on = if (b.tag == AUTO_STYLE) styles.isEmpty() else b.tag in styles
             b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
@@ -955,6 +1040,7 @@ class StoryWriterActivity : AppCompatActivity() {
 
     private companion object {
         const val CUSTOM = -1
+        const val AUTO_STYLE = "auto"
         val CHAR_PILLS = listOf(2, 3, 4, 5)
     }
 }

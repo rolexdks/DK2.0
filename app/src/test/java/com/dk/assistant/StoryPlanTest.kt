@@ -7,11 +7,12 @@ import org.junit.Test
 
 class StoryPlanTest {
     @Test fun partsByLength() {
-        assertEquals(1400, StoryPlan.words(10))
-        assertEquals(4, StoryPlan.parts(10))
-        assertEquals(7, StoryPlan.parts(20))
-        assertEquals(10, StoryPlan.parts(30))
-        assertEquals(1, StoryPlan.twists(10)); assertEquals(2, StoryPlan.twists(20)); assertEquals(3, StoryPlan.twists(30))
+        // 3 दिसंबर 2026 दोपहर (मालिक: 150 शब्द/मिनट, ~500 शब्द के भाग: 10 मिनट = 3, 20 = 6, 30 = 9; ट्विस्ट 10+ = 2-3, 20-30 = 3-5)
+        assertEquals(1500, StoryPlan.words(10))
+        assertEquals(3, StoryPlan.parts(10))
+        assertEquals(6, StoryPlan.parts(20))
+        assertEquals(9, StoryPlan.parts(30))
+        assertEquals(2, StoryPlan.twists(10)); assertEquals(3, StoryPlan.twists(20)); assertEquals(4, StoryPlan.twists(30))
     }
 
     @Test fun requestsTellPartAndEnding() {

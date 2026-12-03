@@ -18,23 +18,26 @@ import kotlin.math.ceil
 
 /**
  * Story Writer Agent (v4.0): lambi Hindi kahaniyaan (10-30 min) - sirf text, koi awaaz nahi.
- * Kahani chhote bhaagon (~450 shabd) me banti hai: har bhaag = ek alag request, pichhle saare bhaag context me
+ * Kahani chhote bhaagon (~500 shabd, 150 shabd/minute) me banti hai: har bhaag = ek alag request, pichhle saare bhaag context me
  * (naam/baatein na badlein). Iska system prompt alag hai - baaki agents (DK, Coding) ka prompt nahi chhoota.
  */
 object StoryPlan {
+    /** पुराना (ContentWriter/नियम 1) - कहानी की लंबाई अब [SPEAK_WPM] से */
     const val WORDS_PER_MIN = 140
-    const val WORDS_PER_PART = 450
+    /** 3 दिसंबर 2026 दोपहर (मालिक: "Speaking pace = 150 spoken words per minute", "parts of about 500 words each", "Never write a part longer than 600 words") */
+    const val SPEAK_WPM = 150
+    const val WORDS_PER_PART = 500
+    const val MAX_PART = 600
     val LENGTHS = listOf(10, 15, 20, 25, 30)
 
-    fun words(minutes: Int) = minutes * WORDS_PER_MIN
-    // 2 दिसंबर 2026 (मालिक: "कस्टम 1-2 मिनट भी"): एक भाग जितनी छोटी कहानी = 1 भाग; बाकी पहले जैसा (कम से कम 2)
-    fun parts(minutes: Int) = if (words(minutes) <= WORDS_PER_PART) 1 else ceil(words(minutes).toDouble() / WORDS_PER_PART).toInt().coerceAtLeast(2)
+    fun words(minutes: Int) = minutes * SPEAK_WPM
+    /** 600 शब्द तक = 1 भाग (2-3 मिनट); बाकी ~500 के भाग, कम से कम 2 (5 मिनट = 2, 10 = 3, 20 = 6, 30 = 9) */
+    fun parts(minutes: Int) = if (words(minutes) <= MAX_PART) 1 else ceil(words(minutes).toDouble() / WORDS_PER_PART).toInt().coerceAtLeast(2)
 
-    /** हर भाग के शब्द: छोटी (कस्टम) कहानी पर पूरे 450 नहीं, उतने ही जितनी लंबाई; बाकी पहले जैसा 450 */
-    fun perPart(minutes: Int, total: Int): Int =
-        if (total * WORDS_PER_PART > words(minutes) * 3 / 2) ceil(words(minutes).toDouble() / total.coerceAtLeast(1)).toInt() else WORDS_PER_PART
-    /** 10 min: 1 twist, 20 min: 2, 30 min: 3 (system prompt ke hisaab se) */
-    fun twists(minutes: Int) = when { minutes <= 14 -> 1; minutes <= 24 -> 2; else -> 3 }
+    /** हर भाग के शब्द = कुल शब्द / भाग (ऊपर गोल) - जोड़ कभी न्यूनतम से कम नहीं */
+    fun perPart(minutes: Int, total: Int): Int = ceil(words(minutes).toDouble() / total.coerceAtLeast(1)).toInt()
+    /** मालिक: "At least one twist (10+ min: 2-3; 20-30 min: 3-5)" */
+    fun twists(minutes: Int) = when { minutes < 10 -> 1; minutes < 20 -> 2; minutes < 30 -> 3; else -> 4 }
 
     /** Is bhaag ki request (user turn). part = 1..total */
     fun request(topic: String, minutes: Int, part: Int, total: Int, extra: String = ""): String {
@@ -45,7 +48,7 @@ object StoryPlan {
             part == total - 1 -> "Build strongly towards the climax, but do NOT end the story yet."
             else -> "Keep the story moving with steady suspense. Do NOT end the story yet."
         }
-        val common = "Write about $per Hindi words. $stage Every sentence must be complete; end this part at the end of a complete sentence (never with \"...\"). " +
+        val common = "Write about $per Hindi words (not fewer - if short, add real scenes, never filler; never above $MAX_PART). $stage Every sentence must be complete; end this part at the end of a complete sentence (never with \"...\"). " +
             "Do NOT write any part heading (like \"भाग $part\"), notes, word counts or explanations - only the story text."
         return if (part == 1) {
             val t = topic.trim().ifBlank { "(कोई विषय नहीं दिया - खुद एक सच्चा, दिल को छूने वाला, रोज़ की ज़िंदगी से जुड़ा विषय चुनो)" }
@@ -414,7 +417,7 @@ object StorySession {
                     DKLog.d("Story: भाग $n/$total (${StoryPlan.wordCount(text)} शब्द)")
                 }
                 // 2 दिसंबर 2026 रात: पूरी कहानी की आख़िरी जाँच → कमी वाले भाग (2 तक) सुधार. न चले = कहानी वैसी ही
-                if (!checked && g == gen) { checked = true; finalCheck(ai, g) }
+                if (!checked && g == gen) { checked = true; finalCheck(ai, g); ensureLength(ai, g) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 if (stopped && g == gen && !done) error = "रोक दिया — भाग ${parts.size + 1} से आगे लिख सकते हैं"
             } catch (e: Exception) {
@@ -497,6 +500,25 @@ object StorySession {
                 DKLog.d("Story: भाग $n सुधार नहीं हुआ: ${e.message}")
             }
         }
+        // 3 दिसंबर 2026 दोपहर (मालिक: "LENGTH - NEVER FALL SHORT ... If short, add real scenes (not filler)"): code से गिनती, कम = एक बार बढ़वाओ
+        val per = StoryPlan.perPart(minutes, total)
+        if (StoryPlan.wordCount(t) < per * 9 / 10) {
+            try {
+                val want = per.coerceAtMost(StoryVeteran.MAX_PART)
+                val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
+                    "This part has only ${StoryPlan.wordCount(t)} words (counted by code) - it must be about $want words (never above ${StoryVeteran.MAX_PART}). " +
+                    "Rewrite this SAME part longer by adding REAL scenes that fit the plan (a real exchange of dialogue, a small action, a clue that matters later) - no filler, no repetition, same events and names. " +
+                    (if (n == total) "Keep the ending and the final \"Moral:\" section. " else "No moral in this part. ") + "Only the story text." + opts.reminder(n, total)))
+                val t2 = opts.polish(StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it })
+                if (StoryVeteran.grown(t, t2, n, total, bible, (parts + t2).take(n), opts)) {
+                    DKLog.d("Story: भाग $n छोटा था (${StoryPlan.wordCount(t)}) - बढ़ाकर ${StoryPlan.wordCount(t2)} शब्द")
+                    t = t2; issues = opts.adjust(StoryCheck.part(t, n, total, bible, parts), t, n)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                if (stopped) throw e
+                DKLog.d("Story: भाग $n बढ़ाया नहीं गया: ${e.message}")
+            }
+        }
         carry = StoryCheck.note(issues.filter { !it.severe })
         // Moral: सिर्फ़ आख़िरी भाग के अंत में, ठीक "Moral:" शीर्षक के साथ (code से पक्का)
         return if (n < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(t)) else ensureMoral(ai, t)
@@ -552,10 +574,42 @@ object StorySession {
         qualityNote = if (fixedAll > 0) "पूरी कहानी जाँची ($rounds राउंड) — $fixedAll भाग सुधारे" else "पूरी कहानी जाँची"
     }
 
+    /** 3 दिसंबर 2026 दोपहर (मालिक: "Final story must be AT LEAST 100% ... Below is a failure"): पूरी कहानी code से गिनो,
+     *  कम = सबसे छोटे भाग में असली सीन जोड़ो ([StoryVeteran.GROW_TRIES] बार तक, हर भाग 600 के अंदर) */
+    private suspend fun ensureLength(ai: StoryAi, g: Int) {
+        val min = StoryVeteran.minWords(opts, minutes)
+        var tries = 0
+        while (StoryVeteran.total(parts) < min && tries < StoryVeteran.GROW_TRIES) {
+            if (g != gen || stopped) return
+            val k = (StoryVeteran.growTarget(parts) ?: return) + 1
+            tries++
+            val have = StoryVeteran.total(parts)
+            phase = "कहानी छोटी है ($have / $min शब्द) — भाग $k में असली सीन जोड़ रहा हूँ…"; notifyUi()
+            try {
+                val old = parts[k - 1]
+                val want = StoryPlan.wordCount(old) + (min - have) + 30
+                val t2 = withContext(Dispatchers.IO) {
+                    var x = StoryPlan.clean(ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryVeteran.growRequest(bible, parts, k, want) + opts.rules())).text)
+                    if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
+                    x = opts.polish(x)
+                    if (k < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x)) else x
+                }
+                if (g != gen) return
+                if (StoryVeteran.grown(old, t2, k, total, bible, parts, opts)) parts[k - 1] = t2
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                if (stopped) throw e
+                DKLog.d("Story: लंबाई नहीं बढ़ी: ${e.message}")
+            }
+        }
+        val w = StoryVeteran.total(parts)
+        DKLog.d("Story: लंबाई $w / $min शब्द")
+        if (w < min) qualityNote = (qualityNote + " · शब्द $w / $min (कम) — \"पूरी कहानी दोबारा जाँचो\" से बढ़वाएँ").trim(' ', '·')
+    }
+
     /** एक राउंड: सुधरे भागों की गिनती (null = रोक दिया/नई कहानी) */
     private suspend fun checkRound(ai: StoryAi, g: Int, round: Int): Int? {
         phase = "पूरी कहानी की जाँच ${round}/${StoryReview.ROUNDS} (शीर्षक, सवाल-जवाब, तर्क, सीन, दोहराव, भाषा, Moral)…"; notifyUi()
-        val findings = StoryCheck.whole(parts, bible).let { f ->
+        val findings0 = StoryCheck.whole(parts, bible).let { f ->
             // 3 दिसंबर 2026: मालिक का चुना अनुपात (80/20 न हो) = उसी से जाँच
             val t = opts.dialogueTarget()
             if (t == 80 && opts.ratio != StoryOpt.CUSTOM) f else {
@@ -563,6 +617,9 @@ object StorySession {
                 f.filter { !it.startsWith("कुल संवाद") } + (if (t != null && kotlin.math.abs(d - t) > 10) listOf("कुल संवाद लगभग $d% (मालिक का लक्ष्य: ${opts.ratioText()})") else emptyList())
             }
         }
+        // 3 दिसंबर 2026 दोपहर (नियम 15): हर मुख्य किरदार के 2+ संवाद, शीर्षक का केंद्र शुरू/बीच/अंत में, मना किए घिसे वाक्य - code से
+        val veteran = StoryVeteran.measure(parts, opts, minutes, bible).filter { it.startsWith("किरदार") || it.startsWith("शीर्षक का केंद्र") || it.startsWith("मना किए") }
+        val findings = findings0 + veteran
         val fixes = try {
             withContext(Dispatchers.IO) { StoryQuality.parse(ai.write(StoryQuality.SYSTEM, listOf("user" to StoryQuality.request(bible, findings, parts) + opts.rules())).text, total) }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
