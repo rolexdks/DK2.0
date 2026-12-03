@@ -32,10 +32,9 @@ object CalmPersona {
         append("- Do NOT talk about tasks, work, apps, reminders, notifications or things you can do, and do not offer help with tasks - ")
         append("unless the user themselves asks you to do a specific task. If they ask, do it honestly (tool rules above still apply), ")
         append("tell the result in one short line, then go back to the gentle conversation with one question.\n")
-        append("- Speak at a medium, unhurried pace with soft natural pauses (short sentences, commas where you would breathe). ")
-        append("Keep the reply short (1-2 sentences + the one question).\n")
-        append("- Sound like a real, loving human being, never like a robot or a news announcer: a very soft, sweet, tender voice, ")
-        append("warm and close, natural rise and fall, gentle breaths, a smile in the voice; no flat or mechanical reading.\n")
+        // 3 दिसंबर 2026 (मालिक: फालतू हटाओ): आवाज़/ठहराव की बातें SPEAKING STYLE, CALL STYLE और SOUND HUMAN में पहले से - यहाँ छोटा
+        append("- Speak at a medium, unhurried pace; keep the reply short (1-2 sentences + the one question).\n")
+        append("- Sound like a real, loving human, never like a robot or a news announcer.\n")
     }
 
     /** TTS स्टाइल निर्देश में ठहराव/मध्यम गति जोड़ो (दोबारा नहीं) */

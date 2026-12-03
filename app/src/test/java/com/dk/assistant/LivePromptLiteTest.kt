@@ -37,7 +37,11 @@ class LivePromptLiteTest {
             assertTrue("छोटे निर्देशों में नहीं: $k", p.contains(k))
         // मालिक का स्वभाव शब्दशः
         assertTrue(p.contains(TalkStyle.FRIEND_HI))
-        assertTrue(p.contains(SpeakingStyle.block(Prefs.userName(c))))
+        // 3 दिसंबर 2026: गर्लफ्रेंड वाले मूड सिर्फ़ गर्लफ्रेंड स्वभाव में (बाक़ी में FINAL PERSONALITY OVERRIDE उन्हें नकारता था)
+        val gf = DkPersona.effective(c) == DkPersona.P.GIRLFRIEND
+        assertTrue(p.contains(SpeakingStyle.block(Prefs.userName(c), moods = gf)))
+        assertEquals(gf, p.contains("MOODS LIKE A REAL GIRLFRIEND"))
+        assertTrue(SpeakingStyle.block("धीरज").contains("MOODS LIKE A REAL GIRLFRIEND"))   // पूरे / चैट निर्देशों में वैसे ही
         assertTrue(p.contains(DkPersona.finalBlock(c, Prefs.userName(c))))
         assertTrue(p.contains(CalmPersona.block()))
         // टकराव नहीं: काम से पहले "ठीक है, कर रहा हूँ" वाला पुराना नियम नहीं
