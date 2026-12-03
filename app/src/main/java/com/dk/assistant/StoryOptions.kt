@@ -39,10 +39,12 @@ data class StoryOptions(
     val styles: List<StoryStyle> = emptyList(),
     /** मालिक: "Audience stays as it is" - 13+ ही */
     val audience: String = StoryOpt.AUDIENCE,
+    /** 3 दिसंबर 2026 दोपहर (मालिक: "cue ONLY where the voice artist needs it, NOT before every line"): false = ज़रूरत पर (default), true = हर डायलॉग में */
+    val cueEvery: Boolean = false,
 ) {
     val english get() = language == LANG_EN
     /** हिन्दी/मिक्स/भोजपुरी = अंग्रेज़ी शब्द और मराठी शब्द की code-जाँच; English/कस्टम भाषा = नहीं */
-    val hindiFamily get() = language == LANG_HI || language == LANG_MIX || language == LANG_BHO
+    val hindiFamily get() = language == LANG_HI || language == LANG_EAST || language == LANG_MIX || language == LANG_BHO
 
     /** संवाद का लक्ष्य % (कस्टम में पहली संख्या, जैसे "65/35" → 65; समझ न आए = null, code-जाँच नहीं) */
     fun dialogueTarget(): Int? =
@@ -107,8 +109,12 @@ data class StoryOptions(
         if (endingText().isNotBlank()) append("\n- ENDING SETUP: the story must be built toward this ending from the very first part - plant the setup, clues and emotions early, so the ending feels earned. No sudden, unexplained ending.")
         if (twist == StoryOpt.TWIST_NONE) append("\n- NO TWIST: a straight, honest story - no surprise reveal, no last-minute turn.")
         append("\n- HOOK AT START: ").append(if (hook) "ON - the very first dialogue line must grab attention (a question, a shock, a strong emotion)." else "OFF - begin calmly and naturally, no special hook line.")
-        append("\n- EMOTION CUE: ").append(if (emotionCue) "ON - every dialogue line is \"Name (emotion): line\", e.g. ${if (english) "Ravi (angry): Where were you?" else "राघव (गुस्से में): तुम कहाँ थे?"}"
-            else "OFF - dialogue lines are only \"Name: line\" - NO brackets after the name.")
+        append("\n- EMOTION CUE: ").append(when {
+            emotionCue && cueEvery -> "ON (every line) - every dialogue line is \"Name (emotion): line\", e.g. ${if (english) "Ravi (angry): Where were you?" else "राघव (गुस्से में): तुम कहाँ थे?"}"
+            emotionCue -> "ONLY WHERE NEEDED - put a short cue in brackets right after the name ONLY on lines where the voice artist needs it (roughly 1 line in 3-4), e.g. ${if (english) "Ravi (angry): Where were you?" else "राघव (गुस्से में): तुम कहाँ थे?"}; " +
+                "all other lines are plain \"Name: line\"; vary the cues, never the same cue again and again; NOT before every line"
+            else -> "OFF - dialogue lines are only \"Name: line\" - NO brackets after the name."
+        })
         append("\n- WRITING: short natural dialogue lines (split a long thought into two lines); every line grammatically complete, never ending with \"...\"; ")
         append("narration thin and spread out (only at scene changes); no story jumps - show every beat; keep it unpredictable; EVERY part (including part 1, right after the title")
         append(if (english) " and the Characters list" else " and the पात्र-परिचय")
@@ -121,7 +127,7 @@ data class StoryOptions(
         append("\nUSER SETTINGS (strict): ${StoryOpt.shortLang(language, languageCustom)}; ${ratioText()}")
         endingText().takeIf { it.isNotBlank() }?.let { append("; ending: $it") }
         toneText().takeIf { it.isNotBlank() }?.let { append("; tone: $it") }
-        append("; emotion cue ${yes(emotionCue)}; start this part with a dialogue line.")
+        append("; emotion cue ${if (emotionCue && !cueEvery) "only where the voice artist needs it (not every line)" else yes(emotionCue)}; start this part with a dialogue line.")
         if (n == total && endingText().isNotBlank()) append(" ENDING OVERRIDE: this LAST part must land exactly on the chosen ending (${endingText()}), set up by the earlier parts - this replaces any \"heartfelt/resolve everything\" wording above.")
     }
 
@@ -186,7 +192,12 @@ data class StoryOptions(
             if (heavy.isNotEmpty()) out.add(StoryCheck.Issue(false, "Bhojpuri in narration - keep narration in simple Hindi, Bhojpuri only inside dialogue"))
         }
         val dl = text.lines().map { it.trim() }.filter { l -> l.isNotEmpty() && !StoryCraft.isNarration(l) && !StoryCraft.isCue(l) && StoryCraft.names(l).isNotEmpty() && !StoryMoral.isHead(l.substringBefore(':')) }
-        if (emotionCue && dl.size >= 4 && dl.count { StoryOpt.hasCue(it) } * 2 < dl.size) out.add(StoryCheck.Issue(false, "emotion cue missing - write every dialogue line as \"Name (emotion): line\""))
+        val cues = dl.count { StoryOpt.hasCue(it) }
+        if (emotionCue && cueEvery && dl.size >= 4 && cues * 2 < dl.size) out.add(StoryCheck.Issue(false, "emotion cue missing - write every dialogue line as \"Name (emotion): line\""))
+        if (emotionCue && !cueEvery && dl.size >= 6 && cues * 10 > dl.size * 8) out.add(StoryCheck.Issue(false, "emotion cue on almost every dialogue line - keep cues only where the voice artist needs them (about 1 line in 3-4) and vary them"))
+        val banned = StoryVeteran.banned(text)
+        if (banned.isNotEmpty()) out.add(StoryCheck.Issue(false, "banned cliché used: " + banned.joinToString { "\"$it\"" } + " - say it in a fresh, personal way or drop it"))
+        if (StoryVeteran.narrationBlocks(text) > 0 && (dialogueTarget() ?: 80) >= 60) out.add(StoryCheck.Issue(false, "a block of narration (3+ narration lines together or one very long narration line) - break it up with dialogue"))
         val long = dl.filter { StoryPlan.wordCount(it.substringAfter(':')) > StoryOpt.LONG_LINE }
         if (long.isNotEmpty()) out.add(StoryCheck.Issue(false, "${long.size} very long dialogue line(s) - split long thoughts into two short lines"))
         val first = text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !StoryCraft.isCue(it) }
@@ -212,11 +223,13 @@ data class StoryOptions(
         put("language", language); put("languageCustom", languageCustom); put("length", length); put("lengthCustom", lengthCustom); put("minutes", minutes)
         put("genre", genre); put("genreCustom", genreCustom); put("tone", tone); put("toneCustom", toneCustom); put("ending", ending); put("endingCustom", endingCustom)
         put("ratio", ratio); put("ratioCustom", ratioCustom); put("setting", setting); put("settingCustom", settingCustom); put("twist", twist); put("twistCustom", twistCustom)
-        put("hook", hook); put("emotionCue", emotionCue); chars?.let { put("chars", it) }; put("styles", JSONArray(styles.map { it.name }))
+        put("hook", hook); put("emotionCue", emotionCue); put("cueEvery", cueEvery); chars?.let { put("chars", it) }; put("styles", JSONArray(styles.map { it.name }))
     }.toString()
 
     companion object {
         const val LANG_HI = "hi"
+        /** 3 दिसंबर 2026 दोपहर (मालिक): हिन्दी + पूर्वी टोन (यूपी-बिहार-झारखंड के गाँव/घर) - सिर्फ़ लहजा और वहाँ के शब्द */
+        const val LANG_EAST = "east"
         const val LANG_EN = "en"
         const val LANG_MIX = "mix"
         const val LANG_BHO = "bho"
@@ -233,6 +246,7 @@ data class StoryOptions(
                     o.optString("genre"), o.optString("genreCustom"), o.optString("tone"), o.optString("toneCustom"), o.optString("ending"), o.optString("endingCustom"),
                     o.optString("ratio", "80"), o.optString("ratioCustom"), o.optString("setting"), o.optString("settingCustom"), o.optString("twist"), o.optString("twistCustom"),
                     o.optBoolean("hook", true), o.optBoolean("emotionCue", true), if (o.has("chars")) o.optInt("chars").takeIf { it in 1..15 } else null, styles,
+                    StoryOpt.AUDIENCE, o.optBoolean("cueEvery", false),
                 )
             } catch (e: Exception) { StoryOptions() }
         }
@@ -253,7 +267,8 @@ object StoryOpt {
     data class Len(val id: String, val label: String, val minutes: Int, val words: Int, val sub: String)
 
     val LANGS = listOf(
-        Choice(StoryOptions.LANG_HI, "हिन्दी", "pure, simple Hindi (Devanagari)"),
+        Choice(StoryOptions.LANG_HI, "हिन्दी", "pure, simple Hindi (Devanagari) as people really speak it in villages, towns and cities - not bookish"),
+        Choice(StoryOptions.LANG_EAST, "हिन्दी + पूर्वी टोन (यूपी-बिहार-झारखंड)", "simple spoken Hindi with the tone and household words of eastern UP, Bihar and Jharkhand villages (Devanagari)"),
         Choice(StoryOptions.LANG_EN, "English", "simple, natural English - 100% English"),
         Choice(StoryOptions.LANG_MIX, "हिन्दी + भोजपुरी मिक्स", "Hindi + Bhojpuri mix (80% Hindi, 20% Bhojpuri)"),
         Choice(StoryOptions.LANG_BHO, "भोजपुरी", "Bhojpuri (heavier, but only widely understood words)"),
@@ -263,34 +278,39 @@ object StoryOpt {
         StoryOptions.LANG_EN -> "100% English everywhere - title, character list, narration, dialogue, emotion cues and the moral. Not a single Hindi word or Devanagari letter. This overrides every earlier \"pure Hindi / no English\" rule. Indian names are fine, written in English letters."
         StoryOptions.LANG_MIX -> "80% simple Hindi, 20% Bhojpuri. Bhojpuri ONLY inside character dialogue and only widely understood words (काका, दादा, अरे भैया, का हो, रउआ, ना त, हम, बा, कहाँ जात बाड़ऽ). Narration stays in simple Hindi. No character speaks full heavy Bhojpuri. NO Marathi words at all (no आहे, नाही, काय, मला, आणि)."
         StoryOptions.LANG_BHO -> "Dialogue mostly in Bhojpuri, but only widely understood, easy Bhojpuri words (काका, दादा, अरे भैया, का हो, रउआ, ना त, बा, हमनी) - nothing rare or regional-only. Narration in simple Hindi with a light Bhojpuri touch. NO Marathi words at all, no English words."
+        StoryOptions.LANG_EAST -> "simple everyday spoken Hindi with ONLY the tone (लहजा) and household words of eastern UP, Bihar and Jharkhand villages - " +
+            "e.g. का हुआ, काहे, तनिक, अरे बाबू, बबुआ, बिटिया, माई, बाबूजी, दुआर, ओसारा, भउजी, चलो न, जाने दो, and now and then हम (for मैं), ई, ऊ - in dialogue, naturally. " +
+            "NOT full Bhojpuri, Maithili or Magahi sentences - every listener across India must understand easily. Narration in simple spoken Hindi. Not bookish. No Marathi words, no English words."
         CUSTOM -> "the user's own language instruction - follow EXACTLY: \"${custom.trim()}\"."
-        else -> "pure, simple everyday Hindi in Devanagari - no Bhojpuri sentences, no Marathi words, no English words."
+        else -> "pure, simple everyday Hindi in Devanagari, the way people really talk at home and in the market in villages, towns and cities - NOT bookish or literary " +
+            "(e.g. \"घर चलो\", not \"गृह की ओर प्रस्थान करो\"); no Bhojpuri sentences, no Marathi words, no English words."
     }
 
     fun shortLang(id: String, custom: String): String = when (id) {
         StoryOptions.LANG_EN -> "100% English"
         StoryOptions.LANG_MIX -> "Hindi + Bhojpuri mix 80/20 (Bhojpuri only in dialogue, narration simple Hindi, no Marathi)"
         StoryOptions.LANG_BHO -> "Bhojpuri dialogue with only common words, narration simple Hindi, no Marathi"
+        StoryOptions.LANG_EAST -> "simple spoken Hindi with eastern UP-Bihar-Jharkhand village tone and household words only (not full Bhojpuri), narration simple Hindi, no Marathi/English"
         CUSTOM -> "language exactly: \"${custom.trim()}\""
-        else -> "pure simple Hindi"
+        else -> "pure simple spoken Hindi (not bookish)"
     }
 
     /** बहुत छोटी / छोटी / मध्यम / लंबी (मिनट वाली 10-30 पिल के पहले) */
     val LENS = listOf(
         Len("vshort", "बहुत छोटी", 1, 150, "~1 मिनट · ~150 शब्द"),
         Len("short", "छोटी", 2, 300, "~2 मिनट · ~300 शब्द"),
-        Len("medium", "मध्यम", 5, 700, "~5 मिनट · ~700 शब्द"),
-        Len("long", "लंबी", 11, 1500, "~11 मिनट · ~1500 शब्द"),
+        Len("medium", "मध्यम", 5, 750, "~5 मिनट · ~750 शब्द"),
+        Len("long", "लंबी", 10, 1500, "~10 मिनट · ~1500 शब्द"),
     )
     const val EPIC = "epic"
-    val EPIC_LEN = Len(EPIC, "एपिक", 25, 3500, "20-30 मिनट · कई छोटे भाग")
+    val EPIC_LEN = Len(EPIC, "एपिक", 25, 3750, "20-30 मिनट · कई छोटे भाग")
 
     /** कस्टम लंबाई: "7" / "7 मिनट" = मिनट; "500 शब्द" / "500 words" = शब्द → (मिनट, शब्द या null). गलत = null */
     fun parseLength(t: String): Pair<Int, Int?>? {
         val n = firstNumber(t) ?: return null
         val isWords = Regex("शब्द|word", RegexOption.IGNORE_CASE).containsMatchIn(t) || n > 60
         return if (isWords) {
-            if (n !in 50..8400) null else ceil(n.toDouble() / StoryPlan.WORDS_PER_MIN).toInt().coerceIn(1, 60) to n
+            if (n !in 50..8400) null else ceil(n.toDouble() / StoryPlan.SPEAK_WPM).toInt().coerceIn(1, 60) to n
         } else if (n in 1..60) n to null else null
     }
 

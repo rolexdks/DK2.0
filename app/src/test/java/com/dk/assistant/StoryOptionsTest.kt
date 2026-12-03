@@ -81,13 +81,13 @@ class StoryOptionsTest {
     }
 
     @Test fun lengths_and_custom_parse() {
-        assertEquals(listOf(150, 300, 700, 1500), StoryOpt.LENS.map { it.words })
+        assertEquals(listOf(150, 300, 750, 1500), StoryOpt.LENS.map { it.words })
         assertEquals(1, StoryPlan.parts(StoryOpt.LENS[0].minutes))
         assertTrue(StoryPlan.parts(StoryOpt.EPIC_LEN.minutes) >= 6)
         assertEquals(7 to null, StoryOpt.parseLength("7"))
         assertEquals(7 to null, StoryOpt.parseLength("७ मिनट"))
         assertEquals(4 to 500, StoryOpt.parseLength("500 शब्द"))
-        assertEquals(8 to 1000, StoryOpt.parseLength("1000 words"))
+        assertEquals(7 to 1000, StoryOpt.parseLength("1000 words"))
         assertNull(StoryOpt.parseLength("abc"))
         assertNull(StoryOpt.parseLength("0"))
         assertEquals(1500, a.copy(length = "long", minutes = 11).approxWords())
@@ -114,9 +114,12 @@ class StoryOptionsTest {
         val mr = "राघव: मला माहित नाही, काय करू?"
         assertTrue(a.adjust(emptyList(), mr, 2).any { it.severe && it.text.contains("Marathi") })
         assertTrue(a.copy(language = StoryOptions.LANG_MIX).adjust(emptyList(), mr, 2).any { it.text.contains("Marathi") })
-        // भाव-संकेत ON = हर डायलॉग में चाहिए; OFF = नहीं पूछो
+        // भाव-संकेत "हर डायलॉग में" = हर लाइन पर चाहिए; "ज़रूरत पर" (default) = बिना संकेत ठीक, पर हर लाइन पर = ज़्यादा; OFF = नहीं पूछो
         val plain = (1..6).joinToString("\n") { "राघव: चलो $it।" }
-        assertTrue(a.adjust(emptyList(), plain, 2).any { it.text.contains("emotion cue") })
+        assertTrue(a.copy(cueEvery = true).adjust(emptyList(), plain, 2).any { it.text.contains("emotion cue") })
+        assertFalse(a.adjust(emptyList(), plain, 2).any { it.text.contains("emotion cue") })
+        val cued = (1..8).joinToString("\n") { "राघव (गुस्से में): चलो $it।" }
+        assertTrue(a.adjust(emptyList(), cued, 2).any { it.text.contains("almost every") })
         assertFalse(b.adjust(emptyList(), plain, 2).any { it.text.contains("emotion cue") })
         // भाग की शुरुआत डायलॉग से
         assertTrue(a.adjust(emptyList(), "नरेशन: सुबह हुई।\nराघव (खुश): चलो।", 2).any { it.text.contains("start with a dialogue") || it.text.contains("did not start") })
@@ -149,7 +152,7 @@ class StoryOptionsTest {
     }
 
     @Test fun lists_complete() {
-        assertEquals(4, StoryOpt.LANGS.size)
+        assertEquals(5, StoryOpt.LANGS.size)
         assertEquals(19, StoryOpt.ENDINGS.size)
         assertEquals(8, StoryOpt.TONES.size)
         assertEquals(listOf("60", "70", "80", "90", "100"), StoryOpt.RATIOS.map { it.first })
@@ -165,7 +168,7 @@ class StoryOptionsTest {
             "opts.ratioNote(", "opts.pick(StoryCraft.pick(", "StoryQuality.better(old, t2, k, total, bible, parts, opts)").forEach { assertTrue(it, w.contains(it)) }
         val ui = src("StoryWriterActivity.kt")
         listOf("StoryOpt.LANGS", "StoryOpt.GENRES_EXTRA", "StoryOpt.TONES", "StoryOpt.ENDINGS", "StoryOpt.RATIOS", "StoryOpt.SETTINGS", "StoryOpt.TWISTS",
-            "\"शुरुआत में हुक\"", "\"हर डायलॉग में (भाव) संकेत\"", "\"फ़ॉर्म रीसेट\"", "s.opts = opts", "putString(StoryOpt.PREF_KEY", "StoryOptions.fromJson(", "कहानी लिखो · ~\$w शब्द",
+            "\"शुरुआत में हुक\"", "\"डायलॉग में (भाव) संकेत\"", "\"हर डायलॉग में\"", "\"फ़ॉर्म रीसेट\"", "s.opts = opts", "putString(StoryOpt.PREF_KEY", "StoryOptions.fromJson(", "कहानी लिखो · ~\$w शब्द",
             "StoryOpt.parseLength(").forEach { assertTrue(it, ui.contains(it)) }
         assertTrue(ui.contains("genre, styles.toList())"))
     }

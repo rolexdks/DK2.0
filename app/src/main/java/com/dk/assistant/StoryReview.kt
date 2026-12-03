@@ -18,7 +18,7 @@ SHOW, DON'T SUMMARISE: every important event is a full scene with dialogue. Neve
 NO STORY JUMPS: if a character disappears and returns, show where he was, why, and how he survived or came back.
 LOGIC HOLDS: ownership of objects, places, time and who knows what stay consistent (error to avoid: a box belongs to the villain but someone else's diary is inside with no explanation). Time and numbers are always clear - no confusing phrases about months, days or counts. The setting never contradicts itself (e.g. पक्की दीवारें with a टीन की छत, unless explained).
 NO REPETITION: never repeat the same line, reaction or beat twice (e.g. "बस हवा थी" twice). Every beat moves the story forward.
-DIALOGUE = ONLY THE CHARACTER'S OWN SPOKEN WORDS: never put narrator-style or third-person sentences inside a character's dialogue (wrong: "रामू (गुस्से में): रामू ने गुस्से में कहा कि वह नहीं जाएगा"). Dialogue lines are short, natural and grammatically complete; split long thoughts across turns; every dialogue line has its emotion/tone cue in brackets.
+DIALOGUE = ONLY THE CHARACTER'S OWN SPOKEN WORDS: never put narrator-style or third-person sentences inside a character's dialogue (wrong: "रामू (गुस्से में): रामू ने गुस्से में कहा कि वह नहीं जाएगा"). Dialogue lines are short, natural and grammatically complete; split long thoughts across turns; a short emotion/tone cue in brackets only where the voice needs it (the form setting decides).
 NARRATION ABOUT 20%: spread thinly, only for scene change, time jump or needed description. Each new part starts with dialogue (the time of the scene then comes in the first narration line right after it - rule 13).
 STRONG VILLAIN: his words must make the audience angry. His defeat comes from a real, shown scene - never from him simply giving up.
 MORAL FROM THE STORY: it grows out of the story's own events and matches the main conflict; never a lecture. The final "Moral:" is about the exact problem this story dealt with.
@@ -50,7 +50,7 @@ B. PROMISE vs PAYOFF - every question or mystery raised at the start is clearly 
 C. LOGIC - no object, person, place or timeline contradicts itself or appears without setup (who owns what, who knows what, clear numbers of days/months, a setting that does not contradict itself).
 D. MISSING SCENES - no important event told in a summary ("सब उजागर कर दिया", "नई सुबह आई"); a returning character's absence is shown and explained.
 E. REPETITION - no repeated line, reaction or beat.
-F. VOICE - no narrator-style or third-person sentence inside dialogue; no half-finished or too-long dialogue line; every dialogue line has a tone cue.
+F. VOICE - no narrator-style or third-person sentence inside dialogue; no half-finished or too-long dialogue line; tone cues as the form says (default: only where needed, not before every line).
 G. RATIO - narration about 20%, and every part starts with dialogue.
 H. VILLAIN, SUSPENSE, TWIST - the villain is strong and makes the audience angry, his defeat is a real shown scene (not him giving up); at least one fair twist with clues planted earlier.
 I. MORAL - comes from the story's own events and matches the main conflict; no lecture.

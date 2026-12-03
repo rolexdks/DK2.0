@@ -17,10 +17,12 @@ class StoryCraftDec2Test {
     }
 
     @Test fun shortStoriesAreShort() {
-        assertEquals(1, StoryPlan.parts(1)); assertEquals(140, StoryPlan.perPart(1, 1))
-        assertEquals(1, StoryPlan.parts(2)); assertEquals(280, StoryPlan.perPart(2, 1))
-        assertEquals(4, StoryPlan.parts(10)); assertEquals(450, StoryPlan.perPart(10, 4))     // पुरानी लंबाई वैसी ही
-        assertTrue(StoryPlan.request("x", 1, 1, 1).contains("about 140 Hindi words"))
+        // 3 दिसंबर 2026 दोपहर: 150 शब्द/मिनट; 2-3 मिनट = एक भाग; 10 मिनट = 3 भाग x 500
+        assertEquals(1, StoryPlan.parts(1)); assertEquals(150, StoryPlan.perPart(1, 1))
+        assertEquals(1, StoryPlan.parts(2)); assertEquals(300, StoryPlan.perPart(2, 1))
+        assertEquals(1, StoryPlan.parts(3)); assertEquals(2, StoryPlan.parts(5))
+        assertEquals(3, StoryPlan.parts(10)); assertEquals(500, StoryPlan.perPart(10, 3))
+        assertTrue(StoryPlan.request("x", 1, 1, 1).contains("about 150 Hindi words"))
         assertTrue(StoryPlan.request("x", 1, 1, 1).contains("moral"))
     }
 

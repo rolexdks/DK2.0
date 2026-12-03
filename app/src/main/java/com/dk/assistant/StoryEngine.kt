@@ -33,7 +33,7 @@ enum class StoryStyle(val hi: String, val guide: String) {
 
         /** योजना + पहले भाग के लिए शैली के निर्देश (कई = मिलाकर) */
         fun extra(l: List<StoryStyle>): String = when {
-            l.isEmpty() -> "\nSTORY STYLE: not chosen - pick the style that best fits the topic."
+            l.isEmpty() -> "\nSTORY STYLE: not chosen = AUTO (अपने-आप) - choose yourself the 1-2 styles that best fit the topic box, the title and the selected options, and follow them through the whole story."
             l.size == 1 -> "\nSTORY STYLE: ${l[0].hi} - ${l[0].guide} Let this style decide the language, events, emotions, characters and pace."
             else -> "\nSTORY STYLES (blend them naturally into ONE story; the first is the main colour):\n" +
                 l.joinToString("\n") { "- ${it.hi}: ${it.guide}" }
@@ -46,6 +46,8 @@ data class CharProfile(
     val name: String, val age: String = "", val family: String = "", val social: String = "", val money: String = "",
     val nature: String = "", val good: String = "", val flaws: String = "", val wants: String = "", val fears: String = "",
     val start: String = "", val change: String = "", val end: String = "", val purpose: String = "",
+    /** 3 दिसंबर 2026 दोपहर (नियम 15): हालत - अंधा/बीमार/गरीब/अनपढ़..., क्या कर सकता है और क्या नहीं */
+    val condition: String = "",
 )
 
 /** किसने कौन-सी गलती की - पूरी कहानी में उसी के नाम (code से जाँच) */
@@ -58,6 +60,8 @@ data class StoryBible(
     val clues: List<String> = emptyList(),
     /** 3 दिसंबर 2026 सुबह (नियम 14): शीर्षक का वादा, पहला सवाल, चीज़ें किसकी, खलनायक, ट्विस्ट */
     val theme: String = "", val question: String = "", val objects: List<String> = emptyList(), val villain: String = "", val twist: String = "",
+    /** 3 दिसंबर 2026 दोपहर (नियम 15): शीर्षक का केंद्र (चीज़/बात - शुरू, बीच, अंत में) और ~70% पर सबसे अंधेरा पल */
+    val core: String = "", val darkest: String = "",
 ) {
     fun names() = characters.map { it.name }.filter { it.isNotBlank() }
 
@@ -69,6 +73,7 @@ data class StoryBible(
         append("\nSTORY PLAN (your own plan - follow it strictly; never print it):")
         if (theme.isNotBlank()) append("\n- Theme (the story must truly be about the title): ").append(theme)
         if (hook.isNotBlank()) append("\n- Hook: ").append(hook)
+        if (core.isNotBlank()) append("\n- Title core (show it in the opening, bring it back in the middle, give it the emotional payoff in the ending): ").append(core)
         if (question.isNotBlank()) append("\n- Central question (answer it clearly before the end): ").append(question)
         if (timeline.isNotBlank()) append("\n- Timeline: ").append(timeline)
         append("\n- CHARACTERS (same names, ages, relations everywhere):")
@@ -76,6 +81,7 @@ data class StoryBible(
             append("\n  • ${c.name}" + listOf(c.age, c.family).filter { it.isNotBlank() }.joinToString(", ").let { if (it.isBlank()) "" else " ($it)" }
                 + ": " + listOf(c.nature, c.money.let { if (it.isBlank()) "" else "आर्थिक: $it" }, c.flaws.let { if (it.isBlank()) "" else "कमी: $it" },
                     c.wants.let { if (it.isBlank()) "" else "चाहता: $it" }, c.fears.let { if (it.isBlank()) "" else "डर: $it" },
+                    c.condition.let { if (it.isBlank()) "" else "हालत (क्या कर सकता/नहीं): $it" },
                     c.change.let { if (it.isBlank()) "" else "बदलाव (धीरे-धीरे): $it" }, c.purpose.let { if (it.isBlank()) "" else "कहानी में काम: $it" })
                     .filter { it.isNotBlank() }.joinToString("; "))
         }
@@ -87,6 +93,7 @@ data class StoryBible(
         if (villain.isNotBlank()) append("\n- Villain (strong; defeated in a real shown scene): ").append(villain)
         if (twist.isNotBlank()) append("\n- Twist (fair - plant its clues earlier): ").append(twist)
         if (turning.isNotBlank()) append("\n- Turning point: ").append(turning)
+        if (darkest.isNotBlank()) append("\n- Darkest moment (near 70% of the story, all hope seems lost): ").append(darkest)
         if (climax.isNotBlank()) append("\n- Climax: ").append(climax)
         if (resolution.isNotBlank()) append("\n- Resolution: ").append(resolution)
         if (clues.isNotEmpty()) { append("\n- CLUE LEDGER (every clue must get its clear answer by the end):"); clues.forEach { append("\n  • ").append(it) } }
@@ -97,11 +104,12 @@ data class StoryBible(
     fun toJson(): String = JSONObject().put("title", title).put("hook", hook).put("timeline", timeline)
         .put("characters", JSONArray().apply { characters.forEach { c -> put(JSONObject().put("name", c.name).put("age", c.age).put("family", c.family).put("social", c.social)
             .put("money", c.money).put("nature", c.nature).put("good", c.good).put("flaws", c.flaws).put("wants", c.wants).put("fears", c.fears)
-            .put("start", c.start).put("change", c.change).put("end", c.end).put("purpose", c.purpose)) } })
+            .put("start", c.start).put("change", c.change).put("end", c.end).put("purpose", c.purpose).put("condition", c.condition)) } })
         .put("mistakes", JSONArray().apply { mistakes.forEach { m -> put(JSONObject().put("who", m.who).put("what", m.what).put("keywords", JSONArray(m.keywords))
             .put("consequence", m.consequence).put("redemption", m.redemption)) } })
         .put("beats", JSONArray(beats)).put("turning_point", turning).put("climax", climax).put("resolution", resolution).put("moral", moral).put("clues", JSONArray(clues))
-        .put("theme", theme).put("central_question", question).put("objects", JSONArray(objects)).put("villain", villain).put("twist", twist).toString()
+        .put("theme", theme).put("central_question", question).put("objects", JSONArray(objects)).put("villain", villain).put("twist", twist)
+        .put("title_core", core).put("darkest", darkest).toString()
 
     companion object {
         /** AI का जवाब (JSON, आगे-पीछे फालतू टेक्स्ट भी हो सकता) -> योजना. किरदार न हों = null. भाग [total] के बराबर किए जाते हैं */
@@ -113,7 +121,7 @@ data class StoryBible(
                 fun str(x: JSONObject, k: String) = x.opt(k)?.let { if (it is JSONArray) (0 until it.length()).joinToString(", ") { i -> it.optString(i) } else it.toString() }?.trim().orEmpty().let { if (it == "null") "" else it }
                 val chars = o.optJSONArray("characters")?.let { arr -> (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i) }.map { c ->
                     CharProfile(str(c, "name"), str(c, "age"), str(c, "family"), str(c, "social"), str(c, "money"), str(c, "nature"), str(c, "good"),
-                        str(c, "flaws"), str(c, "wants"), str(c, "fears"), str(c, "start"), str(c, "change"), str(c, "end"), str(c, "purpose"))
+                        str(c, "flaws"), str(c, "wants"), str(c, "fears"), str(c, "start"), str(c, "change"), str(c, "end"), str(c, "purpose"), str(c, "condition"))
                 }.filter { it.name.isNotBlank() } }.orEmpty()
                 if (chars.isEmpty()) null else {
                     val ms = o.optJSONArray("mistakes")?.let { arr -> (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i) }.map { m ->
@@ -124,7 +132,7 @@ data class StoryBible(
                     StoryBible(str(o, "title"), str(o, "hook"), str(o, "timeline"), chars, ms, fit(raw0, total),
                         str(o, "turning_point"), str(o, "climax"), str(o, "resolution"), str(o, "moral"), clues(o),
                         str(o, "theme"), str(o, "central_question"), o.optJSONArray("objects")?.let { x -> (0 until x.length()).map { x.optString(it).trim() }.filter { it.isNotBlank() && it != "null" }.take(10) }.orEmpty(),
-                        str(o, "villain"), str(o, "twist"))
+                        str(o, "villain"), str(o, "twist"), str(o, "title_core"), str(o, "darkest"))
                 }
             }
         } catch (_: Exception) { null }
@@ -160,7 +168,7 @@ JSON keys:
 "title": attractive Hindi title,
 "hook": the opening hook idea (an event, question, mystery or emotional situation that makes the viewer curious; new for this story),
 "timeline": total time span of the story and its phases in Hindi (e.g. "3 महीने: पहला महीना - …; दूसरा - …; तीसरा - …") - the events of each phase must really fit that time,
-"characters": array of the main and important supporting characters, each {"name","age","family","social","money","nature","good","flaws","wants","fears","start","change","end","purpose"} (Hindi; "start"/"change"/"end" = behaviour at the start, how and WHY it changes slowly, personality at the end; "purpose" = what this character DOES for the story - no character only for a name),
+"characters": array of the main and important supporting characters, each {"name","age","family","social","money","nature","good","flaws","wants","fears","start","change","end","purpose","condition"} (Hindi; "condition" = blind / sick / poor / illiterate / educated etc. and what this person CAN and CANNOT do - every line must obey it; "start"/"change"/"end" = behaviour at the start, how and WHY it changes slowly, personality at the end; "purpose" = what this character DOES for the story - no character only for a name),
 "mistakes": array of every wrong act in the story, each {"who","what","keywords","consequence","redemption"} - "who" is exactly one character name, "keywords" 1-4 short Hindi words that will appear when this mistake is talked about (e.g. ["मिलावट","अनाज"]), "consequence" = real harm and how the truth comes out, "redemption" = what the doer DOES to repair it (accepts, apologises to the affected, repays loss, works honestly) - or the price he pays if he does not change,
 "beats": array with EXACTLY the given number of parts; each item = what happens in that part (1-2 Hindi sentences), following: hook → introduction → main conflict → development → emotional moments → turning point → climax → resolution → ending (adapt to the story type, do not force),
 "turning_point", "climax", "resolution": one Hindi sentence each,
@@ -170,7 +178,9 @@ JSON keys:
 "central_question": the question or mystery the first scene raises (answered clearly before the end),
 "objects": array of key objects, each "चीज़ - किसकी - कहाँ रहती - कहानी में कब काम आती" (ownership never changes without a shown reason),
 "villain": who he is, what he wants, the words that will make the audience angry, and the real shown scene that defeats him (never him simply giving up) - or "कोई नहीं" only if the story truly needs none,
-"twist": the twist the reader cannot predict + the parts where its fair clues are planted earlier.
+"twist": the twist the reader cannot predict + the parts where its fair clues are planted earlier (10+ minutes: 2-3 twists, 20-30 minutes: 3-5 - list them all),
+"title_core": the central object, phrase or idea of the title in 1-4 Hindi words (it appears in the opening, returns in the middle and gets its emotional payoff in the ending),
+"darkest": the darkest moment near 70% of the story where all hope seems lost, and the believable way out that follows (one Hindi sentence).
 Rules: original story, no copying; the timeline says clearly how much time passes between parts (days / months) so no one later says "कल" about an event a month old; anyone who disappears or hides something has a real, believable reason; each character's nature stays the same unless an event changes it; character change is gradual and caused by events; every supporting character has a purpose; every mistake has a consequence and its doer's own redemption or price; time span is realistic; no coincidence solves the conflict; do not repeat the usual template (father + three sons + land division + panchayat ending, greedy brother, etc.).
 """.trim()
 
