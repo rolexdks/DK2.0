@@ -537,9 +537,24 @@ object StorySession {
         return StoryMoral.format(story, StoryPlan.trimToSentence(moral))
     }
 
-    /** पूरी कहानी की जाँच (code + AI) → ज़्यादा से ज़्यादा 2 भाग सुधार */
+    /** पूरी कहानी की जाँच (code + AI) → ज़्यादा से ज़्यादा 2 भाग सुधार. 3 दिसंबर 2026 सुबह (नियम 14): A-K सूची से [StoryReview.ROUNDS] राउंड तक -
+     *  कुछ सुधरा = फिर ऊपर से पूरी जाँच; कोई कमी नहीं / कुछ सुधरा नहीं = रुको */
     private suspend fun finalCheck(ai: StoryAi, g: Int) {
-        phase = "पूरी कहानी की आख़िरी जाँच (तर्क, किरदार, समय-रेखा, Moral)…"; notifyUi()
+        var fixedAll = 0
+        var rounds = 0
+        for (round in 1..StoryReview.ROUNDS) {
+            if (g != gen || stopped) return
+            rounds = round
+            val fixed = checkRound(ai, g, round) ?: return
+            fixedAll += fixed
+            if (fixed == 0) break
+        }
+        qualityNote = if (fixedAll > 0) "पूरी कहानी जाँची ($rounds राउंड) — $fixedAll भाग सुधारे" else "पूरी कहानी जाँची"
+    }
+
+    /** एक राउंड: सुधरे भागों की गिनती (null = रोक दिया/नई कहानी) */
+    private suspend fun checkRound(ai: StoryAi, g: Int, round: Int): Int? {
+        phase = "पूरी कहानी की जाँच ${round}/${StoryReview.ROUNDS} (शीर्षक, सवाल-जवाब, तर्क, सीन, दोहराव, भाषा, Moral)…"; notifyUi()
         val findings = StoryCheck.whole(parts, bible).let { f ->
             // 3 दिसंबर 2026: मालिक का चुना अनुपात (80/20 न हो) = उसी से जाँच
             val t = opts.dialogueTarget()
@@ -557,7 +572,7 @@ object StorySession {
         val plan = StoryQuality.pick(StoryQuality.codeFixes(findings, total) + fixes)
         var fixed = 0
         for ((k, list) in plan) {
-            if (g != gen || stopped) return
+            if (g != gen || stopped) return null
             phase = "भाग $k सुधार रहा हूँ (${list.first().problem.take(60)})…"; notifyUi()
             try {
                 val old = parts[k - 1]
@@ -569,15 +584,15 @@ object StorySession {
                     if (k < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x))
                     else StoryMoral.split(x).let { (st, m) -> StoryMoral.format(StoryPlan.trimToSentence(st), m.takeIf { !StoryMoral.weak(it) } ?: StoryMoral.split(old).second) }
                 }
-                if (g != gen) return
+                if (g != gen) return null
                 if (StoryQuality.better(old, t2, k, total, bible, parts, opts)) { parts[k - 1] = t2; fixed++ }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 if (stopped) throw e
                 DKLog.d("Story: भाग $k सुधार नहीं हुआ: ${e.message}")
             }
         }
-        qualityNote = if (fixed > 0) "पूरी कहानी जाँची — $fixed भाग सुधारे" else "पूरी कहानी जाँची"
-        DKLog.d("Story: आख़िरी जाँच - ${findings.size} code बातें, ${fixes.size} AI बातें, $fixed भाग सुधरे")
+        DKLog.d("Story: जाँच राउंड $round - ${findings.size} code बातें, ${fixes.size} AI बातें, $fixed भाग सुधरे")
+        return fixed
     }
 
     fun fullText(): String = buildString {

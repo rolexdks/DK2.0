@@ -56,6 +56,8 @@ data class StoryBible(
     val beats: List<String>, val turning: String = "", val climax: String = "", val resolution: String = "", val moral: String = "",
     /** 3 दिसंबर 2026: हर सुराग/शक और उसका जवाब ("सुराग → जवाब (भाग N)") - अंत तक सब सुलझें */
     val clues: List<String> = emptyList(),
+    /** 3 दिसंबर 2026 सुबह (नियम 14): शीर्षक का वादा, पहला सवाल, चीज़ें किसकी, खलनायक, ट्विस्ट */
+    val theme: String = "", val question: String = "", val objects: List<String> = emptyList(), val villain: String = "", val twist: String = "",
 ) {
     fun names() = characters.map { it.name }.filter { it.isNotBlank() }
 
@@ -65,7 +67,9 @@ data class StoryBible(
     /** हर भाग की माँग में जाने वाली छोटी योजना (टोकन बचाने के लिए छोटी) */
     fun brief(): String = buildString {
         append("\nSTORY PLAN (your own plan - follow it strictly; never print it):")
+        if (theme.isNotBlank()) append("\n- Theme (the story must truly be about the title): ").append(theme)
         if (hook.isNotBlank()) append("\n- Hook: ").append(hook)
+        if (question.isNotBlank()) append("\n- Central question (answer it clearly before the end): ").append(question)
         if (timeline.isNotBlank()) append("\n- Timeline: ").append(timeline)
         append("\n- CHARACTERS (same names, ages, relations everywhere):")
         characters.forEach { c ->
@@ -79,6 +83,9 @@ data class StoryBible(
             append("\n- MISTAKE LEDGER (each mistake belongs ONLY to its doer - never give it to anyone else):")
             mistakes.forEach { m -> append("\n  • ${m.who}: ${m.what}" + (if (m.consequence.isNotBlank()) " → परिणाम: ${m.consequence}" else "") + (if (m.redemption.isNotBlank()) " → सुधार (काम से): ${m.redemption}" else "")) }
         }
+        if (objects.isNotEmpty()) { append("\n- KEY OBJECTS (owner never changes without a shown reason):"); objects.forEach { append("\n  • ").append(it) } }
+        if (villain.isNotBlank()) append("\n- Villain (strong; defeated in a real shown scene): ").append(villain)
+        if (twist.isNotBlank()) append("\n- Twist (fair - plant its clues earlier): ").append(twist)
         if (turning.isNotBlank()) append("\n- Turning point: ").append(turning)
         if (climax.isNotBlank()) append("\n- Climax: ").append(climax)
         if (resolution.isNotBlank()) append("\n- Resolution: ").append(resolution)
@@ -93,7 +100,8 @@ data class StoryBible(
             .put("start", c.start).put("change", c.change).put("end", c.end).put("purpose", c.purpose)) } })
         .put("mistakes", JSONArray().apply { mistakes.forEach { m -> put(JSONObject().put("who", m.who).put("what", m.what).put("keywords", JSONArray(m.keywords))
             .put("consequence", m.consequence).put("redemption", m.redemption)) } })
-        .put("beats", JSONArray(beats)).put("turning_point", turning).put("climax", climax).put("resolution", resolution).put("moral", moral).put("clues", JSONArray(clues)).toString()
+        .put("beats", JSONArray(beats)).put("turning_point", turning).put("climax", climax).put("resolution", resolution).put("moral", moral).put("clues", JSONArray(clues))
+        .put("theme", theme).put("central_question", question).put("objects", JSONArray(objects)).put("villain", villain).put("twist", twist).toString()
 
     companion object {
         /** AI का जवाब (JSON, आगे-पीछे फालतू टेक्स्ट भी हो सकता) -> योजना. किरदार न हों = null. भाग [total] के बराबर किए जाते हैं */
@@ -114,7 +122,9 @@ data class StoryBible(
                     }.filter { it.who.isNotBlank() && it.what.isNotBlank() } }.orEmpty()
                     val raw0 = o.optJSONArray("beats")?.let { arr -> (0 until arr.length()).map { arr.optString(it).trim() } }.orEmpty().filter { it.isNotBlank() }
                     StoryBible(str(o, "title"), str(o, "hook"), str(o, "timeline"), chars, ms, fit(raw0, total),
-                        str(o, "turning_point"), str(o, "climax"), str(o, "resolution"), str(o, "moral"), clues(o))
+                        str(o, "turning_point"), str(o, "climax"), str(o, "resolution"), str(o, "moral"), clues(o),
+                        str(o, "theme"), str(o, "central_question"), o.optJSONArray("objects")?.let { x -> (0 until x.length()).map { x.optString(it).trim() }.filter { it.isNotBlank() && it != "null" }.take(10) }.orEmpty(),
+                        str(o, "villain"), str(o, "twist"))
                 }
             }
         } catch (_: Exception) { null }
@@ -155,7 +165,12 @@ JSON keys:
 "beats": array with EXACTLY the given number of parts; each item = what happens in that part (1-2 Hindi sentences), following: hook → introduction → main conflict → development → emotional moments → turning point → climax → resolution → ending (adapt to the story type, do not force),
 "turning_point", "climax", "resolution": one Hindi sentence each,
 "moral": the deep lesson of THIS story in one Hindi sentence (not generic like "लालच मत करो"),
-"clues": array of EVERY mystery, clue or doubt the story will raise (a stranger, new money, a secret expense, an old matter...), each {"clue","answer","part"} - "answer" = the clear, believable truth behind it (illness, debt, being forced, a sacrifice...), "part" = the part number where it is answered; none may stay unanswered.
+"clues": array of EVERY mystery, clue or doubt the story will raise (a stranger, new money, a secret expense, an old matter...), each {"clue","answer","part"} - "answer" = the clear, believable truth behind it (illness, debt, being forced, a sacrifice...), "part" = the part number where it is answered; none may stay unanswered,
+"theme": what the title promises in one Hindi sentence (the whole story must truly be about it; a "small mistake" title = a small, believable mistake),
+"central_question": the question or mystery the first scene raises (answered clearly before the end),
+"objects": array of key objects, each "चीज़ - किसकी - कहाँ रहती - कहानी में कब काम आती" (ownership never changes without a shown reason),
+"villain": who he is, what he wants, the words that will make the audience angry, and the real shown scene that defeats him (never him simply giving up) - or "कोई नहीं" only if the story truly needs none,
+"twist": the twist the reader cannot predict + the parts where its fair clues are planted earlier.
 Rules: original story, no copying; the timeline says clearly how much time passes between parts (days / months) so no one later says "कल" about an event a month old; anyone who disappears or hides something has a real, believable reason; each character's nature stays the same unless an event changes it; character change is gradual and caused by events; every supporting character has a purpose; every mistake has a consequence and its doer's own redemption or price; time span is realistic; no coincidence solves the conflict; do not repeat the usual template (father + three sons + land division + panchayat ending, greedy brother, etc.).
 """.trim()
 
@@ -293,6 +308,8 @@ object StoryCheck {
         if (cl.isNotEmpty()) out.add(Issue(false, "stock phrases: " + cl.joinToString()))
         // 3 दिसंबर 2026: लंबे संवाद, किताबी शब्द, महीना बीतने पर "कल"
         out.addAll(StoryFix.issues(text))
+        // 3 दिसंबर 2026 सुबह (नियम 14): मराठी शब्द, सार-वाक्य, संवाद में नरेटर-वाक्य, दोहराई प्रतिक्रिया
+        out.addAll(StoryReview.issues(text, earlier))
         if (bible != null) {
             misattributed(text, bible).forEach { out.add(Issue(true, "MISTAKE GIVEN TO THE WRONG PERSON: $it")) }
             val st = strangers(text, bible)
@@ -323,6 +340,10 @@ object StoryCheck {
         val tail = parts.takeLast(2).joinToString("\n")
         bible.mistakes.filter { m -> !tail.contains(m.who.split(' ').first()) }.forEach { m -> out.add("${m.who} की गलती (\"${m.what}\") का परिणाम/सुधार आख़िरी हिस्से में नहीं दिखता") }
         parts.forEachIndexed { i, p -> misattributed(p, bible).forEach { out.add("भाग ${i + 1}: $it") } }
+        // 3 दिसंबर 2026 सुबह (नियम 14): पहला सवाल / शीर्षक / दोहराई प्रतिक्रिया - AI जाँच के लिए
+        if (bible.question.isNotBlank()) out.add("पहले सीन का सवाल - \"${bible.question}\" - क्या अंत से पहले साफ़ जवाब मिला? (B)")
+        if (bible.theme.isNotBlank()) out.add("शीर्षक का वादा - \"${bible.theme}\" - क्या पूरी कहानी सच में इसी पर है? (A)")
+        StoryReview.beatRepeats(parts).takeIf { it.isNotEmpty() }?.let { out.add("एक ही प्रतिक्रिया/सीन-संकेत बार-बार: " + it.joinToString("; ") + " (E)") }
         if (bible.clues.isNotEmpty()) out.add("योजना के सुराग - हर एक का साफ़ जवाब कहानी में मिला? जाँचो: " + bible.clues.joinToString("; "))
         return out
     }
@@ -338,7 +359,8 @@ object StoryQuality {
 You are a strict senior script editor for Hindi YouTube story scripts. You get the writer's private plan, problems found by code, and the full story in numbered parts. Check silently:
 narration/dialogue balance (about 20-30% narration, 70-80% dialogue); opening hook; unnecessary dialogue; missing narration detail; names and relations consistent; who made which mistake is clear and never given to someone else; every mistake shows its consequence; character change is gradual and natural; timeline and continuity (stated durations match the events); supporting characters have a purpose; climax is strong; every main problem is resolved; the moral is connected and strong and written at the very end under "Moral:"; no unnecessary repetition; nothing feels artificial or AI-written.
 Also check (owner's rules, 3 December 2026): time order is clear and every scene starts with its time in narration, and nobody says "कल" about an event a month or more old; EVERY clue, mystery or doubt (stranger, new money, secret expense, old matter) is clearly answered by the end; a disappearance or secret has a real, believable reason (illness, debt, being forced, sacrifice), taking one's own thing is not called "चोरी", a long silence (e.g. six months) is believably explained; each character keeps his nature unless the story shows why it changes; dialogue lines are short (10-15 words) with no bookish words and each character sounds different; narration is short and simple; the ending is not forced or filmy, no character states the lesson, and the lesson does not go against the story (the one who broke trust does not preach trust); spelling is correct.
-Reply with ONLY JSON: {"issues":[{"part":<number>,"problem":"<short Hindi>","fix":"<exact instruction in Hindi or English for rewriting that part>"}]} - only real problems that need a rewrite, most important first, at most 4. If the story is fine reply {"issues":[]}.
+${StoryReview.AUDIT}
+Reply with ONLY JSON: {"issues":[{"part":<number>,"problem":"<short Hindi>","fix":"<exact instruction in Hindi or English for rewriting that part>"}]} - only real problems that need a rewrite, most important first, at most 6. If the story is fine reply {"issues":[]}.
 """.trim()
 
     fun story(parts: List<String>): String {
