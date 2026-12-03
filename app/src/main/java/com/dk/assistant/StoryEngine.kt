@@ -371,6 +371,7 @@ narration/dialogue balance (about 20-30% narration, 70-80% dialogue); opening ho
 Also check (owner's rules, 3 December 2026): time order is clear and every scene starts with its time in narration, and nobody says "कल" about an event a month or more old; EVERY clue, mystery or doubt (stranger, new money, secret expense, old matter) is clearly answered by the end; a disappearance or secret has a real, believable reason (illness, debt, being forced, sacrifice), taking one's own thing is not called "चोरी", a long silence (e.g. six months) is believably explained; each character keeps his nature unless the story shows why it changes; dialogue lines are short (10-15 words) with no bookish words and each character sounds different; narration is short and simple; the ending is not forced or filmy, no character states the lesson, and the lesson does not go against the story (the one who broke trust does not preach trust); spelling is correct.
 ${StoryReview.AUDIT}
 ${StoryRetention.AUDIT}
+${StoryDkWriter.AUDIT}
 Reply with ONLY JSON: {"issues":[{"part":<number>,"problem":"<short Hindi>","fix":"<exact instruction in Hindi or English for rewriting that part>"}]} - only real problems that need a rewrite, most important first, at most 6. If the story is fine reply {"issues":[]}.
 """.trim()
 
