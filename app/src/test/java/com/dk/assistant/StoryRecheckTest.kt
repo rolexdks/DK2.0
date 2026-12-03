@@ -56,7 +56,7 @@ class StoryRecheckTest {
         val mix = a.copy(language = StoryOptions.LANG_MIX)
         assertTrue(StoryOpt.LANGS.first { it.id == StoryOptions.LANG_MIX }.label.contains("पूर्वी"))
         val r = mix.rules()
-        listOf("80% simple Hindi", "NARRATION ONLY in simple Hindi", "काका, दादा, अरे भैया", "ONE WAY OF SPEAKING", "NO Marathi").forEach { assertTrue(it, r.contains(it)) }
+        listOf("ONLY THE EASTERN TONE, NOT THE BHOJPURI LANGUAGE", "NARRATION ONLY in simple Hindi", "काका, दादा, अरे भैया", "ONE WAY OF SPEAKING", "NO Marathi").forEach { assertTrue(it, r.contains(it)) }
         assertTrue(a.copy(language = StoryOptions.LANG_EAST).rules().contains("ONE WAY OF SPEAKING"))
         // नरेशन में पूर्वी शब्द
         assertTrue(mix.adjust(emptyList(), "नरेशन: ऊ काहे चुप था।\nराघव: चलो।", 2).any { it.text.contains("narration") })

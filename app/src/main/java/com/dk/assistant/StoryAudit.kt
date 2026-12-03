@@ -248,12 +248,15 @@ ALSO CHECK (owner, 3 December 2026, 1 PM):
 11. the villain is strong, his own words make the viewer angry, and at the end he is punished or exposed in a SHOWN scene; every character has a job in the plot (nobody only cries or watches);
 12. the timeline is clear (morning/evening/night, which day - no confusion counting days); the central object (e.g. रोटी) keeps ONE meaning from start to end; no jumps; nothing appears suddenly without being prepared earlier;
 13. the lesson is not written separately (unless MORAL LINE is ON) but comes out of a scene or a dialogue; narration very little and spread; feelings shown, not named; every dialogue a complete, short, natural sentence; dialogue/narration ratio;
-14. spelling: the same word always written the same way (मज़दूरी / मजदूरी), no broken word, no Urdu/Arabic or other-script letter (like "د"); and if the language is Hindi + eastern: the same light eastern tone everywhere (about 80% Hindi / 20% eastern), narration only simple Hindi, eastern words only in dialogue (mainly काका, दादा, अरे भैया), only widely understood eastern words, no Marathi, and NO character changing dialect (pure Hindi in one place, heavy Bhojpuri in another) - each character consistent and a little different from the others.
+14. spelling: the same word always written the same way (मज़दूरी / मजदूरी), no broken word, no Urdu/Arabic or other-script letter (like "د"); and if the language is Hindi + eastern: ONLY the eastern TONE, not the Bhojpuri language (Hindi words and grammar, no बा / गइल / हमनी / रउआ), the same light tone everywhere, narration only simple Hindi, the eastern feel only in dialogue (mainly काका, दादा, अरे भैया and rhythm), no Marathi, and NO character changing dialect (pure Hindi in one place, heavy Bhojpuri in another) - each character consistent and a little different from the others.
+15. OWNER RULES 7-11 (2:37 PM) - retention, natural dialogue in the chosen language, originality, character growth, final script audit:
+${StoryRetention.AUDIT}
 """.trim()
 
     val PART_POINTS = """
 CHECK ONLY THIS ONE PART: continuity with the earlier parts (names, facts, places, time), character/condition mismatches (e.g. an illiterate person reading), word count (MEASURED), long dialogue lines, narration blocks, clichés, lines trailing off with "...", over-used emotion cues, and whether the selected options are being followed in this part.
 ALSO (owner, 3 December 2026, 1 PM): hook (part 1: the very first line), unpredictable turns (no predictable stretch), villain strong (and in the last part punished or exposed in a shown scene), every character has a job, clear timeline (day/night, which day), the central object keeps one meaning, no jumps, nothing sudden without preparation, no separate lesson line (unless MORAL LINE is ON), narration little and spread, feelings shown not named, every dialogue complete, short and natural, dialogue/narration ratio, spelling the same everywhere, no broken word, no Urdu/Arabic or other-script letter, and - for Hindi + eastern - narration only simple Hindi, light eastern words only in dialogue, no Marathi, every character's dialect the same as in the earlier parts.
+ALSO (owner rules 7-11, 2:37 PM): part 1 opens with a really powerful hook in any language; every scene of this part moves the story (no useless or stretched scene, nothing said twice); natural suspense that makes the viewer want the next part; dialogue simple everyday spoken language fitting each character's nature, age and social position, no preaching, no same kind of dialogue again; behaviour believable (nobody turns good/bad suddenly without a reason, the villain has a motive); in the last part the climax is powerful and logical and the results of the main characters' decisions are shown.
 Use "part": the part number for every problem.
 """.trim()
 
@@ -342,7 +345,7 @@ Use "part": the part number for every problem.
 /**
  * बटन वाली जाँच का काम - स्क्रीन बंद/घूमने पर भी बना रहे.
  * 3 दिसंबर 2026, 1 बजे (मालिक): जाँच के बाद बटन हरा (कोई गलती नहीं) / लाल (गलती + छोटे में कहाँ); लाल = "दोबारा लिखो" -
- * सिर्फ़ गलत भाग दोबारा, फिर अपने-आप जाँच; [StoryRecheck.MAX_ROUNDS] बार तक, फिर भी बचे तो साफ़ बताओ क्या बचा.
+ * सिर्फ़ गलत भाग दोबारा लिखो (एक बार), फिर बटन वापस "दोबारा जाँचो" - जाँचो → लाल = फिर "दोबारा लिखो", जितनी बार चाहें (मालिक, 3 दिसंबर 2:37).
  */
 object StoryAuditSession {
     /** -1 = पूरी कहानी; 0.. = भाग */
@@ -363,15 +366,25 @@ object StoryAuditSession {
     private val prev = HashMap<Int, List<String>>()
     /** जाँच के वक़्त का text - कहानी उसके बाद बदली = रंग हटे */
     private val checked = HashMap<Int, String>()
+    /** दोबारा लिखने के बाद का नोट ("अब दोबारा जाँचो दबाएँ") और कितनी बार लिखा */
+    val after = HashMap<Int, String>()
+    private val rounds = HashMap<Int, Int>()
     var key = ""
 
     /** कहानी बदली (नई कहानी) = पुराने नतीजे साफ़ */
-    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); last.clear(); prev.clear(); checked.clear() } }
+    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); last.clear(); prev.clear(); checked.clear(); after.clear(); rounds.clear() } }
 
     private fun textOf(which: Int): String = if (which < 0) StorySession.parts.joinToString("\n\u0000\n") else StorySession.parts.getOrNull(which).orEmpty()
 
     /** बटन का रंग (जाँच के बाद वह हिस्सा बदला = NONE) */
     fun light(which: Int): StoryRecheck.Light = if (checked[which] != textOf(which)) StoryRecheck.Light.NONE else lights[which] ?: StoryRecheck.Light.NONE
+
+    /** बटन के नीचे का छोटा नोट: लाल = गलतियाँ, हरा = साफ़, दोबारा लिखने के बाद = "अब दोबारा जाँचो दबाएँ" */
+    fun note(which: Int): String = when (light(which)) {
+        StoryRecheck.Light.RED -> brief[which].orEmpty()
+        StoryRecheck.Light.GREEN -> StoryAudit.NONE + " — कहानी साफ़ है"
+        StoryRecheck.Light.NONE -> if (checked[which] != null) after[which].orEmpty() else ""
+    }
 
     fun stop() { StoryAi.cancelNow(); job?.cancel(); running = null; phase = ""; listener?.invoke() }
 
@@ -393,18 +406,13 @@ object StoryAuditSession {
                 val ai = StoryAi.fromPrefs(app) ?: run { shown[which] = "AI key नहीं मिली — सेटिंग्स → AI दिमाग"; return@launch }
                 if (!fix || last[which] == null) { phase = "जाँच रहा हूँ…"; listener?.invoke(); check(ai, which) }
                 else {
-                    var round = 0
-                    while (round < StoryRecheck.MAX_ROUNDS) {
-                        round++
-                        phase = "दोबारा लिख रहा हूँ (बार $round/${StoryRecheck.MAX_ROUNDS})…"; listener?.invoke()
-                        fixParts(ai, which)
-                        phase = "फिर से जाँच रहा हूँ (बार $round/${StoryRecheck.MAX_ROUNDS})…"; listener?.invoke()
-                        if (check(ai, which)) break
-                    }
-                    if (lights[which] == StoryRecheck.Light.RED) {
-                        brief[which] = "$round बार दोबारा लिखा, फिर भी बाकी:\n" + brief[which].orEmpty()
-                        shown[which] = "$round बार दोबारा लिखा, फिर भी ये बातें बचीं — चाहें तो हाथ से ठीक करें या फिर से \"${StoryRecheck.REWRITE}\" दबाएँ.\n\n" + shown[which].orEmpty()
-                    } else shown[which] = "✓ $round बार में ठीक हो गया.\n\n" + shown[which].orEmpty()
+                    // 3 दिसंबर 2026, 2:37 (मालिक): एक बार दोबारा लिखो → बटन फिर "दोबारा जाँचो" → जाँच → लाल = फिर "दोबारा लिखो"... जितनी बार चाहें
+                    val round = (rounds[which] ?: 0) + 1
+                    phase = "दोबारा लिख रहा हूँ (बार $round)…"; listener?.invoke()
+                    val changed = fixParts(ai, which)
+                    rounds[which] = round
+                    after[which] = StoryRecheck.afterRewrite(round, changed)
+                    shown[which] = after[which] + if (changed > 0) "" else "\n\n" + shown[which].orEmpty()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 shown[which] = "रोक दिया"
@@ -433,6 +441,7 @@ object StoryAuditSession {
         val light = StoryRecheck.light(r.problems, found)
         val ok = if (light != StoryRecheck.Light.RED) emptyMap() else r.fixed.filter { (k, t) -> (which < 0 || k == which + 1) && StoryAudit.acceptable(parts, k, clean(opts, t, k, parts.size), min, opts.moralLine) }
             .mapValues { clean(opts, it.value, it.key, parts.size) }
+        after.remove(which)
         lights[which] = light; last[which] = r.problems to found; fixes[which] = ok; prev[which] = r.problemLines(); checked[which] = textOf(which)
         brief[which] = if (light == StoryRecheck.Light.RED) StoryRecheck.summary(r.problems, found) else ""
         shown[which] = r.copy(fixed = emptyMap(), weakest = "").text(measured)
@@ -449,9 +458,10 @@ object StoryAuditSession {
     }
 
     /** सिर्फ़ गलत भाग दोबारा (जाँच ने सुधरा भाग दिया हो तो पहले वही), बाकी कहानी वैसी ही */
-    private suspend fun fixParts(ai: StoryAi, which: Int) {
+    private suspend fun fixParts(ai: StoryAi, which: Int): Int {
         val s = StorySession
-        val (probs, found) = last[which] ?: return
+        val (probs, found) = last[which] ?: return 0
+        var changed = 0
         val opts = s.opts; val bible = s.bible
         val min = StoryVeteran.minWords(opts, s.minutes)
         val ready = fixes.remove(which).orEmpty()
@@ -459,14 +469,18 @@ object StoryAuditSession {
             val parts = s.parts.toList()
             if (k !in 1..parts.size) continue
             var t = ready[k]?.takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
-            if (t == null) {
+            // AI का लिखा भाग पास न हुआ (छोटा/टूटा) = एक बार और कोशिश, ताकि "दोबारा लिखो" सच में कुछ बदले
+            var tries = 0
+            while (t == null && tries < 2) {
+                tries++
                 val list = StoryRecheck.problemsFor(k, probs, found).ifEmpty { listOf("कमज़ोर हिस्सा मज़बूत करो") }
                 val raw = withContext(Dispatchers.IO) { ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryRecheck.rewriteRequest(opts, bible, parts, k, list, min))).text }
                 t = clean(opts, raw, k, parts.size).takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
             }
-            if (t != null && s.parts.size == parts.size) s.parts[k - 1] = t
+            if (t != null && s.parts.size == parts.size && s.parts[k - 1] != t) { s.parts[k - 1] = t; changed++ }
         }
         s.unifySpelling()
+        return changed
     }
 
     /** पुराना "सुधार लगाओ" (अब "दोबारा लिखो" इसी रास्ते) - जाँच के सुधरे भाग कहानी में */

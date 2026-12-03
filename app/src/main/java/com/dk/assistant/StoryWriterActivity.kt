@@ -503,7 +503,7 @@ class StoryWriterActivity : AppCompatActivity() {
             StoryRecheck.Light.RED -> ColorStateList.valueOf(StoryRecheck.RED)
             else -> null
         }
-        val b = if (l == StoryRecheck.Light.RED) a.brief[which].orEmpty() else if (l == StoryRecheck.Light.GREEN) StoryAudit.NONE + " — कहानी साफ़ है" else ""
+        val b = a.note(which)
         brief.text = b; brief.visibility = if (b.isBlank()) View.GONE else View.VISIBLE
         brief.setTextColor(if (l == StoryRecheck.Light.GREEN) 0xFFC8E6C9.toInt() else 0xFFFFCDD2.toInt())
     }

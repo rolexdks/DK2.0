@@ -220,11 +220,12 @@ data class StoryOptions(
         if (eastern) {
             val nar = StoryDialect.narrationEast(text)
             if (nar.isNotEmpty()) out.add(StoryCheck.Issue(false, "eastern words in narration (\"${nar.first().take(50)}\") - narration only in simple Hindi, eastern touch only inside dialogue"))
-            val hv = StoryDialect.heavyLines(text)
-            if (hv.isNotEmpty()) out.add(StoryCheck.Issue(hv.size >= 3, "${hv.size} dialogue line(s) in heavy Bhojpuri (e.g. \"${hv.first().take(60)}\") - keep the eastern touch light (काका, दादा, अरे भैया), widely understood words only"))
+            // 3 दिसंबर 2026, 2:37 (मालिक: "मिक्स में सिर्फ़ टोन, वैसी भाषा नहीं") - एक भी भोजपुरी क्रिया/सर्वनाम = गलती
+            val hv = StoryDialect.bhojLines(text)
+            if (hv.isNotEmpty()) out.add(StoryCheck.Issue(hv.size >= 2, "${hv.size} dialogue line(s) in heavy Bhojpuri (e.g. \"${hv.first().take(60)}\") - only the eastern TONE, not the Bhojpuri language: write Hindi words and Hindi grammar, keep only the eastern feel (काका, दादा, अरे भैया, a soft \"न\" / \"जी\" rhythm)"))
             val sh = StoryDialect.share(text)
-            if (language == LANG_MIX && sh != null && sh < StoryDialect.MIX_MIN) out.add(StoryCheck.Issue(false, "almost no eastern touch ($sh% of dialogue lines) - keep a light eastern tone (about 20%), mainly through काका, दादा, अरे भैया"))
-            if (sh != null && sh > StoryDialect.MIX_MAX) out.add(StoryCheck.Issue(false, "eastern words in $sh% of dialogue lines - too heavy; keep about 80% Hindi, 20% light eastern"))
+            if (language == LANG_MIX && sh != null && sh < StoryDialect.MIX_MIN) out.add(StoryCheck.Issue(false, "almost no eastern touch ($sh% of dialogue lines) - keep a light eastern TONE, mainly through काका, दादा, अरे भैया"))
+            if (sh != null && sh > StoryDialect.MIX_MAX) out.add(StoryCheck.Issue(false, "eastern words in $sh% of dialogue lines - too heavy; only a light eastern tone, Hindi words and grammar"))
         }
         if (language == LANG_BHO) {
             val heavy = text.lines().filter { StoryCraft.isNarration(it) && StoryOpt.bhojpuri(it) > 0 }
@@ -241,6 +242,8 @@ data class StoryOptions(
         if (long.isNotEmpty()) out.add(StoryCheck.Issue(false, "${long.size} very long dialogue line(s) - split long thoughts into two short lines"))
         val first = text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !StoryCraft.isCue(it) }
         if (first != null && (StoryCraft.isNarration(first) || StoryCraft.names(first).isEmpty()) && n > 1) out.add(StoryCheck.Issue(false, "this part did not start with a dialogue line"))
+        // 3 दिसंबर 2026, 2:37 (मालिक के नियम 7-11): दमदार हुक, उपदेश नहीं, दोहराव नहीं - हर भाषा में
+        out.addAll(StoryRetention.issues(text, n, hook))
         return out
     }
 
@@ -316,22 +319,22 @@ object StoryOpt {
 
     val LANGS = listOf(
         Choice(StoryOptions.LANG_HI, "हिन्दी", "pure, simple Hindi (Devanagari) as people really speak it in villages, towns and cities - not bookish"),
-        Choice(StoryOptions.LANG_EAST, "हिन्दी + पूर्वी टोन (यूपी-बिहार-झारखंड)", "simple spoken Hindi with the tone and household words of eastern UP, Bihar and Jharkhand villages (Devanagari)"),
+        Choice(StoryOptions.LANG_EAST, "हिन्दी + पूर्वी टोन (यूपी-बिहार-झारखंड)", "simple spoken Hindi with only the tone of eastern UP, Bihar and Jharkhand villages (Devanagari) - not the Bhojpuri language"),
         Choice(StoryOptions.LANG_EN, "English", "simple, natural English - 100% English"),
-        Choice(StoryOptions.LANG_MIX, "हिन्दी + पूर्वी (हिन्दी-भोजपुरी मिक्स)", "Hindi with a light eastern (Bhojpuri) tone - about 80% Hindi, 20% Bhojpuri flavour"),
+        Choice(StoryOptions.LANG_MIX, "हिन्दी + पूर्वी (हिन्दी-भोजपुरी मिक्स)", "simple spoken Hindi with only a light eastern (Bhojpuri) TONE - Hindi words and grammar, eastern feel only through address words and rhythm"),
         Choice(StoryOptions.LANG_BHO, "भोजपुरी", "Bhojpuri (heavier, but only widely understood words)"),
     )
 
     fun languageRule(id: String, custom: String): String = when (id) {
         StoryOptions.LANG_EN -> "100% English everywhere - title, character list, narration, dialogue, emotion cues and the moral. Not a single Hindi word or Devanagari letter. This overrides every earlier \"pure Hindi / no English\" rule. Indian names are fine, written in English letters."
-        StoryOptions.LANG_MIX -> "about 80% simple Hindi and 20% light eastern (Bhojpuri) flavour - the SAME light level from the first part to the last. NARRATION ONLY in simple Hindi - not one eastern word in narration. " +
-            "The eastern touch lives ONLY inside character dialogue and stays light - mainly through address words (काका, दादा, अरे भैया, बबुआ, माई, बाबूजी) plus a few words everyone in Bihar, UP and Jharkhand understands (का हो, काहे, तनिक, हम, ना त, चलो न, ई, ऊ). " +
-            "No heavy or rare Bhojpuri (no हमनी, रउरा, बाड़ऽ, बानी, नइखे, no गइल-भइल-आइल chains). " + StoryOpt.SAME_VOICE + " NO Marathi words at all (no आहे, नाही, काय, मला, आणि)."
+        StoryOptions.LANG_MIX -> "ONLY THE EASTERN TONE, NOT THE BHOJPURI LANGUAGE (owner, 3 December 2026): every sentence is written in simple everyday spoken Hindi - Hindi words and Hindi grammar - the SAME from the first part to the last. NARRATION ONLY in simple Hindi. " +
+            "Inside dialogue the eastern feel comes from the TONE: address words (काका, दादा, अरे भैया, बबुआ, माई, बाबूजी), the warm village rhythm (\"चलो न\", \"अरे, जाने दो\", \"सुनो जी\"), and now and then one very common word like काहे or तनिक. " +
+            "NO Bhojpuri verbs, pronouns or sentences (no बा, बाटे, गइल, भइल, आइल, कइल, हमनी, रउआ, रउरा, बानी, नइखे, हमार, तोहार). " + StoryOpt.SAME_VOICE + " NO Marathi words at all (no आहे, नाही, काय, मला, आणि)."
         StoryOptions.LANG_BHO -> "Dialogue mostly in Bhojpuri, but only widely understood, easy Bhojpuri words (काका, दादा, अरे भैया, का हो, रउआ, ना त, बा, हमनी) - nothing rare or regional-only. Narration in simple Hindi with a light Bhojpuri touch. NO Marathi words at all, no English words."
-        StoryOptions.LANG_EAST -> "simple everyday spoken Hindi with ONLY the tone (लहजा) and household words of eastern UP, Bihar and Jharkhand villages - " +
-            "e.g. का हुआ, काहे, तनिक, अरे बाबू, बबुआ, बिटिया, माई, बाबूजी, दुआर, ओसारा, भउजी, चलो न, जाने दो, and now and then हम (for मैं), ई, ऊ - in dialogue, naturally. " +
-            "NOT full Bhojpuri, Maithili or Magahi sentences - every listener across India must understand easily. Narration in simple spoken Hindi only (no eastern words in narration). Not bookish. " +
-            "Keep this light tone the same in every part; no heavy Bhojpuri words (हमनी, रउरा, बाड़ऽ, बानी, नइखे, गइल-भइल). " + SAME_VOICE + " No Marathi words, no English words."
+        StoryOptions.LANG_EAST -> "simple everyday spoken Hindi with ONLY the tone (लहजा) of eastern UP, Bihar and Jharkhand villages - Hindi words and Hindi grammar everywhere; the eastern feel only through tone inside dialogue: " +
+            "address words (काका, दादा, अरे भैया, बबुआ, बिटिया, माई, बाबूजी, भउजी), the warm village rhythm (\"चलो न\", \"जाने दो\", \"का हुआ\") and now and then a very common household word (काहे, तनिक, दुआर, ओसारा). " +
+            "NOT full Bhojpuri, Maithili or Magahi language - no बा, गइल, भइल, हमनी, रउरा, बाड़ऽ, बानी, नइखे - every listener across India must understand easily. Narration in simple spoken Hindi only. Not bookish. " +
+            "Keep this light tone the same in every part. " + SAME_VOICE + " No Marathi words, no English words."
         CUSTOM -> "the user's own language instruction - follow EXACTLY: \"${custom.trim()}\"."
         else -> "pure, simple everyday Hindi in Devanagari, the way people really talk at home and in the market in villages, towns and cities - NOT bookish or literary " +
             "(e.g. \"घर चलो\", not \"गृह की ओर प्रस्थान करो\"); no Bhojpuri sentences, no Marathi words, no English words."
@@ -342,9 +345,9 @@ object StoryOpt {
 
     fun shortLang(id: String, custom: String): String = when (id) {
         StoryOptions.LANG_EN -> "100% English"
-        StoryOptions.LANG_MIX -> "Hindi + light eastern (Bhojpuri) 80/20 - narration simple Hindi only, eastern only in dialogue mostly via काका/दादा/अरे भैया, same light level in every part, each character's way of speaking consistent, no Marathi"
+        StoryOptions.LANG_MIX -> "simple spoken Hindi with only a light eastern TONE (not the Bhojpuri language) - narration simple Hindi only, eastern feel only in dialogue via काका/दादा/अरे भैया and rhythm, no Bhojpuri verbs/pronouns, same in every part, each character's way of speaking consistent, no Marathi"
         StoryOptions.LANG_BHO -> "Bhojpuri dialogue with only common words, narration simple Hindi, no Marathi"
-        StoryOptions.LANG_EAST -> "simple spoken Hindi with eastern UP-Bihar-Jharkhand village tone and household words only (not full Bhojpuri), narration simple Hindi, no Marathi/English"
+        StoryOptions.LANG_EAST -> "simple spoken Hindi with only the eastern UP-Bihar-Jharkhand village tone (not the Bhojpuri language), narration simple Hindi, no Marathi/English"
         CUSTOM -> "language exactly: \"${custom.trim()}\""
         else -> "pure simple spoken Hindi (not bookish)"
     }
