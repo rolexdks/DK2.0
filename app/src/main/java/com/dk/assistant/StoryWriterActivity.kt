@@ -347,7 +347,11 @@ class StoryWriterActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // v3.102: DK लाइव से शुरू हुई कहानी - विषय और लंबाई भी पन्ने पर दिखे
-        if (StorySession.busy) { if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic); if (minutes != StorySession.minutes) { minutes = StorySession.minutes; opts = opts.copy(length = ""); customMin = minutes !in StoryPlan.LENGTHS }; paintLengths() }
+        if (StorySession.busy) {
+            if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic)
+            if (minutes != StorySession.minutes) { minutes = StorySession.minutes; opts = opts.copy(length = ""); customMin = minutes !in StoryPlan.LENGTHS }
+            paintLengths()
+        }
         StorySession.listener = { runOnUiThread { render() } }
         StoryDirectorSession.listener = { runOnUiThread { render() } }
         StoryThumbSession.listener = { runOnUiThread { render() } }; render()
