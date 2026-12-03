@@ -18,7 +18,7 @@ class StoryRetentionTest {
         assertTrue(StoryQuality.SYSTEM.contains(StoryRetention.AUDIT))
         assertTrue(StoryAudit.WHOLE_POINTS.contains("15.") && StoryAudit.WHOLE_POINTS.contains(StoryRetention.AUDIT))
         assertTrue(StoryAudit.PART_POINTS.contains("owner rules 7-11"))
-        listOf("R1.", "R5.", "R9.", "Script Editor", "climax is powerful and logical").forEach { assertTrue(it, StoryRetention.AUDIT.contains(it)) }
+        listOf("R1.", "R5.", "R9.", "Script Editor", "climax powerful and logical").forEach { assertTrue(it, StoryRetention.AUDIT.contains(it)) }
     }
 
     @Test fun codeChecksEveryLanguage() {
