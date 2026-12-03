@@ -10,7 +10,7 @@ import android.content.Context
  *   Gemini TTS भी न चले = फ़ोन की अपनी (Google / Android) आवाज़ ([com.dk.assistant.PhoneVoice]) - चुप नहीं.
  *
  * सब कुछ [VoiceEngines] में ही सेव होता है ("active", SharedPreferences) - ऐप बंद-चालू करने पर वही रहता है;
- * नया इंस्टॉल = Direct Gemini Live. सेटिंग्स का "Direct Gemini Live Voice" स्विच = DK लाइव इंजन का स्विच.
+ * नया इंस्टॉल / अपडेट = Gemini TTS (3 दिसंबर 2026, मालिक; एक बार, फिर यूज़र की पसंद). सेटिंग्स का "Direct Gemini Live Voice" स्विच = DK लाइव इंजन का स्विच.
  * Kokoro बैकअप: branch backup/dk-kokoro-default.
  */
 object VoiceModeController {

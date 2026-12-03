@@ -24,7 +24,7 @@ object GeminiTtsEngine : VoiceEngine {
     override val title = "Gemini TTS"
     override val note = "भावना/स्टाइल का निर्देश मानता है • DK लाइव वाली Gemini key से (Worker नहीं)"
     override val split = true
-    override val defaultOn = false
+    override val defaultOn = true   // 3 दिसंबर 2026 (मालिक): डिफ़ॉल्ट = Gemini TTS (ज़्यादा भावना के साथ बोलता है)
 
     /** v3.80: और कोमल, इंसान जैसी - रोबोट/उद्घोषक जैसी नहीं */
     // 20 नवंबर 2026 (मालिक: "Gemini की आवाज़ अच्छी पर एकदम स्लो"): "धीरे-धीरे ... ठहराव" हटाया - बातचीत जैसी आम रफ़्तार
