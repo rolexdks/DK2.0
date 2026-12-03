@@ -355,40 +355,40 @@ object StoryAuditSession {
     var job: Job? = null
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile var listener: (() -> Unit)? = null
-    val busy get() = job?.isActive == true
+    // 3 दिसंबर 2026, 3:42 (मालिक: "जाँच के बाद दोबारा लिखो दबता ही नहीं") - असली वजह: finally में listener बुलाते वक़्त
+    // job?.isActive अभी भी true था → बटन बंद ही रह जाता. अब running से (finally में listener से पहले null)
+    val busy get() = running != null
 
-    /** भाग (0..) / पूरी (-1) -> दिखने वाला नतीजा, रंग, लाल का छोटा सार, सुधरे भाग, पिछली बातें */
+    /** भाग (0..) / पूरी (-1) -> दिखने वाला नतीजा, रंग, लाल का छोटा सार, सुधरे भाग, गलतियों की ✗/✓ सूची */
     val shown = HashMap<Int, String>()
     val lights = HashMap<Int, StoryRecheck.Light>()
     val brief = HashMap<Int, String>()
     val fixes = HashMap<Int, Map<Int, String>>()
-    private val last = HashMap<Int, Pair<List<StoryAudit.Problem>, List<StoryRecheck.Finding>>>()
-    private val prev = HashMap<Int, List<String>>()
-    /** जाँच के वक़्त का text - कहानी उसके बाद बदली = रंग हटे */
+    val items = HashMap<Int, List<StoryRecheck.Item>>()
+    /** जाँच के वक़्त का text - कहानी उसके बाद (हाथ से) बदली = रंग हटे */
     private val checked = HashMap<Int, String>()
-    /** दोबारा लिखने के बाद का नोट ("अब दोबारा जाँचो दबाएँ") और कितनी बार लिखा */
+    /** आख़िरी चक्कर का नोट (कितने बार, क्या बचा) */
     val after = HashMap<Int, String>()
-    private val rounds = HashMap<Int, Int>()
     var key = ""
 
     /** कहानी बदली (नई कहानी) = पुराने नतीजे साफ़ */
-    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); last.clear(); prev.clear(); checked.clear(); after.clear(); rounds.clear() } }
+    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); items.clear(); checked.clear(); after.clear() } }
 
     private fun textOf(which: Int): String = if (which < 0) StorySession.parts.joinToString("\n\u0000\n") else StorySession.parts.getOrNull(which).orEmpty()
 
     /** बटन का रंग (जाँच के बाद वह हिस्सा बदला = NONE) */
     fun light(which: Int): StoryRecheck.Light = if (checked[which] != textOf(which)) StoryRecheck.Light.NONE else lights[which] ?: StoryRecheck.Light.NONE
 
-    /** बटन के नीचे का छोटा नोट: लाल = गलतियाँ, हरा = साफ़, दोबारा लिखने के बाद = "अब दोबारा जाँचो दबाएँ" */
+    /** बटन के नीचे का छोटा नोट: लाल = ✗/✓ सार, हरा = साफ़ */
     fun note(which: Int): String = when (light(which)) {
-        StoryRecheck.Light.RED -> brief[which].orEmpty()
-        StoryRecheck.Light.GREEN -> StoryAudit.NONE + " — कहानी साफ़ है"
-        StoryRecheck.Light.NONE -> if (checked[which] != null) after[which].orEmpty() else ""
+        StoryRecheck.Light.RED -> after[which].orEmpty().let { if (it.isBlank()) "" else it + "\n" } + brief[which].orEmpty()
+        StoryRecheck.Light.GREEN -> after[which].orEmpty().let { if (it.isBlank()) "" else it + "\n" } + StoryAudit.NONE + " — कहानी साफ़ है"
+        StoryRecheck.Light.NONE -> ""
     }
 
     fun stop() { StoryAi.cancelNow(); job?.cancel(); running = null; phase = ""; listener?.invoke() }
 
-    /** बटन दबा: लाल = दोबारा लिखो, नहीं तो जाँचो */
+    /** बटन दबा: लाल = दोबारा लिखो (अपने-आप सुधार का चक्कर), नहीं तो जाँचो */
     fun tap(c: Context, which: Int) { if (running == which) stop() else if (light(which) == StoryRecheck.Light.RED) rewrite(c, which) else start(c, which) }
 
     fun start(c: Context, which: Int) = launch(c, which, false)
@@ -400,53 +400,138 @@ object StoryAuditSession {
         if (s.parts.isEmpty() || (which >= 0 && which >= s.parts.size)) return
         val app = c.applicationContext
         running = which
+        // दबाते ही बटन बदले (पहले job शुरू होने तक पुराना लिखा रहता था)
+        phase = if (fix && items[which] != null) "दोबारा लिख रहा हूँ…" else "जाँच रहा हूँ…"
         StoryAi.stopped = false
         job = scope.launch {
             try {
                 val ai = StoryAi.fromPrefs(app) ?: run { shown[which] = "AI key नहीं मिली — सेटिंग्स → AI दिमाग"; return@launch }
-                if (!fix || last[which] == null) { phase = "जाँच रहा हूँ…"; listener?.invoke(); check(ai, which) }
-                else {
-                    // 3 दिसंबर 2026, 2:37 (मालिक): एक बार दोबारा लिखो → बटन फिर "दोबारा जाँचो" → जाँच → लाल = फिर "दोबारा लिखो"... जितनी बार चाहें
-                    val round = (rounds[which] ?: 0) + 1
-                    phase = "दोबारा लिख रहा हूँ (बार $round)…"; listener?.invoke()
-                    val changed = fixParts(ai, which)
-                    rounds[which] = round
-                    after[which] = StoryRecheck.afterRewrite(round, changed)
-                    shown[which] = after[which] + if (changed > 0) "" else "\n\n" + shown[which].orEmpty()
-                }
+                if (!fix || items[which] == null) check(ai, which) else fixLoop(ai, which)
             } catch (e: kotlinx.coroutines.CancellationException) {
-                shown[which] = "रोक दिया"
+                shown[which] = "रोक दिया" + items[which]?.let { "\n\n" + StoryRecheck.board(it) }.orEmpty()
             } catch (e: Exception) {
-                shown[which] = "जाँच नहीं हो पाई: " + (e.message ?: e.javaClass.simpleName).take(160)
+                shown[which] = "जाँच नहीं हो पाई: " + (e.message ?: e.javaClass.simpleName).take(160) + items[which]?.let { "\n\n" + StoryRecheck.board(it) }.orEmpty()
             } finally { running = null; phase = ""; key = StoryDirector.key(s.title, s.parts); listener?.invoke() }
         }
         listener?.invoke()
     }
 
-    /** एक जाँच: code का नाप + AI. true = हरा */
-    private suspend fun check(ai: StoryAi, which: Int): Boolean {
+    /** एक जाँच (code का नाप + AI): [which] -1 = पूरी कहानी, 0.. = वह पूरा भाग. [prevLines] = पिछली बातें (AI बताए ठीक हुईं या नहीं) */
+    private suspend fun audit(ai: StoryAi, which: Int, prevLines: List<String>): Triple<StoryAudit.Report, List<StoryRecheck.Finding>, List<String>> {
         val s = StorySession
         s.unifySpelling()
         val parts = s.parts.toList(); val opts = s.opts; val bible = s.bible; val minutes = s.minutes
-        if (which >= parts.size) return false
         val found = if (which < 0) StoryVeteran.findings(parts, opts, minutes, bible)
-            else StoryVeteran.partFindings(parts[which], which + 1, parts.size, StoryPlan.perPart(minutes, parts.size), opts, bible, parts.take(which))
+            else StoryVeteran.partFindings(parts[which], which + 1, parts.size, StoryPlan.perPart(minutes, parts.size), opts, bible, parts.take(which)).map { it.copy(part = which + 1) }
         val measured = found.map { (if (it.bad) "✗ " else "") + it.text }
-        val ask = if (which < 0) StoryAudit.wholeRequest(opts, bible, measured, prev[which].orEmpty(), s.title, parts)
-            else StoryAudit.partRequest(opts, bible, measured, prev[which].orEmpty(), parts, which + 1)
+        val ask = if (which < 0) StoryAudit.wholeRequest(opts, bible, measured, prevLines, s.title, parts)
+            else StoryAudit.partRequest(opts, bible, measured, prevLines, parts, which + 1)
         val out = withContext(Dispatchers.IO) { ai.write(StoryAudit.SYSTEM, listOf("user" to ask)).text }
         val r0 = StoryAudit.parse(out, parts.size)
         val r = if (which >= 0) r0.copy(problems = r0.problems.map { it.copy(part = which + 1) }) else r0
+        // जाँच ने सुधरा भाग दिया = पहली बार दोबारा लिखते वक़्त पहले वही आज़माओ
         val min = StoryVeteran.minWords(opts, minutes)
-        val light = StoryRecheck.light(r.problems, found)
-        val ok = if (light != StoryRecheck.Light.RED) emptyMap() else r.fixed.filter { (k, t) -> (which < 0 || k == which + 1) && StoryAudit.acceptable(parts, k, clean(opts, t, k, parts.size), min, opts.moralLine) }
+        val ok = r.fixed.filter { (k, t) -> (which < 0 || k == which + 1) && StoryAudit.acceptable(parts, k, clean(opts, t, k, parts.size), min, opts.moralLine) }
             .mapValues { clean(opts, it.value, it.key, parts.size) }
+        fixes[which] = ok
+        return Triple(r, found, measured)
+    }
+
+    /** सूची + रंग स्क्रीन पर (हर कदम के बाद - ✗ उसी जगह ✓ बनता दिखे) */
+    private fun publish(which: Int, list: List<StoryRecheck.Item>, measured: List<String>) {
+        items[which] = list
+        val light = StoryRecheck.lightOf(list)
+        lights[which] = light; checked[which] = textOf(which)
+        brief[which] = if (light == StoryRecheck.Light.RED) StoryRecheck.brief(list) else ""
+        shown[which] = after[which].orEmpty().let { if (it.isBlank()) "" else it + "\n\n" } + StoryRecheck.board(list) +
+            if (measured.isEmpty()) "" else "\n\ncode से नाप:\n" + measured.joinToString("\n") { "• $it" }
+        listener?.invoke()
+    }
+
+    /** पहली जाँच: पूरा हिस्सा जाँचकर हर गलती की ✗ सूची (कहाँ + क्या टूटा/क्या कमी). true = हरा */
+    private suspend fun check(ai: StoryAi, which: Int): Boolean {
+        phase = "जाँच रहा हूँ…"; listener?.invoke()
+        val (r, found, measured) = audit(ai, which, emptyList())
         after.remove(which)
-        lights[which] = light; last[which] = r.problems to found; fixes[which] = ok; prev[which] = r.problemLines(); checked[which] = textOf(which)
-        brief[which] = if (light == StoryRecheck.Light.RED) StoryRecheck.summary(r.problems, found) else ""
-        shown[which] = r.copy(fixed = emptyMap(), weakest = "").text(measured)
-        DKLog.d("Story जाँच ${if (which < 0) "पूरी" else "भाग ${which + 1}"}: $light, ${r.problems.size} AI बातें, ${found.count { it.bad }} code गलतियाँ")
-        return light == StoryRecheck.Light.GREEN
+        val list = StoryRecheck.items(r.problems, found)
+        publish(which, list, measured)
+        DKLog.d("Story जाँच ${if (which < 0) "पूरी" else "भाग ${which + 1}"}: ${list.size} गलतियाँ")
+        return list.isEmpty()
+    }
+
+    /**
+     * 3 दिसंबर 2026, 3:42 (मालिक): "दोबारा लिखो" = अपने-आप: गलत भाग (एक-एक करके) सच में सुधारो → वह पूरा भाग दोबारा जाँचो
+     * (कहीं logic न टूटे, अचानक कुछ नया न आए) → ठीक हुई गलती पर ✓. कम से कम 5 बार / जितने भाग. पूरी कहानी वाले बटन पर
+     * सब ✓ होने के बाद आख़िर में पूरी कहानी एक बार और जाँचो.
+     */
+    private suspend fun fixLoop(ai: StoryAi, which: Int) {
+        val s = StorySession
+        var list = items[which] ?: return
+        val limit = StoryRecheck.fixRounds(s.parts.size)
+        var round = 0; var finals = 0; var measured = emptyList<String>()
+        after.remove(which)
+        while (true) {
+            val total = s.parts.size
+            if (StoryRecheck.open(list).isEmpty()) {
+                if (which >= 0 || finals >= 2) break
+                finals++
+                phase = "सब ✓ — आख़िर में पूरी कहानी एक बार और जाँच रहा हूँ…"; listener?.invoke()
+                val (r, found, m) = audit(ai, -1, list.map { "पूरी कहानी: " + it.text }.take(20))
+                measured = m
+                list = StoryRecheck.merge(list, StoryRecheck.items(r.problems, found), r.previous, null)
+                publish(which, list, measured)
+                if (StoryRecheck.open(list).isEmpty() || round >= limit) break
+                continue
+            }
+            if (round >= limit) break
+            round++
+            val k = if (which >= 0) which + 1 else StoryRecheck.nextPart(list, total)
+            if (k !in 1..total) break
+            val mine = StoryRecheck.forPart(list, k, total)
+            phase = "भाग $k सुधार रहा हूँ (बार $round/$limit, ✗ ${mine.size})…"; listener?.invoke()
+            val changed = rewritePart(ai, which, k, mine.map { it.text })
+            // उस भाग की पूरी जाँच (सिर्फ़ बदली जगह नहीं) - पिछली बातें साथ, ताकि AI बताए कौन-सी ठीक हुई
+            phase = "भाग $k पूरा दोबारा जाँच रहा हूँ (बार $round/$limit)…"; listener?.invoke()
+            val onlyWhole = mine.all { it.part !in 1..total }
+            if (onlyWhole) {
+                val (r, found, m) = audit(ai, -1, mine.map { "पूरी कहानी: " + it.text })
+                measured = m
+                list = StoryRecheck.merge(list, StoryRecheck.items(r.problems, found), r.previous, null)
+            } else {
+                val (r, found, m) = audit(ai, k - 1, mine.map { "भाग $k: " + it.text })
+                measured = m
+                val sc = if (mine.any { it.part == 0 }) setOf(k, 0) else setOf(k)
+                list = StoryRecheck.merge(list, StoryRecheck.items(r.problems, found), r.previous, sc)
+            }
+            if (!changed) DKLog.d("Story सुधार: भाग $k इस बार पक्का नहीं हुआ (बार $round)")
+            publish(which, list, measured)
+        }
+        val left = StoryRecheck.open(list).size
+        after[which] = if (left == 0) "✓ $round बार में सब ठीक हो गया" + (if (finals > 0) " (आख़िर में पूरी कहानी भी जाँची)" else "")
+            else "$round बार सुधारा — ✗ $left बाकी. \"${StoryRecheck.REWRITE}\" फिर दबाएँ या हाथ से बदलें."
+        publish(which, list, measured)
+    }
+
+    /** भाग [k] को इन गलतियों के साथ दोबारा (जाँच का सुधरा भाग पहले, फिर AI 2 बार तक). true = बदला */
+    private suspend fun rewritePart(ai: StoryAi, which: Int, k: Int, problems: List<String>): Boolean {
+        val s = StorySession
+        val parts = s.parts.toList()
+        if (k !in 1..parts.size) return false
+        val opts = s.opts; val bible = s.bible
+        val min = StoryVeteran.minWords(opts, s.minutes)
+        var t = fixes[which]?.get(k)?.takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
+        fixes[which] = fixes[which].orEmpty() - k
+        var tries = 0
+        while (t == null && tries < 2) {
+            tries++
+            val list = problems.ifEmpty { listOf("कमज़ोर हिस्सा मज़बूत करो") }
+            val raw = withContext(Dispatchers.IO) { ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryRecheck.rewriteRequest(opts, bible, parts, k, list, min))).text }
+            t = clean(opts, raw, k, parts.size).takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
+        }
+        val changed = t != null && s.parts.size == parts.size && s.parts[k - 1] != t
+        if (changed) s.parts[k - 1] = t!!
+        s.unifySpelling()
+        return changed
     }
 
     /** AI का लिखा भाग → कहानी के ढाँचे में (शीर्षक/परिचय हटाओ, polish, Moral नियम) */
@@ -455,32 +540,6 @@ object StoryAuditSession {
         if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
         x = opts.polish(x)
         return if (k < total || !opts.moralLine) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x)) else x
-    }
-
-    /** सिर्फ़ गलत भाग दोबारा (जाँच ने सुधरा भाग दिया हो तो पहले वही), बाकी कहानी वैसी ही */
-    private suspend fun fixParts(ai: StoryAi, which: Int): Int {
-        val s = StorySession
-        val (probs, found) = last[which] ?: return 0
-        var changed = 0
-        val opts = s.opts; val bible = s.bible
-        val min = StoryVeteran.minWords(opts, s.minutes)
-        val ready = fixes.remove(which).orEmpty()
-        for (k in StoryRecheck.targets(which, s.parts.size, probs, found)) {
-            val parts = s.parts.toList()
-            if (k !in 1..parts.size) continue
-            var t = ready[k]?.takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
-            // AI का लिखा भाग पास न हुआ (छोटा/टूटा) = एक बार और कोशिश, ताकि "दोबारा लिखो" सच में कुछ बदले
-            var tries = 0
-            while (t == null && tries < 2) {
-                tries++
-                val list = StoryRecheck.problemsFor(k, probs, found).ifEmpty { listOf("कमज़ोर हिस्सा मज़बूत करो") }
-                val raw = withContext(Dispatchers.IO) { ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryRecheck.rewriteRequest(opts, bible, parts, k, list, min))).text }
-                t = clean(opts, raw, k, parts.size).takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
-            }
-            if (t != null && s.parts.size == parts.size && s.parts[k - 1] != t) { s.parts[k - 1] = t; changed++ }
-        }
-        s.unifySpelling()
-        return changed
     }
 
     /** पुराना "सुधार लगाओ" (अब "दोबारा लिखो" इसी रास्ते) - जाँच के सुधरे भाग कहानी में */

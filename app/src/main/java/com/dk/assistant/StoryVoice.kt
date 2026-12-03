@@ -54,6 +54,8 @@ object StoryVoice {
         append("- No headings, no markdown, no notes.")
         // 2 दिसंबर 2026: नई पटकथा - "नरेशन:" लेबल = Narrator (लेबल बोला न जाए); "(दूर रेल की सीटी)" जैसी अकेली लाइन = आवाज़-संकेत, बोली नहीं जाती
         append("\n- Lines starting with \"नरेशन:\" are narration - give them to Narrator without the label. A line that is only a bracketed sound cue like (दूर रेल की सीटी) is NOT spoken - skip it. The heading line \"Moral:\" at the end is spoken by Narrator as \"कहानी की सीख\", and the moral lines after it are also Narrator.")
+        // 3 दिसंबर 2026, 3:42 (मालिक: बच्चे के लिए बच्चे वाली आवाज़) - उम्र भी, ताकि सबसे सही आवाज़ चुनी जाए ([StoryCast])
+        append(StoryCast.AGE_RULE)
         if (known.isNotEmpty()) append("\nCharacters already in this story (keep the same names and genders): " + known.entries.joinToString(", ") { "${it.key} (${if (it.value) "female" else "male"})" })
     }
 
@@ -92,7 +94,8 @@ object StoryVoice {
         }
         val keys = DkaiCastTts.keys(c)
         if (keys.isEmpty()) throw IllegalStateException("आवाज़ के लिए Gemini की key चाहिए (सेटिंग्स → DK लाइव)")
-        val cast = DkaiKit.studioCast(lines, DkaiKit.ALL_VOICES, keep)
+        // 3 दिसंबर 2026, 3:42 (मालिक): लिंग + उम्र + स्वभाव से हर किरदार की सबसे सही Gemini आवाज़ (पहले: सिर्फ़ लिंग से अगली)
+        val cast = StoryCast.cast(StoryCast.who(lines, StorySession.bible), keep)
         for ((n, v) in cast) { keep[n] = v; genders[n] = v.female }
         val f = withContext(Dispatchers.IO) {
             val (pcm, rate) = DkaiCastTts.render(keys, lines, cast, DkaiKit.studioStyle("Story", DkaiKit.LANGS[0]), step)

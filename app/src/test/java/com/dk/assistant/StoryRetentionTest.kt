@@ -55,11 +55,12 @@ class StoryRetentionTest {
     }
 
     @Test fun rewriteThenCheckAgainLoop() {
-        assertTrue(StoryRecheck.afterRewrite(1, 1).contains(StoryRecheck.CHECK))
-        assertTrue(StoryRecheck.afterRewrite(2, 0).contains(StoryRecheck.REWRITE))
+        // 3 दिसंबर 2026, 3:42 (मालिक): अब "दोबारा लिखो" एक बार दबाया = अपने-आप लिखो → पूरा भाग जाँचो → ✓ (कम से कम 5 बार / जितने भाग)
+        assertEquals(5, StoryRecheck.fixRounds(3)); assertEquals(7, StoryRecheck.fixRounds(7))
         val dir = listOf("src/main/java/com/dk/assistant", "app/src/main/java/com/dk/assistant").map { File(it) }.first { it.exists() }
         val audit = File(dir, "StoryAudit.kt").readText()
-        assertTrue(audit.contains("StoryRecheck.afterRewrite(round, changed)"))
+        assertTrue(audit.contains("StoryRecheck.fixRounds(s.parts.size)"))
+        assertTrue(audit.contains("val busy get() = running != null"))
         assertFalse(audit.contains("while (round < StoryRecheck.MAX_ROUNDS)"))
         assertTrue(File(dir, "StoryWriterActivity.kt").readText().contains("a.note(which)"))
     }

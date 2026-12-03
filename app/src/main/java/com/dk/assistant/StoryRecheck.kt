@@ -113,7 +113,7 @@ object StoryDialect {
 
 /** "दोबारा जाँचो" बटन: हरा/लाल, किस भाग को दोबारा लिखना है */
 object StoryRecheck {
-    /** पुराना अपने-आप वाला चक्कर (अब हर बार हाथ से: लिखो → जाँचो); लिखते वक़्त की जाँच के राउंड */
+    /** लिखते वक़्त की जाँच के राउंड */
     const val MAX_ROUNDS = 3
     const val GREEN = 0xFF2E7D32.toInt()
     const val RED = 0xFFC62828.toInt()
@@ -121,10 +121,77 @@ object StoryRecheck {
     const val WHOLE = "पूरी कहानी दोबारा जाँचो"
     const val REWRITE = "दोबारा लिखो"
 
-    /** दोबारा लिखने के बाद का नोट - बटन फिर "दोबारा जाँचो" (बदला = रंग हटा), कुछ नहीं बदला = लाल ही ("दोबारा लिखो" फिर दबाएँ) */
-    fun afterRewrite(round: Int, changed: Int): String =
-        if (changed > 0) "✓ दोबारा लिखा (बार $round, $changed भाग बदले) — अब \"$CHECK\" दबाकर फिर जाँचें; गलती मिले तो फिर \"$REWRITE\"."
-        else "इस बार (बार $round) नया हिस्सा पक्का नहीं हुआ — फिर से \"$REWRITE\" दबाएँ."
+    /** 3 दिसंबर 2026, 3:42 (मालिक): "दोबारा लिखो" एक बार दबाया = अपने-आप लिखो → पूरा भाग जाँचो → ✓, कम से कम इतने बार (या जितने भाग) */
+    const val FIX_ROUNDS_MIN = 5
+    fun fixRounds(parts: Int): Int = maxOf(FIX_ROUNDS_MIN, parts)
+
+    /** एक गलती की लाइन (✗ बाकी / ✓ ठीक). [part] 0 = पूरी कहानी, [code] = code का नाप (AI नहीं) */
+    data class Item(val part: Int, val text: String, val fixed: Boolean = false, val code: Boolean = false) {
+        fun line() = (if (fixed) "✓ " else "✗ ") + (if (part > 0) "भाग $part" else "पूरी कहानी") + ": " + text
+    }
+
+    /** पहली जाँच की सूची: AI की हर गलती (कहाँ + क्या टूटा/क्या कमी) + code की हर असली गलती */
+    fun items(problems: List<StoryAudit.Problem>, findings: List<Finding>): List<Item> {
+        val a = problems.map { Item(it.part, (if (it.where.isNotBlank()) "(${it.where.take(40)}) " else "") + it.what.take(160) + (if (it.why.isNotBlank()) " — क्यों: " + it.why.take(100) else "")) }
+        val b = findings.filter { it.bad }.map { Item(it.part, it.text.take(160), code = true) }
+        val out = ArrayList<Item>()
+        (a + b).forEach { x -> if (out.none { same(it, x) }) out.add(x) }
+        return out
+    }
+
+    /** मिलान के लिए: अंक/चिह्न हटे, शुरू के 24 अक्षर (AI थोड़ा अलग लिखे तब भी वही गलती) */
+    private fun norm(t: String) = t.replace(Regex("\\(.*?\\)|[0-9०-९]+|[^\\p{L}\\p{M}]+"), "").lowercase().take(24)
+    fun similar(a: String, b: String): Boolean { val x = norm(a); val y = norm(b); return x.length >= 4 && y.length >= 4 && (x.startsWith(y.take(12)) || y.startsWith(x.take(12))) }
+    private fun same(a: Item, b: Item) = a.part == b.part && a.code == b.code && similar(a.text, b.text)
+
+    /**
+     * दोबारा लिखने + दोबारा जाँचने के बाद सूची: जो ठीक हुआ उस पर उसी जगह ✓, नई गलती नीचे ✗.
+     * [scope] = जाँचे गए भाग (null = पूरी कहानी जाँची), [previous] = AI का फ़ैसला (पुरानी बात, ठीक हुई?).
+     */
+    fun merge(old: List<Item>, fresh: List<Item>, previous: List<Pair<String, Boolean>>, scope: Set<Int>?): List<Item> {
+        val out = old.map { o ->
+            if (o.fixed || (scope != null && o.part !in scope)) o
+            else if (o.code) {
+                // code वाली पूरी-कहानी की गलती भाग की जाँच से नहीं नपती
+                if (scope != null && o.part == 0) o else o.copy(fixed = fresh.none { same(it, o) })
+            } else {
+                val verdict = previous.firstOrNull { similar(it.first.substringAfter(": "), o.text) || similar(it.first, o.text) }?.second
+                o.copy(fixed = verdict ?: if (scope != null && o.part == 0) false else fresh.none { same(it, o) })
+            }
+        }.toMutableList()
+        fresh.forEach { f -> if (out.none { !it.fixed && same(it, f) }) out.add(f) }
+        return out
+    }
+
+    fun open(items: List<Item>) = items.filter { !it.fixed }
+    fun lightOf(items: List<Item>): Light = if (items.any { !it.fixed }) Light.RED else Light.GREEN
+
+    /** अगला भाग (1..): पहले वह भाग जिसमें ✗ बचा हो; सिर्फ़ पूरी-कहानी वाली गलती बची = आख़िरी भाग. 0 = कुछ नहीं बचा */
+    fun nextPart(items: List<Item>, total: Int): Int {
+        val o = open(items)
+        return o.map { it.part }.filter { it in 1..total }.minOrNull() ?: if (o.isNotEmpty() && total > 0) total else 0
+    }
+
+    /** भाग [k] को सुधारने के लिए बातें (उसकी अपनी + पूरी कहानी वाली, अगर और भाग में कुछ नहीं बचा) */
+    fun forPart(items: List<Item>, k: Int, total: Int): List<Item> {
+        val o = open(items)
+        val own = o.filter { it.part == k }
+        val whole = o.filter { it.part == 0 || it.part !in 1..total }
+        return if (own.isNotEmpty() && o.any { it.part in 1..total && it.part != k }) own else own + whole
+    }
+
+    /** स्क्रीन पर पूरी सूची: ऊपर गिनती, फिर हर लाइन ✗/✓ */
+    fun board(items: List<Item>): String {
+        val ok = items.count { it.fixed }; val left = items.size - ok
+        return (if (items.isEmpty()) StoryAudit.NONE else "✓ ठीक: $ok · ✗ बाकी: $left") + "\n\n" + items.joinToString("\n") { it.line() }
+    }
+
+    /** बटन के नीचे का छोटा सार (बाकी ✗ पहले) */
+    fun brief(items: List<Item>, max: Int = 5): String {
+        val o = open(items)
+        val head = "✓ ${items.size - o.size} ठीक · ✗ ${o.size} बाकी"
+        return head + "\n" + o.take(max).joinToString("\n") { it.line().take(110) } + if (o.size > max) "\n…और ${o.size - max}" else ""
+    }
 
     enum class Light { NONE, GREEN, RED }
 
@@ -164,6 +231,8 @@ object StoryRecheck {
         val have = StoryPlan.wordCount(parts[k - 1])
         append("The recheck found these problems. Rewrite ONLY part $k of ${parts.size} and fix EVERY one of them:\n")
         problems.forEach { append("- ").append(it).append('\n') }
+        // 3 दिसंबर 2026, 3:42 (मालिक: "सच में ठीक करे, सिर्फ़ इधर-उधर न करे")
+        append("Really FIX each problem at its place (change what is broken, add what is missing) - do not just reorder or reword the same sentences. Never bring in a new character, object, power or event that the earlier parts never set up. ")
         append("Keep everything that is already right: same events, names, facts and timeline; start and end at the same points so it joins the parts before and after. ")
         append("Length: at least $have words (never above ${StoryVeteran.MAX_PART}); the whole story must stay at least $min words. ")
         append("Same format (नरेशन: lines, \"नाम (संकेत): लाइन\" dialogue). One spelling for every word, only Devanagari letters in a Hindi story. ")

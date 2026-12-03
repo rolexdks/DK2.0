@@ -773,7 +773,9 @@ class StoryWriterActivity : AppCompatActivity() {
         lateinit var make: Button
         val play = pill("▶ चलाएँ") { b -> togglePlay(i, b as Button) }
         val share = pill("शेयर") { shareVoice(i) }
-        fun showReady(ready: Boolean) { play.visibility = if (ready) View.VISIBLE else View.GONE; share.visibility = play.visibility; make.text = if (ready) "आवाज़ फिर से बनाएँ" else "इस भाग की आवाज़ बनाएँ" }
+        // 3 दिसंबर 2026, 3:42 (मालिक: "आवाज़ सेव करने का भी ऑप्शन") - फ़ोन के Download/DK में
+        val save = pill("सेव") { saveVoice(i) }
+        fun showReady(ready: Boolean) { play.visibility = if (ready) View.VISIBLE else View.GONE; share.visibility = play.visibility; save.visibility = play.visibility; make.text = if (ready) "आवाज़ फिर से बनाएँ" else "इस भाग की आवाज़ बनाएँ" }
         // 2 दिसंबर 2026 (मालिक: "आवाज़ बनाते समय टॉगल - Gemini से या ऑफ़लाइन TTS से"): चुनाव सब भागों के लिए याद रहता है
         val engineRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         engineRow.addView(TextView(this).apply { setText("आवाज़ किससे:"); textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()) },
@@ -793,7 +795,8 @@ class StoryWriterActivity : AppCompatActivity() {
                     val lines = StoryVoice.script(this@StoryWriterActivity, text)
                     val (_, cast) = StoryVoice.render(this@StoryWriterActivity, i, lines, tts()) { a, n -> runOnUiThread { make.text = "आवाज़ $a / $n बन रही है…" } }
                     val tones = lines.groupBy { it.speaker }.mapValues { (_, ls) -> ls.map { it.tone }.firstOrNull { it.isNotBlank() }.orEmpty() }
-                    info.text = "किरदार (${cast.size}):\n" + cast.entries.joinToString("\n") { (n, v) -> "• " + com.dk.assistant.dkai.DkaiKit.castLine(n, v, tones[n].orEmpty()) }
+                    val who = StoryCast.who(lines, StorySession.bible)
+                    info.text = "किरदार (${cast.size}):\n" + cast.entries.joinToString("\n") { (n, v) -> "• " + com.dk.assistant.dkai.DkaiKit.castLine(n, v, tones[n].orEmpty()) + (who[n]?.takeIf { n != StoryCast.NARRATOR_NAME }?.let { " · " + StoryCast.label(it.age) } ?: "") }
                     info.visibility = View.VISIBLE
                     showReady(true)
                     toast("भाग ${i + 1} की आवाज़ तैयार")
@@ -807,6 +810,7 @@ class StoryWriterActivity : AppCompatActivity() {
         row.addView(make, LinearLayout.LayoutParams(-2, (38 * dp).toInt()))
         row.addView(play, LinearLayout.LayoutParams(-2, (38 * dp).toInt()).apply { leftMargin = (8 * dp).toInt() })
         row.addView(share, LinearLayout.LayoutParams(-2, (38 * dp).toInt()).apply { leftMargin = (8 * dp).toInt() })
+        row.addView(save, LinearLayout.LayoutParams(-2, (38 * dp).toInt()).apply { leftMargin = (8 * dp).toInt() })
         showReady(StoryVoice.file(this, i) != null)
         col.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }); col.addView(info)
         return col
@@ -833,6 +837,22 @@ class StoryWriterActivity : AppCompatActivity() {
             }
             playingPart = i; playBtnNow = b; b.text = "❚❚ रोकें"
         } catch (e: Exception) { toast("चल नहीं पाया: ${e.message?.take(80)}") }
+    }
+
+    /** भाग की आवाज़ फ़ोन में सेव (Download/DK, m4a) */
+    private fun saveVoice(i: Int) {
+        val f = StoryVoice.file(this, i) ?: run { toast("पहले आवाज़ बनाएँ"); return }
+        toast("आवाज़ सेव हो रही है…")
+        lifecycleScope.launch {
+            try {
+                val where = withContext(Dispatchers.IO) {
+                    val out = com.dk.assistant.dkai.DkaiCastTts.shareable(f, java.io.File(StoryVoice.dir(this@StoryWriterActivity), "share"))
+                    val name = StoryCast.fileName(StorySession.title, i, out.extension)
+                    LiveSave.toDownloads(this@StoryWriterActivity, name, if (out.extension == "m4a") "audio/mp4" else "audio/wav", out.readBytes())
+                }
+                toast("सेव हो गई: $where")
+            } catch (e: Exception) { toast("सेव नहीं हुई: ${e.message?.take(80)}") }
+        }
     }
 
     private fun shareVoice(i: Int) {
