@@ -279,7 +279,7 @@ object DkPersona {
         "- Keep adapting as the mood changes; don't announce \"you sound sad\" - just respond like a person who noticed.\n"
 
     /** इंसान जैसी बोली - साँस, ठहराव, उतार-चढ़ाव (Live की सीधी आवाज़ / Gemini TTS इसे बोलते हैं) */
-    const val HUMAN_RULES = "SOUND HUMAN: natural phone-call rhythm; " +   // 3 दिसंबर 2026: साँस / सवाल पर उठती आवाज़ = VOICE TAGS + मालिक के नियमों में
+    const val HUMAN_RULES = "SOUND HUMAN: natural rhythm like a phone call, a soft breath before a longer sentence, rising tone on questions; " +
         "never read out symbols, tags or stage directions (\"pause\", \"breath\").\n"
 
     /** Gemini TTS के अंदाज़ में स्वभाव का छोटा निर्देश (JARVIS में नहीं - वहाँ सीधे JARVIS की आवाज़) */
