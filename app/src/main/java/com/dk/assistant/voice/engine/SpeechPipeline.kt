@@ -204,7 +204,10 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
         // 30 नवंबर 2026 (मालिक): [laugh]/[breath] सिर्फ़ Supertonic के लिए - दूसरी आवाज़ में टैग हटता है, [laugh] = हँसी वाला अंदाज़
         val st3 = e.id == St3VoiceEngine.ID
         val laugh = !st3 && text1.contains("[laugh]")
-        val text = if (st3) text1 else ExprTags.strip(text1).ifBlank { return }
+        // 3 दिसंबर 2026 (मालिक): Gemini TTS में ठहराव/साँस/हँसी/आह के टैग रहते हैं (GeminiTtsEngine उन्हें असली आवाज़ में बदलता है)
+        val gem = e.id == VoiceEngines.GEMINI_TTS
+        if (gem && !ExprTags.hasWords(text1)) return
+        val text = if (st3 || gem) text1 else ExprTags.strip(text1).ifBlank { return }
         if (handed) return
         val s = Seg(text, gen, System.currentTimeMillis(), segAt)
         s.delivery = voiceTrack.next(text).let { if (laugh && it == VoiceFeel.Delivery.NORMAL) VoiceFeel.Delivery.LAUGH else it }

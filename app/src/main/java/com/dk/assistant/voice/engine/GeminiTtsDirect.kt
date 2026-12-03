@@ -42,9 +42,10 @@ object GeminiTtsDirect {
 
     /** Worker के buildBody जैसा ही */
     fun body(model: String, text: String, voice: String, style: String): String {
-        val t = text.trim().take(MAX_TEXT)
-        val s = style.trim().take(MAX_STYLE)
         val v38 = model.startsWith("gemini-3.8")
+        // 3 दिसंबर 2026 (मालिक): ठहराव/साँस/हँसी/आह के टैग इस मॉडल की भाषा में (3.8 = < >, पुराने = [ ]) - बोले नहीं जाते, असली आवाज़ बनते हैं
+        val t = ExprTags.forTts(text.trim(), v38).take(MAX_TEXT)
+        val s = style.trim().take(MAX_STYLE)
         val o = JSONObject().put("model", model)
         if (v38 && s.isNotEmpty()) {
             val part = JSONObject().put("type", "text").put("text", t)

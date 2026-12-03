@@ -868,9 +868,17 @@ class BrainManager(private val ctx: Context) {
 
     /** 30 नवंबर 2026 (मालिक): DK की आवाज़ के नियम. Supertonic = पूरा ([laugh]/[breath]), दूसरी आवाज़ = छोटा, JARVIS/FRIDAY/VENOM = कुछ नहीं (उनके अपने नियम).
      *  हर prompt बनते समय JarvisMode.refresh = चैट का temperature (AiClients -> VoiceTune.temperature()) भी अभी के मोड से */
-    private fun exprTagsBlock(): String = com.dk.assistant.voice.engine.ExprTags.prompt(
-        JarvisMode.refresh(ctx) || AssistantPersona.active(ctx) != null,
-        try { com.dk.assistant.voice.engine.VoiceEngines.activeId(ctx) == com.dk.assistant.voice.engine.St3VoiceEngine.ID } catch (e: Exception) { false })
+    private fun exprTagsBlock(): String {
+        // 3 दिसंबर 2026 (मालिक): Gemini TTS = ठहराव/साँस/हँसी/आह के टैग, Gemini Live सीधी आवाज़ = वही असली आवाज़ से
+        val id = try { com.dk.assistant.voice.engine.VoiceEngines.activeId(ctx) } catch (e: Exception) { null }
+        return com.dk.assistant.voice.engine.ExprTags.prompt(
+            JarvisMode.refresh(ctx) || AssistantPersona.active(ctx) != null,
+            id == com.dk.assistant.voice.engine.St3VoiceEngine.ID,
+            gemini = id == com.dk.assistant.voice.engine.VoiceEngines.GEMINI_TTS,
+            live = id == com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE, lite = liteTags)
+    }
+    /** छोटे Live निर्देश बनते समय true - आवाज़ के टैग का छोटा रूप (29,000 की सीमा) */
+    @Volatile private var liteTags = false
 
     /** Baatcheet ke liye chhota prompt = tez jawab. */
     private fun buildChatPrompt(): String {
@@ -1135,7 +1143,8 @@ class BrainManager(private val ctx: Context) {
     fun liveLitePrompt(): String {
         val name = Prefs.assistantName(ctx); val user = Prefs.userName(ctx); val persona = Prefs.personality(ctx)
         val f = dkFemale()
-        return buildString {
+        liteTags = true
+        try { return buildString {
             append("You are $name, a smart, warm voice assistant on the user's Android phone, talking like a real person in a live voice call.")
             if (user.isNotBlank()) append(" The user's name is $user.")
             append(personaLine(persona))
@@ -1156,7 +1165,7 @@ class BrainManager(private val ctx: Context) {
             append(awarenessBlock())
             append(NameRule.placementShort(Prefs.userName(ctx)))   // छोटे निर्देश: छोटा नियम, TAIL सबसे आख़िर में ही
             append(LivePromptLite.TAIL)
-        }
+        } } finally { liteTags = false }
     }
 
     /** 21 नवंबर 2026 (मालिक): अवेयरनेस मोड का Live नियम - परिवार के सीखे नाम के साथ. बंद = "" */
