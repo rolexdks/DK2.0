@@ -86,6 +86,9 @@ data class StoryOptions(
         else -> list.firstOrNull { it.id == id }?.let { "${it.prompt} (${it.label})" } ?: ""
     }
 
+    /** कहानी कितने मिनट की (शब्द चुने = 150 शब्द/मिनट से, EPIC = 25) */
+    fun storyMinutes(): Int = if (length == StoryOpt.EPIC) 25 else targetWords()?.let { (it + StoryPlan.SPEAK_WPM / 2) / StoryPlan.SPEAK_WPM }?.coerceAtLeast(1) ?: minutes
+
     fun lengthText(): String = when (length) {
         StoryOpt.CUSTOM -> custom(lengthCustom) + (targetWords()?.let { " (about $it words in total)" } ?: " (about $minutes minutes, about ${StoryPlan.words(minutes)} words)")
         StoryOpt.EPIC -> "EPIC - about 20-30 minutes of story, written in many short parts that all continue one single story"
@@ -119,6 +122,8 @@ data class StoryOptions(
         append("\n- LANGUAGE: ").append(StoryOpt.languageRule(language, languageCustom))
         if (endingText().isNotBlank()) append("\n- ENDING SETUP: the story must be built toward this ending from the very first part - plant the setup, clues and emotions early, so the ending feels earned. No sudden, unexplained ending.")
         if (twist == StoryOpt.TWIST_NONE) append("\n- NO TWIST: a straight, honest story - no surprise reveal, no last-minute turn.")
+        // 3 दिसंबर 2026, 4:23 (मालिक): ट्विस्ट AUTOMATIC = अवधि के हिसाब से सवाल/ट्विस्ट की गिनती
+        if (twist.isBlank()) append(StoryDkWriter.amountRule(storyMinutes()))
         append("\n- MORAL LINE: ").append(if (moralLine) "ON - after the story ends, write the line \"Moral:\" and the lesson under it (only once, at the very end)."
             else "OFF - NO \"Moral:\" heading and no lesson written separately anywhere; the lesson must come out of a scene or a dialogue by itself (this overrides every earlier rule that asks for a Moral: block).")
         append("\n- HOOK AT START: ").append(if (hook) "ON - the very first dialogue line must grab attention (a question, a shock, a strong emotion)." else "OFF - begin calmly and naturally, no special hook line.")
@@ -244,6 +249,8 @@ data class StoryOptions(
         if (first != null && (StoryCraft.isNarration(first) || StoryCraft.names(first).isEmpty()) && n > 1) out.add(StoryCheck.Issue(false, "this part did not start with a dialogue line"))
         // 3 दिसंबर 2026, 2:37 (मालिक के नियम 7-11): दमदार हुक, उपदेश नहीं, दोहराव नहीं - हर भाषा में
         out.addAll(StoryRetention.issues(text, n, hook))
+        // 3 दिसंबर 2026, 4:23 (मालिक का DK Story Writer spec): कैमरा/एडिटिंग निर्देश नहीं
+        out.addAll(StoryDkWriter.issues(text))
         return out
     }
 
