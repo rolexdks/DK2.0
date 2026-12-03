@@ -24,7 +24,8 @@ class StoryThumbTest {
         assertTrue(StoryThumb.request("x", "", parts, false).contains("कोई रेफरेंस फ़ोटो नहीं"))
         val long = List(40) { "रामू: " + "अ".repeat(500) }
         assertTrue(StoryThumb.story(long).length <= StoryThumb.STORY_MAX + 10)
-        listOf(StoryThumb.START, StoryThumb.END, "--ar 16:9", "Never copy logos", "Negative prompt").forEach { assertTrue(it, StoryThumb.SYSTEM.contains(it)) }
+        // 3 दिसंबर 2026: मालिक ने फ़ॉर्मेट बदला - अब सिर्फ़ हिंदी टेक्स्ट + साँचे वाला प्रॉम्प्ट ("16:9" साँचे में; अलग Negative prompt / --ar नहीं)
+        listOf(StoryThumb.START, StoryThumb.END, "16:9", "Never copy logos", StoryThumb.TEXT_HEAD, StoryThumb.PROMPT_HEAD).forEach { assertTrue(it, StoryThumb.SYSTEM.contains(it)) }
     }
 
     @Test fun directorAlsoGivesThumbnailPromptAndReadsCast() {

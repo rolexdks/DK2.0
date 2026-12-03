@@ -47,8 +47,27 @@ object StoryDirector {
     private val K8 = Regex("""(?i)(,\s*)?\b8\s?k\b(\s*,\s*)?""")
 
     /** "realistic / photorealistic / live-action / 8k" -> 3D कार्टून (पूरे प्लान में एक स्टाइल) */
-    fun styleFix(text: String): String = text.replace(REAL_EN, "3D animated cartoon").replace(REAL_HI, "3D कार्टून")
-        .replace(K8) { m -> if (m.groupValues[1].isNotEmpty() && m.groupValues[2].isNotEmpty()) ", " else "" }
+    fun styleFix(text: String): String = text.lines().joinToString("\n") { l ->
+        // 3 दिसंबर 2026: थंबनेल का साँचा (2D semi-realistic storybook) मालिक का पक्का - उसे नहीं छूना
+        if (l.contains(StoryThumb.STYLE)) l
+        else l.replace(REAL_EN, "3D animated cartoon").replace(REAL_HI, "3D कार्टून")
+            .replace(K8) { m -> if (m.groupValues[1].isNotEmpty() && m.groupValues[2].isNotEmpty()) ", " else "" }
+    }
+
+    const val THUMB_HEAD = "थंबनेल AI प्रॉम्प्ट (English):"
+
+    /** 3 दिसंबर 2026: "थंबनेल AI प्रॉम्प्ट (English):" के बाद वाला प्रॉम्प्ट मालिक के साँचे की शुरुआत/आख़िरी लाइन के साथ पक्का */
+    fun thumbFix(text: String): String {
+        val ls = text.lines().toMutableList()
+        val i = ls.indexOfFirst { it.contains(THUMB_HEAD) }
+        if (i < 0) return text
+        val after = ls[i].substringAfter(THUMB_HEAD).trim()
+        if (after.length > 40) { ls[i] = ls[i].substringBefore(THUMB_HEAD) + THUMB_HEAD + " " + StoryThumb.ensure(after); return ls.joinToString("\n") }
+        val j = (i + 1 until ls.size).firstOrNull { ls[it].isNotBlank() } ?: return text
+        val pad = ls[j].takeWhile { it == ' ' }
+        if (ls[j].trim().length > 40) ls[j] = pad + StoryThumb.ensure(ls[j].trim())
+        return ls.joinToString("\n")
+    }
 
     /** खोज-शब्द साफ़: बैकटिक (`), उद्धरण, %60, आगे-पीछे के चिह्न हटें */
     fun cleanQuery(s: String): String = s.replace("`", " ").replace(Regex("(?i)%60"), " ").replace(Regex("\\s+"), " ")
@@ -92,7 +111,7 @@ object StoryDirector {
     private val TAG = Regex("""^(\s*[-•*]?\s*)(?:🔎\s*)?खोज\s*[-–]\s*(MUSIC|SFX|BG|VIDEO|CHAR)\s*[:：]\s*(.+)$""", RegexOption.IGNORE_CASE)
 
     /** AI की "खोज-MUSIC: ..." लाइनों के नीचे असली लिंक जोड़ो; बाकी टेक्स्ट वैसा ही */
-    fun enrich(raw: String): String = styleFix(clean(raw)).lines().joinToString("\n") { line ->
+    fun enrich(raw: String): String = styleFix(thumbFix(clean(raw))).lines().joinToString("\n") { line ->
         val m = TAG.find(line) ?: return@joinToString line
         val (pad, k, query) = m.destructured
         val kind = Kind.valueOf(k.uppercase())
@@ -137,7 +156,7 @@ Rules:
   The app turns these lines into real download links - so do NOT write any URLs yourself.
 - No markdown tables. Use short headings, bullets and line breaks so it reads well on a phone.
 - Content suitable for ages 13+.
-- ONE STYLE FOR THE WHOLE PLAN (owner, 3 December 2026): the video is "3D कार्टून एनिमेशन (Pixar जैसा, 3D animated cartoon)". Never write "realistic", "photorealistic", "live-action", "8k" or any real-photo style anywhere. Every character, background and thumbnail image prompt contains exactly this style line: "$STYLE".
+- ONE STYLE FOR THE WHOLE PLAN (owner, 3 December 2026): the video is "3D कार्टून एनिमेशन (Pixar जैसा, 3D animated cartoon)". Never write "realistic", "photorealistic", "live-action", "8k" or any real-photo style anywhere. Every character and background image prompt contains exactly this style line: "$STYLE". Only the thumbnail prompt uses its own fixed template (section 8, "${StoryThumb.STYLE}").
 - TIME ON SCREEN: at the start of every scene suggest an on-screen time title in Hindi ("एक महीने बाद", "तीन महीने बाद", "छह महीने बाद", "अगली सुबह"). If the story's time words are confusing (e.g. someone says "कल" about an event a month old, or day/night order is unclear) add a line "⚠ समय की चेतावनी:" saying exactly where and how to fix it in the video.
 - SEARCH KEYWORDS: plain words only - no backticks (`), no quotes, no symbols. Music searches are 2-4 simple words (e.g. "dark cinematic tension", "emotional piano"), never long or very specific. Background and footage searches always add "3D render" or "cartoon illustration" so stock images match the 3D cartoon characters (e.g. खोज-BG: dark old house night 3D render).
 
@@ -160,10 +179,14 @@ Output in this order:
 6. 🖼 बैकग्राउंड की पूरी सूची - every location once, with scene numbers, each with its "बैकग्राउंड AI prompt:" (3D cartoon, no people) and a खोज-BG line with "3D render" or "cartoon illustration".
 7. ✨ इफेक्ट और ट्रांज़िशन - a short summary list of which effects/transitions are used where, and editing tips (CapCut / Kinemaster / Premiere / any editor) like keeping music 15-25% under voice, adding silence before a twist, subtitles style.
 8. 📌 थंबनेल + शुरुआत - one thumbnail idea (scene, expression) and how the first 5 seconds should hook the viewer.
-   THUMBNAIL RULES: never reveal the ending or the big secret (no smiling / alive person whose fate is the twist, no text like "पापा ज़िंदा हैं?"); show the tension of the story instead (e.g. an open safe, brothers looking at each other with doubt, a scared younger brother). 3D cartoon style: big emotional faces, deep rich colours, clean and glossy, characters big and close to the camera.
-   Right below the thumbnail idea add the line "थंबनेल AI प्रॉम्प्ट (English):" followed by ONE detailed English image prompt for that thumbnail, ready to paste into any AI image tool: the style line, characters (same look as in section 2), expression, pose, background, lighting, deep colour grade, close framing with empty space for text on ONE side only (say one direction, e.g. "empty space on the right" - never two clashing directions), "No text, no letters" (AI tools write Hindi wrongly), "YouTube thumbnail, 16:9, 1280x720, sharp, high contrast", ending with --ar 16:9.
-   Then "थंबनेल पर हिंदी टेक्स्ट (Canva में अलग से डालें):" with 3 short Hindi text options (2-4 words each, none revealing the ending) and the font / colour / outline / position (the same side as the empty space). (For a reference-based thumbnail the app also has the separate "DK थंबनेल डिज़ाइनर".)
-9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
+   THUMBNAIL (owner, 3 December 2026 - replaces the 3D cartoon style ONLY for the thumbnail): use the DK Thumbnail Designer template below, never revealing the ending or the big secret (no smiling / alive person whose fate is the twist, no text like "पापा ज़िंदा हैं?").
+   Right below the thumbnail idea write exactly:
+   "${StoryThumb.TEXT_HEAD}"
+   "${StoryThumb.TOP_LINE} <1-2 Hindi words>"
+   "${StoryThumb.BOTTOM_LINE} <1-2 Hindi hook words>"
+   (this Hindi text is added later in Canva, not in the image), then the line "थंबनेल AI प्रॉम्प्ट (English):" followed by the filled thumbnail template in ONE paragraph - the empty text corner on ONE side only.
+${StoryThumb.TEMPLATE_RULES}
+9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere outside the thumbnail template, the thumbnail prompt is the template with every [ ] filled, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
 """.trim()
 
     /** डायरेक्टर से माँग: पूरी कहानी + कितने सीन */
