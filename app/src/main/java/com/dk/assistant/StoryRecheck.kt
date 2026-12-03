@@ -14,7 +14,7 @@ TEMPLATE = ONLY DURATION AND LENGTH: a chosen template / length pill decides onl
 WRITE LIKE AN EXPERIENCED WRITER telling what he has himself seen and heard - small true details of real people (a habit, a way of standing, what they keep in a pocket), never a machine template.
 IN EVERY STORY: the very FIRST line is a sharp hook. At least one twist the viewer could not guess beforehand (its clue planted earlier). The villain is strong and his own words make the viewer angry; at the end he is punished or exposed in a scene that is SHOWN. Every character has a job in the plot - nobody is there only to cry or to watch. The timeline is clear: morning / evening / night and which day are always clear ("अगली सुबह", "तीसरे दिन शाम"), never confusing. The central object of the story (e.g. रोटी) stands for ONE meaning from start to end - its meaning never changes in the middle. No jumps - whatever happens is shown. The lesson is NEVER written separately (unless the USER SETTINGS turn the "Moral:" line ON) - it comes out of a scene or a dialogue. Narration very little and spread thinly across the story; show the feeling, never name it. Every dialogue a complete, short, natural sentence.
 SPELLING: one spelling for each word through the WHOLE story (if "मज़दूरी", then "मज़दूरी" everywhere - never sometimes "मजदूरी"). Only Devanagari letters in a Hindi story - never an Urdu/Arabic letter (like "د") or any other script's letter, never a broken half word.
-HINDI + EASTERN (when the form chooses it): the same light eastern tone in every part, about 80% Hindi and 20% Bhojpuri flavour; narration ONLY in simple Hindi; the eastern touch only inside dialogue and light - mainly address words like "काका", "दादा", "अरे भैया"; only eastern words everyone in Bihar, UP and Jharkhand understands; never a Marathi word. No character speaks pure Hindi in one place and heavy Bhojpuri in another - each character's way of speaking stays the same through the whole story, and each sounds a little different from the others.
+HINDI + EASTERN (when the form chooses it): ONLY THE TONE, NOT THE LANGUAGE (owner, 2:37 PM) - every sentence is simple spoken Hindi (Hindi words, Hindi grammar), the same light eastern tone in every part; narration ONLY in simple Hindi; the eastern feel only inside dialogue - mainly address words like "काका", "दादा", "अरे भैया" and the warm village rhythm; no Bhojpuri verbs or pronouns (बा, गइल, हमनी, रउआ); never a Marathi word. No character speaks pure Hindi in one place and heavy Bhojpuri in another - each character's way of speaking stays the same through the whole story, and each sounds a little different from the others.
 """.trim()
 }
 
@@ -93,6 +93,9 @@ object StoryDialect {
     }.map { it.trim() }
 
     /** भारी भोजपुरी वाले संवाद (2+ भारी शब्द) */
+    /** एक भी भारी भोजपुरी शब्द (बा, गइल, हमनी...) वाली संवाद लाइन - मिक्स/पूर्वी में "सिर्फ़ टोन" */
+    fun bhojLines(text: String): List<String> = dialogue(text).filter { heavy(it.second) >= 1 }.map { "${it.first}: ${it.second}" }
+
     fun heavyLines(text: String): List<String> = dialogue(text).filter { heavy(it.second) >= 2 }.map { "${it.first}: ${it.second}" }
 
     /** पूर्वी लहजे वाले संवाद % (कम संवाद = null) */
@@ -110,12 +113,18 @@ object StoryDialect {
 
 /** "दोबारा जाँचो" बटन: हरा/लाल, किस भाग को दोबारा लिखना है */
 object StoryRecheck {
+    /** पुराना अपने-आप वाला चक्कर (अब हर बार हाथ से: लिखो → जाँचो); लिखते वक़्त की जाँच के राउंड */
     const val MAX_ROUNDS = 3
     const val GREEN = 0xFF2E7D32.toInt()
     const val RED = 0xFFC62828.toInt()
     const val CHECK = "दोबारा जाँचो"
     const val WHOLE = "पूरी कहानी दोबारा जाँचो"
     const val REWRITE = "दोबारा लिखो"
+
+    /** दोबारा लिखने के बाद का नोट - बटन फिर "दोबारा जाँचो" (बदला = रंग हटा), कुछ नहीं बदला = लाल ही ("दोबारा लिखो" फिर दबाएँ) */
+    fun afterRewrite(round: Int, changed: Int): String =
+        if (changed > 0) "✓ दोबारा लिखा (बार $round, $changed भाग बदले) — अब \"$CHECK\" दबाकर फिर जाँचें; गलती मिले तो फिर \"$REWRITE\"."
+        else "इस बार (बार $round) नया हिस्सा पक्का नहीं हुआ — फिर से \"$REWRITE\" दबाएँ."
 
     enum class Light { NONE, GREEN, RED }
 

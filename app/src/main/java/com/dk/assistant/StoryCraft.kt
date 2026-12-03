@@ -236,7 +236,7 @@ FINAL SELF-REVIEW (silently, before giving each part, and for the LAST part over
 CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by AI. Priority: originality, reality, emotional depth, logical continuity.
 """.trim()
 
-    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES + "\n" + StoryAdvanced.RULES + "\n" + StoryFix.RULES + "\n" + StoryReview.RULES + "\n" + StoryVeteran.RULES + "\n" + StoryHuman.RULES
+    fun system(base: String): String = base + "\n" + RULES + "\n" + SCRIPT_RULES + "\n" + QUALITY_RULES + "\n" + StoryAdvanced.RULES + "\n" + StoryFix.RULES + "\n" + StoryReview.RULES + "\n" + StoryVeteran.RULES + "\n" + StoryHuman.RULES + "\n" + StoryRetention.RULES
 
     // ------------------------------------------------------------------ दोहराए संवाद (code से पकड़, अगले भाग की माँग में - अलग AI कॉल नहीं)
     private fun said(line: String): String {
