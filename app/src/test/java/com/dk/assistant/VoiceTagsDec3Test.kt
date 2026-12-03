@@ -85,12 +85,12 @@ class VoiceTagsDec3Test {
         for ((id, block, short) in listOf(Triple(VoiceEngines.GEMINI_TTS, ExprTags.DK_GEMINI, ExprTags.DK_GEMINI_LITE), Triple(VoiceEngines.LIVE_NATIVE, ExprTags.DK_LIVE, ExprTags.DK_LIVE_LITE))) {
             VoiceEngines.sp(c).edit().putString("active", id).apply()
             if (VoiceEngines.activeId(c) != id) continue
+            Prefs.setLivePromptLite(c, false)   // छोटे निर्देश डिफ़ॉल्ट चालू हैं - पूरा देखने के लिए बंद
             assertTrue(id, BrainManager(c).liveSystemPrompt(withMemory = false).contains(block))
             Prefs.setLivePromptLite(c, true)
             val lite = BrainManager(c).liveSystemPrompt(withMemory = false)
             assertTrue(id, lite.contains(short) && !lite.contains(block))
             assertTrue("Live निर्देश $id ${lite.length}", lite.length + 120 < 29_000)
-            Prefs.setLivePromptLite(c, false)
         }
     }
 }
