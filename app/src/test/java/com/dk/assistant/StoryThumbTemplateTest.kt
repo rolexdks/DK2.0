@@ -12,8 +12,8 @@ class StoryThumbTemplateTest {
         listOf("DK Thumbnail Designer, an expert YouTube thumbnail prompt architect", "Do NOT write code, do NOT summarize the story",
             StoryThumb.TEXT_HEAD, StoryThumb.TOP_LINE, StoryThumb.BOTTOM_LINE, StoryThumb.PROMPT_HEAD,
             "2D semi-realistic Indian village storybook illustration style", "thick clean dark outlines", "painterly textured shading",
-            "Foreground on the [left/right] side, very large and close to the camera", "Background on the [opposite side], slightly blurred",
-            "cold blue/teal shadows contrasting against the warm golden-orange light", "Leave a large, dark, uncluttered empty space in the top [left/right] corner for text",
+            StoryThumb.SCENE_SLOT, "very large and close to the camera", "slightly blurred",
+            "clean, uncluttered empty area in the opposite top corner for Hindi text",
             "No text, no letters, no watermark, no logo.", "Pick ONLY ONE peak suspense moment", "never the ending", "Never change the art style",
             StoryThumb.EXAMPLE_STORY, "जादुई राज!", "glowing golden stairs").forEach { assertTrue(it, s.contains(it)) }
         assertTrue(s.indexOf(StoryThumb.START) > s.indexOf(StoryThumb.PROMPT_HEAD))
@@ -40,5 +40,26 @@ class StoryThumbTemplateTest {
         assertTrue(out.contains("3D animated cartoon old man"))
         assertTrue(out.contains(StoryThumb.OPENING + " Foreground on the right side"))
         assertTrue(out.contains("realistic human proportions") && out.contains(StoryThumb.CLOSING))
+    }
+
+    /** 3 दिसंबर 2026 दोपहर: मालिक के 6 फ़ैसला-नियम - दोनों (डिज़ाइनर + डायरेक्टर) में, पुराना "हमेशा रात/नीली छाया" नहीं */
+    @Test fun sixDecisionRulesInDesignerAndDirector() {
+        val rules = listOf("6 SMART STORY-DRIVEN DECISION RULES", "Locked Art Style Only", "Genre-Matched Time & Lighting (Day vs. Night)",
+            "bright natural daylight, warm golden-hour sunlight", "ONLY if the story is actually horror, mystery, or takes place at night",
+            "Smart Character Selection (1 to 3 Max)", "free of unnecessary people", "Purposeful Props & Hand Actions (CTR First)",
+            "ONLY if that specific object is a high-CTR turning point", "Complete Character Details", "pain, shock, greed, kindness, anger, or tears",
+            "100% Story-Specific Background & Text Space", "never invent unrelated props")
+        listOf(StoryThumb.SYSTEM, StoryDirector.SYSTEM).forEach { s -> rules.forEach { assertTrue(it, s.contains(it)) } }
+        assertTrue(StoryThumb.SYSTEM.contains("think like a high-CTR YouTube strategist"))
+        assertTrue(StoryThumb.SYSTEM.contains("emotional family dramas, and suspense tales"))
+        assertEquals(StoryThumb.OPENING + " " + StoryThumb.SCENE_SLOT + ". " + StoryThumb.CLOSING, StoryThumb.TEMPLATE)
+        listOf(StoryThumb.SYSTEM, StoryDirector.SYSTEM).forEach { assertFalse(it.contains("night/dusk") || it.contains("cold blue/teal shadows contrasting")) }
+        // दोनों उदाहरण साँचे में: रात वाला रहस्य + दिन वाली परिवार की कहानी
+        listOf(StoryThumb.EXAMPLE_PROMPT, StoryThumb.EXAMPLE2_PROMPT).forEach {
+            assertTrue(it.startsWith(StoryThumb.OPENING) && it.endsWith(StoryThumb.CLOSING)); assertFalse(it.contains("["))
+            assertEquals(it, StoryThumb.ensure(it))
+        }
+        assertTrue(StoryThumb.EXAMPLE2_PROMPT.contains("daylight") && !StoryThumb.EXAMPLE2_PROMPT.contains("night"))
+        assertTrue(StoryThumb.EXAMPLE2_PROMPT.contains("top right corner") && StoryThumb.EXAMPLE2_PROMPT.contains("left side"))
     }
 }

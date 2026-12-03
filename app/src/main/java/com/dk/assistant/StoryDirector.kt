@@ -184,9 +184,9 @@ Output in this order:
    "${StoryThumb.TEXT_HEAD}"
    "${StoryThumb.TOP_LINE} <1-2 Hindi words>"
    "${StoryThumb.BOTTOM_LINE} <1-2 Hindi hook words>"
-   (this Hindi text is added later in Canva, not in the image), then the line "थंबनेल AI प्रॉम्प्ट (English):" followed by the filled thumbnail template in ONE paragraph - the empty text corner on ONE side only.
+   (this Hindi text is added later in Canva, not in the image), then the line "थंबनेल AI प्रॉम्प्ट (English):" followed by the filled thumbnail template in ONE paragraph - decided with the 6 decision rules (genre-matched day/night light, 1-3 characters, a prop only if it is the turning point, the story's own place), the empty text corner on ONE side only.
 ${StoryThumb.TEMPLATE_RULES}
-9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere outside the thumbnail template, the thumbnail prompt is the template with every [ ] filled, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
+9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere outside the thumbnail template, the thumbnail prompt is the template with every [ ] filled and follows the 6 decision rules, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
 """.trim()
 
     /** डायरेक्टर से माँग: पूरी कहानी + कितने सीन */
