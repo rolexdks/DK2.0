@@ -53,7 +53,7 @@ object StoryVoice {
         append("- Each line at most about 400 characters; split long narration into several Narrator lines.\n")
         append("- No headings, no markdown, no notes.")
         // 2 दिसंबर 2026: नई पटकथा - "नरेशन:" लेबल = Narrator (लेबल बोला न जाए); "(दूर रेल की सीटी)" जैसी अकेली लाइन = आवाज़-संकेत, बोली नहीं जाती
-        append("\n- Lines starting with \"नरेशन:\" are narration - give them to Narrator without the label. A line that is only a bracketed sound cue like (दूर रेल की सीटी) is NOT spoken - skip it.")
+        append("\n- Lines starting with \"नरेशन:\" are narration - give them to Narrator without the label. A line that is only a bracketed sound cue like (दूर रेल की सीटी) is NOT spoken - skip it. The heading line \"Moral:\" at the end is spoken by Narrator as \"कहानी की सीख\", and the moral lines after it are also Narrator.")
         if (known.isNotEmpty()) append("\nCharacters already in this story (keep the same names and genders): " + known.entries.joinToString(", ") { "${it.key} (${if (it.value) "female" else "male"})" })
     }
 
@@ -69,7 +69,7 @@ object StoryVoice {
 
     /** पूरा भाग Narrator में (पैराग्राफ़ के टुकड़े) */
     fun narratorOnly(text: String): List<DkaiKit.Line> =
-        text.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.filter { it.isNotEmpty() && !StoryCraft.isCue(it) }.map { StoryCraft.stripNarr(it) }.filter { it.isNotEmpty() }
+        text.split(Regex("\\n\\s*\\n|\\n")).map { it.trim() }.filter { it.isNotEmpty() && !StoryCraft.isCue(it) }.map { StoryCraft.stripNarr(it) }.map { if (it == StoryMoral.HEAD) "कहानी की सीख।" else it }.filter { it.isNotEmpty() }
             .flatMap { p -> if (p.length <= 600) listOf(p) else p.chunked(600) }
             .map { DkaiKit.Line("Narrator", true, it, "calm storytelling") }
 
