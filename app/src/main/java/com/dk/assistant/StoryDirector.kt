@@ -36,11 +36,29 @@ object StoryDirector {
         Site("Unsplash", "https://unsplash.com/", "बैकग्राउंड फ़ोटो - मुफ़्त"),
     )
 
+    /**
+     * 3 दिसंबर 2026 (मालिक): पूरे प्लान की एक ही स्टाइल - 3D कार्टून (Pixar जैसा). किरदार, बैकग्राउंड, थंबनेल - हर प्रॉम्प्ट में यही लाइन.
+     */
+    const val STYLE = "3D animated cartoon style, Pixar-like, stylized characters, big expressive eyes, smooth skin, soft cinematic lighting"
+
+    /** स्टाइल से टकराने वाले शब्द (AI लिख दे तो code से बदलो) */
+    private val REAL_EN = Regex("""(?i)\b(photo[- ]?realistic|hyper[- ]?realistic|ultra[- ]?realistic|realistic|realism|live[- ]?action)\b""")
+    private val REAL_HI = Regex("""रियलिस्टिक|यथार्थवादी|असली फ़ोटो जैसा|असली फोटो जैसा""")
+    private val K8 = Regex("""(?i)(,\s*)?\b8\s?k\b(\s*,\s*)?""")
+
+    /** "realistic / photorealistic / live-action / 8k" -> 3D कार्टून (पूरे प्लान में एक स्टाइल) */
+    fun styleFix(text: String): String = text.replace(REAL_EN, "3D animated cartoon").replace(REAL_HI, "3D कार्टून")
+        .replace(K8) { m -> if (m.groupValues[1].isNotEmpty() && m.groupValues[2].isNotEmpty()) ", " else "" }
+
+    /** खोज-शब्द साफ़: बैकटिक (`), उद्धरण, %60, आगे-पीछे के चिह्न हटें */
+    fun cleanQuery(s: String): String = s.replace("`", " ").replace(Regex("(?i)%60"), " ").replace(Regex("\\s+"), " ")
+        .trim().trim('"', '“', '”', '\'', '‘', '’', '.', '।', ',', ' ')
+
     private fun q(s: String) = URLEncoder.encode(s.trim(), "UTF-8").replace("+", "%20")
 
     /** खोज-शब्द -> असली खोज-लिंक (नाम + URL). खाली = कुछ नहीं */
     fun links(kind: Kind, query: String): List<Pair<String, String>> {
-        val t = query.trim().trim('"', '“', '”', '.', '।')
+        val t = cleanQuery(query)
         if (t.isBlank()) return emptyList()
         val e = q(t)
         return when (kind) {
@@ -74,13 +92,13 @@ object StoryDirector {
     private val TAG = Regex("""^(\s*[-•*]?\s*)(?:🔎\s*)?खोज\s*[-–]\s*(MUSIC|SFX|BG|VIDEO|CHAR)\s*[:：]\s*(.+)$""", RegexOption.IGNORE_CASE)
 
     /** AI की "खोज-MUSIC: ..." लाइनों के नीचे असली लिंक जोड़ो; बाकी टेक्स्ट वैसा ही */
-    fun enrich(raw: String): String = clean(raw).lines().joinToString("\n") { line ->
+    fun enrich(raw: String): String = styleFix(clean(raw)).lines().joinToString("\n") { line ->
         val m = TAG.find(line) ?: return@joinToString line
         val (pad, k, query) = m.destructured
         val kind = Kind.valueOf(k.uppercase())
         val ls = links(kind, query)
         if (ls.isEmpty()) line
-        else "$pad🔎 ${kind.hi} खोजें: \"${query.trim()}\"\n" + ls.joinToString("\n") { (n, u) -> "$pad   ↳ $n: $u" }
+        else "$pad🔎 ${kind.hi} खोजें: \"${cleanQuery(query)}\"\n" + ls.joinToString("\n") { (n, u) -> "$pad   ↳ $n: $u" }
     }
 
     fun clean(raw: String): String = raw.replace(Regex("(?s)<think>.*?</think>"), "")
@@ -119,26 +137,33 @@ Rules:
   The app turns these lines into real download links - so do NOT write any URLs yourself.
 - No markdown tables. Use short headings, bullets and line breaks so it reads well on a phone.
 - Content suitable for ages 13+.
+- ONE STYLE FOR THE WHOLE PLAN (owner, 3 December 2026): the video is "3D कार्टून एनिमेशन (Pixar जैसा, 3D animated cartoon)". Never write "realistic", "photorealistic", "live-action", "8k" or any real-photo style anywhere. Every character, background and thumbnail image prompt contains exactly this style line: "$STYLE".
+- TIME ON SCREEN: at the start of every scene suggest an on-screen time title in Hindi ("एक महीने बाद", "तीन महीने बाद", "छह महीने बाद", "अगली सुबह"). If the story's time words are confusing (e.g. someone says "कल" about an event a month old, or day/night order is unclear) add a line "⚠ समय की चेतावनी:" saying exactly where and how to fix it in the video.
+- SEARCH KEYWORDS: plain words only - no backticks (`), no quotes, no symbols. Music searches are 2-4 simple words (e.g. "dark cinematic tension", "emotional piano"), never long or very specific. Background and footage searches always add "3D render" or "cartoon illustration" so stock images match the 3D cartoon characters (e.g. खोज-BG: dark old house night 3D render).
 
 Output in this order:
-1. 🎬 डायरेक्टर की बात - 3-5 lines: the film's overall feel, colour tone / look (e.g. warm golden village, cold blue night), animation style (2D cartoon / 3D Pixar-like / realistic AI images), aspect ratio suggestion (16:9 long video, 9:16 for Shorts).
-2. 👥 किरदार - for EVERY character: role in the story, age, body, face, clothes and colours, hair, typical expression, how they move/walk, voice type (deep, soft, rough, child...). Then one line "AI इमेज prompt:" in English to generate a consistent character image (same outfit in every scene).
+1. 🎬 डायरेक्टर की बात - 3-5 lines: the film's overall feel, colour tone / look (e.g. warm golden village, cold blue night), animation style = always 3D कार्टून एनिमेशन (Pixar जैसा) for the whole video, aspect ratio suggestion (16:9 long video, 9:16 for Shorts).
+2. 👥 किरदार - for EVERY character: role in the story, age, body, face, clothes and colours, hair, typical expression, how they move/walk, voice type (deep, soft, rough, child...). Then one line "AI इमेज prompt:" in English to generate a consistent character image: it starts with the style line above, then the fixed look (same clothes, same hair, same colours in EVERY scene - write them exactly the same each time), face/expression, ending with --ar 1:1 (or --ar 3:4) - never 16:9 for a character.
 3. 🎞 सीन-दर-सीन - number the scenes. For each scene:
    सीन N - <short name>
+   • स्क्रीन पर समय: the Hindi time title for this scene (e.g. "एक महीने बाद")
    • कहानी में कहाँ: starts at the line "<first few words of that story line>"
-   • बैकग्राउंड / जगह: what it looks like, time of day, weather, lighting  + खोज-BG line (and खोज-VIDEO if moving footage fits better)
+   • बैकग्राउंड / जगह: what it looks like, time of day, weather, lighting. Real-photo stock backgrounds do not match 3D cartoon characters, so first give "बैकग्राउंड AI prompt:" in English = the style line + "3D animated cartoon background, Pixar-like environment, no people" + the place, time and light, ending with --ar 16:9; then a खोज-BG line with "3D render" or "cartoon illustration" in it (and खोज-VIDEO if moving footage fits better). When a scene moves through several places give each its own background (scene 2 always gets at least 2-3 different backgrounds, e.g. shop, tea stall, dirt road).
    • कैमरा / शॉट: Wide / Medium / Close-up, angle, camera move (Zoom in, Pan, Ken Burns, Shake)
    • एनिमेशन: what each character does, expressions, lip-sync, small movements (dust, rain, fire, leaves, birds)
-   • म्यूज़िक: which mood, start at which line, volume (low under dialogue / full in silence), fade in/out  + खोज-MUSIC line
+   • म्यूज़िक: which mood, start at which line, volume (low under dialogue / full in silence), fade in/out  + खोज-MUSIC line (2-4 simple words)
    • साउंड इफेक्ट: each effect with the exact moment (which line/action)  + one खोज-SFX line per effect
    • इफेक्ट: colour grade, glow, vignette, slow-motion, flashback (black & white / sepia), light leaks, particles etc.
    • ट्रांज़िशन अगले सीन में: Cut / Fade to black / Cross dissolve / Whip pan / Zoom transition / Light flash - and why
-4. 🎵 म्यूज़िक प्लान - the 3-6 music tracks for the whole video in order (intro, tension, sad, climax, ending/moral), each with YouTube Audio Library Mood + Genre filters and a खोज-MUSIC line.
+4. 🎵 म्यूज़िक प्लान - the 3-6 music tracks for the whole video in order (intro, tension, sad, climax, ending/moral), each with YouTube Audio Library Mood + Genre filters and a खोज-MUSIC line of 2-4 simple words.
 5. 🔊 साउंड इफेक्ट की पूरी सूची - every effect once, with scene numbers, each with a खोज-SFX line.
-6. 🖼 बैकग्राउंड की पूरी सूची - every location once, with scene numbers, each with a खोज-BG line.
+6. 🖼 बैकग्राउंड की पूरी सूची - every location once, with scene numbers, each with its "बैकग्राउंड AI prompt:" (3D cartoon, no people) and a खोज-BG line with "3D render" or "cartoon illustration".
 7. ✨ इफेक्ट और ट्रांज़िशन - a short summary list of which effects/transitions are used where, and editing tips (CapCut / Kinemaster / Premiere / any editor) like keeping music 15-25% under voice, adding silence before a twist, subtitles style.
-8. 📌 थंबनेल + शुरुआत - one thumbnail idea (scene, expression, 2-4 word Hindi text) and how the first 5 seconds should hook the viewer.
-   Right below the thumbnail idea add the line "थंबनेल AI प्रॉम्प्ट (English):" followed by ONE detailed English image prompt for that thumbnail, ready to paste into any AI image tool: style, characters (same look as in section 2), expression, pose, background, lighting, colour grade, framing with empty space for text, the Hindi text in double quotes with position and style, "YouTube thumbnail, 16:9, 1280x720, ultra sharp, high contrast", ending with --ar 16:9. (For a reference-based thumbnail the app also has the separate "DK थंबनेल डिज़ाइनर".)
+8. 📌 थंबनेल + शुरुआत - one thumbnail idea (scene, expression) and how the first 5 seconds should hook the viewer.
+   THUMBNAIL RULES: never reveal the ending or the big secret (no smiling / alive person whose fate is the twist, no text like "पापा ज़िंदा हैं?"); show the tension of the story instead (e.g. an open safe, brothers looking at each other with doubt, a scared younger brother). 3D cartoon style: big emotional faces, deep rich colours, clean and glossy, characters big and close to the camera.
+   Right below the thumbnail idea add the line "थंबनेल AI प्रॉम्प्ट (English):" followed by ONE detailed English image prompt for that thumbnail, ready to paste into any AI image tool: the style line, characters (same look as in section 2), expression, pose, background, lighting, deep colour grade, close framing with empty space for text on ONE side only (say one direction, e.g. "empty space on the right" - never two clashing directions), "No text, no letters" (AI tools write Hindi wrongly), "YouTube thumbnail, 16:9, 1280x720, sharp, high contrast", ending with --ar 16:9.
+   Then "थंबनेल पर हिंदी टेक्स्ट (Canva में अलग से डालें):" with 3 short Hindi text options (2-4 words each, none revealing the ending) and the font / colour / outline / position (the same side as the empty space). (For a reference-based thumbnail the app also has the separate "DK थंबनेल डिज़ाइनर".)
+9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
 """.trim()
 
     /** डायरेक्टर से माँग: पूरी कहानी + कितने सीन */
