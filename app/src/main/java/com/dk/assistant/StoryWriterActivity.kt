@@ -72,6 +72,17 @@ class StoryWriterActivity : AppCompatActivity() {
     private val styles = mutableListOf<StoryStyle>()
     private lateinit var styleRow: LinearLayout
     private lateinit var castView: TextView
+    // 3 दिसंबर 2026 (मालिक: "फ़ॉर्म में भाषा/लंबाई/प्रकार/टोन/अंत/अनुपात/जगह/ट्विस्ट/हुक/भाव-संकेत + हर समूह में कस्टम, डिज़ाइन वही"):
+    // सारी settings एक object में ([StoryOptions]) - सेव रहती हैं, "फ़ॉर्म रीसेट" = default
+    private var opts = StoryOptions()
+    private val repaint = mutableListOf<() -> Unit>()
+    private lateinit var edtGenre: EditText
+    private var boxLang: EditText? = null
+    private var boxTone: EditText? = null
+    private var boxEnding: EditText? = null
+    private var boxRatio: EditText? = null
+    private var boxSetting: EditText? = null
+    private var boxTwist: EditText? = null
     // 2 दिसंबर 2026 (मालिक: "कहानी ख़त्म होने पर DK डायरेक्टर बटन"): सीन/किरदार/म्यूज़िक/साउंड/बैकग्राउंड/ट्रांज़िशन + डाउनलोड लिंक
     private lateinit var directorCard: LinearLayout
     private lateinit var btnDirector: Button
@@ -111,9 +122,13 @@ class StoryWriterActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        minutes = StorySession.minutes
-        customMin = minutes !in StoryPlan.LENGTHS
-        chars = StorySession.chars; customChars = chars != null && chars !in CHAR_PILLS
+        opts = StoryOptions.fromJson(getSharedPreferences(StoryOpt.PREFS, MODE_PRIVATE).getString(StoryOpt.PREF_KEY, null))
+        // कोई कहानी चल रही/लिखी हो = उसी की लंबाई/किरदार (पहले जैसा); नहीं = पिछली बार का सेव किया फ़ॉर्म
+        val fresh = StorySession.total == 0
+        minutes = if (fresh) opts.minutes else StorySession.minutes
+        if (minutes != opts.minutes) opts = opts.copy(length = "", minutes = minutes)
+        customMin = opts.length == StoryOpt.CUSTOM || (opts.length.isEmpty() && minutes !in StoryPlan.LENGTHS)
+        chars = if (fresh) opts.chars else StorySession.chars; customChars = chars != null && chars !in CHAR_PILLS
         val root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.bg)) }
         root.addView(AuroraView(this), FrameLayout.LayoutParams(-1, -1))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = (14 * dp).toInt(); setPadding(p, p, p, p) }
@@ -159,16 +174,25 @@ class StoryWriterActivity : AppCompatActivity() {
             minLines = 3; maxLines = 8; gravity = Gravity.TOP or Gravity.START
         }
         form.addView(edtTopic, LinearLayout.LayoutParams(-1, -2))
-        genre = StorySession.genre
+        boxLang = optRow(form, "भाषा", StoryOpt.LANGS.map { it.id to it.label }, { opts.language }, { opts = opts.copy(language = it) },
+            "अपनी भाषा लिखें (जैसे: अवधी मिक्स, या Hinglish)", opts.languageCustom)
+        genre = if (fresh) opts.genre else StorySession.genre
+        if (!fresh && opts.genre == StoryOpt.CUSTOM && opts.genreCustom.trim() == genre.trim() && genre.isNotBlank()) genre = StoryOpt.CUSTOM
         form.addView(label("कहानी का प्रकार (अपने-आप = शीर्षक/विषय से खुद समझेगा)"))
         genreRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        (listOf("") + StoryCraft.GENRES).forEach { g ->
+        (listOf("") + StoryCraft.GENRES + StoryOpt.GENRES_EXTRA).forEach { g ->
             genreRow.addView(pill(g.ifBlank { "अपने-आप" }) { genre = g; paintGenres() }.apply { tag = g },
                 LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
         }
+        genreRow.addView(pill("कस्टम") { genre = StoryOpt.CUSTOM; paintGenres(); edtGenre.requestFocus() }.apply { tag = StoryOpt.CUSTOM },
+            LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
         form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(genreRow) })
+        edtGenre = textBox("अपना प्रकार लिखें (जैसे: पौराणिक, खेल, सैनिक की कहानी)", opts.genreCustom)
+        form.addView(edtGenre, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
         paintGenres()
-        styles.clear(); styles.addAll(StorySession.styles)
+        boxTone = optRow(form, "टोन", listOf("" to "अपने-आप") + StoryOpt.TONES.map { it.id to it.label }, { opts.tone }, { opts = opts.copy(tone = it) },
+            "अपना टोन लिखें (जैसे: हल्का-फुल्का पर गहरा)", opts.toneCustom)
+        styles.clear(); styles.addAll(if (fresh) opts.styles else StorySession.styles)
         form.addView(label("कहानी की शैली (एक चुनें, या 3 तक मिलाकर; कोई नहीं = अपने-आप)"))
         styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         StoryStyle.values().forEach { st ->
@@ -183,14 +207,25 @@ class StoryWriterActivity : AppCompatActivity() {
         paintStyles()
         form.addView(label("कहानी कितनी लंबी हो?"))
         lengthRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        StoryPlan.LENGTHS.forEach { m ->
-            lengthRow.addView(pill("$m मिनट") { minutes = m; customMin = false; paintLengths() }.apply { tag = m },
-                LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        // 3 दिसंबर 2026: हर पिल के नीचे लगभग समय/शब्द; बहुत छोटी…लंबी पहले, फिर 10-30 मिनट, फिर एपिक, फिर कस्टम
+        val lenPill = { t: String, under: String, tg: Any, click: () -> Unit ->
+            lengthRow.addView(pill2(t, under) { click() }.apply { tag = tg }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * dp).toInt() })
         }
-        lengthRow.addView(pill("कस्टम") { customMin = true; paintLengths(); edtMinutes.requestFocus() }.apply { tag = CUSTOM },
-            LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        StoryOpt.LENS.forEach { l -> lenPill(l.label, l.sub, l.id) { minutes = l.minutes; opts = opts.copy(length = l.id); customMin = false; paintLengths() } }
+        StoryPlan.LENGTHS.forEach { m ->
+            lenPill("$m मिनट", "~${StoryPlan.words(m)} शब्द", m) { minutes = m; opts = opts.copy(length = ""); customMin = false; paintLengths() }
+        }
+        StoryOpt.EPIC_LEN.let { l -> lenPill(l.label, l.sub, l.id) { minutes = l.minutes; opts = opts.copy(length = l.id); customMin = false; paintLengths() } }
+        lenPill("कस्टम", "मिनट या शब्द", CUSTOM) { customMin = true; opts = opts.copy(length = StoryOpt.CUSTOM); paintLengths(); edtMinutes.requestFocus() }
         form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(lengthRow) })
-        edtMinutes = numberBox("कितने मिनट? (1 से 60, जैसे 2 या 5)", if (customMin) minutes.toString() else "")
+        edtMinutes = numberBox("कितने मिनट या शब्द? (जैसे 5, या 500 शब्द)", if (customMin) opts.lengthCustom.ifBlank { minutes.toString() } else "").apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) { writeLabel() }
+            })
+        }
         form.addView(edtMinutes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
         form.addView(label("कितने किरदार?"))
         charRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -205,6 +240,16 @@ class StoryWriterActivity : AppCompatActivity() {
         form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(charRow) })
         edtChars = numberBox("कितने किरदार? (1 से 15)", if (customChars) chars.toString() else "")
         form.addView(edtChars, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+        boxEnding = optRow(form, "कहानी का अंत कैसा हो? (शुरू से उसी की तैयारी)", listOf("" to "अपने-आप") + StoryOpt.ENDINGS.map { it.id to it.label }, { opts.ending },
+            { opts = opts.copy(ending = it) }, "अपना अंत लिखें (जैसे: माँ-बेटे का मिलन स्टेशन पर)", opts.endingCustom)
+        boxRatio = optRow(form, "डायलॉग / नरेशन अनुपात", StoryOpt.RATIOS, { opts.ratio }, { opts = opts.copy(ratio = it) },
+            "अपना अनुपात लिखें (जैसे 75/25)", opts.ratioCustom)
+        boxSetting = optRow(form, "जगह", listOf("" to "अपने-आप") + StoryOpt.SETTINGS.map { it.id to it.label }, { opts.setting }, { opts = opts.copy(setting = it) },
+            "अपनी जगह लिखें (जैसे: बनारस के घाट)", opts.settingCustom)
+        boxTwist = optRow(form, "ट्विस्ट कितना?", listOf("" to "अपने-आप") + StoryOpt.TWISTS.map { it.id to it.label }, { opts.twist }, { opts = opts.copy(twist = it) },
+            "अपना ट्विस्ट लिखें (जैसे: आख़िर में पता चले कि चिट्ठी माँ ने लिखी थी)", opts.twistCustom)
+        optRow(form, "शुरुआत में हुक", listOf("on" to "ON", "off" to "OFF"), { if (opts.hook) "on" else "off" }, { opts = opts.copy(hook = it == "on") }, null, "")
+        optRow(form, "हर डायलॉग में (भाव) संकेत", listOf("on" to "ON", "off" to "OFF"), { if (opts.emotionCue) "on" else "off" }, { opts = opts.copy(emotionCue = it == "on") }, null, "")
         form.addView(label("रेफरेंस कहानी (चाहें तो) — इसी तरह की, पर बिल्कुल नई कहानी बनेगी, मैच नहीं करेगी"))
         edtRef = EditText(this).apply {
             setText(StorySession.reference)
@@ -223,6 +268,8 @@ class StoryWriterActivity : AppCompatActivity() {
             setOnClickListener { onWrite() }
         }
         form.addView(btnWrite, LinearLayout.LayoutParams(-1, (50 * dp).toInt()).apply { topMargin = (16 * dp).toInt() })
+        form.addView(pill("फ़ॉर्म रीसेट") { askReset() }, LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { topMargin = (10 * dp).toInt(); gravity = Gravity.END })
+        repaint.forEach { it() }
 
         // haal: loading + "भाग 3 / 9" + galti + retry
         status = card(body).apply { visibility = View.GONE }
@@ -300,12 +347,16 @@ class StoryWriterActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         // v3.102: DK लाइव से शुरू हुई कहानी - विषय और लंबाई भी पन्ने पर दिखे
-        if (StorySession.busy) { if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic); minutes = StorySession.minutes; customMin = minutes !in StoryPlan.LENGTHS; paintLengths() }
+        if (StorySession.busy) {
+            if (edtTopic.text.isEmpty()) edtTopic.setText(StorySession.topic)
+            if (minutes != StorySession.minutes) { minutes = StorySession.minutes; opts = opts.copy(length = ""); customMin = minutes !in StoryPlan.LENGTHS }
+            paintLengths()
+        }
         StorySession.listener = { runOnUiThread { render() } }
         StoryDirectorSession.listener = { runOnUiThread { render() } }
         StoryThumbSession.listener = { runOnUiThread { render() } }; render()
     }
-    override fun onPause() { super.onPause(); StorySession.listener = null; StoryDirectorSession.listener = null; StoryThumbSession.listener = null }
+    override fun onPause() { super.onPause(); saveForm(); StorySession.listener = null; StoryDirectorSession.listener = null; StoryThumbSession.listener = null }
 
     private fun onWrite() {
         val s = StorySession
@@ -316,8 +367,13 @@ class StoryWriterActivity : AppCompatActivity() {
             toast("पहले सेटिंग्स → AI दिमाग → DK चैट में AI key डालें")
             startActivity(Intent(this, SettingsActivity::class.java).putExtra("section", "brain")); return
         }
-        if (customMin) minutes = StoryCraft.minutes(edtMinutes.text.toString()) ?: run { toast("मिनट 1 से 60 के बीच लिखें"); edtMinutes.requestFocus(); return }
+        if (customMin) minutes = StoryOpt.parseLength(edtMinutes.text.toString())?.first ?: run { toast("मिनट 1 से 60 के बीच, या शब्द 50 से 8400 के बीच लिखें (जैसे 500 शब्द)"); edtMinutes.requestFocus(); return }
         if (customChars) chars = StoryCraft.chars(edtChars.text.toString()) ?: run { toast("किरदार 1 से 15 के बीच लिखें"); edtChars.requestFocus(); return }
+        // 3 दिसंबर 2026: कस्टम चुना पर कुछ लिखा नहीं = पहले लिखवाओ (खाली बात AI को नहीं)
+        listOf(genre to edtGenre, opts.language to boxLang, opts.tone to boxTone, opts.ending to boxEnding, opts.ratio to boxRatio, opts.setting to boxSetting, opts.twist to boxTwist)
+            .firstOrNull { (sel, box) -> sel == StoryOpt.CUSTOM && box != null && box.text.isBlank() }?.let { (_, box) -> toast("कस्टम चुना है — अपनी बात लिखें"); box?.requestFocus(); return }
+        opts = collect(); saveForm(); s.opts = opts
+        val genre = opts.genreText()
         val go = { shown = 0; partsBox.removeAllViews(); AgentHandoff.clear(LiveAgentRoute.Agent.STORY)
             s.start(this, edtTopic.text.toString(), minutes, chars, edtRef.text.toString(), genre, styles.toList()) }
         if (s.parts.isNotEmpty()) {
@@ -331,12 +387,12 @@ class StoryWriterActivity : AppCompatActivity() {
         val s = StorySession
         sub.text = StoryAi.fromPrefs(this)?.let { "सिर्फ़ text • ${it.label}" + (if (StoryAi.picked(this) == null) " (अपने-आप)" else "") + "  ▾ मॉडल बदलें" }
             ?: "AI key नहीं — सेटिंग्स → AI दिमाग"
-        btnWrite.text = if (s.busy) "रोकें" else "कहानी लिखो"
+        writeLabel()
         // v3.5+: DK लाइव से शुरू हुई कहानी - स्क्रीन पहले से खुली हो तब भी विषय और लंबाई वही दिखे
         if (s.busy) {
             if (edtTopic.text.toString() != s.topic) edtTopic.setText(s.topic)
             if (minutes != s.minutes) {
-                minutes = s.minutes; customMin = minutes !in StoryPlan.LENGTHS
+                minutes = s.minutes; opts = opts.copy(length = ""); customMin = minutes !in StoryPlan.LENGTHS
                 if (customMin) edtMinutes.setText(minutes.toString())
                 paintLengths()
             }
@@ -725,11 +781,89 @@ class StoryWriterActivity : AppCompatActivity() {
     private fun paintLengths() {
         for (i in 0 until lengthRow.childCount) {
             val b = lengthRow.getChildAt(i) as Button
-            val on = if (customMin) b.tag == CUSTOM else b.tag == minutes
+            val on = if (customMin) b.tag == CUSTOM else if (opts.length.isNotEmpty()) b.tag == opts.length else b.tag == minutes
             b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
         if (::edtMinutes.isInitialized) edtMinutes.visibility = if (customMin) View.VISIBLE else View.GONE
+        writeLabel()
+    }
+
+    /** लिखो बटन पर लगभग शब्द - लंबाई बदलते ही बदले */
+    private fun writeLabel() {
+        if (!::btnWrite.isInitialized) return
+        if (StorySession.busy) { btnWrite.text = "रोकें"; return }
+        val w = if (customMin && ::edtMinutes.isInitialized) StoryOpt.parseLength(edtMinutes.text.toString())?.let { (m, w) -> w ?: StoryPlan.words(m) }
+            else opts.copy(minutes = minutes).approxWords()
+        btnWrite.text = if (w != null) "कहानी लिखो · ~$w शब्द" else "कहानी लिखो"
+    }
+
+    /** 3 दिसंबर 2026: उसी pill अंदाज़ की एक चुनाव-पंक्ति; hint हो तो आख़िर में "कस्टम" + छोटा text box (चुनने पर ही दिखे) */
+    private fun optRow(form: LinearLayout, title: String, items: List<Pair<String, String>>, cur: () -> String, set: (String) -> Unit, hint: String?, typed: String): EditText? {
+        form.addView(label(title))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val box = hint?.let { textBox(it, typed) }
+        (items + if (hint != null) listOf(StoryOpt.CUSTOM to "कस्टम") else emptyList()).forEach { (id, t) ->
+            row.addView(pill(t) { set(id); repaint.forEach { it() }; if (id == StoryOpt.CUSTOM) box?.requestFocus() }.apply { tag = id },
+                LinearLayout.LayoutParams(-2, (40 * dp).toInt()).apply { marginEnd = (8 * dp).toInt() })
+        }
+        form.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) })
+        if (box != null) form.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
+        repaint.add {
+            val sel = cur()
+            for (i in 0 until row.childCount) {
+                val b = row.getChildAt(i) as Button
+                val on = b.tag == sel
+                b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
+                b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+            }
+            box?.visibility = if (sel == StoryOpt.CUSTOM) View.VISIBLE else View.GONE
+        }
+        return box
+    }
+
+    private fun textBox(h: String, v: String) = EditText(this).apply {
+        setText(v); hint = h
+        setBackgroundResource(R.drawable.glass_input)
+        setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x66FFFFFF); textSize = 15f
+        val pd = (12 * dp).toInt(); setPadding(pd + 4, pd, pd, pd)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE; maxLines = 3
+    }
+
+    /** फ़ॉर्म की हर चीज़ एक settings object में (कस्टम लिखा हूबहू) */
+    private fun collect(): StoryOptions = opts.copy(
+        languageCustom = boxLang?.text?.toString().orEmpty(), lengthCustom = if (customMin) edtMinutes.text.toString() else opts.lengthCustom, minutes = minutes,
+        genre = genre, genreCustom = edtGenre.text.toString(), toneCustom = boxTone?.text?.toString().orEmpty(), endingCustom = boxEnding?.text?.toString().orEmpty(),
+        ratioCustom = boxRatio?.text?.toString().orEmpty(), settingCustom = boxSetting?.text?.toString().orEmpty(), twistCustom = boxTwist?.text?.toString().orEmpty(),
+        chars = chars, styles = styles.toList(),
+    )
+
+    private fun saveForm() {
+        if (!::edtGenre.isInitialized) return
+        getSharedPreferences(StoryOpt.PREFS, MODE_PRIVATE).edit().putString(StoryOpt.PREF_KEY, collect().toJson()).apply()
+    }
+
+    private fun askReset() {
+        UiDialog(this).setTitle("फ़ॉर्म रीसेट करें?")
+            .setMessage("सारे चुनाव पहले जैसे (default) हो जाएँगे और विषय/रेफरेंस/कस्टम लिखा साफ़ हो जाएगा। लिखी हुई कहानी नहीं हटेगी।")
+            .setPositiveButton("हाँ, रीसेट") { _, _ -> resetForm() }.setNegativeButton("रुको", null).show()
+    }
+
+    private fun resetForm() {
+        opts = StoryOptions(); minutes = opts.minutes; customMin = false; chars = null; customChars = false; genre = ""; styles.clear()
+        listOf(edtTopic, edtRef, edtMinutes, edtChars, edtGenre).forEach { it.setText("") }
+        listOfNotNull(boxLang, boxTone, boxEnding, boxRatio, boxSetting, boxTwist).forEach { it.setText("") }
+        paintGenres(); paintStyles(); paintLengths(); paintChars(); repaint.forEach { it() }
+        saveForm(); toast("फ़ॉर्म default पर आ गया")
+    }
+
+    /** दो लाइन वाली pill: ऊपर नाम, नीचे छोटे में लगभग समय/शब्द */
+    private fun pill2(t: String, under: String, onClick: (View) -> Unit) = pill("") { onClick(it) }.apply {
+        text = android.text.SpannableString("$t\n$under").apply {
+            setSpan(android.text.style.RelativeSizeSpan(0.78f), t.length + 1, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(0xB3FFFFFF.toInt()), t.length + 1, length, 0)
+        }
+        gravity = Gravity.CENTER
     }
 
     private fun paintStyles() {
@@ -748,6 +882,7 @@ class StoryWriterActivity : AppCompatActivity() {
             b.setBackgroundResource(if (on) R.drawable.btn_accent else R.drawable.glass_pill)
             b.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
         }
+        if (::edtGenre.isInitialized) edtGenre.visibility = if (genre == StoryOpt.CUSTOM) View.VISIBLE else View.GONE
     }
 
     private fun paintChars() {

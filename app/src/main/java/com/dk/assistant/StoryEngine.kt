@@ -346,11 +346,13 @@ Reply with ONLY JSON: {"issues":[{"part":<number>,"problem":"<short Hindi>","fix
     }
 
     /** सुधरा भाग तभी लो जब छोटा न हुआ हो, जाँच में बिगड़ा न हो, और आख़िरी भाग में Moral बचा हो */
-    fun better(old: String, new: String, k: Int, total: Int, bible: StoryBible?, parts: List<String>): Boolean {
+    fun better(old: String, new: String, k: Int, total: Int, bible: StoryBible?, parts: List<String>, opts: StoryOptions? = null): Boolean {
         if (new.isBlank() || StoryPlan.wordCount(new) * 10 < StoryPlan.wordCount(old) * 6) return false
         if (k == total && StoryMoral.split(new).second.isBlank()) return false
         val before = parts.take(k - 1)
-        return StoryCheck.score(StoryCheck.part(new, k, total, bible, before)) <= StoryCheck.score(StoryCheck.part(old, k, total, bible, before))
+        // 3 दिसंबर 2026: फ़ॉर्म की settings (भाषा/अनुपात) के हिसाब से जाँच
+        fun check(t: String) = StoryCheck.part(t, k, total, bible, before).let { i -> opts?.adjust(i, t, k) ?: i }
+        return StoryCheck.score(check(new)) <= StoryCheck.score(check(old))
     }
 
     fun parse(raw: String, total: Int): List<Fix> = try {

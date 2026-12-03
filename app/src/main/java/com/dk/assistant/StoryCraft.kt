@@ -80,7 +80,9 @@ object StoryCraft {
         .entries.sortedByDescending { it.value }.map { it.key }.take(10)
 
     private val LABEL = Regex("""^([^\s:()"“]{2,20}(?:\s[^\s:()"“]{2,20})?)\s*(?:\([^)]{0,40}\))?\s*[:：]""")
-    private val NOT_NAMES = setOf("शीर्षक", "title", "नरेशन", "narrator", "कथावाचक", "नोट", "नैरेशन", "सूत्रधार", "पात्र-परिचय", "पात्र")
+    private val NOT_NAMES = setOf("शीर्षक", "title", "नरेशन", "narrator", "कथावाचक", "नोट", "नैरेशन", "सूत्रधार", "पात्र-परिचय", "पात्र",
+        // 3 दिसंबर 2026: English कहानी के लेबल
+        "narration", "characters", "cast")
 
     /** डायलॉग का हिस्सा (% अक्षर) - लेबल वाली लाइनें या उद्धरण चिह्न */
     fun dialogueShare(text: String): Int {
@@ -247,9 +249,9 @@ CORE PRINCIPLE: it must feel written by an experienced human storyteller, not by
     /** पहले भाग के लिए: पात्र-परिचय सबसे ऊपर, फिर --- फिर कहानी */
     const val INTRO_EXTRA = "\nPart 1 layout: title line, then \"पात्र-परिचय:\" with one line per character \"- नाम (उम्र, रिश्ता): स्वभाव\", then a line \"---\", then the story (hook in the very first line). Narration lines start with \"नरेशन:\"; sound cues on their own line in brackets. No moral inside the story; the moral comes only at the very end of the LAST part under the heading Moral:"
 
-    private val CAST_HEAD = Regex("""^\s*[-*•]?\s*(पात्र[\s-]*परिचय|पात्र|किरदार)\s*[:：]?\s*$""")
+    private val CAST_HEAD = Regex("""^\s*[-*•]?\s*(पात्र[\s-]*परिचय|पात्र|किरदार|characters|cast)\s*[:：]?\s*$""", RegexOption.IGNORE_CASE)
     private val SEP = Regex("""^\s*(-{3,}|—{2,}|_{3,}|\*{3,})\s*$""")
-    private val NARR = Regex("""^\s*(नरेशन|नैरेशन|कथावाचक|सूत्रधार)\s*(\([^)]{0,40}\))?\s*[:：]\s*""")
+    private val NARR = Regex("""^\s*(नरेशन|नैरेशन|कथावाचक|सूत्रधार|narration|narrator)\s*(\([^)]{0,40}\))?\s*[:：]\s*""", RegexOption.IGNORE_CASE)
     private val CUE = Regex("""^\s*[(\[][^()\[\]]{1,80}[)\]]\s*$""")
 
     /** पहले भाग (शीर्षक हटने के बाद) से पात्र-परिचय अलग: (परिचय, बाकी कहानी). परिचय न हो = ("", वैसा ही) */

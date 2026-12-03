@@ -61,7 +61,7 @@ object StoryPlan {
 
     private val HEADING = Regex("^\\s*[#*\\s]*(भाग|part|पार्ट)\\s*[0-9०-९]+.*$", RegexOption.IGNORE_CASE)
     private val TITLE = Regex("^\\s*[#*\\s]*(शीर्षक|title|कहानी का नाम)\\s*[:：-]\\s*", RegexOption.IGNORE_CASE)
-    private val END = charArrayOf('।', '!', '?', '|', '॥')
+    private val END = charArrayOf('।', '!', '?', '|', '॥', '.')  // '.' = 3 दिसंबर 2026: English कहानी
 
     /** AI ke text se bhaag-heading, markdown aur khaali lines saaf */
     fun clean(raw: String): String = raw.replace(Regex("(?s)<think>.*?</think>"), "")
@@ -324,6 +324,8 @@ object StorySession {
     var cast = ""
     /** 2 दिसंबर 2026 रात: चुनी शैलियाँ (3 तक, मिलाकर), कहानी की योजना, अभी का चरण (स्क्रीन पर), आख़िरी जाँच का नतीजा */
     var styles: List<StoryStyle> = emptyList()
+    /** 3 दिसंबर 2026: फ़ॉर्म की सारी settings (भाषा, लंबाई, प्रकार, टोन, अंत, अनुपात, जगह, ट्विस्ट, हुक, भाव-संकेत) - हर AI माँग और code-जाँच में */
+    var opts = StoryOptions()
     var bible: StoryBible? = null
     @Volatile var phase = ""
     var qualityNote = ""
@@ -357,12 +359,23 @@ object StorySession {
         this.styles = styles.distinct().take(StoryStyle.MAX); bible = null; planTried = false; checked = false; carry = ""; qualityNote = ""; phase = ""
         // 2 दिसंबर 2026 (मालिक: "हर कहानी अलग, एक ही ढर्रे पर नहीं"): जगह/विलेन/बनावट/शुरुआत code से, पिछली कहानियों से अलग
         val past = history(c)
-        pick = StoryCraft.pick(past, System.nanoTime()).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.genreExtra(this.genre) + StoryCraft.INTRO_EXTRA + StoryCraft.refExtra(this.reference) + StoryStyle.extra(this.styles)
-            planExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.refExtra(this.reference) }
+        opts = syncOpts(opts, minutes, chars, this.genre, this.styles)
+        pick = opts.pick(StoryCraft.pick(past, System.nanoTime())).also { firstExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.genreExtra(this.genre) + StoryCraft.INTRO_EXTRA + StoryCraft.refExtra(this.reference) + StoryStyle.extra(this.styles) + opts.rules()
+            planExtra = StoryCraft.firstExtra(chars, it, past) + StoryCraft.refExtra(this.reference) + opts.rules() }
         remembered = false
         total = StoryPlan.parts(minutes); title = ""; parts.clear(); error = null; stopped = false
         resume(c)
     }
+
+    /** फ़ॉर्म की settings को इस कहानी की असली लंबाई/किरदार/प्रकार/शैली से मिलाओ (DK लाइव से आई कहानी में मिनट अलग हो सकते) */
+    fun syncOpts(o: StoryOptions, minutes: Int, chars: Int?, genre: String, styles: List<StoryStyle>): StoryOptions {
+        val len = if (o.minutes == minutes) o.length else ""
+        val g = if (o.genreText().trim() == genre.trim()) o.genre else genre
+        return o.copy(minutes = minutes, length = len, chars = chars, genre = g, genreCustom = if (g == StoryOpt.CUSTOM) o.genreCustom else "", styles = styles)
+    }
+
+    /** एक भाग की माँग: StoryPlan की माँग → settings के हिसाब से (भाषा/ट्विस्ट/हुक/अंत) + हर भाग में settings की याद */
+    private fun req(part: Int, extra: String) = opts.adapt(StoryPlan.request(topic, minutes, part, total, extra), minutes) + opts.reminder(part, total)
 
     // 2 दिसंबर 2026 (मालिक: "स्टॉप तुरंत"): चल रही AI कॉल भी उसी पल काटो, स्क्रीन तुरंत बताए
     fun stop() {
@@ -445,17 +458,19 @@ object StorySession {
                 if (i == 1) StoryWindow.summary(parts, keep, bible)?.let { (u, m) -> msgs.add("user" to u); msgs.add("model" to m) }
                 return@forEachIndexed
             }
-            msgs.add("user" to StoryPlan.request(topic, minutes, i + 1, total, if (i == 0) firstExtra + beatNote(1) else beatNote(i + 1)))
+            msgs.add("user" to req(i + 1, if (i == 0) firstExtra + beatNote(1) else beatNote(i + 1)))
             msgs.add("model" to (if (i == 0) (if (title.isNotBlank()) "शीर्षक: $title\n\n" else "") + (if (cast.isNotBlank()) "पात्र-परिचय:\n$cast\n---\n" else "") + p else p))
         }
         // 2 दिसंबर 2026: पिछले भाग में डायलॉग कम/ज़्यादा = इसी माँग में सुधार (अलग AI कॉल नहीं)
-        msgs.add("user" to StoryPlan.request(topic, minutes, n, total, if (n == 1) firstExtra + beatNote(1) else beatNote(n) + carryNote() + StoryCraft.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty()) + StoryCraft.repeatNote(parts) +
+        msgs.add("user" to req(n, if (n == 1) firstExtra + beatNote(1) else beatNote(n) + carryNote() + opts.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty()) + StoryCraft.repeatNote(parts) +
             (if (n == total && n > 1) " Before writing this LAST part, silently review the WHOLE story above (logic, continuity, missing/sudden characters, repeated lines, believable climax, clear message) and make this ending fix any loose thread." else "")))
         val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs)
         var t = StoryPlan.clean(out.text)
         if (n == 1) { val (tt, rest) = StoryPlan.splitTitle(t); if (tt.isNotBlank()) { title = tt; t = rest } }
         // 2 दिसंबर 2026: सबसे ऊपर का पात्र-परिचय अलग (स्क्रीन पर ऊपर दिखे, आवाज़ में न पढ़ा जाए)
         if (n == 1) { val (cs, rest) = StoryCraft.splitCast(t); if (cs.isNotBlank()) { cast = cs; t = rest } }
+        // 3 दिसंबर 2026: code से पक्का - "..." वाली अधूरी लाइन नहीं, भाव-संकेत OFF = "नाम:" ही
+        t = opts.polish(t)
         // 2 दिसंबर 2026 (मालिक: "रेफरेंस से मैच न करे, YouTube पर कॉपीराइट का झंझट नहीं"): इस भाग ने रेफरेंस की लाइनें उठाईं = एक बार नए शब्दों में
         val same = StoryCraft.copied(reference, t)
         if (same.size >= 2) {
@@ -464,18 +479,18 @@ object StorySession {
                 "These lines are copied from the reference story: " + same.take(6).joinToString("; ") { "\"$it\"" } +
                 ". Rewrite this SAME part completely in your own new words and new dialogue (same events of YOUR story, nothing from the reference). Only the story text."))
             val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it }
-            if (t2.isNotBlank() && StoryCraft.copied(reference, t2).size < same.size) t = t2
+            if (t2.isNotBlank() && StoryCraft.copied(reference, t2).size < same.size) t = opts.polish(t2)
         }
         // 2 दिसंबर 2026 रात: code से जाँच (अनुपात, अंग्रेज़ी, दोहराव, गलती किसी और के नाम, अनजान किरदार). बड़ी गड़बड़ = एक बार सुधार, कम गड़बड़ वाला रखो
-        var issues = StoryCheck.part(t, n, total, bible, parts)
+        var issues = opts.adjust(StoryCheck.part(t, n, total, bible, parts), t, n)
         if (issues.any { it.severe }) {
             DKLog.d("Story: भाग $n जाँच - ${StoryCheck.note(issues).take(300)} - सुधार")
             try {
                 val again = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs + listOf("model" to t, "user" to
                     "Checking this part found these problems: " + StoryCheck.note(issues) + ". Rewrite this SAME part (same events from your plan, same names) fixing all of them. " +
-                    (if (n == total) "Keep the ending and the final \"Moral:\" section. " else "No moral in this part. ") + "Only the story text."))
-                val t2 = StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it }
-                val i2 = StoryCheck.part(t2, n, total, bible, parts)
+                    (if (n == total) "Keep the ending and the final \"Moral:\" section. " else "No moral in this part. ") + "Only the story text." + opts.reminder(n, total)))
+                val t2 = opts.polish(StoryPlan.clean(again.text).let { if (n == 1) StoryPlan.splitTitle(it).second.ifBlank { it }.let { x -> StoryCraft.splitCast(x).second } else it })
+                val i2 = opts.adjust(StoryCheck.part(t2, n, total, bible, parts), t2, n)
                 if (t2.isNotBlank() && StoryPlan.wordCount(t2) * 10 >= StoryPlan.wordCount(t) * 6 && StoryCheck.score(i2) < StoryCheck.score(issues)) { t = t2; issues = i2 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 if (stopped) throw e
@@ -508,7 +523,9 @@ object StorySession {
         var moral = moral0
         if (StoryMoral.weak(moral)) {
             try {
-                val out = ai.write("You write the final moral of Hindi YouTube stories. Pure Hindi, no English except the heading Moral:.", listOf("user" to StoryMoral.request(bible, title, story)))
+                val out = ai.write(if (opts.english) "You write the final moral of English YouTube stories. Simple, natural English only, under the heading Moral:." else if (opts.hindiFamily) "You write the final moral of Hindi YouTube stories. Pure Hindi, no English except the heading Moral:."
+                    else "You write the final moral of YouTube stories, in this language: ${opts.languageCustom.trim()}. Keep the heading Moral:.",
+                    listOf("user" to StoryMoral.request(bible, title, story) + (if (opts.english) "\nWrite the moral in simple English." else "")))
                 val m = StoryPlan.clean(out.text).let { x -> StoryMoral.split(x).second.ifBlank { x.trim() } }
                 if (m.isNotBlank() && (moral.isBlank() || !StoryMoral.weak(m))) moral = m
             } catch (e: Exception) {
@@ -523,9 +540,16 @@ object StorySession {
     /** पूरी कहानी की जाँच (code + AI) → ज़्यादा से ज़्यादा 2 भाग सुधार */
     private suspend fun finalCheck(ai: StoryAi, g: Int) {
         phase = "पूरी कहानी की आख़िरी जाँच (तर्क, किरदार, समय-रेखा, Moral)…"; notifyUi()
-        val findings = StoryCheck.whole(parts, bible)
+        val findings = StoryCheck.whole(parts, bible).let { f ->
+            // 3 दिसंबर 2026: मालिक का चुना अनुपात (80/20 न हो) = उसी से जाँच
+            val t = opts.dialogueTarget()
+            if (t == 80 && opts.ratio != StoryOpt.CUSTOM) f else {
+                val d = StoryCraft.dialogueShare(parts.joinToString("\n"))
+                f.filter { !it.startsWith("कुल संवाद") } + (if (t != null && kotlin.math.abs(d - t) > 10) listOf("कुल संवाद लगभग $d% (मालिक का लक्ष्य: ${opts.ratioText()})") else emptyList())
+            }
+        }
         val fixes = try {
-            withContext(Dispatchers.IO) { StoryQuality.parse(ai.write(StoryQuality.SYSTEM, listOf("user" to StoryQuality.request(bible, findings, parts))).text, total) }
+            withContext(Dispatchers.IO) { StoryQuality.parse(ai.write(StoryQuality.SYSTEM, listOf("user" to StoryQuality.request(bible, findings, parts) + opts.rules())).text, total) }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
             if (stopped) throw e
             DKLog.d("Story: आख़िरी जाँच नहीं हुई: ${e.message}"); emptyList()
@@ -538,14 +562,15 @@ object StorySession {
             try {
                 val old = parts[k - 1]
                 val t2 = withContext(Dispatchers.IO) {
-                    val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryQuality.rewrite(bible, parts, k, list.map { (it.problem + " → " + it.fix).trim(' ', '→') })))
+                    val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to opts.adapt(StoryQuality.rewrite(bible, parts, k, list.map { (it.problem + " → " + it.fix).trim(' ', '→') }), minutes) + opts.reminder(k, total)))
                     var x = StoryPlan.clean(out.text)
                     if (k == 1) x = StoryCraft.splitCast(StoryPlan.splitTitle(x).second.ifBlank { x }).second
+                    x = opts.polish(x)
                     if (k < total) StoryPlan.trimToSentence(StoryMoral.stripFromMiddle(x))
                     else StoryMoral.split(x).let { (st, m) -> StoryMoral.format(StoryPlan.trimToSentence(st), m.takeIf { !StoryMoral.weak(it) } ?: StoryMoral.split(old).second) }
                 }
                 if (g != gen) return
-                if (StoryQuality.better(old, t2, k, total, bible, parts)) { parts[k - 1] = t2; fixed++ }
+                if (StoryQuality.better(old, t2, k, total, bible, parts, opts)) { parts[k - 1] = t2; fixed++ }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 if (stopped) throw e
                 DKLog.d("Story: भाग $k सुधार नहीं हुआ: ${e.message}")
