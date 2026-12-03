@@ -463,7 +463,7 @@ object StorySession {
         }
         // 2 दिसंबर 2026: पिछले भाग में डायलॉग कम/ज़्यादा = इसी माँग में सुधार (अलग AI कॉल नहीं)
         msgs.add("user" to req(n, if (n == 1) firstExtra + beatNote(1) else beatNote(n) + carryNote() + opts.ratioNote(parts.lastOrNull().orEmpty()) + StoryCraft.fixNote(reference, parts.lastOrNull().orEmpty()) + StoryCraft.repeatNote(parts) +
-            (if (n == total && n > 1) " Before writing this LAST part, silently review the WHOLE story above (logic, continuity, missing/sudden characters, repeated lines, believable climax, clear message) and make this ending fix any loose thread." else "")))
+            (if (n == total && n > 1) " Before writing this LAST part, silently review the WHOLE story above (logic, continuity, missing/sudden characters, repeated lines, believable climax, clear message) and make this ending fix any loose thread." + StoryFix.lastNote(bible) else "")))
         val out = ai.write(StoryCraft.system(StoryPrompt.SYSTEM), msgs)
         var t = StoryPlan.clean(out.text)
         if (n == 1) { val (tt, rest) = StoryPlan.splitTitle(t); if (tt.isNotBlank()) { title = tt; t = rest } }

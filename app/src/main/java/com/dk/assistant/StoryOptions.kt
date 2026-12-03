@@ -195,7 +195,7 @@ data class StoryOptions(
     }
 
     /** code से पक्का: लाइन के आख़िर का "..." → पूरा वाक्य; भाव-संकेत OFF = "नाम (भाव):" → "नाम:" */
-    fun polish(text: String): String = text.lines().joinToString("\n") { l ->
+    fun polish(text: String): String = StoryFix.spell(text).lines().joinToString("\n") { l ->
         var x = l.trimEnd()
         if (x.endsWith("...") || x.endsWith("…")) x = x.trimEnd('.', '…', ' ').let { if (it.isEmpty()) it else it + if (english) "." else "।" }
         if (!emotionCue && !StoryCraft.isNarration(x)) x = StoryOpt.CUE_AFTER_NAME.replace(x) { m -> m.groupValues[1] + m.groupValues[2] }
