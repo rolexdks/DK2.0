@@ -1949,6 +1949,26 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     @Volatile private var notifFlushing = false
     /** नवंबर 2026 (WhatsApp चैटिंग मोड): सीधा SYSTEM NOTE - Live चुप हो तब (बीच में नहीं काटता), एक-एक करके क्रम से */
     private val noteLock = kotlinx.coroutines.sync.Mutex()
+    /** 4 दिसंबर 2026: चलते फ़ोन-काम का सवाल - Live बोले, मालिक का अगला जवाब (या phone_task में आया जवाब) काम को मिले */
+    @Volatile internal var ownerAnswer: kotlinx.coroutines.CompletableDeferred<String?>? = null
+
+    suspend fun askOwner(question: String, waitMs: Long = OwnerAsk.WAIT_MS): String? {
+        val d = kotlinx.coroutines.CompletableDeferred<String?>()
+        ownerAnswer = d
+        val t0 = System.currentTimeMillis()
+        log("फ़ोन-काम का सवाल Live से: \"${question.take(60)}\"")
+        pushNote(OwnerAsk.note(question))
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(waitMs) {
+                while (!d.isCompleted) {
+                    OwnerAsk.answerAfter(DKState.userTurns(), t0)?.let { return@withTimeoutOrNull it }
+                    delay(200)
+                }
+                d.await()
+            }.also { log("फ़ोन-काम का जवाब: " + (it?.let { a -> "\"${a.take(40)}\"" } ?: "नहीं मिला (${waitMs / 1000}s)")) }
+        } finally { if (ownerAnswer === d) ownerAnswer = null }
+    }
+
     fun pushNote(text: String) {
         if (!canTalk() || svc.callBusy()) return
         svc.scope.launch {

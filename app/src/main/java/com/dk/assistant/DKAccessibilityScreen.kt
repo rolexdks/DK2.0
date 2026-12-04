@@ -107,24 +107,136 @@ internal suspend fun DKAccessibilityService.appSearch(app: String, query: String
     val q = if (com.dk.assistant.agent.core.ShopQuery.shopApp(pkg) || com.dk.assistant.agent.core.ShopQuery.shopApp(app))
         com.dk.assistant.agent.core.ShopQuery.forSearch(q0) else q0
     if (AppLauncher.searchIntent(this, pkg, q)) {
-        if (waitForeground(3000) { it == pkg }) return "SEARCHED: $label में \"$q\" खोज दिया।"
+        // 4 दिसंबर 2026 (मालिक: "सर्च नहीं कर पा रहा"): intent चला = खोज हुई, यह मान लेना झूठ था. स्क्रीन पर शब्द दिखे तभी
+        if (waitForeground(3000) { it == pkg } && waitShown(q, 2500)) return "SEARCHED: $label में \"$q\" खोज दिया (स्क्रीन पर दिखा)।"
+        DKLog.d("ऐप-खोज: $label का search intent चला पर \"${q.take(30)}\" स्क्रीन पर नहीं दिखा - खुद लिखता हूँ")
     }
     if (!waitForeground(3500) { it == pkg }) return "ERROR_LAUNCH: $label सामने नहीं आया, खोज नहीं हो पाई।"
-    delay(900)
-    val box = findSearchNode()
-    if (box == null) return "STEP_FAILED: $label खुल गया, पर उसमें खोज का बटन नहीं मिला।"
-    if (!box.isEditable) { box.performAction(AccessibilityNodeInfo.ACTION_CLICK); delay(700) }
-    val input = (if (box.isEditable) box else null) ?: findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findEditable()
-        ?: return "STEP_FAILED: $label में खोज का बॉक्स नहीं खुला।"
+    return typeSearch(label, q)
+}
+
+/** 4 दिसंबर 2026: link से खोज (दुकान वाले ऐप) - स्क्रीन पर शब्द न दिखे तो ऐप में खुद खोज-बॉक्स ढूँढकर लिखो */
+internal suspend fun DKAccessibilityService.shopSearchChecked(app: String, query: String): String {
+    val r = AppLauncher.shopSearch(this, app, query)
+    if (r.startsWith("ERROR")) return r
+    val q = com.dk.assistant.agent.core.ShopQuery.forSearch(query)
+    if (r.contains("app search") && waitForeground(3500) { it != packageName } && waitShown(q, 3000))
+        return "SEARCHED: $app में \"$q\" खोज दिया (स्क्रीन पर दिखा)।"
+    DKLog.d("दुकान-खोज: link से \"${q.take(30)}\" स्क्रीन पर नहीं दिखा - ऐप में खुद लिखता हूँ")
+    return appSearch(app, query)
+}
+
+/** [ms] तक स्क्रीन पर [q] दिखा? */
+internal suspend fun DKAccessibilityService.waitShown(q: String, ms: Long): Boolean {
+    val t0 = System.currentTimeMillis()
+    while (System.currentTimeMillis() - t0 < ms) {
+        if (SearchFlow.shown(screenStrings(), q)) return true
+        delay(300)
+    }
+    return false
+}
+
+/** स्क्रीन (DK को छोड़कर) के सब text / hint */
+internal fun DKAccessibilityService.screenStrings(): List<String> {
+    val out = ArrayList<String>()
+    for (root in allRoots()) {
+        if (root.packageName?.toString() == packageName) continue
+        val st = ArrayDeque<AccessibilityNodeInfo>(); st.add(root)
+        while (st.isNotEmpty() && out.size < 600) {
+            val n = st.removeLast()
+            if (n.isVisibleToUser) {
+                n.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+                n.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { st.add(it) }
+        }
+    }
+    return out
+}
+
+/** ऊपरी हिस्से में लिखने वाला खाना (search शब्द न हो तब भी - कई ऐप में बॉक्स पर सिर्फ़ घूमता नाम होता है) */
+internal fun DKAccessibilityService.topEditable(): AccessibilityNodeInfo? {
+    val h = resources.displayMetrics.heightPixels
+    for (root in allRoots()) {
+        if (root.packageName?.toString() == packageName) continue
+        val st = ArrayDeque<AccessibilityNodeInfo>(); st.add(root)
+        while (st.isNotEmpty()) {
+            val n = st.removeLast()
+            val cls = n.className?.toString().orEmpty()
+            if (n.isVisibleToUser && (n.isEditable || cls.endsWith("EditText"))) {
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (!r.isEmpty && r.top < h * 0.4) return n
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { st.add(it) }
+        }
+    }
+    return null
+}
+
+/** खुले ऐप में: खोज-बॉक्स ढूँढो -> खोलो -> लिखो (न चले तो paste) -> Enter (न चले तो सुझाव/बटन) -> स्क्रीन पर जाँचो */
+internal suspend fun DKAccessibilityService.typeSearch(label: String, q: String): String {
+    var box: AccessibilityNodeInfo? = null
+    val t0 = System.currentTimeMillis()
+    while (box == null && System.currentTimeMillis() - t0 < 3000) {
+        box = findSearchNode() ?: topEditable()
+        if (box == null) delay(300)
+    }
+    if (box == null) { DKLog.d("ऐप-खोज: $label • खोज का बटन / बॉक्स नहीं मिला"); return "STEP_FAILED: $label खुल गया, पर उसमें खोज का बटन नहीं मिला।" }
+    if (!box.isEditable) {
+        val clicked = box.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (!clicked) { val r = Rect(); box.getBoundsInScreen(r); if (!r.isEmpty) tap(r.exactCenterX(), r.exactCenterY()) }
+    }
+    var input: AccessibilityNodeInfo? = if (box.isEditable) box else null
+    val t1 = System.currentTimeMillis()
+    while (input == null && System.currentTimeMillis() - t1 < 3000) {
+        delay(300)
+        input = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable } ?: topEditable() ?: findEditable()
+    }
+    if (input == null) { DKLog.d("ऐप-खोज: $label • बटन दबाया पर लिखने का खाना नहीं खुला"); return "STEP_FAILED: $label में खोज का बॉक्स नहीं खुला।" }
     input.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+    input.performAction(AccessibilityNodeInfo.ACTION_CLICK)
     val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, q) }
-    if (!input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return "STEP_FAILED: $label में \"$q\" लिख नहीं पाया।"
-    delay(250)
-    val entered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        input.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
-    DKLog.d("ऐप-खोज: $label • \"${q.take(30)}\" • enter=${entered}")
-    return if (entered) "SEARCHED: $label में \"$q\" खोज दिया।"
-    else "SEARCHED: $label में \"$q\" लिख दिया (नतीजे के लिए खोज वाला बटन दबाना पड़ सकता है)।"
+    var how = "set"
+    var typed = input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) && waitShown(q, 1200)
+    if (!typed) {
+        how = "paste"
+        try {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("dk", q))
+            typed = input.performAction(AccessibilityNodeInfo.ACTION_PASTE) && waitShown(q, 1200)
+        } catch (e: Exception) { Quiet.note(e) }
+    }
+    if (!typed) { DKLog.d("ऐप-खोज: $label • लिख नहीं पाया (set + paste दोनों)"); return "STEP_FAILED: $label में \"$q\" लिख नहीं पाया।" }
+    val before = screenStrings()
+    var go = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+        input.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) else false
+    if (go) { delay(1200); go = SearchFlow.changed(before, screenStrings()) }
+    if (!go) go = clickSuggestion(q, input)
+    DKLog.d("ऐप-खोज: $label • \"${q.take(30)}\" • लिखा=$how • खोज चली=$go")
+    return if (go) "SEARCHED: $label में \"$q\" खोज दिया।"
+    else "SEARCH_UNVERIFIED: $label में \"$q\" लिख दिया, पर नतीजे खुलते नहीं दिखे।"
+}
+
+/** लिखे शब्द वाला पहला सुझाव (बॉक्स खुद नहीं) या search बटन दबाओ */
+internal suspend fun DKAccessibilityService.clickSuggestion(q: String, input: AccessibilityNodeInfo): Boolean {
+    val ir = Rect(); input.getBoundsInScreen(ir)
+    for (root in allRoots()) {
+        if (root.packageName?.toString() == packageName) continue
+        val st = ArrayDeque<AccessibilityNodeInfo>(); st.add(root)
+        while (st.isNotEmpty()) {
+            val n = st.removeLast()
+            val r = Rect(); n.getBoundsInScreen(r)
+            val t = (n.text ?: n.contentDescription ?: "").toString()
+            if (n.isVisibleToUser && !n.isEditable && r != ir && r.top >= ir.top &&
+                (SearchFlow.shown(listOf(t), q) || (r.top <= ir.bottom && isSearchy(n)))) {
+                var c: AccessibilityNodeInfo? = n; var k = 0
+                while (c != null && !c.isClickable && k < 4) { c = c.parent; k++ }
+                if (c != null && c.isClickable && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { delay(1200); return true }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { st.add(it) }
+        }
+    }
+    return false
 }
 
 internal fun DKAccessibilityService.isSearchy(n: AccessibilityNodeInfo): Boolean {
