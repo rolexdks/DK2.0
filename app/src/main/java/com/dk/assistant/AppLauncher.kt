@@ -80,7 +80,9 @@ object AppLauncher {
     }
 
     /** Shopping/grocery app me seedha search (jahan link se ho sake), warna app khol do. */
-    fun shopSearch(ctx: Context, app: String, q: String): String {
+    fun shopSearch(ctx: Context, app: String, q0: String): String {
+        // 4 दिसंबर 2026 (मालिक): "एक किलो चीनी" = "sugar 1 kg" (पूरी हिंदी बात नहीं); अंग्रेज़ी बात वैसी ही
+        val q = com.dk.assistant.agent.core.ShopQuery.forSearch(q0)
         val g = groupOf(app.lowercase()) ?: app.lowercase()
         val e = Uri.encode(q.trim())
         val url = when (g) {

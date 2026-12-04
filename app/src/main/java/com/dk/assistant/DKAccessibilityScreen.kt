@@ -97,12 +97,15 @@ internal suspend fun DKAccessibilityService.verifySearch(r: String): String {
  * (2) स्क्रीन पर search बटन/बॉक्स ढूँढो -> लिखो -> Enter. सच्चा नतीजा (न मिले तो साफ़ बताओ).
  */
 internal suspend fun DKAccessibilityService.appSearch(app: String, query: String): String {
-    val q = query.trim()
-    if (app.isBlank() || q.isEmpty()) return "ERROR: app ya query khali"
+    val q0 = query.trim()
+    if (app.isBlank() || q0.isEmpty()) return "ERROR: app ya query khali"
     val opened = AppLauncher.open(this, app)
     if (!opened.startsWith("opened")) return opened
     val pkg = AppLauncher.lastPkg
     val label = AppLauncher.labelOf(this, pkg).ifBlank { app }
+    // 4 दिसंबर 2026 (मालिक): खरीदारी / खाने के ऐप (Instamart, Swiggy...) में हिंदी चीज़ = अंग्रेज़ी नाम + मात्रा; बाकी ऐप में वैसे ही
+    val q = if (com.dk.assistant.agent.core.ShopQuery.shopApp(pkg) || com.dk.assistant.agent.core.ShopQuery.shopApp(app))
+        com.dk.assistant.agent.core.ShopQuery.forSearch(q0) else q0
     if (AppLauncher.searchIntent(this, pkg, q)) {
         if (waitForeground(3000) { it == pkg }) return "SEARCHED: $label में \"$q\" खोज दिया।"
     }
