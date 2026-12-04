@@ -34,7 +34,7 @@ internal fun DKAccessibilityService.shopScan(): ShopScan = try {
         refs[id] = r
         for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, id, d + 1) }
     }
-    for (root in allRoots()) { if (root.packageName?.toString() == packageName) continue; walk(root, -1, 0) }
+    allRoots().filter { it.packageName?.toString() != packageName }.forEach { walk(it, -1, 0) }
     val cards = ShopCards.cards(nodes)
     // ADD नोड -> readScreen() का element id (उसी जगह वाला; न मिले = उसके clickable parent की जगह वाला)
     val ids = HashMap<Int, Int>()
