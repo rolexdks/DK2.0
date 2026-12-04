@@ -130,18 +130,24 @@ object AnswerCache {
 /** एक संदेश में कई काम: "1. …\n2. …" / "- …\n- …" (कम से कम 2) */
 object TaskSplit {
     const val MIN_ITEMS = 2
-    const val MAX_ITEMS = 15
+    const val MAX_ITEMS = 30
     const val NOT_STARTED = "शुरू नहीं हुआ"
     const val RUNNING = "चल रहा है"
     const val DONE = "पूरा"
     const val FAILED = "फेल"
 
     private val ITEM = Regex("""^\s*(?:\d{1,2}[.)]|[-•*])\s+(.{6,})$""")
+    /** 4 दिसंबर 2026 (मालिक का prompt "चरण 2 — …", "परीक्षा 1: …", "Step 3: …" - पहले ये हिस्से सूची में आते ही नहीं थे) */
+    private val HEAD = Regex("""^\s*(?:#+\s*)?((?:चरण|भाग|हिस्सा|परीक्षा|step|part|test)\s*(?:\d{1,2}\s*[:—–.)-]?|[:—–])\s*.{4,})$""", RegexOption.IGNORE_CASE)
+    private val INLINE = Regex("""(?=(?:चरण|भाग|हिस्सा|step|part)\s*\d{1,2}\s*[:—–.)-])""", RegexOption.IGNORE_CASE)
 
     data class Item(val no: Int, val text: String, val status: String = NOT_STARTED)
 
     fun split(task: String): List<Item> {
-        val items = task.lines().mapNotNull { ITEM.find(it)?.groupValues?.get(1)?.trim() }
+        var items = task.lines().mapNotNull { l -> ITEM.find(l)?.groupValues?.get(1)?.trim() ?: HEAD.find(l)?.groupValues?.get(1)?.trim() }
+        // एक ही लाइन में बोला गया लंबा काम ("… चरण 1: … चरण 2: …") = चरण पर टुकड़े
+        if (items.size < MIN_ITEMS) items = task.split(INLINE).map { it.trim() }.filter { HEAD.matches(it.lineSequence().firstOrNull().orEmpty()) && it.length >= 6 }
+            .map { it.replace(Regex("\\s+"), " ").take(400) }
         if (items.size < MIN_ITEMS) return emptyList()
         return items.take(MAX_ITEMS).mapIndexed { i, t -> Item(i + 1, t) }
     }

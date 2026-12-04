@@ -73,7 +73,7 @@ class WorkNote(
         if (isEmpty) return ""
         val sb = StringBuilder("WORK NOTE (saved by earlier rounds / agents on this PR - trust it, do NOT re-read whole files you already studied; " +
             "read only the exact line ranges you still need, e.g. {\"read\":[\"path:120-160\"]}, and re-read files marked CHANGED):\n")
-        if (task.isNotBlank()) sb.append("TASK SO FAR: ").append(task.take(300)).append('\n')
+        if (task.isNotBlank()) sb.append("TASK SO FAR: ").append(task.take(TASK_MAX)).append('\n')
         if (files.isNotEmpty()) {
             sb.append("FILES ALREADY STUDIED:\n")
             for ((p, f) in files.entries.reversed()) {
@@ -105,7 +105,7 @@ class WorkNote(
         append(BEGIN).append('\n')
         append("## 📒 DK एजेंट की काम-कॉपी\n")
         append("अपने-आप बनती है। अगला एजेंट/राउंड पहले यही पढ़ता है, कोड शुरू से दोबारा नहीं पढ़ता।\n\n")
-        if (task.isNotBlank()) append("**काम:** ").append(task.take(300).replace('\n', ' ')).append('\n')
+        if (task.isNotBlank()) append("**काम:** ").append(task.take(TASK_MAX).replace('\n', ' ')).append('\n')
         if (status.isNotBlank()) append("**हालत:** ").append(status).append('\n')
         if (next.isNotBlank()) append("**आगे:** ").append(next).append('\n')
         if (done.isNotEmpty()) { append("\n### ✅ हो चुका\n"); done.forEach { append("- ").append(it).append('\n') } }
@@ -131,6 +131,8 @@ class WorkNote(
         const val MAX_PROMPT = 6_000
 
         /** प्लानर/डिबगर के लिए नियम: अंतिम JSON में फ़ाइलों का छोटा नोट भी दें */
+        /** 4 दिसंबर 2026 (मालिक: "DK एजेंट को मेरा पूरा काम मिले"): पहले 300 अक्षर = लंबा prompt "समस्या" पर कट जाता था */
+        const val TASK_MAX = 4000
         const val PROMPT_RULE = "\nWORK NOTE RULE: in your FINAL JSON also add \"notes\":{\"<path you read>\":\"one line: what in this file matters for the task " +
             "(key functions/ids and their line numbers)\"}. It is saved in the PR, so later rounds do not need to read the same code again."
 

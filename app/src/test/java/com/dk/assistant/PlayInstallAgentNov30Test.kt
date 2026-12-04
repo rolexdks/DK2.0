@@ -61,7 +61,9 @@ class PlayInstallAgentNov30Test {
 
     @Test fun dialogs_paid_signin_notfound() {
         val c = el("जारी रखें", 1500, true, h = 120)
-        assertEquals(PlayInstall.Step.Tap(c, PlayInstall.Kind.DIALOG), PlayInstall.step(obs(el("Complete account setup", 1200), c), "x", true))
+        // 4 दिसंबर 2026: खाता/लॉगिन वाली स्क्रीन = रुककर मालिक से पूछो (अपने-आप "जारी रखें" नहीं)
+        assertEquals(PlayInstall.Step.NeedUser("Complete account setup"), PlayInstall.step(obs(el("Complete account setup", 1200), c), "x", true))
+        assertEquals(PlayInstall.Step.Tap(c, PlayInstall.Kind.DIALOG), PlayInstall.step(obs(el("Download over Wi-Fi only?", 1200), c), "x", true))
         assertTrue(PlayInstall.step(obs(el("Minecraft", 400), el("₹650.00", 700, true)), "minecraft", false) is PlayInstall.Step.Paid)
         assertEquals(PlayInstall.Step.SignIn, PlayInstall.step(obs(el("Sign in", 700, true)), "x", false))
         assertEquals(PlayInstall.Step.NotFound, PlayInstall.step(obs(el("Item not found.", 700)), "x", false))

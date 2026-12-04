@@ -71,6 +71,18 @@ object PlayInstall {
     /** इंस्टॉल के बीच आने वाले छोटे सवाल (खाता सेटअप, auto-update…) - सुरक्षित "आगे" वाले बटन; खरीद / हटाना कभी नहीं */
     private val DIALOG_L = setOf("continue", "जारी रखें", "skip", "छोड़ें", "छोड़ें", "not now", "अभी नहीं", "got it", "समझ गया", "ok", "ठीक है",
         "no thanks", "नहीं, धन्यवाद", "accept", "स्वीकार करें")
+    private val NEED_USER = Regex("(?i)choose an account|select an account|खाता चुनें|खाता चुनिए|अकाउंट चुनें|payment method|add payment|भुगतान का तरीका|भुगतान जोड़ें|" +
+        "complete account setup|खाता सेटअप|verify it'?s you|पुष्टि करें कि यह आप हैं|enter your password|अपना पासवर्ड|parental approval|माता-पिता की अनुमति")
+
+    /** स्क्रीन का छोटा हाल (अटकने पर मालिक को बताने के लिए) pure */
+    fun describe(obs: ScreenObservation, max: Int = 4): String = obs.elements.asSequence().map { (it.text.ifBlank { it.desc }).trim() }
+        .filter { it.length in 2..60 }.distinct().take(max).joinToString(" • ")
+
+    /** स्क्रीन बदली? (पाठ का निशान) pure */
+    fun sig(obs: ScreenObservation): Int = obs.elements.joinToString("|") { it.text + "/" + it.desc }.hashCode()
+
+    const val STALL_MS = 60_000L
+
     private val AD_L = setOf("ad", "ads", "sponsored", "विज्ञापन", "प्रायोजित")
     private val PROGRESS = Regex("(\\d{1,3})\\s?%")
     private val BUSY = Regex("(pending|प्रतीक्षा|डाउनलोड हो रहा|downloading|installing|इंस्टॉल हो रहा|इंस्टॉल किया जा रहा|verifying|waiting for download)", RegexOption.IGNORE_CASE)
@@ -98,6 +110,8 @@ object PlayInstall {
         data class Busy(val percent: Int?) : Step()
         data class Paid(val price: String) : Step()
         object SignIn : Step()
+        /** खाता चुनना / भुगतान / पासवर्ड / पहचान = मालिक खुद करे (DK यहाँ कुछ नहीं दबाता) */
+        data class NeedUser(val what: String) : Step()
         object NotFound : Step()
         object Wait : Step()
     }
@@ -113,6 +127,8 @@ object PlayInstall {
         if (obs.pkg != VENDING) return Step.Wait
         val els = obs.elements
         fun lab(e: UiElement) = norm(e.text.ifBlank { e.desc })
+        // 0) 4 दिसंबर 2026 (मालिक): खाता चुनें / भुगतान / पासवर्ड = रुककर बताओ (इसके "Continue / Accept" भी नहीं दबाने)
+        els.firstNotNullOfOrNull { e -> (e.text.ifBlank { e.desc }).takeIf { NEED_USER.containsMatchIn(it) } }?.let { return Step.NeedUser(it.take(60)) }
         // 1) बीच में आया छोटा सवाल
         els.firstOrNull { it.enabled && lab(it) in DIALOG_L && it.bounds.height < 260 }?.let { return Step.Tap(it, Kind.DIALOG) }
         if (els.any { NOT_FOUND.containsMatchIn(it.text) || NOT_FOUND.containsMatchIn(it.desc) }) return Step.NotFound

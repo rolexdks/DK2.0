@@ -1,0 +1,50 @@
+package com.dk.assistant
+
+import android.graphics.Rect
+import android.text.Spanned
+import android.text.style.StrikethroughSpan
+import android.view.accessibility.AccessibilityNodeInfo
+import com.dk.assistant.agent.core.ShopCards
+
+/**
+ * 4 दिसंबर 2026 (मालिक: "दाम स्क्रीन से असली पढ़ो, उसी कार्ड से"): UI tree को parent के साथ पढ़कर [ShopCards] के कार्ड.
+ * [idOf] = कार्ड के ADD नोड का readScreen() वाला element id (AI उसी id पर टैप करे); [rect] = ADD की जगह (आख़िरी तरीका: वहाँ टैप).
+ */
+class ShopScan(val cards: List<ShopCards.Card>, private val ids: Map<Int, Int>, private val rects: Map<Int, Rect>) {
+    fun idOf(node: Int): Int? = ids[node]
+    fun rectOf(node: Int): Rect? = rects[node]
+    /** AI ने जिस element id पर टैप किया, वह किस कार्ड का ADD है */
+    fun cardForElement(elementId: Int): ShopCards.Card? = cards.firstOrNull { c -> c.addId != null && ids[c.addId] == elementId }
+    companion object { val EMPTY = ShopScan(emptyList(), emptyMap(), emptyMap()) }
+}
+
+internal fun DKAccessibilityService.shopScan(): ShopScan = try {
+    val nodes = ArrayList<ShopCards.Node>()
+    val rects = HashMap<Int, Rect>()
+    val refs = HashMap<Int, Rect>()
+    fun walk(n: AccessibilityNodeInfo, parent: Int, d: Int) {
+        if (nodes.size >= 1500 || d > 40) return
+        if (!n.isVisibleToUser) return
+        val r = Rect(); n.getBoundsInScreen(r)
+        val cs = n.text
+        val tx = (cs?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: n.contentDescription?.toString()?.trim()).orEmpty()
+        val strike = cs is Spanned && cs.getSpans(0, cs.length, StrikethroughSpan::class.java).isNotEmpty()
+        val id = nodes.size
+        nodes += ShopCards.Node(id, parent, tx, r.left, r.top, r.right, r.bottom, n.isClickable, strike)
+        refs[id] = r
+        for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, id, d + 1) }
+    }
+    allRoots().filter { it.packageName?.toString() != packageName }.forEach { walk(it, -1, 0) }
+    val cards = ShopCards.cards(nodes)
+    // ADD नोड -> readScreen() का element id (उसी जगह वाला; न मिले = उसके clickable parent की जगह वाला)
+    val ids = HashMap<Int, Int>()
+    val els = elements
+    for (c in cards) {
+        val a = c.addId ?: continue
+        val r = refs[a] ?: continue
+        rects[a] = r
+        val e = els.firstOrNull { it.bounds == r } ?: els.firstOrNull { it.bounds.contains(r.centerX(), r.centerY()) && it.bounds.width() <= r.width() * 3 && it.bounds.height() <= r.height() * 3 }
+        if (e != null) ids[a] = e.id
+    }
+    ShopScan(cards, ids, rects)
+} catch (e: Exception) { Quiet.note(e); ShopScan.EMPTY }

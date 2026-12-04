@@ -107,8 +107,10 @@ class LocalRouterTest {
 
     @Test fun multiStepPartialGoesToAiWithLocalPrefix() {
         val sp = LocalRouter.split("Open Flipkart, search black T-shirt under 500 and add the first product to cart", wake)
-        assertEquals("shop_search", sp.local?.action?.optString("type"))
-        assertNotNull("बाकी (कार्ट) AI को", sp.rest)
+        // 4 दिसंबर 2026: कार्ट वाला काम = खोज-शब्द AI तय करे (स्थानीय shop_search नहीं); ऐप खोलना तुरंत
+        assertEquals("open_app", sp.local?.action?.optString("type"))
+        assertNotNull("बाकी (खोज + कार्ट) AI को", sp.rest)
+        assertTrue("कार्ट शब्द खोज में नहीं", sp.rest!!.contains("add the first product to cart"))
         assertNull(LocalRouter.route("Open Flipkart, search black T-shirt under 500 and add the first product to cart", wake))
         // कॉल + अनजान काम = आधा नहीं, पूरा AI को
         val c = LocalRouter.split("call rahul and tell him i am late", wake)
