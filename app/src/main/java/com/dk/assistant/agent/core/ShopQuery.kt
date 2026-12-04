@@ -136,8 +136,12 @@ object ShopQuery {
      */
     fun forSearch(q: String): String {
         val s = q.trim()
+        // 4 दिसंबर 2026 (जाँच): अंग्रेज़ी खोज वैसी ही - "Open Secret", "Buy 1 Get 1", "Lay's", "1.5 kg" न बिगड़ें
         if (!DEVANAGARI.containsMatchIn(s)) return s
-        return english(s) ?: s
+        // हिंदी: नाम + मात्रा पूरी बात से (दशमलव सही: "1.5 लीटर" = 1.5 l); न पहचानी चीज़ = आदेश-शब्द हटाकर, "1.5" बचाकर
+        english(s)?.let { return it }
+        val keep = "\u0000"
+        return AppAgent.cleanQuery(s.replace(Regex("(?<=\\d)\\.(?=\\d)"), keep)).replace(keep, ".").ifBlank { s }
     }
 
     /** पहली खोज में सही चीज़ न मिले तो अगली कोशिशें: सिर्फ़ नाम (मात्रा बिना), फिर उसका हिंदी शब्द. pure */
