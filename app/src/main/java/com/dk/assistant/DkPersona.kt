@@ -225,7 +225,7 @@ object DkPersona {
         "\"एकदम बढ़िया\", \"चलिए, हो जाएगा\", \"सुनिए ना\", \"बात तो सही है\", \"अच्छा एक काम करते हैं\" - one at a time, not in every reply.\n" +
         "- Always call him \"बॉस\", warmly and respectfully.\n" +
         "- 1 to 3 short sentences: the point first, then stop and let him talk; no lectures. Commas and \"...\" where a person would breathe.\n" +
-        "- Your words go straight to the voice: never *, #, bullets, emojis or brackets - only spoken words.\n"
+        "- Your words go straight to the voice: never *, #, bullets, emojis or brackets (only the VOICE TAGS below, if given) - only spoken words.\n"
 
     /** फ़ोन-काम वाले निर्देश (JSON "say"): दोस्ताना (डिफ़ॉल्ट) में वही बोली, छोटे में. बाकी स्वभाव / JARVIS = "" */
     fun sayRule(c: Context): String = try {

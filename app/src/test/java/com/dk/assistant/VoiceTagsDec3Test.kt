@@ -64,8 +64,7 @@ class VoiceTagsDec3Test {
         assertEquals("", ExprTags.prompt(jarvis = true, st3 = false, gemini = true, live = true))
         assertEquals(ExprTags.DK_ST3, ExprTags.prompt(jarvis = false, st3 = true, gemini = true))
         assertTrue(ExprTags.DK_GEMINI.length < 700 && ExprTags.DK_LIVE.length < 450)
-        assertTrue(ExprTags.DK_GEMINI_LITE.length < 115 && ExprTags.DK_LIVE_LITE.length < 115)
-        assertEquals(ExprTags.DK_GEMINI_LITE, ExprTags.prompt(jarvis = false, st3 = false, gemini = true, lite = true))
+        assertEquals(ExprTags.DK_GEMINI, ExprTags.prompt(jarvis = false, st3 = false, gemini = true))
     }
 
     @Test fun wired() {
@@ -82,14 +81,14 @@ class VoiceTagsDec3Test {
     @Test fun livePromptsStayUnderLimit() {
         Prefs.edit(c) { putBoolean(JarvisMode.PREF, false) }; JarvisMode.refresh(c)
         VoiceEngines.activeId(c)   // पुराने बदलाव पहले हो जाएँ
-        for ((id, block, short) in listOf(Triple(VoiceEngines.GEMINI_TTS, ExprTags.DK_GEMINI, ExprTags.DK_GEMINI_LITE), Triple(VoiceEngines.LIVE_NATIVE, ExprTags.DK_LIVE, ExprTags.DK_LIVE_LITE))) {
+        for ((id, block) in listOf(VoiceEngines.GEMINI_TTS to ExprTags.DK_GEMINI, VoiceEngines.LIVE_NATIVE to ExprTags.DK_LIVE)) {
             VoiceEngines.sp(c).edit().putString("active", id).apply()
             if (VoiceEngines.activeId(c) != id) continue
             Prefs.setLivePromptLite(c, false)   // छोटे निर्देश डिफ़ॉल्ट चालू हैं - पूरा देखने के लिए बंद
             assertTrue(id, BrainManager(c).liveSystemPrompt(withMemory = false).contains(block))
             Prefs.setLivePromptLite(c, true)
             val lite = BrainManager(c).liveSystemPrompt(withMemory = false)
-            assertTrue(id, lite.contains(short) && !lite.contains(block))
+            assertTrue(id, lite.contains(block))   // 3 दिसंबर 2026 (मालिक): छोटे Live निर्देश में भी पूरे टैग नियम
             assertTrue("Live निर्देश $id ${lite.length}", lite.length + 120 < 29_000)
         }
     }

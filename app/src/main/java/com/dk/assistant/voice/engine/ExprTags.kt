@@ -122,16 +122,12 @@ object ExprTags {
         "a short pause after a greeting or question, or before the key point; a longer pause only when changing topic; a gentle chuckle only at light, warm moments; " +
         "a soft sigh for empathy. Sparingly, never two together, never over-acted.\n"
 
-    /** छोटे Live निर्देश (29,000 की सीमा के बिल्कुल पास) के लिए वही बात बहुत छोटे में */
-    const val DK_GEMINI_LITE = "\nVOICE TAGS (real sounds): [breath] [short pause] [long pause] [chuckle] [sigh] - rarely, never adjacent.\n"
-    const val DK_LIVE_LITE = "\nVOCAL: softly breathe, pause, gently chuckle or sigh for real - rarely, never say these words.\n"
-
-    /** pure: कौन-सा हिस्सा (jarvis = JARVIS के नियम JarvisMode.block में ही). gemini = Gemini TTS बोले, live = Gemini Live सीधी आवाज़, lite = छोटे Live निर्देश */
-    fun prompt(jarvis: Boolean, st3: Boolean, gemini: Boolean = false, live: Boolean = false, lite: Boolean = false): String = when {
+    /** pure: कौन-सा हिस्सा (jarvis = JARVIS के नियम JarvisMode.block में ही). gemini = Gemini TTS बोले, live = Gemini Live सीधी आवाज़ (3 दिसंबर 2026: छोटे Live निर्देश में भी यही पूरे नियम) */
+    fun prompt(jarvis: Boolean, st3: Boolean, gemini: Boolean = false, live: Boolean = false): String = when {
         jarvis -> ""
         st3 -> DK_ST3
-        gemini -> if (lite) DK_GEMINI_LITE else DK_GEMINI
-        live -> if (lite) DK_LIVE_LITE else DK_LIVE
+        gemini -> DK_GEMINI
+        live -> DK_LIVE
         else -> DK_OTHER
     }
 }
