@@ -136,8 +136,9 @@ object ShopQuery {
      */
     fun forSearch(q: String): String {
         val s = q.trim()
-        if (!DEVANAGARI.containsMatchIn(s)) return s
-        return english(s) ?: s
+        val cleaned = AppAgent.cleanQuery(s)
+        if (!DEVANAGARI.containsMatchIn(cleaned)) return cleaned
+        return english(cleaned) ?: cleaned
     }
 
     /** पहली खोज में सही चीज़ न मिले तो अगली कोशिशें: सिर्फ़ नाम (मात्रा बिना), फिर उसका हिंदी शब्द. pure */

@@ -81,11 +81,24 @@ class AccessibilityScreenDriver(private val svc: DKAccessibilityService) : Scree
     }
 
     override suspend fun click(obs: ScreenObservation, e: UiElement): DriverResult {
-        var n = node(obs, e) ?: return DriverResult.STALE
-        // खुद clickable नहीं तो पास का clickable माता-पिता
+        val originalNode = node(obs, e) ?: return DriverResult.STALE
+        // Tier 1: Direct ACTION_CLICK on the node if clickable
+        if (originalNode.isClickable && originalNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            return DriverResult.OK
+        }
+        // Tier 2: Search parent nodes up to 6 levels for clickable node
+        var parentNode: AccessibilityNodeInfo? = originalNode.parent
         var guard = 0
-        while (!n.isClickable && guard++ < 6) n = n.parent ?: return DriverResult.FAILED
-        return if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) DriverResult.OK else DriverResult.FAILED
+        while (parentNode != null && guard++ < 6) {
+            if (parentNode.isClickable && parentNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return DriverResult.OK
+            }
+            parentNode = parentNode.parent
+        }
+        // Tier 3: Fallback gesture tap at center coordinates
+        val cx = e.bounds.centerX
+        val cy = e.bounds.centerY
+        return if (cx > 0 && cy > 0 && svc.tap(cx.toFloat(), cy.toFloat())) DriverResult.OK else DriverResult.FAILED
     }
 
     override suspend fun tapAt(x: Int, y: Int): DriverResult = if (svc.tap(x.toFloat(), y.toFloat())) DriverResult.OK else DriverResult.FAILED
