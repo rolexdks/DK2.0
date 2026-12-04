@@ -369,7 +369,7 @@ class SevenTeam(
             msgs.add("model" to reply); msgs.add("user" to "Reply ONLY the JSON {\"understood\":…,\"spec\":…,\"acceptance\":[…],\"not_touch\":[…],\"area\":[…],\"questions\":[…]}")
         }
         ev(Agent.PROMPT, "पूरा spec नहीं बना — मैनेजर की समझ दिखा रहा हूँ")
-        return SevenPlus.Understanding(k, brief0, brief0.ifBlank { task.take(300) }, brief0, acc0, emptyList(), emptyList(), emptyList(), mediaNotes = mediaNotes, reply = reply0)
+        return SevenPlus.Understanding(k, brief0, brief0.ifBlank { task.take(WorkNote.TASK_MAX) }, brief0, acc0, emptyList(), emptyList(), emptyList(), mediaNotes = mediaNotes, reply = reply0)
     }
 
     private suspend fun audit(askKey: String): SevenPlus.Understanding {
@@ -512,7 +512,7 @@ class SevenTeam(
                     (if (old.todo.isNotEmpty()) ", ${old.todo.size} बाकी" else "") + " — जो पढ़ा जा चुका, शुरू से दोबारा नहीं पढ़ेंगे")
             }
         }
-        note.task = task.take(300)
+        note.task = task.take(WorkNote.TASK_MAX)
         // "आगे करो": जो हो चुका वह याद - दोबारा नहीं
         val r = resumeFrom?.takeIf { it.phase > TeamProgress.NONE || it.leftSteps > 0 }
         if (r != null) {

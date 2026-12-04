@@ -284,6 +284,7 @@ object LocalRouter {
         "स्क्रीन", "screen", "इस", "उस", "यहाँ", "वहाँ", "contact", "कॉन्टैक्ट", "गैलरी", "gallery", "फोटो", "फ़ोटो", "photos", "file", "फ़ाइल", "फाइल")
     private fun inAppSearch(t: String): QuickCommands.Quick? {
         if (!hasAny(t, SEARCH)) return null
+        if (buyGoal(t)) return null   // 4 दिसंबर 2026: खरीद / कार्ट = AI एजेंट
         val m = IN_APP.find(t) ?: return null
         val app = m.groupValues[1].trim()
         if (app.isBlank() || app.split(' ').size > 3 || hasAny(app, SEARCH) || hasAny(app, NOT_APP) || hasAny(app, CALLW)) return null
@@ -390,6 +391,7 @@ object LocalRouter {
     private fun shopSearch(t: String): QuickCommands.Quick? {
         val shop = shopOf(t) ?: return null
         if (!hasAny(t, SEARCH + listOf("दिखाओ", "dikhao", "show me"))) return null
+        if (buyGoal(t)) return null   // 4 दिसंबर 2026: खरीद / कार्ट = खोज-शब्द AI तय करे (पूरा वाक्य खोज में नहीं)
         val q = clean(t, SHOPS.getValue(shop) + SEARCH + listOf("दिखाओ", "dikhao", "show me", "open", "खोलो", "kholo", "ओपन"))
         if (q.length < 2) return QuickCommands.Quick(a("open_app", "name" to shop), "")
         return QuickCommands.Quick(a("shop_search", "app" to shop, "query" to q), "")
@@ -439,7 +441,11 @@ object LocalRouter {
         var ctx: String? = if (fg == YT_PKG) "youtube" else null
         var lastQuery: String? = null
         var leftover = false
+        // 4 दिसंबर 2026 (मालिक: "कार्ट में जोड़ो" वाला पूरा वाक्य खोज-बॉक्स में गया): कार्ट / खरीद / ऑर्डर वाले आदेश में
+        // खोज यहाँ (शब्द काटकर) नहीं - सिर्फ़ ऐप खोलना तुरंत, खोज-शब्द + कार्ट AI एजेंट तय करे (AppAgent intent)
+        val buy = buyGoal(clauses.joinToString(" "))
         for (c in clauses) {
+            if (buy && (hasAny(c, SEARCH) || buyGoal(c))) { leftover = true; break }
             val prev = steps.lastOrNull()
             val prevType = prev?.action?.optString("type")
             var q: QuickCommands.Quick? = null
@@ -526,6 +532,10 @@ object LocalRouter {
     fun needsUser(r: String) = r.startsWith("ASK:")
 
     // ------------------------------------------------------------------ कार्ट की जाँच
+
+    /** कार्ट / खरीद / ऑर्डर वाला काम? (दुकान के नाम में छिपा "कार्ट" नहीं) */
+    fun buyGoal(t: String): Boolean = isCartGoal(t) ||
+        hasAny(noShop(t.lowercase()), listOf("buy", "खरीद", "order", "ऑर्डर", "आर्डर", "मँगा", "मंगा", "मँगवा", "मंगवा", "ऐड कर", "add to"))
 
     fun isCartGoal(goal: String) = hasAny(noShop(goal.lowercase()), listOf("cart", "कार्ट", "basket", "बास्केट", "bag me", "बैग में"))
 

@@ -73,15 +73,29 @@ object PlayInstallAgent {
             val t0 = System.currentTimeMillis()
             var openedAt = t0; var reopen = 0
             var tapped = false; var tapAt = 0L; var installTaps = 0; var titleTaps = 0; var lastPct = -2; var lastCheck = 0L
+            // 4 दिसंबर 2026 (मालिक): "डाउनलोड हो रहा है" सिर्फ़ जब स्क्रीन पर सच में दिखे; 60 s कुछ न बदले = अटका, साफ़ बताओ
+            var started = false; var lastSig = 0; var changedAt = t0; var pkgSeen: String? = null; var pkgAt = 0L
             while (System.currentTimeMillis() - t0 < PlayInstall.TOTAL_MS) {
                 val now = System.currentTimeMillis()
                 // फ़ोन खुद बताए कि ऐप आ गया (आप दूसरे ऐप में हों तब भी)
                 if (tapped && now - lastCheck > 1500) {
                     lastCheck = now
                     val pkg = added.get() ?: known?.takeIf { has(pm, it) } ?: (launchers(pm) - before).firstOrNull()
-                    if (pkg != null) return done(svc, pkg, name, open, t0)
+                    if (pkg != null && pkgSeen == null) { pkgSeen = pkg; pkgAt = now; log(svc, "फ़ोन ने बताया: नया ऐप जुड़ा ($pkg) - Play Store पर 'खोलें' देख रही हूँ") }
                 }
                 val obs = d.capture()
+                // फ़ोन ने ऐप जुड़ना बताया: Play Store सामने हो तो 'खोलें' दिखने तक (10 s), सामने न हो = फ़ोन का सबूत काफ़ी
+                pkgSeen?.let { p -> if (obs == null || obs.pkg != PlayInstall.VENDING || now - pkgAt > 10_000) return done(svc, p, name, open, t0, openSeen = false) }
+                if (obs != null && obs.pkg == PlayInstall.VENDING) {
+                    val sg = PlayInstall.sig(obs)
+                    if (sg != lastSig) { lastSig = sg; changedAt = now }
+                    else if (tapped && now - changedAt > PlayInstall.STALL_MS) {
+                        val what = PlayInstall.describe(obs)
+                        log(svc, "अटका: 60 s से स्क्रीन नहीं बदली • $what")
+                        return Out(false, "$shown का इंस्टॉल अटक गया लगता है — 60 सेकंड से Play Store की स्क्रीन पर कुछ नहीं बदला।" +
+                            (if (what.isNotBlank()) " स्क्रीन पर दिख रहा है: $what।" else ""))
+                    }
+                }
                 if (obs == null || obs.pkg != PlayInstall.VENDING) {
                     // Play Store अभी सामने नहीं (खुल रहा / आप दूसरे ऐप में गए): Install से पहले 2 बार फिर खोलो; बाद में बस नज़र
                     if (!tapped && now - openedAt > 7000 && reopen < 2) { reopen++; openedAt = now; AppLauncher.openUrl(svc, url) }
@@ -93,22 +107,27 @@ object PlayInstallAgent {
                         PlayInstall.Kind.TITLE -> if (titleTaps < 3) { titleTaps++; click(d, obs, s.e); delay(900) }
                         PlayInstall.Kind.INSTALL -> if (!tapped || now - tapAt > 9000) {
                             if (installTaps >= 4) return Out(false, "Play Store में $shown का Install दबाया, पर डाउनलोड शुरू नहीं हुआ। Play Store में एक बार खुद Install दबाकर देखिए।")
-                            installTaps++; click(d, obs, s.e); tapped = true; tapAt = now
-                            DKLog.d("इंस्टॉल एजेंट: Install दबाया (${(now - t0) / 1000}s)")
-                            progress("$shown का Install दबा दिया, डाउनलोड शुरू हो रहा है…")
+                            installTaps++; click(d, obs, s.e); tapped = true; tapAt = now; changedAt = now
+                            log(svc, "Install दबाया (\"${s.e.text.ifBlank { s.e.desc }.take(30)}\", ${(now - t0) / 1000}s) - अब देख रही हूँ कि असर हुआ या नहीं")
+                            progress("$shown का Install दबाया — देख रही हूँ कि डाउनलोड शुरू हुआ या नहीं…")
                         }
                     }
                     is PlayInstall.Step.Busy -> {
                         tapped = true
+                        if (!started) { started = true; log(svc, "डाउनलोड / इंस्टॉल शुरू होना स्क्रीन पर दिखा") }
                         val p = s.percent ?: -1
                         if (p != lastPct) { lastPct = p; progress(PlayInstall.progressLine(shown, s.percent)) }
                     }
                     is PlayInstall.Step.Installed -> {
-                        val pkg = added.get() ?: known?.takeIf { has(pm, it) } ?: (launchers(pm) - before).firstOrNull()
-                        if (!s.already || pkg != null) return done(svc, pkg, name, open, t0)
+                        val pkg = pkgSeen ?: added.get() ?: known?.takeIf { has(pm, it) } ?: (launchers(pm) - before).firstOrNull()
+                        if (!s.already || pkg != null) return done(svc, pkg, name, open, t0, openSeen = true)
                         return Out(true, "$shown पहले से इंस्टॉल है" + (if (s.update) " (Play Store में इसका अपडेट आया हुआ है)।" else "।"))
                     }
                     is PlayInstall.Step.Paid -> return Out(false, "$shown पैसे वाला ऐप है (${s.price.take(20)})। बिना आपकी हाँ के खरीद नहीं करूँगी - खरीदना हो तो Play Store में खुद पक्का कीजिए।", ask = true)
+                    is PlayInstall.Step.NeedUser -> {
+                        log(svc, "रुका: मालिक का काम (\"${s.what}\")")
+                        return Out(false, "Play Store में \"${s.what}\" वाली स्क्रीन आई है — यह आपको खुद करना होगा (खाता / भुगतान / पासवर्ड)। मैंने कुछ नहीं दबाया। यह हो जाए तो फिर बोलिए, मैं $shown इंस्टॉल कर दूँगी।", ask = true)
+                    }
                     PlayInstall.Step.SignIn -> return Out(false, "Play Store में Google खाते से साइन इन नहीं है। पहले Play Store में साइन इन कर लीजिए, फिर मैं $shown इंस्टॉल कर दूँगी।")
                     PlayInstall.Step.NotFound -> {
                         if (!searched) { searched = true; url = PlayInstall.searchUrl(name); openedAt = now; AppLauncher.openUrl(svc, url) }
@@ -121,7 +140,8 @@ object PlayInstallAgent {
                 }
                 delay(if (tapped) 900 else 450)
             }
-            return Out(false, if (tapped) "$shown अभी भी डाउनलोड हो रहा है - इंटरनेट धीमा लग रहा है। पूरा होते ही Play Store खुद बता देगा।"
+            return Out(false, if (started) "$shown अभी भी डाउनलोड हो रहा है - इंटरनेट धीमा लग रहा है। पूरा होते ही Play Store खुद बता देगा।"
+                else if (tapped) "Play Store में $shown का Install दबाया, पर डाउनलोड शुरू होता नहीं दिखा। एक बार Play Store की स्क्रीन देख लीजिए।"
                 else "Play Store में $shown का Install बटन नहीं मिला। नाम एक बार फिर बताइए या Play Store की स्क्रीन देख लीजिए।")
         } finally {
             if (regd) try { svc.unregisterReceiver(rx) } catch (e: Exception) { Quiet.note(e) }
@@ -132,9 +152,14 @@ object PlayInstallAgent {
         if (d.click(obs, e) != DriverResult.OK) d.tapAt(e.bounds.centerX, e.bounds.centerY)
     }
 
-    private fun done(svc: DKAccessibilityService, pkg: String?, name: String, open: Boolean, t0: Long): Out {
+    private fun log(svc: DKAccessibilityService, t: String) {
+        DKLog.d("इंस्टॉल एजेंट: $t")
+        com.dk.assistant.agent.master.ActionLog.add(svc, "इंस्टॉल", t)
+    }
+
+    private fun done(svc: DKAccessibilityService, pkg: String?, name: String, open: Boolean, t0: Long, openSeen: Boolean = true): Out {
         val l = PlayInstall.nice(pkg?.let { label(svc.packageManager, it) }, name)
-        DKLog.d("इंस्टॉल एजेंट: $l इंस्टॉल हो गया (${(System.currentTimeMillis() - t0) / 1000}s)")
+        log(svc, "$l इंस्टॉल हो गया • सबूत: ${if (openSeen) "Play Store पर 'खोलें / Open'" else "फ़ोन ने नया ऐप जुड़ना बताया"} (${(System.currentTimeMillis() - t0) / 1000}s)")
         AppLauncher.forgetApps()
         val opened = open && pkg != null && launch(svc, pkg)
         return Out(true, "$l इंस्टॉल हो गया" + (if (opened) ", खोल भी दिया।" else "।"))

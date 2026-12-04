@@ -34,16 +34,19 @@ object AppAgent {
         val steps: List<String>,
         val risky: List<String>,
         val ask: String,
+        val alts: List<String> = emptyList(),
     )
 
     const val INTENT_SYSTEM = "You convert a Hindi/Hinglish/English phone command into JSON. Reply with ONLY one JSON object, no markdown."
 
     fun intentPrompt(goal: String): String =
         "COMMAND: \"$goal\"\n" +
-            "Return {\"app\": app name in English as on the phone (e.g. \"Blinkit\", \"Play Store\", \"WhatsApp\") or \"\", " +
+            "Return {\"app\": the app's name in English as shown on the phone, or \"\", " +
             "\"goal\": short English goal, " +
-            "\"query\": ONLY the real item/app/person name to type in the app's search box (e.g. \"Diet Coke\", \"sugar 1 kg\") - " +
-            "never command words like open/search/add to cart/खोलो/सर्च करके/कार्ट में डालो, or \"\", " +
+            "\"query\": ONLY the item / app / person name to type in that app's search box, written the way that app's catalog usually lists it " +
+            "(you decide: brand name, English or Hindi; add size/weight only if the user said it) - " +
+            "never command words like open/search/add to cart/खोलो/सर्च करके/कार्ट में डालो, never the whole sentence, or \"\", " +
+            "\"alts\": up to 2 other short search terms for the same thing if the first gives bad results (else []), " +
             "\"steps\": short list of app steps, " +
             "\"risky\": steps that pay, place/confirm an order, send money or a message, install/uninstall or delete (else []), " +
             "\"ask\": one short Hindi question ONLY if the command is truly ambiguous (two similar apps or products), else \"\"}."
@@ -57,7 +60,8 @@ object AppAgent {
             val j = JSONObject(s.substring(a, b + 1))
             fun list(k: String) = j.optJSONArray(k)?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
             val query = cleanQuery(j.optString("query"))
-            Intent(j.optString("app").trim(), j.optString("goal").trim(), query, list("steps").take(8), list("risky").take(6), j.optString("ask").trim())
+            Intent(j.optString("app").trim(), j.optString("goal").trim(), query, list("steps").take(8), list("risky").take(6), j.optString("ask").trim(),
+                list("alts").map { cleanQuery(it) }.filter { it.isNotBlank() && it != query }.distinct().take(2))
                 .takeIf { it.goal.isNotBlank() || it.query.isNotBlank() || it.app.isNotBlank() }
         } catch (_: Exception) { null }
     }
@@ -75,6 +79,25 @@ object AppAgent {
         var t = " " + q.replace(Regex("[\"'“”,.!?।]"), " ").replace(Regex("\\s+"), " ").trim() + " "
         for (w in CMD_WORDS.sortedByDescending { it.length }) t = t.replace(Regex("(?i)\\s" + Regex.escape(w) + "(?=\\s)"), " ")
         return t.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private val CMD_LEFT = Regex("(?i)सर्च|खोजो|खोलो|कार्ट|cart|जोड़ो|डालो|ऐड कर|add to|search|install|इंस्टॉल|ऑर्डर कर|order now|मँगाओ|मंगाओ|प्रोसेस|process")
+
+    /**
+     * खोज-शब्द ठीक है? (खाली नहीं, आदेश-शब्द नहीं, पूरा वाक्य नहीं, बहुत लंबा नहीं) - ठीक न हो तो खोज-बॉक्स में कुछ नहीं लिखा जाता. pure
+     */
+    fun queryOk(q: String, goal: String): Boolean {
+        val t = q.trim()
+        if (t.length < 2 || t.length > 60 || t.split(Regex("\\s+")).size > 7 || CMD_LEFT.containsMatchIn(t)) return false
+        val g = goal.trim()
+        return !(g.length >= 12 && t.length >= g.length * 0.85)
+    }
+
+    /** स्क्रीन वाले AI ने खोज / लिखने में पूरा वाक्य या आदेश-शब्द डाले = सही खोज-शब्द से बदलो (null = कुछ नहीं बदलना). pure */
+    fun fixTyped(text: String, goal: String, query: String): String? {
+        if (query.isBlank() || text.isBlank() || text.trim().equals(query, true)) return null
+        val bad = CMD_LEFT.containsMatchIn(text) || (goal.length >= 12 && text.trim().length >= goal.trim().length * 0.85)
+        return if (bad) query else null
     }
 
     private val KNOWN_APPS = listOf(
@@ -102,6 +125,7 @@ object AppAgent {
         if (i.app.isNotBlank()) append(" app=\"${i.app}\";")
         if (i.goal.isNotBlank()) append(" goal=\"${i.goal}\";")
         if (i.query.isNotBlank()) append(" SEARCH TERM=\"${i.query}\" (type ONLY this in the search box, never the user's whole sentence);")
+        if (i.alts.isNotEmpty()) append(" if the results do not match, search again with: " + i.alts.joinToString(" / ") { "\"$it\"" } + ";")
         if (i.steps.isNotEmpty()) append(" plan=" + i.steps.joinToString(" > "))
         if (i.risky.isNotEmpty()) append("\nRISKY STEPS (do them ONLY if the user said so in his own words, else ask): " + i.risky.joinToString("; "))
     }
@@ -113,7 +137,7 @@ object AppAgent {
         "Find targets by element id first, then by visible text, then by x,y. " +
         "Loading / spinner = use wait. A permission, ad, location, update or rating popup = handle it " +
         "(Skip / Not now / Close / X; for a permission the task needs choose 'While using the app' / 'Only this time') and continue the task. " +
-        "Every reply: say in Hindi what you see and are doing (e.g. 'Blinkit खुल गया, अब Diet Coke खोज रहा हूँ'); when results show, " +
+        "Every reply: say in Hindi what you see and are doing (e.g. '<ऐप> खुल गया, अब <चीज़> खोज रही हूँ'); when results show, " +
         "say which product, its price, and what you added. " +
         "Set done=true ONLY when the screen shows proof (item in cart, Play Store shows Open/खोलें, the sent message in the chat) and put " +
         "that exact visible text in \"proof\". If stuck, say plainly what is missing ('यह बटन नहीं मिल रहा', 'ऐप ने लॉगिन माँगा'). " +

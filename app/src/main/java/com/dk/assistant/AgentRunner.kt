@@ -156,6 +156,12 @@ class AgentRunner(
     }
 
     /** काम नहीं हुआ / पुष्टि नहीं - गलती के रूप में (Live को "FAILED" जाता है, "हो गया" नहीं) */
+    /** 4 दिसंबर 2026 (मालिक: "हर कदम का लॉग"): DK लॉग + Settings वाला काम-लॉग (OTP / कार्ड के अंक छिपे) */
+    private fun trace(kind: String, text: String) {
+        DKLog.d("कदम-लॉग • $kind: $text")
+        com.dk.assistant.agent.master.ActionLog.add(svc, kind, com.dk.assistant.agent.core.AppAgent.mask(text))
+    }
+
     private suspend fun sayFailed(text: String) {
         DKState.replyFailed(text)
         if (!silent) speaker.speak(text)
@@ -440,7 +446,7 @@ class AgentRunner(
         // फ़ोन बताए कि ऐप आ गया तभी "इंस्टॉल हो गया" (AI स्क्रीन-एजेंट नहीं)
         com.dk.assistant.agent.core.PlayInstall.want(goal)?.let { app ->
             DKState.set(Mode.WORKING)
-            if (!silent) speaker.speakQuick("ठीक है, Play Store से इंस्टॉल कर रही हूँ।")
+            if (!silent) speaker.speakQuick("ठीक है, Play Store में ढूँढ रही हूँ।")   // 4 दिसंबर 2026: "इंस्टॉल हो रहा है" सिर्फ़ स्क्रीन पर सबूत के बाद
             val r = com.dk.assistant.agent.android.PlayInstallAgent.run(svc, goal, app) { DKState.hint(it) }
             if (r.ok || r.ask) say(r.text) else sayFailed(r.text)
             return
@@ -596,6 +602,9 @@ class AgentRunner(
         val memoSteps = StringBuilder(if (memoGoal != goal) memoPrev?.steps.orEmpty() else "")
         // ऐप के अंदर का काम = एक ही लूप (एक कदम, सबूत, लोडिंग / पॉप-अप) + मतलब (ऐप, खोज-शब्द, जोखिम) पहले
         val inApp = !chatMode && com.dk.assistant.agent.core.AppAgent.inApp(goal)
+        var searchTerm = ""
+        var scan = ShopScan.EMPTY          // 4 दिसंबर 2026: आख़िरी पढ़े कार्ड (UI tree से नाम / दाम / ADD)
+        var cartProved: com.dk.assistant.agent.core.ShopCards.Card? = null
         if (inApp) {
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
             if (autoS == null) {
@@ -603,8 +612,15 @@ class AgentRunner(
                     try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 }
-                val intent = com.dk.assistant.agent.core.AppAgent.parseIntent(raw) ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal)
-                DKLog.d("मतलब: ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\" • जोखिम=${intent.risky.size} • ${if (raw == null) "फ़ोन पर" else "AI"}")
+                // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
+                val AA = com.dk.assistant.agent.core.AppAgent
+                val fromAi = AA.parseIntent(raw)
+                val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
+                var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
+                    ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
+                if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
+                trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
+                    " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
                 if (intent.ask.isNotBlank()) {
                     say(intent.ask)
                     DKState.set(Mode.LISTENING)
@@ -613,8 +629,14 @@ class AgentRunner(
                     if (ans.isNullOrBlank()) { say("ठीक है, जब साफ़ बताएँगे तब आगे करूँगी।"); return }
                     DKState.set(Mode.WORKING)
                     feedback += "\nUSER CLARIFIED: \"$ans\""
+                    if (needQuery && intent.query.isBlank()) {
+                        val q2 = AA.cleanQuery(ans)
+                        if (!AA.queryOk(q2, "")) { trace("रुका", "खोज-शब्द साफ़ नहीं मिला"); sayFailed("खोज का शब्द साफ़ नहीं मिला, इसलिए खोज-बॉक्स में कुछ नहीं लिखा। चीज़ का नाम एक बार फिर बताइए।"); return }
+                        intent = intent.copy(query = q2); trace("मतलब", "मालिक ने बताया: खोज=\"$q2\"")
+                    }
                 }
                 feedback += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
+                searchTerm = intent.query
             }
         }
         var step = 0
@@ -686,6 +708,15 @@ class AgentRunner(
                     if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
                 }
                 seenScreen = screen.text; seenPkg = screen.packageName
+                // 4 दिसंबर 2026 (मालिक: "₹50 था, DK ने ₹5 बताया"): खरीदारी = UI tree के कार्ड (एक ही parent से नाम / मात्रा / दाम / ADD)
+                if (shopGoal && autoS == null) {
+                    scan = svc.shopScan()
+                    if (scan.cards.isNotEmpty()) {
+                        trace("कार्ड", "${scan.cards.size} पढ़े • " + com.dk.assistant.agent.core.ShopCards.top(scan.cards, 5))
+                        DKState.hint(com.dk.assistant.agent.core.ShopCards.top(scan.cards, 5))
+                        if (scan.cards.any { it.suspicious && it.price != null }) { wantShot = true; trace("दाम-जाँच", "कुछ दाम अजीब / जोड़कर पढ़े - स्क्रीनशॉट से दोबारा देखने को कहा") }
+                    }
+                }
                 if (screen.packageName.isNotBlank()) firstSeen.putIfAbsent(screen.packageName, screen.text)
                 com.dk.assistant.plus.ConfirmGate.markUntrusted()   // 16 नवंबर 2026 (G2): दूसरों की लिखावट अभी-अभी AI ने पढ़ी
                 // ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन पर कुछ नहीं - रुककर बताओ
@@ -712,6 +743,7 @@ class AgentRunner(
                     append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
                     append("\nSCREEN ELEMENTS:\n")
                     append(com.dk.assistant.agent.core.AppAgent.mask(screen.text).ifBlank { "(kuch nahi mila)" })   // OTP / कार्ड / CVV के अंक छिपे
+                    if (scan.cards.isNotEmpty()) append(com.dk.assistant.agent.core.ShopCards.note(scan.cards) { scan.idOf(it) })
                 }
             }
 
@@ -758,7 +790,11 @@ class AgentRunner(
                 continue
             }
 
-            val sayText = resp.optString("say", "")
+            // 4 दिसंबर 2026: खरीदारी में AI का बताया दाम कार्ड / स्क्रीन पर न हो = वह नहीं, स्क्रीन से पढ़े नतीजे
+            val sayText = resp.optString("say", "").let { t ->
+                if (!shopGoal || chatMode || t.isBlank()) t
+                else com.dk.assistant.agent.core.ShopCards.honestTalk(t, scan.cards, seenScreen).also { if (it != t) trace("दाम-सुधार", "AI ने जो दाम कहा वह स्क्रीन पर नहीं था - स्क्रीन वाले नतीजे बोले") }
+            }
             autoS?.let { if (sayText.isNotBlank()) com.dk.assistant.auto.AutoLog.add(svc, "DK: " + sayText.take(160)) }
             val actions = resp.optJSONArray("actions")
             val hasActions = actions != null && actions.length() > 0
@@ -893,8 +929,32 @@ class AgentRunner(
                             DKState.set(Mode.WORKING)
                         }
                     }
+                    // 4 दिसंबर 2026 (मालिक: "पूरा वाक्य खोज-बॉक्स में"): AI ने लिखने / खोज में आदेश वाला वाक्य डाला = सही खोज-शब्द
+                    if (inApp && searchTerm.isNotBlank()) {
+                        val field = when (a.optString("type")) { "type" -> "text"; "app_search", "shop_search" -> "query"; else -> "" }
+                        if (field.isNotEmpty()) com.dk.assistant.agent.core.AppAgent.fixTyped(a.optString(field), goal, searchTerm)?.let { q ->
+                            trace("खोज-सुधार", "\"${a.optString(field).take(40)}\" की जगह \"$q\""); a.put(field, q)
+                        }
+                        if (field.isNotEmpty()) trace("खोज", "${a.optString("type")}: \"${a.optString(field).take(40)}\"")
+                    }
+                    val addCard = if (shopGoal && a.optString("type") == "click") scan.cardForElement(a.optInt("id", -1)) else null
+                    val cartBefore = if (addCard != null) com.dk.assistant.agent.core.ShopQuery.cartCount(seenScreen) else 0
                     val r = svc.perform(a)
                     DKLog.d("Action ${a.optString("type")} -> $r")
+                    if (addCard != null) {
+                        // सबूत: 1-2 सेकंड बाद उसी कार्ड पर "− 1 +" या कार्ट की गिनती बढ़ी; न दिखे = ADD की जगह पर सीधा टैप (तीसरा तरीका) और फिर देखो
+                        trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
+                        suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
+                            return com.dk.assistant.agent.core.ShopCards.added(addCard, sc.cards, cartBefore, com.dk.assistant.agent.core.ShopQuery.cartCount(txt)) }
+                        var ok = proof()
+                        if (!ok) addCard.addId?.let { scan.rectOf(it) }?.let { rc ->
+                            trace("ADD", "असर नहीं दिखा - बटन की जगह पर सीधा टैप"); svc.tap(rc.exactCenterX(), rc.exactCenterY()); ok = proof()
+                        }
+                        trace("सबूत", if (ok) "कार्ट में जुड़ना स्क्रीन पर दिखा (− 1 + / गिनती बढ़ी)" else "टैप का असर नहीं दिखा")
+                        if (ok) cartProved = addCard
+                        results.append(if (ok) "CART PROOF: \"${addCard.name}\" is now in the cart (stepper / cart count seen).\n"
+                            else "NOTE: tapped ADD of \"${addCard.name}\" but no '- 1 +' or cart count change appeared - the item is NOT in the cart yet.\n")
+                    }
                     if (a.optString("type") == "youtube_play" && r.startsWith("PLAYING")) done = true
                     results.append("${a.optString("type")} -> $r\n")
                     if (com.dk.assistant.agent.core.ShopQuery.movesScreen(a.optString("type"))) moved = true
@@ -926,11 +986,13 @@ class AgentRunner(
                 if (hasActions) svc.waitSettle(prevPkg, false, 3000)
                 // 4 दिसंबर 2026: पहले / बाद की स्क्रीन की तुलना (कार्ट में पहले से सामान = "View cart" से झूठा "जोड़ दिया" नहीं)
                 val base = firstSeen[svc.currentPackage()] ?: seenScreen
-                var ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text)
+                var ok = cartProved != null || com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text)
                 if (!ok) { delay(800); ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text) }
+                trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "स्क्रीन पर कार्ट में जुड़ने का संदेश / गिनती" else "पुष्टि नहीं दिखी")
                 DKLog.d("जाँच: कार्ट ${if (ok) "में जुड़ना स्क्रीन पर दिखा" else "की पुष्टि स्क्रीन पर नहीं दिखी"} (${System.currentTimeMillis() - tv} ms)")
                 val claims = Regex("(?i)cart|कार्ट|जोड़|डाल दिया|added").containsMatchIn(sayText)
                 say(when {
+                    ok && cartProved != null -> com.dk.assistant.agent.core.ShopCards.addedLine(cartProved!!)
                     ok -> sayText.ifBlank { "कार्ट में जोड़ दिया।" }
                     claims || sayText.isBlank() -> "मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी। एक बार कार्ट खोलकर देख लीजिए।"
                     else -> sayText
