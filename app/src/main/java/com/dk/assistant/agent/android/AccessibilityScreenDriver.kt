@@ -86,19 +86,17 @@ class AccessibilityScreenDriver(private val svc: DKAccessibilityService) : Scree
         if (originalNode.isClickable && originalNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             return DriverResult.OK
         }
-        // Tier 2: Search parent nodes up to 6 levels for clickable node
-        var parentNode: AccessibilityNodeInfo? = originalNode.parent
+        // Tier 2: पास का पहला clickable माता-पिता (6 स्तर तक) - सिर्फ़ वही; उसका click न चले तो और ऊपर के बड़े डिब्बे
+        // (पूरी सूची/पन्ना) नहीं दबाते, वरना गलत चीज़ दब सकती है (4 दिसंबर 2026 जाँच)
+        var parentNode: AccessibilityNodeInfo? = if (originalNode.isClickable) null else originalNode.parent
         var guard = 0
-        while (parentNode != null && guard++ < 6) {
-            if (parentNode.isClickable && parentNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                return DriverResult.OK
-            }
-            parentNode = parentNode.parent
-        }
-        // Tier 3: Fallback gesture tap at center coordinates
-        val cx = e.bounds.centerX
-        val cy = e.bounds.centerY
-        return if (cx > 0 && cy > 0 && svc.tap(cx.toFloat(), cy.toFloat())) DriverResult.OK else DriverResult.FAILED
+        while (parentNode != null && !parentNode.isClickable && guard++ < 6) parentNode = parentNode.parent
+        if (parentNode != null && parentNode.isClickable && parentNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return DriverResult.OK
+        // Tier 3: उसी चीज़ के बीच में tap (असली, खाली नहीं वाले घेरे पर ही)
+        val b = e.bounds
+        val cx = b.centerX
+        val cy = b.centerY
+        return if (b.right > b.left && b.bottom > b.top && cx > 0 && cy > 0 && svc.tap(cx.toFloat(), cy.toFloat())) DriverResult.OK else DriverResult.FAILED
     }
 
     override suspend fun tapAt(x: Int, y: Int): DriverResult = if (svc.tap(x.toFloat(), y.toFloat())) DriverResult.OK else DriverResult.FAILED
