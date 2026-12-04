@@ -49,7 +49,8 @@ object StoryDirector {
     /** "realistic / photorealistic / live-action / 8k" -> 3D कार्टून (पूरे प्लान में एक स्टाइल) */
     fun styleFix(text: String): String = text.lines().joinToString("\n") { l ->
         // 3 दिसंबर 2026: थंबनेल का साँचा (2D semi-realistic storybook) मालिक का पक्का - उसे नहीं छूना
-        if (l.contains(StoryThumb.STYLE)) l
+        // 4 दिसंबर 2026: नया साँचा ("semi-realistic Indian character design") भी पक्का - उसकी लाइन भी नहीं छूनी
+        if (l.contains(StoryThumb.STYLE) || l.contains("2D Indian animated storybook illustration style")) l
         else l.replace(REAL_EN, "3D animated cartoon").replace(REAL_HI, "3D कार्टून")
             .replace(K8) { m -> if (m.groupValues[1].isNotEmpty() && m.groupValues[2].isNotEmpty()) ", " else "" }
     }
@@ -62,10 +63,10 @@ object StoryDirector {
         val i = ls.indexOfFirst { it.contains(THUMB_HEAD) }
         if (i < 0) return text
         val after = ls[i].substringAfter(THUMB_HEAD).trim()
-        if (after.length > 40) { ls[i] = ls[i].substringBefore(THUMB_HEAD) + THUMB_HEAD + " " + StoryThumb.ensure(after); return ls.joinToString("\n") }
+        if (after.length > 40) { ls[i] = ls[i].substringBefore(THUMB_HEAD) + THUMB_HEAD + " " + StoryThumb.ensureDesigner(after); return ls.joinToString("\n") }
         val j = (i + 1 until ls.size).firstOrNull { ls[it].isNotBlank() } ?: return text
         val pad = ls[j].takeWhile { it == ' ' }
-        if (ls[j].trim().length > 40) ls[j] = pad + StoryThumb.ensure(ls[j].trim())
+        if (ls[j].trim().length > 40) ls[j] = pad + StoryThumb.ensureDesigner(ls[j].trim())
         return ls.joinToString("\n")
     }
 
@@ -179,14 +180,14 @@ Output in this order:
 6. 🖼 बैकग्राउंड की पूरी सूची - every location once, with scene numbers, each with its "बैकग्राउंड AI prompt:" (3D cartoon, no people) and a खोज-BG line with "3D render" or "cartoon illustration".
 7. ✨ इफेक्ट और ट्रांज़िशन - a short summary list of which effects/transitions are used where, and editing tips (CapCut / Kinemaster / Premiere / any editor) like keeping music 15-25% under voice, adding silence before a twist, subtitles style.
 8. 📌 थंबनेल + शुरुआत - one thumbnail idea (scene, expression) and how the first 5 seconds should hook the viewer.
-   THUMBNAIL (owner, 3 December 2026 - replaces the 3D cartoon style ONLY for the thumbnail): use the DK Thumbnail Designer template below, never revealing the ending or the big secret (no smiling / alive person whose fate is the twist, no text like "पापा ज़िंदा हैं?").
-   Right below the thumbnail idea write exactly:
-   "${StoryThumb.TEXT_HEAD}"
-   "${StoryThumb.TOP_LINE} <1-2 Hindi words>"
-   "${StoryThumb.BOTTOM_LINE} <1-2 Hindi hook words>"
-   (this Hindi text is added later in Canva, not in the image), then the line "थंबनेल AI प्रॉम्प्ट (English):" followed by the filled thumbnail template in ONE paragraph - decided with the 6 decision rules (genre-matched day/night light, 1-3 characters, a prop only if it is the turning point, the story's own place), the empty text corner on ONE side only.
-${StoryThumb.TEMPLATE_RULES}
-9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere outside the thumbnail template, the thumbnail prompt is the template with every [ ] filled and follows the 6 decision rules, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
+   THUMBNAIL (owner, 4 December 2026 - replaces the 3D cartoon style ONLY for the thumbnail, and replaces the old thumbnail template): use the owner's thumbnail template given at the end of this message (the same one the DK Thumbnail Designer uses), never revealing the ending or the big secret (no smiling / alive person whose fate is the twist, no text like "पापा ज़िंदा हैं?").
+   Right below the thumbnail idea write the template's quick 4-line Hindi summary (चुना गया पीक सीन; प्लेसमेंट और टेक्स्ट की खाली जगह; कैरेक्टर, उम्र, कपड़े और भाव; हाथ में प्रॉप और बैकग्राउंड). The Hindi title is added later in Canva, not in the image, so the empty text corner is on ONE side only.
+   Then the line "थंबनेल AI प्रॉम्प्ट (English):" followed by the ONE English image prompt in ONE paragraph (no code block here), built with the template's rules 1-6, with the locked art style and No text, no letters, no Hindi/English words, no titles, no numbers, no timestamps, no logos, no watermarks.
+9. ✅ आखिरी जाँच - before giving the answer check silently: no "realistic" / "photorealistic" / "live-action" / "8k" anywhere outside the thumbnail template, the thumbnail prompt follows the owner's thumbnail template rules 1-6 with its locked art style, the thumbnail does not reveal the secret, every scene has its time title, every search keyword is plain (no backticks or symbols). Fix anything wrong first; print only one line "✅ जाँच पूरी: स्टाइल एक, थंबनेल में राज़ नहीं, समय के टाइटल, साफ़ लिंक".
+
+OWNER'S THUMBNAIL TEMPLATE (for section 8 only; the story is the one given in the user message):
+${StoryThumb.DESIGNER_TEMPLATE}
+(Director note: the whole answer still follows sections 1-9 above; this template's OUTPUT FORMAT is used only inside section 8 - its 4 Hindi lines, then the "थंबनेल AI प्रॉम्प्ट (English):" line with the prompt as one plain paragraph.)
 """.trim()
 
     /** डायरेक्टर से माँग: पूरी कहानी + कितने सीन */

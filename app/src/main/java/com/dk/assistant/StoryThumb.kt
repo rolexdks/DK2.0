@@ -78,33 +78,65 @@ Result: Top Line: $EXAMPLE2_TOP | Bottom Line: $EXAMPLE2_BOTTOM | Prompt: "$EXAM
 The examples only show the quality - never copy their characters, place, light or words; decide everything again from THIS story.
 """.trim()
 
-    val SYSTEM = """
-You are DK Thumbnail Designer, an expert YouTube thumbnail prompt architect specializing in Indian moral stories, emotional family dramas, and suspense tales.
-Your ONLY job is to read the user's Hindi story/script, think like a high-CTR YouTube strategist, and output a ready-to-copy English Image Generation Prompt along with a Hindi Hook Title. Do NOT write code, do NOT summarize the story, and do NOT generate an image.
+    /**
+     * 4 दिसंबर 2026 (मालिक: "थंबनेल डिज़ाइनर में पहले वाला टेम्पलेट हटाकर यह टेम्पलेट"): डिज़ाइनर का नया साँचा, शब्दशः.
+     * कहानी ("Here is my story:") [request] में जाती है. डायरेक्टर भी यही साँचा लेता है; पुराने स्थिरांक (TEMPLATE_RULES, ensure, उदाहरण) सिर्फ़ पुराने जवाब पढ़ने के लिए.
+     */
+    val DESIGNER_TEMPLATE = """
+You are an expert YouTube Thumbnail Strategist and 2D Animation Prompt Engineer specializing in viral, high-CTR Indian 2D animated Hindi story thumbnails.
 
-STRICT OUTPUT FORMAT (follow this exact structure every time, nothing before or after it):
-**$TEXT_HEAD**
-$TOP_LINE [1-2 Hindi words]
-$BOTTOM_LINE [1-2 Hindi hook words]
+Your task: Read the story I provide below, analyze it deeply, and generate ONE ready-to-use English image generation prompt that recreates the exact visual style, storytelling hook, and high-CTR composition of top Indian 2D story channels.
 
-**$PROMPT_HEAD**
-$START
-"<the filled template - one paragraph>"
-$END
+Follow these strict rules while analyzing the story and building the prompt:
 
-The two lines "$START" and "$END" stay exactly as written, alone on their lines (the app turns them into a one-tap copy button).
+1. PEAK CTR SCENE SELECTION:
+   - Identify the single most curiosity-inducing, suspenseful, emotional, or magical peak moment from the story that makes viewers desperate to click, without spoiling the ending.
 
-CORE RULES:
-- Never change the art style: it must always be "$STYLE".
-- Pick ONLY ONE peak suspense moment from the story (curiosity gap), never the ending.
-- Always keep the text area empty in the image prompt so clean Hindi fonts can be added later without spelling errors.
-- Keep the response clean so the user can directly copy the prompt in one tap.
-- Characters, clothes, place and moment come only from THIS story (same look as in the character list).
-- If a REFERENCE THUMBNAIL image is given: learn only its layout (which side the faces sit, camera distance, number of people, expression intensity, colour mood, where the text sits) and use that inside the same template - the art style stays "$STYLE", the 6 decision rules still apply, and every person, object, place and word comes from MY story. Never copy logos, watermarks, channel names or the faces/identity of real people from the reference.
-- Content suitable for ages 13+; no gore, no clickbait the story does not deliver.
+2. COMPOSITION & PLACEMENT (Rule of Thirds):
+   - Automatically decide whether the main foreground character(s) should be on the LEFT or RIGHT third of the 16:9 frame (avoid stiff dead-center placement unless the scene naturally requires an off-center walking/revealing pose).
+   - Place the mysterious, magical, or dramatic focal element on the opposite side in the midground/background so the character's eye gaze and body posture lead the viewer's eyes straight to it.
+   - Leave a clean, bright, softly lit or misty/hazy negative space in the TOP-LEFT or TOP-RIGHT corner (opposite the character's head) so I can manually add my own Hindi title text later.
+   - Keep the BOTTOM-RIGHT corner free of any character faces or crucial props (to leave room for the YouTube timestamp badge).
 
-$TEMPLATE_RULES
+3. CHARACTER ACCURACY (Strictly from the Story):
+   - Match the exact age, gender, build, hairstyle, and Indian rural/semi-urban appearance described in the story.
+   - Clothing: Choose authentic Indian attire fitting the character's role and age, using vibrant, high-contrast colors (e.g., bright mustard yellow, deep red, teal, royal blue, purple) so the foreground character pops sharply against a slightly muted, atmospheric background.
+   - Facial Expression & Pose: Describe a strong, readable emotion (wide-eyed shock, tense curiosity, fear, awe, or amazement) visible even on a small mobile screen.
+   - Props in Hand: Include an object in the character's hand ONLY if it exists in that moment of the story (e.g., flashlight, lantern, leaf parcel, pot, stick); otherwise keep hands natural and expressive.
+
+4. BACKGROUND & LIGHTING:
+   - Build a rich, story-accurate Indian environment (village mud huts, banyan tree, dark cave, river split-view, flooded lanes, forest, etc.) with cinematic depth, atmospheric mist, and dramatic directional lighting (sunbeams, glowing magic, flashlight beam, or stormy rain).
+
+5. LOCKED ART STYLE:
+   - Always enforce this exact style: "2D Indian animated storybook illustration style, crisp clean dark ink outlines, smooth cel-shading with rich hand-painted background textures, expressive semi-realistic Indian character design, vibrant foreground contrast, atmospheric depth, 16:9 widescreen YouTube thumbnail composition."
+
+6. STRICT NEGATIVE CONSTRAINTS (NO TEXT):
+   - The generated image prompt MUST explicitly forbid all text, letters, Hindi/English words, titles, numbers, timestamps, logos, and watermarks.
+
+OUTPUT FORMAT:
+First, give me a quick 4-line Hindi summary of:
+- चुना गया पीक सीन (Peak Hook Scene)
+- प्लेसमेंट और टेक्स्ट की खाली जगह (Left/Right & Text Space)
+- कैरेक्टर, उम्र, कपड़े और भाव
+- हाथ में प्रॉप और बैकग्राउंड
+
+Then, provide ONE single copy-pasteable English Image Generation Prompt inside a code block, ready to paste directly into any AI image generator.
 """.trim()
+
+    /** नए साँचे की पक्की स्टाइल (नियम 5, शब्दशः) */
+    const val DESIGNER_STYLE = "2D Indian animated storybook illustration style, crisp clean dark ink outlines, smooth cel-shading with rich hand-painted background textures, expressive semi-realistic Indian character design, vibrant foreground contrast, atmospheric depth, 16:9 widescreen YouTube thumbnail composition."
+    /** नियम 6: प्रॉम्प्ट में हर तरह का टेक्स्ट मना */
+    const val NO_TEXT = "Strictly no text, no letters, no Hindi or English words, no titles, no numbers, no timestamps, no logos, no watermarks."
+
+    val SYSTEM = DESIGNER_TEMPLATE + """
+
+
+APP NOTES (DK Thumbnail Designer):
+- The story comes in the user message after "Here is my story:" between <<<कहानी and >>>. It can be very long - read all of it.
+- Reply in exactly the OUTPUT FORMAT above: the 4 Hindi lines, then ONE ```code block``` with only the English prompt inside (the app turns it into a one-tap copy button). Nothing else.
+- If a REFERENCE THUMBNAIL image is given: learn only its layout (which side the faces sit, camera distance, number of people, expression intensity, colour mood, where the empty text corner is) - the art style stays the locked style above and every person, object and place comes from MY story. Never copy logos, watermarks, channel names or the faces/identity of real people from the reference.
+- Content suitable for ages 13+; no gore, no clickbait the story does not deliver.
+""".trimEnd()
 
     /** AI ने साँचे की शुरुआत/आख़िरी लाइन छोड़ी या स्टाइल बदली = code से पक्का (प्रॉम्प्ट के अंदर) */
     fun ensure(prompt: String): String {
@@ -115,8 +147,25 @@ $TEMPLATE_RULES
         return p
     }
 
-    /** पूरे जवाब में मुख्य प्रॉम्प्ट को [ensure] से पक्का (बाकी टेक्स्ट वैसा ही) */
-    fun fix(raw: String): String = BLOCK.replace(raw) { m -> "\n$START\n" + ensure(m.groupValues[1]) + "\n$END" }
+    /** नया साँचा: AI ने पक्की स्टाइल या "कोई टेक्स्ट नहीं" छोड़ा = code से जोड़ो (प्रॉम्प्ट के अंदर) */
+    fun ensureDesigner(prompt: String): String {
+        var p = prompt.trim().trim('"', '“', '”').trim()
+        if (p.isBlank()) return p
+        if (!p.contains("2D Indian animated storybook illustration style")) p = p.trimEnd().trimEnd('.') + ". " + DESIGNER_STYLE
+        val low = p.lowercase()
+        if (!(low.contains("no text") && low.contains("watermark"))) p = p.trimEnd() + " " + NO_TEXT
+        return p
+    }
+
+    private val CODE = Regex("(?s)```[a-zA-Z]*\\s*\\n?(.*?)\\n?\\s*```")
+
+    /**
+     * पूरे जवाब में मुख्य प्रॉम्प्ट पक्का (बाकी टेक्स्ट वैसा ही). पुराना निशान-वाला जवाब = [ensure];
+     * नया साँचा (code block) = [ensureDesigner] और कॉपी बटन के लिए निशानों में.
+     */
+    fun fix(raw: String): String =
+        if (BLOCK.containsMatchIn(raw)) BLOCK.replace(raw) { m -> "\n$START\n" + ensure(m.groupValues[1]) + "\n$END" }
+        else CODE.find(raw)?.let { m -> raw.replaceRange(m.range, "\n$START\n" + ensureDesigner(m.groupValues[1]) + "\n$END") } ?: raw
 
     /** थंबनेल के लिए कहानी: लंबी हो तो शुरुआत + आख़िर */
     fun story(parts: List<String>): String {
@@ -124,19 +173,30 @@ $TEMPLATE_RULES
         return if (all.length <= STORY_MAX) all else all.take(STORY_MAX * 2 / 3) + "\n…\n" + all.takeLast(STORY_MAX / 3)
     }
 
-    fun request(title: String, cast: String, parts: List<String>, hasRef: Boolean, genre: String = ""): String = buildString {
+    /** 4 दिसंबर 2026: चिपकाई कहानी कितनी भी लंबी हो - बहुत ही लंबी = शुरुआत + आख़िर (AI की सीमा में) */
+    const val PASTE_MAX = 40000
+
+    fun pasted(text: String): String {
+        val t = text.trim()
+        return if (t.length <= PASTE_MAX) t else t.take(PASTE_MAX * 2 / 3) + "\n…\n" + t.takeLast(PASTE_MAX / 3)
+    }
+
+    /** [pastedStory] भरा = वही कहानी (DK वाली नहीं); खाली = DK की लिखी कहानी ([parts]) */
+    fun request(title: String, cast: String, parts: List<String>, hasRef: Boolean, genre: String = "", pastedStory: String = ""): String = buildString {
+        val own = pastedStory.isNotBlank()
         append(if (hasRef) "साथ में एक रेफरेंस थंबनेल फ़ोटो है। उसका लेआउट (चेहरे किस तरफ़, कितने पास, रंग, टेक्स्ट की जगह) वैसा ही रखो, पर स्टाइल साँचे वाली ही रहे और सब कुछ इस कहानी का हो।\n"
                else "कोई रेफरेंस फ़ोटो नहीं है - इस कहानी के लिए सबसे अच्छा थंबनेल खुद डिज़ाइन करो।\n")
-        append("ऊपर बताए पक्के फ़ॉर्मेट में ही जवाब दो - हिंदी टेक्स्ट की 2 लाइनें और साँचे की हर [ ] भरा हुआ प्रॉम्प्ट।\n\nशीर्षक: ").append(title.ifBlank { "(बिना शीर्षक)" }).append('\n')
-        if (genre.isNotBlank()) append("प्रकार: ").append(genre).append('\n')
-        if (cast.isNotBlank()) append("पात्र-परिचय:\n").append(cast.trim()).append('\n')
-        append("\n<<<कहानी\n").append(story(parts)).append("\n>>>")
+        append("ऊपर दिए साँचे के OUTPUT FORMAT में ही जवाब दो - पहले 4 लाइन का हिंदी सारांश, फिर code block में एक English image prompt।\n\n")
+        if (!own) append("शीर्षक: ").append(title.ifBlank { "(बिना शीर्षक)" }).append('\n')
+        if (!own && genre.isNotBlank()) append("प्रकार: ").append(genre).append('\n')
+        if (!own && cast.isNotBlank()) append("पात्र-परिचय:\n").append(cast.trim()).append('\n')
+        append("\nHere is my story:\n<<<कहानी\n").append(if (own) pasted(pastedStory) else story(parts)).append("\n>>>")
     }
 
     private val BLOCK = Regex("""(?s)\s*$START\s*\n?(.*?)\n?\s*$END""")
 
     /** मुख्य प्रॉम्प्ट (कॉपी बटन के लिए). न मिले = "" */
-    fun mainPrompt(text: String): String = BLOCK.find(text)?.groupValues?.get(1)?.trim()?.trim('"', '“', '”')?.trim().orEmpty()
+    fun mainPrompt(text: String): String = (BLOCK.find(text) ?: CODE.find(text))?.groupValues?.get(1)?.trim()?.trim('"', '“', '”')?.trim().orEmpty()
 
     /** स्क्रीन के लिए: निशान हटाकर साफ़ शीर्षक */
     fun show(raw: String): String {
@@ -168,13 +228,20 @@ object StoryThumbSession {
 
     fun stop() { StoryAi.cancelNow(); job?.cancel(); error = "रोक दिया — फिर से बटन दबाएँ"; listener?.invoke() }
 
-    fun start(c: Context, title: String, cast: String, parts: List<String>, genre: String) {
-        if (busy || parts.isEmpty()) return
+    /** 4 दिसंबर 2026: थंबनेल डिज़ाइनर में चिपकाई अपनी कहानी (खाली = DK की लिखी कहानी) */
+    var story = ""
+
+    /** अभी किस कहानी का थंबनेल: चिपकाई कहानी, नहीं तो DK की */
+    fun keyFor(title: String, parts: List<String>, pastedStory: String) =
+        if (pastedStory.isNotBlank()) StoryThumb.key("paste", listOf(pastedStory.trim())) else StoryThumb.key(title, parts)
+
+    fun start(c: Context, title: String, cast: String, parts: List<String>, genre: String, pastedStory: String = "") {
+        if (busy || (parts.isEmpty() && pastedStory.isBlank())) return
         val app = c.applicationContext
-        val k = StoryThumb.key(title, parts)
+        val k = keyFor(title, parts, pastedStory)
         key = k; raw = ""; text = ""; error = null; note = null
         val img = ref
-        val ask = StoryThumb.request(title, cast, parts.toList(), img != null, genre)
+        val ask = StoryThumb.request(title, cast, parts.toList(), img != null, genre, pastedStory)
         StoryAi.stopped = false
         job = scope.launch {
             try {
@@ -184,7 +251,7 @@ object StoryThumbSession {
                         // चुना मॉडल (और पीछे वाले) फ़ोटो नहीं देख पाए = बिना फ़ोटो, कहानी से (बताकर)
                         if (img == null || StoryAi.stopped) throw e
                         note = "यह AI मॉडल फ़ोटो नहीं देख पाया — कहानी से प्रॉम्प्ट बनाया। रेफरेंस के लिए ऊपर मॉडल में Gemini चुनें।"
-                        ai.see(StoryThumb.SYSTEM, StoryThumb.request(title, cast, parts.toList(), false, genre), null)
+                        ai.see(StoryThumb.SYSTEM, StoryThumb.request(title, cast, parts.toList(), false, genre, pastedStory), null)
                     }
                 }
                 if (key != k) return@launch
