@@ -12,7 +12,8 @@ package com.dk.assistant
  */
 object LangLock {
     /** किन भाषा-सेटिंग पर ताला (Auto / भोजपुरी / मराठी = यूज़र ने खुद दूसरी भाषा चुनी है, ताला नहीं) */
-    fun locked(code: String): Boolean = Lang.norm(code).let { it == Lang.HINGLISH || it == Lang.HINDI || it == Lang.ENGLISH }
+    // 4 दिसंबर 2026 (मालिक: "दूसरी भाषा सुनाई दे तो पहले पूछे, हाँ के बिना न बदले"): Auto पर भी ताला (हिंदी / Hinglish / English आपस में खुले)
+    fun locked(code: String): Boolean = Lang.norm(code).let { it == Lang.HINGLISH || it == Lang.HINDI || it == Lang.ENGLISH || it == Lang.AUTO }
 
     /** हिंदी नाम (DK का सवाल इसी में) */
     val NAMES: Map<String, String> = linkedMapOf(

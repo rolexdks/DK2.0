@@ -377,9 +377,19 @@ object LocalRouter {
     /** "फ्लिपकार्ट" में "कार्ट" छिपा है - दुकान का नाम हटाकर कार्ट/खरीद ढूँढो */
     private fun noShop(t: String): String { var x = t; SHOPS.values.flatten().sortedByDescending { it.length }.forEach { x = x.replace(it, " ") }; return x }
 
+    /** pure: ऐप खोलकर / ऐप के अंदर करने वाला हुक्म (खोलो, जाकर, पर जाओ, कार्ट, खरीदो) - वेब-खोज नहीं */
+    fun phoneWork(t: String): Boolean = LocalRouter.buyGoal(t) || PHONE_WORK.containsMatchIn(t)
+    private val PHONE_WORK = Regex("(?i)खोलो|खोल के|खोलकर|खोल कर|ओपन कर|ओपन करके|(?:^|[,.]\\s*)open\\s|\\bopen\\s+(?:kar|kr)|\\bkhol(?:o|kar|ke|na)\\b|जाकर|जाके|जा के|पर जाओ|पे जाओ|में जाओ|\\bjaake\\b|\\bjaakar\\b|\\bja ke\\b|\\bjao\\b|ऐप में|ऐप पर|app me|app pe|app par|in the app")
+
+    /** 4 दिसंबर 2026: हुक्म में कोई ऐप नाम से लिया गया? (दुकान / "X खोलो" / "X ऐप") - नहीं = सामने वाला ऐप. pure */
+    fun namesApp(t: String): Boolean {
+        val l = t.lowercase()
+        return shopOf(l) != null || Regex("(?i)\\S+\\s+(?:app|ऐप|एप)\\b|खोलो|खोल के|खोलकर|ओपन|\\bopen\\b|\\bkhol").containsMatchIn(l)
+    }
+
     fun shopOf(t: String): String? = SHOPS.entries.firstOrNull { (_, w) -> w.any { t.contains(it) } }?.key
 
-    private val PARTICLES = Regex("(?:^|\\s)(?:पर|पे|में|मे|मैं|me|par|pe|on|in|for|को|ko|के लिए|ke liye|से|se|the|a|an|for me|करो|कर दो|करिए|कीजिए|करना|करके|karo|kar do|kardo|kar ke|karke|kro|app|ऐप|एप|उसपे|उसपर|उस पर|उसमें|उसमे|इसपे|इसपर|इस पर|इसमें|वहाँ|वहां|uspe|uspar|usme|ispe|ज़रा|जरा|zara|प्लीज़|प्लीज|please|मेरे लिए|mere liye|दीजिए|दीजिये)(?=\\s|$)")
+    private val PARTICLES = Regex("(?:^|\\s)(?:पर|पे|में|मे|मैं|me|par|pe|on|in|for|को|ko|के लिए|ke liye|से|se|the|a|an|for me|करो|कर दो|करिए|कीजिए|करना|करके|karo|kar do|kardo|kar ke|karke|kro|app|ऐप|एप|उसपे|उसपर|उस पर|उसमें|उसमे|इसपे|इसपर|इस पर|इसमें|वहाँ|वहां|wahan|wahaan|vahan|vahaan|yahan|yahaan|वहाँ जाकर|वहां जाकर|jaake|jaakar|ja ke|जाकर|जाके|uspe|uspar|usme|ispe|ज़रा|जरा|zara|प्लीज़|प्लीज|please|मेरे लिए|mere liye|दीजिए|दीजिये)(?=\\s|$)")
     private fun clean(t: String, remove: List<String>): String {
         var q = " $t "
         remove.sortedByDescending { it.length }.forEach { q = q.replace(it, " ") }

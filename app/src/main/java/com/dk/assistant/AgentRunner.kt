@@ -275,6 +275,9 @@ class AgentRunner(
             "व्हाट्सएप", "whatsapp", "मैप", "map", "स्पॉटिफाई", "spotify", "प्ले स्टोर", "play store", "playstore", "कॉन्टैक्ट", "contact",
             "गैलरी", "gallery", "फोटो", "photo", "गाना", "song", "वीडियो", "video", "मीशो", "meesho", "मिंत्रा", "myntra", "ज़ोमैटो", "zomato", "स्विगी", "swiggy")
         if (apps.any { t.contains(it) }) return false
+        // 4 दिसंबर 2026 (मालिक का लॉग: "Blinkit open karna aur wahan jaake diet coke search karke cart mein add" वेब-खोज बन गया):
+        // ऐप खोलना / वहाँ जाकर / कार्ट-खरीद वाला हुक्म = फ़ोन का काम, इंटरनेट खोज नहीं (किसी ऐप की सूची पर निर्भर नहीं)
+        if (LocalRouter.phoneWork(t)) return false
         if (SearchPolicy.smallTalk(t)) return false   // 18 नवंबर 2026: हेलो / कैसे हो = सामान्य चैट
         val strong = listOf("रिसर्च", "research", "डीप रिसर्च", "deep research", "खंगाल", "गहराई से", "गहराई में", "अच्छे से पता", "अच्छी तरह पता",
             "पूरी जानकारी निकाल", "पूरी जानकारी खोज", "रिसर्च करके", "डीटेल में पता", "डिटेल में पता", "विस्तार से पता", "पूरी डिटेल", "डीप में")
@@ -608,8 +611,12 @@ class AgentRunner(
         if (inApp) {
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
             if (autoS == null) {
+                // 4 दिसंबर 2026: सामने खुला ऐप (DK / launcher / system नहीं) - हुक्म में ऐप का नाम न हो तो यही
+                val nowPkg = svc.currentPackage()
+                val nowApp = if (nowPkg.isBlank() || nowPkg == svc.packageName || nowPkg == "com.android.systemui" || nowPkg.contains("launcher")) ""
+                    else try { svc.packageManager.getApplicationLabel(svc.packageManager.getApplicationInfo(nowPkg, 0)).toString() } catch (_: Exception) { "" }
                 val raw = kotlinx.coroutines.withTimeoutOrNull(6000) {
-                    try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
+                    try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal, nowApp)) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 }
                 // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
@@ -618,6 +625,7 @@ class AgentRunner(
                 val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
                 var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
                     ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
+                intent = AA.settle(intent, goal, nowApp, LocalRouter.namesApp(goal))
                 if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
                 trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
                     " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
@@ -678,7 +686,8 @@ class AgentRunner(
         }
         // 15 नवंबर 2026 (मालिक, हिस्सा 1): "टूल एजेंट" चालू हो तो लंबा फ़ोन-काम Gemini function calling + Retry Loop से.
         // सीधे commands ऊपर LocalRouter में ही हो चुके. यह न चल पाए (key / नेटवर्क) = false -> नीचे पुराना loop वैसा ही.
-        if (!chatMode && autoS == null && com.dk.assistant.tools.ToolAgent.enabled(svc)) {
+        // 4 दिसंबर 2026 (मालिक का लॉग): खरीदारी / ऐप के अंदर का काम = नीचे वाला सबूत-लूप (कार्ड से दाम, ADD के बाद "− 1 +") - टूल एजेंट नहीं
+        if (!chatMode && autoS == null && !shopGoal && !inApp && com.dk.assistant.tools.ToolAgent.enabled(svc)) {
             DKState.set(Mode.WORKING)
             val handled = com.dk.assistant.tools.ToolAgent(svc, { say(it) }) { q ->
                 say(q); DKState.set(Mode.LISTENING)
@@ -708,6 +717,7 @@ class AgentRunner(
                     if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
                 }
                 seenScreen = screen.text; seenPkg = screen.packageName
+                ShowPage.app(svc, screen.packageName)   // 4 दिसंबर 2026: "दिखाओ" = यही ऐप (काम चलते-चलते भी)
                 // 4 दिसंबर 2026 (मालिक: "₹50 था, DK ने ₹5 बताया"): खरीदारी = UI tree के कार्ड (एक ही parent से नाम / मात्रा / दाम / ADD)
                 if (shopGoal && autoS == null) {
                     scan = svc.shopScan()
@@ -727,10 +737,8 @@ class AgentRunner(
                     }
                     com.dk.assistant.auto.AutoLog.add(svc, "कदम $step: स्क्रीन पढ़ी (${screen.packageName})")
                 }
-                if (wantShot && !Prefs.screenshot(svc) && !shotWarned) {
-                    shotWarned = true
-                    DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
-                }
+                // 4 दिसंबर 2026 (मालिक: "स्क्रीन नहीं दिखा" वाली बात नहीं चाहिए): चित्र बंद हो तब भी UI tree से हर कदम पर स्क्रीन पढ़ी जाती है - रोक-टोक वाला संदेश नहीं
+                if (wantShot && !Prefs.screenshot(svc) && !shotWarned) { shotWarned = true; trace("स्क्रीन", "चित्र बंद - UI tree से पढ़ रही हूँ") }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
                 if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName) &&
                     !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
@@ -1279,6 +1287,7 @@ class AgentRunner(
 
     /** Kya yeh phone par kuch karne ki command hai? (nahi to normal baatcheet) */
     private fun looksLikePhoneTask(t: String): Boolean {
+        if (LocalRouter.phoneWork(t)) return true   // 4 दिसंबर 2026: Hinglish "X open karke wahan jaake …" भी फ़ोन का काम
         val words = listOf(
             "खोल", "open", "चला", "play", "बजा", "सर्च", "search", "ढूंढ", "ढूँढ", "भेज", "send", "मैसेज", "message",
             "कॉल", "call", "फोन लगा", "डिलीट", "delete", "हटा", "मिटा", "पोस्ट", "post", "शेयर", "share", "टाइप", "type",

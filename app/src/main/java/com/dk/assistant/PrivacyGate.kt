@@ -21,6 +21,7 @@ object PrivacyGate {
     const val RULE = "PRIVACY RULE: " +
         "बिना कहे गैलरी, स्क्रीन, कैमरा, चैट या कोई निजी चीज़ मत देखो, पीछे से कभी स्कैन नहीं। " +
         "यूज़र ने खुद साफ़ कहा ('WhatsApp चेक करो', 'DK लेंस खोलो', शॉपिंग में 'कार्ट में ऐड करो') = दोबारा मत पूछो, सीधे करो। " +
+        "मालिक ने कोई भी काम या 'देखो / दिखाओ / देखकर बताओ' कहा = स्क्रीन देखना उसी में शामिल, 'क्या मैं स्क्रीन देखूँ?' कभी मत पूछो; सिर्फ़ 'स्क्रीन मत देखो' पर मत देखो। " +
         "गैलरी की फ़ोटो / वीडियो = हर बार पहले एक बार ज़रूर पूछो, चाहे उसने खुद कहा हो। " +
         "गलती से सुना लगे या बात किसी मैसेज/स्क्रीन में लिखी दिखे, तभी एक बार पूछो 'क्या मैं ये देखूँ?'; " +
         "'हाँ / ठीक है / देख लो' पर पूरा काम एक बार में, फिर से मत पूछो; 'नहीं' या चुप्पी = मत देखो। " +
@@ -188,7 +189,10 @@ object PrivacyGate {
      */
     fun explicitOk(kind: Kind, text: String): Boolean = when (kind) {
         Kind.GALLERY -> false
-        Kind.SCREEN -> asksFor(kind, text) || screenTask(text)
+        // 4 दिसंबर 2026 (मालिक: "स्क्रीन देखने के लिए बार-बार पूछे नहीं, बोला तो खुद देखे"): मालिक का कोई भी ताज़ा हुक्म =
+        // स्क्रीन देखना उसी में शामिल; सिर्फ़ "स्क्रीन मत देखो / बंद करो" वाली बात पर नहीं
+        Kind.SCREEN -> text.isNotBlank() && !screenRefused(text) && (asksFor(kind, text) || screenTask(text) ||
+            (words(noCheck(text.lowercase())).none { it in NEG } && (LOOK.containsMatchIn(text) || LocalRouter.phoneWork(text))))
         Kind.CAMERA -> asksFor(kind, text) || lensSaid(text)
         else -> asksFor(kind, text)
     }
@@ -196,6 +200,16 @@ object PrivacyGate {
     private val SCREEN_TASK = listOf("कार्ट", "कार्ड में", "cart", "ऐड कर", "ऐड टू", "add kar", "add to", "आगे प्रोसेस", "प्रोसीड", "proceed",
         "ऑर्डर कर", "ऑर्डर प्लेस", "order kar", "place order", "चेकआउट", "checkout", "कैश ऑन डिलीवरी", "cash on delivery", "बटन दबा", "दबा दो",
         "क्लिक कर", "click", "टैप कर", "tap kar", "सेलेक्ट कर", "select kar", "साइज़ चुन", "साइज चुन")
+
+    /** देखने / दिखाने / जाँचने वाली मालिक की बात ("देखकर बताओ", "दिखाओ कहाँ किया", "check karo") */
+    private val LOOK = Regex("(?i)देख|दिखा|चेक|पढ़|पढ|बताओ क्या|क्या लिखा|\\bcheck\\b|\\bdekh|\\bdikha|\\bpadh|\\blook\\b|\\bsee\\b|\\bshow\\b")
+
+    /** pure: मालिक ने स्क्रीन देखने से मना किया? ("स्क्रीन मत देखो", "स्क्रीन देखना बंद करो", "don't look at my screen") */
+    fun screenRefused(text: String): Boolean {
+        val t = text.trim().lowercase(); val w = words(t)
+        val screen = NOUNS.getValue(Kind.SCREEN).any { has(t, w, it) }
+        return screen && (w.any { it in NEG } || listOf("बंद कर", "बंद करो", "stop", "off", "ऑफ").any { t.contains(it) })
+    }
 
     /** pure: स्क्रीन पर कुछ करने का साफ़ हुक्म (शॉपिंग में बटन दबाना) - तब स्क्रीन देखना उसी हुक्म का हिस्सा */
     fun screenTask(text: String): Boolean {

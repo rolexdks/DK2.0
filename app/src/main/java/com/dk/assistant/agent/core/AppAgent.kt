@@ -39,9 +39,10 @@ object AppAgent {
 
     const val INTENT_SYSTEM = "You convert a Hindi/Hinglish/English phone command into JSON. Reply with ONLY one JSON object, no markdown."
 
-    fun intentPrompt(goal: String): String =
+    fun intentPrompt(goal: String, current: String = ""): String =
         "COMMAND: \"$goal\"\n" +
-            "Return {\"app\": the app's name in English as shown on the phone, or \"\", " +
+            (if (current.isNotBlank()) "APP OPEN ON SCREEN NOW: $current (if the command names no app, the user means THIS app - use it, do not pick another)\n" else "") +
+            "Return {\"app\": the app's name in English as shown on the phone (the named app, else the app open now), or \"\", " +
             "\"goal\": short English goal, " +
             "\"query\": ONLY the item / app / person name to type in that app's search box, written the way that app's catalog usually lists it " +
             "(you decide: brand name, English or Hindi; add size/weight only if the user said it) - " +
@@ -49,7 +50,21 @@ object AppAgent {
             "\"alts\": up to 2 other short search terms for the same thing if the first gives bad results (else []), " +
             "\"steps\": short list of app steps, " +
             "\"risky\": steps that pay, place/confirm an order, send money or a message, install/uninstall or delete (else []), " +
-            "\"ask\": one short Hindi question ONLY if the command is truly ambiguous (two similar apps or products), else \"\"}."
+            "\"ask\": one short Hindi question ONLY if you cannot tell WHAT item / app to act on at all, else \"\" " +
+            "(any pack / size / first match is fine when the user did not say - never ask about that; never ask permission to look at the screen)}."
+
+    /**
+     * 4 दिसंबर 2026 (मालिक का लॉग: "Diet Coke ko cart mein add karo" पर AI ने दूसरा ऐप चुना और सवाल पूछकर रुक गया):
+     * हुक्म में ऐप का नाम नहीं + सामने कोई ऐप खुला = वही ऐप; खोज-शब्द ठीक है तो सवाल नहीं (सीधे काम). pure
+     */
+    fun settle(i: Intent, goal: String, current: String, namesApp: Boolean): Intent {
+        var o = i
+        val sq = { s: String -> s.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
+        val said = namesApp || (i.app.isNotBlank() && sq(i.app).length >= 3 && sq(goal).contains(sq(i.app)))
+        if (!said && current.isNotBlank()) o = o.copy(app = current)
+        if (o.ask.isNotBlank() && queryOk(o.query, goal)) o = o.copy(ask = "")
+        return o
+    }
 
     /** मॉडल का जवाब -> [Intent]; बिगड़ा / खाली = null (तब [localIntent]). pure */
     fun parseIntent(raw: String?): Intent? {

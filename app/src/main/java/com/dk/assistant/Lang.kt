@@ -59,7 +59,7 @@ object Lang {
             AUTO -> "reply in the SAME language the user used in their latest message, turn by turn: Devanagari Hindi -> pure, simple Hindi " +
                 "in Devanagari; Hindi written in English letters (Hinglish) -> natural Hinglish (Hindi words in Devanagari, English words " +
                 "in English letters); English -> clear, simple English; any other language or dialect (Marathi, Bhojpuri, Gujarati, Punjabi, " +
-                "Bengali, Tamil, Telugu, Urdu ...) -> reply in that same language or dialect, simply and naturally. If the user switches language, switch with them. " +
+                "Bengali, Tamil, Telugu, Urdu ...) -> do NOT switch on your own: keep Hindi and follow the LANGUAGE LOCK below (ask first, switch only after his yes). " +
                 "Never translate or repeat back what the user said."
             HINDI -> "reply in pure, simple Hindi written in Devanagari. Use English words only for names, app names or technical terms that have no common Hindi word. " +
                 "Stay in Hindi even if the user mixes in English words; switch to another language only when the user clearly asks you to (e.g. \"English में बोलो\"), and then keep that language for the rest of this conversation until they ask again."

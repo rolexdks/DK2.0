@@ -93,6 +93,8 @@ class ToolAgent(
                 }
                 // 23 नवंबर 2026 (मालिक): यूज़र ने खुद यही कहा (\"WhatsApp पे जाके चेक करो\") = बिना पूछे; बात साफ़ न हो तभी एक बार पूछो
                 val pk = com.dk.assistant.PrivacyGate.kind(c.name, c.args)
+                // 4 दिसंबर 2026 (मालिक): काम दिया = स्क्रीन देखना उसी में (मना किया हो तभी नहीं)
+                if (pk == com.dk.assistant.PrivacyGate.Kind.SCREEN && !com.dk.assistant.PrivacyGate.screenRefused(goal)) screenOk = true
                 if (pk != null && !screenOk && pk != com.dk.assistant.PrivacyGate.Kind.GALLERY &&
                     (com.dk.assistant.PrivacyGate.asksFor(pk, goal) || (pk == com.dk.assistant.PrivacyGate.Kind.SCREEN && com.dk.assistant.PrivacyGate.screenTask(goal)))) screenOk = true
                 if (pk != null && !screenOk) {

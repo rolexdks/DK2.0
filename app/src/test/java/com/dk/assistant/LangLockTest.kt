@@ -11,7 +11,8 @@ import org.junit.Test
 class LangLockTest {
     @Test fun lockOnlyForHindiEnglishModes() {
         assertTrue(LangLock.locked(Lang.HINGLISH)); assertTrue(LangLock.locked(Lang.HINDI)); assertTrue(LangLock.locked(Lang.ENGLISH))
-        assertFalse(LangLock.locked(Lang.AUTO)); assertFalse(LangLock.locked(Lang.MARATHI)); assertFalse(LangLock.locked(Lang.BHOJPURI))
+        // 4 दिसंबर 2026 (मालिक): Auto पर भी दूसरी भाषा से पहले पूछना
+        assertTrue(LangLock.locked(Lang.AUTO)); assertFalse(LangLock.locked(Lang.MARATHI)); assertFalse(LangLock.locked(Lang.BHOJPURI))
     }
 
     @Test fun promptHasLockRule() {
@@ -20,7 +21,7 @@ class LangLockTest {
             assertTrue(r.contains("LANGUAGE LOCK")); assertTrue(r.contains("two turns")); assertTrue(r.contains("क्या आप <भाषा> में बात करना चाहते हैं?"))
             assertTrue(r.contains("only after a clear yes"))
         }
-        assertFalse(Lang.rule(Lang.AUTO).contains("LANGUAGE LOCK"))
+        assertTrue(Lang.rule(Lang.AUTO).contains("LANGUAGE LOCK"))
         assertFalse(Lang.rule(Lang.MARATHI).contains("LANGUAGE LOCK"))
     }
 
@@ -85,9 +86,10 @@ class LangLockTest {
         assertNotNull(n)
     }
 
-    @Test fun autoModeUntouched() {
+    @Test fun autoModeAlsoAsksFirst() {
         val st = LangLock.State()
-        assertNull(LangLock.turn(st, Lang.AUTO, "मला अलार्म लाव", "ठीक आहे, मी अलार्म लावला आहे"))
+        // 4 दिसंबर 2026: Auto में भी बिना हाँ दूसरी भाषा में जवाब = वापस हिंदी का नोट
+        assertNotNull(LangLock.turn(st, Lang.AUTO, "मला अलार्म लाव", "ठीक आहे, मी अलार्म लावला आहे"))
     }
 
     @Test fun wiredInLiveTurn() {

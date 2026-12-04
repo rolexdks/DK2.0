@@ -101,7 +101,7 @@ class AppAgentTest {
 
     @Test fun hooksInRunner() {
         val s = File("src/main/java/com/dk/assistant/AgentRunner.kt").readText()
-        assertTrue(s.contains("AppAgent.LOOP_RULE") && s.contains("AppAgent.intentPrompt(goal)") && s.contains("AppAgent.localIntent(goal)"))
+        assertTrue(s.contains("AppAgent.LOOP_RULE") && s.contains("AppAgent.intentPrompt(goal, nowApp)") && s.contains("AppAgent.localIntent(goal)"))
         assertTrue(s.contains("if (inApp && !shopGoal && moved)"))
         assertTrue(s.contains("AppAgent.busy(screen.text)") && s.contains("AppAgent.privateScreen(screen.text, svc.hasPasswordField())"))
         assertTrue(s.contains("AppAgent.mask(screen.text)") && s.contains("AppAgent.proofOk(resp.optString(\"proof\")"))
