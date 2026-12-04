@@ -610,7 +610,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         if (st.merged) { reset(); return@withContext "PR #${p.number} पहले ही merge हो चुका है" }
         if (!st.open) { reset(); return@withContext "PR #${p.number} GitHub पर बंद कर दिया गया है — अगला काम नई branch और नए PR में होगा" }
         if (st.mergeable == false) return@withContext "PR में $baseBranch से टकराव (conflict) है — पहले उसे ठीक करें"
-        val runs = try { gh.runsFor(repo, st.headSha) } catch (e: GitHub.Err) {
+        // 4 दिसंबर 2026: सिर्फ़ ज़रूरी जाँचें - screenshot वाला "UI Preview" (50 मिनट पर cancel) merge नहीं रोकता; हर workflow का नया run
+        val runs = try { MergeGate.required(gh.runsFor(repo, st.headSha)) } catch (e: GitHub.Err) {
             return@withContext "Build/tests नहीं देख पाया (${e.message}) — token में Actions: Read दें"
         }
         if (runs.isEmpty()) return@withContext "इस PR पर अभी कोई build/tests नहीं चला — थोड़ी देर बाद फिर कोशिश करें"
@@ -622,6 +623,18 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             if (!b.ok) return@withContext "Build/tests fail हैं — merge नहीं किया\n${b.url}"
             lastMergeAsk = true
             return@withContext "✓ PR #${p.number} के सारे checks अब पास हो गए (build + tests)।\nMerge करूँ? \"हाँ, merge करो\" बोलें — तभी merge होकर नई APK बनेगी।\n${p.url}"
+        }
+        // ज़रूरी check बीच में रुका (cancel/timeout) = code की गलती नहीं: एक बार दोबारा चलाओ, पास हो तो merge की हाँ दोबारा
+        runs.firstOrNull { MergeGate.stopped(it) }?.let { r ->
+            onStep("🔁 check \"${r.name}\" बीच में रुका था (${r.conclusion}) — code की गलती नहीं, दोबारा चला रहा हूँ…")
+            try { gh.rerunAll(repo, r.id) } catch (e: Exception) {
+                return@withContext "check \"${r.name}\" ${r.conclusion} हुआ और दोबारा नहीं चला पाया (${e.message?.take(120)}) — token में Actions: Read and write दें\n${r.url}"
+            }
+            val b = watchBuild(st.headSha, onStep)
+                ?: return@withContext "⏳ PR #${p.number} का check \"${r.name}\" दोबारा चल रहा है — पूरा होने पर फिर \"merge करो\" या \"आगे करो\" बोलें"
+            if (!b.ok) return@withContext "Build/tests fail हैं — merge नहीं किया\n${b.url}"
+            lastMergeAsk = true
+            return@withContext "✓ PR #${p.number} का रुका check दोबारा चलाया, अब सारे checks पास।\nMerge करूँ? \"हाँ, merge करो\" बोलें — तभी merge होकर नई APK बनेगी।\n${p.url}"
         }
         runs.firstOrNull { it.conclusion !in listOf("success", "skipped", "neutral") }?.let {
             return@withContext "Build/tests fail हैं (${it.name}) — merge नहीं किया\n${it.url}"
@@ -678,7 +691,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         while (System.currentTimeMillis() - t0 < 20 * 60_000L) {
             DKLog.d("Timing: watchBuild active for ${System.currentTimeMillis() - t0}ms")
             ensureActive()
-            val runs = try { gh.runsFor(repo, sha).filter { event == null || it.event == event } } catch (e: GitHub.Err) {
+            // 4 दिसंबर 2026: screenshot वाला UI Preview (40-50 मिनट) build/tests का नतीजा नहीं - उसका इंतज़ार/cancel नहीं गिनते
+            val runs = try { gh.runsFor(repo, sha).filter { event == null || it.event == event }.let { r -> if (event == null) MergeGate.required(r) else r } } catch (e: GitHub.Err) {
                 onStep(if (e.code == 403 || e.code == 404) "Build नहीं देख पाया — token में Actions: Read की इजाज़त दें" else "Build नहीं देख पाया: ${e.message}")
                 return@withContext null
             } catch (e: Exception) { delay(10_000); continue }

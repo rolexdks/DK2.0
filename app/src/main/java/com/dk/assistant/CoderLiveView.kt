@@ -306,7 +306,8 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
                 box.isClickable = true; box.isFocusable = true
                 box.setOnClickListener { detail.visibility = if (detail.visibility == VISIBLE) GONE else VISIBLE }
             }
-            CoderLive.Kind.FILE -> {
+            // 4 दिसंबर 2026: "नई बनेगी" = फ़ाइल अभी है ही नहीं - प्रीव्यू बटन नहीं (सिर्फ़ शांत लाइन)
+            CoderLive.Kind.FILE -> if (e.title == CoderLive.HOW_NEW) line.addView(text(13f, CALM), LayoutParams(0, -2, 1f)) else {
                 line.addView(text(13f, 0xE6FFFFFF.toInt()), LayoutParams(0, -2, 1f))
                 line.addView(TextView(context).apply {
                     text = "प्रीव्यू"; textSize = 12f; setTextColor(FutureViews.CYAN); setTypeface(typeface, Typeface.BOLD)
@@ -326,6 +327,13 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
         val line = box.getChildAt(0) as LinearLayout
         val t = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<TextView>().first()
         t.text = CoderLive.label(e)
+        // 4 दिसंबर 2026: "फ़ाइल नहीं मिली, नई बनेगी" = शांत नीला-धूसर (गलती नहीं); लाल सिर्फ़ असली असफलता पर
+        t.setTextColor(when {
+            CoderLive.calm(e) -> CALM
+            e.state == CoderLive.State.FAILED -> FAIL
+            e.kind == CoderLive.Kind.TOOL || e.kind == CoderLive.Kind.FILE -> 0xE6FFFFFF.toInt()
+            else -> 0xCCFFFFFF.toInt()
+        })
         if (e.kind == CoderLive.Kind.TOOL) (box.getChildAt(1) as? TextView)?.text = e.detail.ifBlank { e.title }
     }
 
@@ -335,6 +343,10 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
 
     companion object {
         const val WINDOW = 6
+        /** शांत रंग: मौजूद नहीं / नई बनेगी */
+        const val CALM = 0xFF9DB4C8.toInt()
+        /** असली असफलता: हल्का लाल */
+        const val FAIL = 0xFFFF8A80.toInt()
         const val DONE_SHOWN = 80
         const val THINK_DP = 120
         const val UPDATE_MS = 120L

@@ -136,7 +136,7 @@ object RepoDoctorRunner {
                     val runs = if (d.headSha.isBlank()) emptyList() else
                         s.runs.filter { it.sha == d.headSha }.ifEmpty { try { gh.runsFor(s.repo, d.headSha).map { r ->
                             RepoDoctor.RunI(r.id, r.name, r.status, r.conclusion, r.url, r.event, d.head, d.headSha, 0L) } } catch (_: Exception) { emptyList() } }
-                    val bad = RepoDoctor.latest(runs).firstOrNull { it.failed && it.conclusion != "cancelled" }
+                    val bad = RepoDoctor.latest(runs.filterNot { MergeGate.shotsOnly(it.name) }).firstOrNull { it.failed && it.conclusion != "cancelled" }
                     val log = bad?.let { try { gh.failureLog(s.repo, it.id) } catch (_: Exception) { "" } }.orEmpty()
                     RepoInspector.Deep(d, files, runs, log)
                 }
@@ -325,7 +325,7 @@ object RepoDoctorRunner {
         // ताज़ा fail run का log (दोबारा चलने के बाद वाला)
         val run = withContext(Dispatchers.IO) {
             val sha = if (pull != null) (try { gh.pullInfo(s.repo, pull.number)?.headSha } catch (_: Exception) { null } ?: i.run?.sha.orEmpty()) else i.run?.sha.orEmpty()
-            try { gh.runsFor(s.repo, sha).firstOrNull { it.status == "completed" && it.conclusion in RepoDoctor.BAD } } catch (_: Exception) { null }
+            try { MergeGate.required(gh.runsFor(s.repo, sha)).firstOrNull { it.status == "completed" && it.conclusion in RepoDoctor.BAD } } catch (_: Exception) { null }
         }
         val log = withContext(Dispatchers.IO) { try { gh.failureLog(s.repo, run?.id ?: i.run?.id ?: 0) } catch (_: Exception) { "" } }
         say("s", "🐞 code की गलती — 7 एजेंट की टीम जड़ ढूँढकर " + (if (pull != null) "PR #${pull.number} की branch पर" else "नई branch पर") + " ठीक करेंगे")
