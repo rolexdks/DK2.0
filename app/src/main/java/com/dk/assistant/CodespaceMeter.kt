@@ -87,6 +87,13 @@ object CodespaceMeter {
 
     fun monthKey(year: Int, month: Int) = "%04d-%02d".format(year, month)
 
+    /** 4 दिसंबर 2026: token की पहचान (token खुद कभी सहेजा नहीं जाता - सिर्फ़ SHA-256 के 16 अक्षर) */
+    fun tokenKey(token: String): String = if (token.isBlank()) "" else
+        java.security.MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+
+    /** इसी token को billing की "अनुमति नहीं" मिल चुकी = दोबारा API कॉल नहीं (force पर भी नहीं; नया token = एक बार फिर) */
+    fun skipDenied(deniedKey: String?, key: String): Boolean = key.isNotBlank() && deniedKey == key
+
     private fun h(x: Double): String = when {
         x < 1.0 -> "${(x * 60).toInt()} मिनट"
         x < 10 -> "%.1f घंटे".format(java.util.Locale.US, x)

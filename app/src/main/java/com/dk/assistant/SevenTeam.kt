@@ -794,7 +794,7 @@ class SevenTeam(
                 when (a) {
                     is Solo.Act.Read -> {
                         val c = files.read(a.path)
-                        if (c == null) out.append("----- ${a.path} NOT FOUND -----\n")
+                        if (c == null) out.append("----- ${a.path} NOT FOUND -----" + notFoundHint(a.path) + "\n")
                         else { out.append(Solo.numbered(a.path, c, a.from, a.to, fileChars)).append('\n'); readSolo.add(a.path) }
                         did.add("📖 " + a.path.substringAfterLast('/') + (if (a.from != null) ":${a.from}-${a.to}" else ""))
                     }
@@ -1227,13 +1227,27 @@ class SevenTeam(
         return out.joinToString("\n\n")
     }
 
+    /**
+     * 4 दिसंबर 2026 ("पहले लोकल, फिर API"): फ़ाइल न मिली = पहले फ़ोन की copy में क्रम से खोज (सटीक → बड़े-छोटे → _ - →
+     * एक्सटेंशन → fuzzy → अंदर का नाम), 0 API कॉल. मिली = AI को सही path; नहीं = "नई फ़ाइल" (गलती नहीं, स्क्रीन पर शांत रंग)
+     */
+    private suspend fun notFoundHint(p: String): String {
+        CoderLive.finding(p)
+        val paths = try { files.list() } catch (_: Exception) { emptyList() }
+        val all = try { files.all() } catch (_: Exception) { null }
+        val r = LocalFind.find(p, paths, all?.let { m -> { k: String -> m[k] } })
+        CoderLive.countLocal()
+        if (r.found) CoderLive.step(LocalFind.screen(r)) else CoderLive.file(p, CoderLive.HOW_NEW)
+        return LocalFind.hint(r)
+    }
+
     private suspend fun readFiles(paths: List<String>): String {
         var budget = readBudget
         val out = mutableListOf<String>()
         for (p in paths) {
             val c = files.read(p)
             out.add(when {
-                c == null -> "----- $p : FILE NOT FOUND -----"
+                c == null -> "----- $p : FILE NOT FOUND -----" + notFoundHint(p)
                 budget <= 0 -> "----- $p : (skipped, read budget used) -----"
                 else -> { val part = c.take(minOf(budget, fileChars)); budget -= part.length; note.read(p, c, 1, part.lines().size)
                     "----- BEGIN $p (${c.lines().size} lines)${if (part.length < c.length) " TRUNCATED" else ""} -----\n$part\n----- END $p -----" }

@@ -16,3 +16,8 @@
 - **एजेंट का मुख्य लूप या टाइमिंग/कैश बदलना**: `CodingAgent.kt` में समय माप, गिट ट्री कैश या स्टेप निष्पादन देखें।
 - **UI या गतिविधियाँ**: `CodingActivity.kt` और `CodeLivePanel.kt` देखें।
 - **सेटिंग्स**: `Prefs.kt` और `SettingsCoder.kt` में जोड़ें।
+## पहले लोकल, फिर API (4 दिसंबर 2026)
+- **LocalFind.kt**: फ़ोन में रखी रिपो-copy (zip snapshot) में फ़ाइल खोजने का क्रम — सटीक → बड़े-छोटे अक्षर → `_ - खाली जगह` → दूसरा एक्सटेंशन → fuzzy नाम → अंदर का class/fun नाम. 0 GitHub API कॉल.
+- **CodingAgentTools.kt**: `fromRepo()` पहले snapshot; copy पूरी हो और फ़ाइल न हो = "नई फ़ाइल" (API नहीं). GitHub सिर्फ़ copy न हो / 80MB से बड़े रिपो पर.
+- **CoderLive.kt**: `State.MISSING` + `HOW_NEW` = "फ़ाइल नहीं मिली, नई बनेगी" (शांत रंग), `finding()` = "🔍 फ़ाइल खोज रहा हूँ…", काम के अंत में GitHub API कॉल की गिनती.
+- GitHub API सिर्फ़: zip (1 कॉल), branch/commit/push (createTree/createCommit), PR, merge, Actions, Codespace.

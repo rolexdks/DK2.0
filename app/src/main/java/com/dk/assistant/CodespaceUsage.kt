@@ -60,6 +60,10 @@ object CodespaceUsage : CoderSandbox.Meter {
         val now = System.currentTimeMillis()
         if (!force && p.getString("api_month", "") == month(now) && now - p.getLong("api_at", 0L) < API_TTL_MS) return current(c)
         val gh = GitHub.fromPrefs(c) ?: run { p.edit().putString("api_why", "GitHub token नहीं जुड़ा").apply(); return current(c) }
+        // 4 दिसंबर 2026 (मालिक: "एक बार अनुमति नहीं आ जाए तो दोबारा मत चलाओ"): इसी token को billing की इजाज़त नहीं मिली थी =
+        // फिर नहीं माँगना (हर बार स्क्रीन खुलने पर 2 बेकार कॉल). नया token जुड़े तभी एक बार फिर.
+        val tokKey = CodespaceMeter.tokenKey(Prefs.ghToken(c))
+        if (CodespaceMeter.skipDenied(p.getString("api_denied", ""), tokKey)) return current(c)
         try {
             val login = org.json.JSONObject(gh.call("GET", "/user")).optString("login")
             if (login.isBlank()) throw IllegalStateException("GitHub user नहीं मिला")
@@ -69,10 +73,12 @@ object CodespaceUsage : CoderSandbox.Meter {
             if (CodespaceMeter.parse(j) != null || j.contains("usageItems")) {
                 // खाली usageItems = इस महीने 0 घंटे (वह भी पक्का)
                 val fixed = if (CodespaceMeter.parse(j) == null) """{"usageItems":[{"product":"codespaces","sku":"compute 2-core","unitType":"Hours","grossQuantity":0}]}""" else j
-                p.edit().putString("api_json", fixed).putString("api_month", month(now)).putLong("api_at", now).putString("api_why", "").apply()
+                p.edit().putString("api_json", fixed).putString("api_month", month(now)).putLong("api_at", now).putString("api_why", "").remove("api_denied").apply()
             }
         } catch (e: GitHub.Err) {
-            p.edit().putString("api_why", if (e.code == 403 || e.code == 404) "token में \"Plan: read\" इजाज़त नहीं (HTTP ${e.code})" else "HTTP ${e.code}").apply()
+            val denied = e.code == 403 || e.code == 404
+            p.edit().putString("api_why", if (denied) "token में \"Plan: read\" इजाज़त नहीं (HTTP ${e.code}) — DK का अपना हिसाब दिखा रहा है; नया token जोड़ने पर फिर देखेगा" else "HTTP ${e.code}")
+                .apply { if (denied) putString("api_denied", tokKey) }.apply()
         } catch (e: Exception) {
             p.edit().putString("api_why", (e.message ?: e.javaClass.simpleName).take(120)).apply()
         }

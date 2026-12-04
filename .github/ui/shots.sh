@@ -60,7 +60,8 @@ run() {
   { tap "मेनू खोलें" || tap "Open menu"; } && shot ${tag}_01c_home_menu 2
   adb shell input keyevent KEYCODE_BACK; sleep 1
   # 25 नवंबर 2026: DK कोडिंग एजेंट की बनाई/बदली नई स्क्रीन - वह .github/ui/extra_shots.sh लिखता है (go/tap/shot से). पहले, ताकि अटकने से पहले मिले
-  if [ -f .github/ui/extra_shots.sh ]; then . .github/ui/extra_shots.sh || true; fi
+  # 4 दिसंबर 2026: EXTRA_SHOTS=0 (workflow: इस branch ने extra_shots.sh नहीं बदला) = छोड़ो, ~25 मिनट बचते हैं
+  if [ -f .github/ui/extra_shots.sh ] && [ "${EXTRA_SHOTS:-1}" = 1 ]; then . .github/ui/extra_shots.sh || true; fi
   # v4: emulator कुछ मिनट में अटक जाता है - इसलिए नई स्क्रीनें पहले (चैट, आवाज़, मेमोरी)
   go .ChatActivity;                          shot ${tag}_05a_chat_first 5
   go .VoiceActivity;                         shot ${tag}_07a_voice_first 5
@@ -107,6 +108,13 @@ run() {
   adb shell input keyevent KEYCODE_BACK
   adb shell am force-stop $PKG
   adb shell am start -S -W -n $PKG/.CodingActivity;                        shot ${tag}_10_coding 5
+  # 4 दिसंबर 2026: कोड एजेंट का लाइव दृश्य - "🔍 फ़ाइल खोज रहा हूँ…", "नई बनेगी" (शांत रंग), API कॉल गिनती (debug demo)
+  adb shell am force-stop $PKG
+  adb shell am start -S -W -n $PKG/.CodingActivity --ez dk_live_demo true;  shot ${tag}_10b_coding_localfind 9
+  adb shell input keyevent KEYCODE_BACK; sleep 1                          # keyboard हटाओ (लाइव दृश्य पूरा दिखे)
+  { tap "कदम पूरे हुए" || tap "steps completed"; } ; shot ${tag}_10c_coding_localfind_open 3
+  adb shell input swipe 540 1250 540 650 400; shot ${tag}_10d_coding_localfind_end 2       # नीचे: API कॉल की गिनती
+  adb shell am force-stop $PKG
   go .ComputerActivity;                      shot ${tag}_11_computer 6
   adb shell input keyevent KEYCODE_BACK; sleep 1;                        shot ${tag}_11_coding_nokb 2
   timeout 20 adb logcat -d -b crash > "$OUT/${tag}_crash.txt" || true
