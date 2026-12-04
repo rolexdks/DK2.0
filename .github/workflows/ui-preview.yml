@@ -5,11 +5,17 @@ on:
   push:
     branches: [ 'ui/**' ]
   workflow_dispatch:
+    inputs:
+      all_extra:
+        description: 'extra_shots.sh (home character, ~25 मिनट) हमेशा चलाओ'
+        type: boolean
+        default: false
 
 jobs:
   shots:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    # 4 दिसंबर 2026 (मालिक): 50 मिनट पर run कट जाता था (APK ~10 + screenshots ~35-39 मिनट) - अब 80 मिनट
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -40,6 +46,16 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+
+      # 4 दिसंबर 2026: extra_shots.sh (पिछले काम की home character तस्वीरें, 68 shot ~25 मिनट) सिर्फ़ तब जब
+      # इसी branch ने उसे बदला हो (उसका नया काम) या हाथ से all_extra चुना हो - बाकी हर स्क्रीन पहले जैसी
+      - name: Extra shots chahiye?
+        run: |
+          if [ "${{ inputs.all_extra }}" = "true" ] || git diff --name-only origin/main...HEAD | grep -qx '.github/ui/extra_shots.sh'; then
+            echo "EXTRA_SHOTS=1" >> "$GITHUB_ENV"; echo "extra_shots.sh: हाँ"
+          else
+            echo "EXTRA_SHOTS=0" >> "$GITHUB_ENV"; echo "extra_shots.sh: नहीं (इस branch ने नहीं बदला)"
+          fi
 
       - name: Emulator par screenshots
         uses: reactivecircus/android-emulator-runner@v2

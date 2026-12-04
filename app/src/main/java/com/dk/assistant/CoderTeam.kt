@@ -35,6 +35,7 @@ object CoderTeam {
         if (CoderSession.busy) return "अभी कोडिंग का काम चल रहा है — पूरा होने के बाद merge कर दूँगी।"
         val a = CoderSession.agentFor(c) ?: return "GitHub या AI सेटअप नहीं मिला"
         val p = a.pr ?: return if (a.canRetryPr) "PR बना ही नहीं था: ${a.prError}" else "अभी merge के लिए कोई PR तैयार नहीं है।"
+        mergeWanted = p.number   // 4 दिसंबर 2026: merge रुका तो "आगे करो" = वही merge आगे (दोबारा हाँ नहीं माँगनी)
         if (fromVoice) say("u", "🎤 PR #${p.number} merge करो")
         CoderSession.launch(c) {
             // नवंबर 2026 (तेज़): merge होते ही अगला (कतार वाला) काम; APK release (~14 मिनट) की निगरानी पीछे चलती रहती है
@@ -83,6 +84,9 @@ object CoderTeam {
         }
         return release(c, a, p, sha, mergedMs, true)
     }
+
+    /** user ने इस PR का merge माँगा था (रुका तो "आगे करो" = वहीं से merge तक). null = नहीं माँगा */
+    @Volatile var mergeWanted: Int? = null
 
     /** नवंबर 2026: पीछे चलती APK release निगरानी (merge के बाद). नया merge आए तो पुरानी रुकती है */
     @Volatile private var deployJob: kotlinx.coroutines.Job? = null

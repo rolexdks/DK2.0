@@ -63,7 +63,8 @@ object RepoDoctor {
         val prBranches = s.prs.map { it.head }.toSet()
         for (p in s.prs.sortedBy { it.number }) {
             val t = "PR #${p.number}: ${p.title.take(70)}"
-            val runs = latest(s.runs.filter { it.sha == p.headSha && it.sha.isNotBlank() })
+            // 4 दिसंबर 2026: screenshot वाला "UI Preview" code की जाँच नहीं - उसका cancel/देर PR को खराब नहीं बताती
+            val runs = latest(s.runs.filter { it.sha == p.headSha && it.sha.isNotBlank() && !MergeGate.shotsOnly(it.name) })
             val stuck = runs.firstOrNull { it.running && it.startedMs > 0 && now - it.startedMs > STUCK_MIN * 60_000 }
             val running = runs.firstOrNull { it.running }
             val failed = runs.firstOrNull { it.failed }

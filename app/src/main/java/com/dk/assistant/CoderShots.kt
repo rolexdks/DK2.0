@@ -135,8 +135,8 @@ object CoderShots {
         }
     }
 
-    /** ui-preview (हर स्क्रीन + नई स्क्रीन) ~50 मिनट तक चल सकता है */
-    private const val UI_WAIT_MS = 70 * 60_000L
+    /** ui-preview (हर स्क्रीन + नई स्क्रीन): workflow की सीमा 80 मिनट (4 दिसंबर 2026) - उससे थोड़ा ज़्यादा इंतज़ार */
+    private const val UI_WAIT_MS = 90 * 60_000L
     /** ui-preview.yml का name: */
     private const val UI_RUN = "UI Preview"
 

@@ -343,6 +343,17 @@ object SevenRunner {
             say("u", (if (fromVoice) "🎤 " else "") + input)
             return resume(c, auto = false)
         }
+        // 4 दिसंबर 2026 (मालिक का screenshot): रिपोर्ट "आगे करो बोलें" कहती थी, पर PR बनते ही चौकी साफ़ = "कोई रुका काम नहीं".
+        // अब: इसी सत्र में खुला PR है = उसी PR का काम आगे - रिपो डॉक्टर उसी PR की जाँच करे: रुका check दोबारा,
+        // code की गलती = उसी branch पर सुधार, सब पास = merge (merge पहले माँगा था तो सीधे, वरना हाँ पूछकर)
+        val openPr = CoderSession.agent?.pr?.number
+        if (pending == null && MergeGate.continuesPr(CoderHistory.Logic.isContinue(input), ck != null, openPr)) {
+            say("u", (if (fromVoice) "🎤 " else "") + input)
+            val n = openPr ?: return null
+            val wantMerge = CoderTeam.mergeWanted == n
+            say("s", "↩ PR #$n का काम वहीं से आगे — checks दोबारा देखकर " + if (wantMerge) "रुका check फिर चलाऊँगा / गलती ठीक करूँगा, सब पास होते ही merge" else "रुका check फिर चलाऊँगा / गलती ठीक करूँगा, फिर merge के लिए पूछूँगा")
+            return RepoDoctorRunner.scan(c, focus = n, mergeNow = wantMerge)
+        }
         // "आगे करो" पर रुका काम ही नहीं - इसे नया काम मानकर शुरू से न समझने बैठो
         if (pending == null && ck == null && CoderHistory.Logic.isContinue(input)) {
             say("u", (if (fromVoice) "🎤 " else "") + input)
