@@ -572,12 +572,16 @@ class AgentRunner(
         var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal"
         // v3.33: कार्ट - सही प्रोडक्ट पक्का करके ही "Add", और स्क्रीन पर पुष्टि दिखे तभी "जोड़ दिया"
         val cartGoal = LocalRouter.isCartGoal(goal)
+        // 4 दिसंबर 2026 (मालिक): "ज़ेप्टो से एक किलो चीनी मँगाओ" जैसा खरीदारी का काम (कार्ट शब्द न हो तब भी)
+        val shopGoal = cartGoal || com.dk.assistant.agent.core.ShopQuery.shopGoal(goal)
         val deleteGoal = ActionCheck.isDeleteMessage(goal)
         if (deleteGoal) feedback += "\nDELETE RULE: Long-press the exact message, tap Delete, then choose 'Delete for everyone' if the user wants it gone for both. " +
             "Set done=true only after the screen shows 'This message was deleted' / 'You deleted this message'."
         if (cartGoal) feedback += "\nCART RULE: Before tapping Add to cart, check the open product matches the user's request " +
             "(name, size/variant, price limit). If unsure, use ask. Say it was added ONLY if the screen shows a confirmation " +
-            "(e.g. 'Added to cart', 'Go to cart'). Never tap Buy now / Place order / Pay."
+            "(e.g. 'Added to cart', 'Go to cart'). Never tap Buy now / Place order / Pay." +
+            com.dk.assistant.agent.core.ShopQuery.agentRule(goal)
+        else if (shopGoal) feedback += com.dk.assistant.agent.core.ShopQuery.agentRule(goal)
         // 30 नवंबर 2026 (मालिक): वेबसाइट / प्ले स्टोर खोलने के बाद का असली काम (डाउनलोड, इंस्टॉल + ओपन, लॉग इन) कदम दर कदम
         SiteWork.hint(goal)?.let { feedback += "\n" + it }
         var wantShot = false
@@ -631,6 +635,7 @@ class AgentRunner(
             }.run(SiteWork.hint(goal)?.let { "$goal\n\n$it" } ?: goal)
             if (handled) return
         }
+        val firstSeen = HashMap<String, String>()   // 4 दिसंबर 2026: हर ऐप की पहली पढ़ी स्क्रीन = कार्ट जाँच की शुरुआती हालत
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         while (step < MAX_STEPS) {
             step++
@@ -644,6 +649,7 @@ class AgentRunner(
             } else {
                 val screen = svc.readScreen()
                 seenScreen = screen.text; seenPkg = screen.packageName
+                if (screen.packageName.isNotBlank()) firstSeen.putIfAbsent(screen.packageName, screen.text)
                 com.dk.assistant.plus.ConfirmGate.markUntrusted()   // 16 नवंबर 2026 (G2): दूसरों की लिखावट अभी-अभी AI ने पढ़ी
                 // ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन पर कुछ नहीं - रुककर बताओ
                 autoS?.let { s ->
@@ -734,9 +740,15 @@ class AgentRunner(
             var opensApp = false
             if (hasActions) {
                 DKState.set(Mode.WORKING)
+                var moved = false   // 4 दिसंबर 2026: खरीदारी में स्क्रीन बदलने वाले कदम के बाद बाकी अंधे क्लिक नहीं - पहले स्क्रीन देखो
                 for (i in 0 until actions!!.length()) {
                     coroutineContext.ensureActive()
                     val a = actions.optJSONObject(i) ?: continue
+                    if (shopGoal && moved) {
+                        results.append(com.dk.assistant.agent.core.ShopQuery.SKIP_NOTE + "\n")
+                        done = false
+                        break
+                    }
                     if (a.optString("type") == "look") { wantShot = true; done = false; continue }
                     if (a.optString("type") == "ask") {
                         speakJob?.join()
@@ -839,6 +851,7 @@ class AgentRunner(
                     DKLog.d("Action ${a.optString("type")} -> $r")
                     if (a.optString("type") == "youtube_play" && r.startsWith("PLAYING")) done = true
                     results.append("${a.optString("type")} -> $r\n")
+                    if (com.dk.assistant.agent.core.ShopQuery.movesScreen(a.optString("type"))) moved = true
                     // ऑटोनोमस: हर कदम लॉग में; बार-बार fail / वही कदम बार-बार = रुककर बताओ (अंतहीन कोशिश नहीं)
                     autoS?.let { s ->
                         com.dk.assistant.auto.AutoLog.add(svc, "कदम: " + com.dk.assistant.auto.AutoSafety.describe(a, s.screen) + " → " + r.take(120))
@@ -855,7 +868,10 @@ class AgentRunner(
             if (done && cartCheck) {
                 val tv = System.currentTimeMillis()
                 if (hasActions) svc.waitSettle(prevPkg, false, 3000)
-                val ok = LocalRouter.cartConfirmed(svc.readScreen().text)
+                // 4 दिसंबर 2026: पहले / बाद की स्क्रीन की तुलना (कार्ट में पहले से सामान = "View cart" से झूठा "जोड़ दिया" नहीं)
+                val base = firstSeen[svc.currentPackage()] ?: seenScreen
+                var ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text)
+                if (!ok) { delay(800); ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text) }
                 DKLog.d("जाँच: कार्ट ${if (ok) "में जुड़ना स्क्रीन पर दिखा" else "की पुष्टि स्क्रीन पर नहीं दिखी"} (${System.currentTimeMillis() - tv} ms)")
                 val claims = Regex("(?i)cart|कार्ट|जोड़|डाल दिया|added").containsMatchIn(sayText)
                 say(when {
