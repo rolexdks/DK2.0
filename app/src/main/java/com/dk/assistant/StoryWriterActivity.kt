@@ -101,6 +101,7 @@ class StoryWriterActivity : AppCompatActivity() {
     private lateinit var directorActions: LinearLayout
     // 2 दिसंबर 2026 रात (मालिक: "डायरेक्टर के नीचे DK थंबनेल डिज़ाइनर - रेफरेंस फ़ोटो दूँ तो वैसा, नहीं तो कहानी से प्रॉम्प्ट")
     private lateinit var thumbCard: LinearLayout
+    private lateinit var edtThumbStory: EditText
     private lateinit var btnThumbOpen: Button
     private lateinit var thumbPanel: LinearLayout
     private lateinit var thumbPreview: android.widget.ImageView
@@ -572,12 +573,13 @@ class StoryWriterActivity : AppCompatActivity() {
 
     // ================================================================== 2 दिसंबर 2026 रात: DK थंबनेल डिज़ाइनर (डायरेक्टर के ठीक नीचे)
     private fun buildThumb(body: LinearLayout) {
-        thumbCard = card(body).apply { visibility = View.GONE }
+        // 4 दिसंबर 2026 (मालिक): कहानी न लिखी हो तब भी डिज़ाइनर दिखे (अपनी कहानी चिपकाकर)
+        thumbCard = card(body)
         thumbCard.addView(TextView(this).apply {
             text = "🖼 DK थंबनेल डिज़ाइनर"; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
         })
         thumbCard.addView(TextView(this).apply {
-            text = "कहानी के हिसाब से हिंदी थंबनेल टेक्स्ट (ऊपर + नीचे की लाइन) + 2D storybook स्टाइल का तैयार प्रॉम्प्ट, एक टैप में कॉपी। रेफरेंस थंबनेल दें तो उसका लेआउट, पर आपकी कहानी पर।"
+            text = "अपनी कहानी चिपकाएँ (कितनी भी लंबी) या DK की लिखी कहानी से — सबसे क्लिक वाला सीन चुनकर 4 लाइन का हिंदी सारांश + 2D Indian storybook स्टाइल का एक तैयार English प्रॉम्प्ट (बिना टेक्स्ट, टाइटल की जगह खाली)।"
             textSize = 12.5f; setTextColor(0xB3FFFFFF.toInt()); setLineSpacing(0f, 1.2f); setPadding(0, (4 * dp).toInt(), 0, 0)
         })
         btnThumbOpen = Button(this).apply {
@@ -587,6 +589,23 @@ class StoryWriterActivity : AppCompatActivity() {
         }
         thumbCard.addView(btnThumbOpen, LinearLayout.LayoutParams(-1, (48 * dp).toInt()).apply { topMargin = (12 * dp).toInt() })
         thumbPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        thumbPanel.addView(label("कहानी पेस्ट करें (चाहें तो) — खाली छोड़ें तो DK की लिखी कहानी से"))
+        edtThumbStory = EditText(this).apply {
+            setText(StoryThumbSession.story)
+            hint = "यहाँ अपनी कहानी पेस्ट करें — कितनी भी लंबी हो"
+            setBackgroundResource(R.drawable.glass_input)
+            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x66FFFFFF); textSize = 14f
+            val pd = (12 * dp).toInt(); setPadding(pd + 4, pd, pd, pd)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 3; maxLines = 8; gravity = Gravity.TOP or Gravity.START
+            isVerticalScrollBarEnabled = true
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(e: android.text.Editable?) { StoryThumbSession.story = e?.toString().orEmpty(); renderThumb() }
+            })
+        }
+        thumbPanel.addView(edtThumbStory, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (10 * dp).toInt() })
         thumbPanel.addView(label("रेफरेंस थंबनेल (चाहें तो) — न दें तो कहानी से खुद डिज़ाइन होगा"))
         val pickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         btnThumbPick = pill("📷 फ़ोटो अपलोड करें") { if (!StoryThumbSession.busy) pickThumb.launch("image/*") }
@@ -628,17 +647,19 @@ class StoryWriterActivity : AppCompatActivity() {
         val t = StoryThumbSession
         if (t.busy) { t.stop(); return }
         val s = StorySession
-        if (!s.done || s.parts.isEmpty()) { toast("पहले कहानी पूरी होने दें"); return }
+        // 4 दिसंबर 2026: चिपकाई कहानी पहले; खाली हो तो DK की लिखी (पूरी) कहानी
+        val pasted = t.story.trim()
+        val dk = s.done && !s.busy && s.parts.isNotEmpty()
+        if (pasted.isBlank() && !dk) { toast("कहानी पेस्ट करें या पहले DK से कहानी लिखवाएँ"); return }
         if (StoryAi.fromPrefs(this) == null) { toast("पहले सेटिंग्स → AI दिमाग में AI key डालें"); return }
-        t.start(this, s.title, s.cast, s.parts, s.genre)
+        if (pasted.isNotBlank()) t.start(this, "", "", emptyList(), "", pasted)
+        else t.start(this, s.title, s.cast, s.parts, s.genre)
     }
 
     private fun renderThumb() {
         if (!::thumbCard.isInitialized) return
         val s = StorySession; val t = StoryThumbSession
-        val show = s.done && !s.busy && s.parts.isNotEmpty()
-        thumbCard.visibility = if (show) View.VISIBLE else View.GONE
-        if (!show) return
+        thumbCard.visibility = View.VISIBLE   // 4 दिसंबर 2026: हमेशा दिखे, कहानी लिखी हो या नहीं
         btnThumbOpen.text = if (t.open) "🖼 थंबनेल डिज़ाइनर ▲ बंद करें" else "🖼 DK थंबनेल डिज़ाइनर — खोलें"
         thumbPanel.visibility = if (t.open) View.VISIBLE else View.GONE
         val ref = t.ref
@@ -649,9 +670,9 @@ class StoryWriterActivity : AppCompatActivity() {
             thumbPreview.setImageDrawable(null); thumbPreview.tag = null
             thumbPreview.visibility = View.GONE; btnThumbClear.visibility = View.GONE; btnThumbPick.text = "📷 फ़ोटो अपलोड करें"
         }
-        val mine = t.forStory(StoryThumb.key(s.title, s.parts))
+        val mine = t.forStory(t.keyFor(s.title, s.parts, t.story))
         val ready = mine && t.text.isNotBlank() && !t.busy
-        btnThumbPick.isEnabled = !t.busy; btnThumbClear.isEnabled = !t.busy
+        btnThumbPick.isEnabled = !t.busy; btnThumbClear.isEnabled = !t.busy; edtThumbStory.isEnabled = !t.busy
         btnThumbMake.text = when {
             mine && t.busy -> "रोकें"
             ready -> "प्रॉम्प्ट फिर से बनाएँ"
