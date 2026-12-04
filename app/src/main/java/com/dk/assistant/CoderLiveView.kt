@@ -326,6 +326,13 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
         val line = box.getChildAt(0) as LinearLayout
         val t = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<TextView>().first()
         t.text = CoderLive.label(e)
+        // 4 दिसंबर 2026: "फ़ाइल नहीं मिली, नई बनेगी" = शांत नीला-धूसर (गलती नहीं); लाल सिर्फ़ असली असफलता पर
+        t.setTextColor(when {
+            CoderLive.calm(e) -> CALM
+            e.state == CoderLive.State.FAILED -> FAIL
+            e.kind == CoderLive.Kind.TOOL || e.kind == CoderLive.Kind.FILE -> 0xE6FFFFFF.toInt()
+            else -> 0xCCFFFFFF.toInt()
+        })
         if (e.kind == CoderLive.Kind.TOOL) (box.getChildAt(1) as? TextView)?.text = e.detail.ifBlank { e.title }
     }
 
@@ -335,6 +342,10 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
 
     companion object {
         const val WINDOW = 6
+        /** शांत रंग: मौजूद नहीं / नई बनेगी */
+        const val CALM = 0xFF9DB4C8.toInt()
+        /** असली असफलता: हल्का लाल */
+        const val FAIL = 0xFFFF8A80.toInt()
         const val DONE_SHOWN = 80
         const val THINK_DP = 120
         const val UPDATE_MS = 120L

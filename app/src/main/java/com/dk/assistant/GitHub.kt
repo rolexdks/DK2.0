@@ -41,8 +41,10 @@ class GitHub(private val token: String) {
         if (!CoderLive.active) return runRetry(b)
         val rq = b.build()
         val id = CoderLive.toolStart(GhName.of(rq.method, rq.url.encodedPath), rq.method + " " + rq.url.encodedPath)
-        var ok = false
-        try { return runRetry(b).also { ok = true } } finally { CoderLive.toolEnd(id, ok) }
+        var ok = false; var missing = false
+        // 4 दिसंबर 2026: GET पर 404 = चीज़ मौजूद नहीं (जैसे नई फ़ाइल) - असफलता नहीं, स्क्रीन पर शांत रंग
+        try { return runRetry(b).also { ok = true } } catch (e: Err) { missing = e.code == 404 && rq.method == "GET"; throw e }
+        finally { CoderLive.toolEnd(id, ok, missing) }
     }
 
     private fun runRetry(b: Request.Builder): String {
@@ -60,7 +62,7 @@ class GitHub(private val token: String) {
         }
     }
 
-    private fun runOnce(b: Request.Builder): String = http.newCall(b.build()).execute().use { r ->
+    private fun runOnce(b: Request.Builder): String = http.also { CoderLive.countApi() }.newCall(b.build()).execute().use { r ->
         val s = r.body?.string() ?: ""
         lastScopes = r.header("X-OAuth-Scopes")
         if (!r.isSuccessful) {
@@ -236,6 +238,7 @@ class GitHub(private val token: String) {
         val tool = CoderLive.toolStart("downloadZipball", "GET /repos/$repo/zipball/$branch")
         var ok = false
         try {
+        CoderLive.countApi()   // 4 दिसंबर 2026: पूरा रिपो = सिर्फ़ यही 1 कॉल
         val r = zipHttp.newCall(req("/repos/$repo/zipball/${enc(branch)}").get().build()).execute()
         r.use { resp ->
             if (!resp.isSuccessful) throw Err(resp.code, "repo zip नहीं मिला (${resp.code})")
@@ -289,6 +292,7 @@ class GitHub(private val token: String) {
      */
     fun artifactFiles(repo: String, artifactId: Long, maxImages: Int = 8): Map<String, ByteArray> {
         val out = LinkedHashMap<String, ByteArray>()
+        CoderLive.countApi()
         zipHttp.newCall(req("/repos/$repo/actions/artifacts/$artifactId/zip").get().build()).execute().use { resp ->
             if (!resp.isSuccessful) throw Err(resp.code, if (resp.code == 403 || resp.code == 404)
                 "screenshot नहीं मिले (${resp.code}) — token में Actions: Read की इजाज़त दें" else "screenshot zip नहीं मिली (${resp.code})")

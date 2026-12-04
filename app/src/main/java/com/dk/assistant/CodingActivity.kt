@@ -963,9 +963,15 @@ class CodingActivity : AppCompatActivity() {
                 CoderSession.add("s", "काम समझ लिया — Settings में नया स्विच")
                 CoderSession.add("s", "रिपॉज़िटरी क्लोन कर रहा हूँ…")
                 tool("downloadZipball", "GET /repos/demo/app/zipball/main", 400)
+                // 4 दिसंबर 2026: "पहले लोकल, फिर API" - गलत लिखा नाम फ़ोन की copy में खोजा (0 API), नई फ़ाइल = शांत रंग
+                val demoPaths = listOf("app/src/main/java/com/dk/assistant/SettingsActivity.kt", "app/src/main/java/com/dk/assistant/Prefs.kt")
+                CoderLive.finding("settings_activity")
+                CoderLive.step(LocalFind.screen(LocalFind.find("settings_activity", demoPaths)))
                 CoderSession.add("s", "पढ़ रहा हूँ: SettingsActivity.kt")
                 CoderLive.file("app/src/main/java/com/dk/assistant/SettingsActivity.kt", CoderLive.HOW_READ)
-                tool("getContent", "GET /repos/demo/app/contents/Prefs.kt", 300)
+                CoderLive.finding("ThemeSwitch.kt")
+                CoderLive.file("app/src/main/java/com/dk/assistant/ThemeSwitch.kt", CoderLive.HOW_NEW)
+                CoderLive.toolStart("getContent", "GET /repos/demo/app/contents/Old.kt").also { kotlinx.coroutines.delay(200); CoderLive.toolEnd(it, false, missing = true) }
                 CoderSession.add("s", "नई branch बना रहा हूँ: feature/dk-dark-mode")
                 tool("createRef", "POST /repos/demo/app/git/refs", 300)
                 val old = "class ThemeSwitch {\n    fun on(c: Context) = Prefs.dark(c)\n}\n"
@@ -978,6 +984,7 @@ class CodingActivity : AppCompatActivity() {
                 CoderSession.add("s", "लिखा: ThemeSwitch.kt (${w.lines} लाइन)")
                 CoderLive.thinkStart()
                 CoderLive.thinkText("अब Settings की सूची में स्विच जोड़ना है।\nPrefs.dark() पहले से है, इसलिए नया key नहीं चाहिए।\n\nfun addDarkRow(box: LinearLayout) {\n    val sw = switch(box, \"डार्क मोड\", ThemeSwitch.on(this))\n    sw.setOnCheckedChangeListener { _, v -> ThemeSwitch.set(this, v) }\n}\n\nफिर CI चलाकर देखूँगा कि टेस्ट पास हैं…")
+                CoderLive.step(CoderLive.tally(3, 6))
                 CoderSession.add("s", "GitHub पर CI की जाँच देख रहा हूँ…")
                 CoderLive.toolStart("listWorkflowRuns", "GET /repos/demo/app/actions/runs?head_sha=abc1234")
                 if (preview) runOnUiThread { codePanel.showWrite(w.id, w.path) }

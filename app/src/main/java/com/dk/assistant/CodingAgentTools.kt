@@ -42,13 +42,23 @@ internal fun CodingAgent.runTool(tool: String, path: String, c: Call, onStep: (S
                 return ps.joinToString("\n\n") { p ->
                     val t = current(p)
                     "===== $p =====\n" + when {
-                        t == null -> "NOT FOUND"
+                        t == null -> "NOT FOUND" + similar(p)
                         t.length > per -> CoderContext.chunk(t, 1, per, p)
                         else -> t
                     }
                 }
             }
-            val t = current(path) ?: return "NOT FOUND: $path" + similar(path)
+            // 4 दिसंबर 2026: सटीक नाम न मिले तो पहले फ़ोन की copy में क्रम से खोज (बिना API). एक ही पक्का मेल
+            // (बड़े-छोटे अक्षर / _ - / एक्सटेंशन का फ़र्क) = वही फ़ाइल पढ़ लो - AI को दोबारा बुलाने की ज़रूरत नहीं
+            var path = path
+            var swapNote = ""
+            val t = current(path) ?: run {
+                val r = findLocal(path)
+                val one = r.hits.singleOrNull()?.takeIf { it.how != LocalFind.How.FUZZY && it.how != LocalFind.How.CONTENT }
+                val c = one?.let { current(it.path) } ?: return "NOT FOUND: $path" + LocalFind.hint(r)
+                swapNote = "NOTE: \"$path\" does not exist; showing ${one.path} (found locally by ${one.how.name.lowercase()}). Use this exact path from now on.\n"
+                path = one.path; c
+            }
             readInTask.add(path)
             val start = o.optInt("start", 0); val end = o.optInt("end", 0)
             if (start > 0 || end > 0) {
@@ -57,12 +67,12 @@ internal fun CodingAgent.runTool(tool: String, path: String, c: Call, onStep: (S
                 onStep("पढ़ रहा हूँ: $path ($a-$b)")
                 val part = "(${lines.size} lines total)\n" + (a..b).joinToString("\n") { "$it| ${lines[it - 1]}" }
                 // बहुत लंबी range भी एक हिस्से (chunk) से बड़ी नहीं
-                return if (part.length > CoderContext.readChars(budget)) CoderContext.chunk(t, a, CoderContext.readChars(budget), path) else part
+                return swapNote + if (part.length > CoderContext.readChars(budget)) CoderContext.chunk(t, a, CoderContext.readChars(budget), path) else part
             }
             onStep("पढ़ रहा हूँ: $path")
             CoderLive.file(path, CoderLive.HOW_READ)   // 2 दिसंबर 2026: लाइव दृश्य में "फ़ाइल पढ़ी"
             // बड़ी फ़ाइल पूरी नहीं - हिस्सों में (हर हिस्सा line नंबर के साथ, अगला हिस्सा कैसे पढ़ें)
-            return if (t.length > CoderContext.readChars(budget)) CoderContext.chunk(t, 1, CoderContext.readChars(budget), path) else t
+            return swapNote + if (t.length > CoderContext.readChars(budget)) CoderContext.chunk(t, 1, CoderContext.readChars(budget), path) else t
         }
         "grep", "search" -> {
             val q = o.optString("pattern").ifBlank { o.optString("query") }
@@ -136,15 +146,34 @@ internal fun CodingAgent.runTool(tool: String, path: String, c: Call, onStep: (S
 /** Staged ho to wahi, phir repo ki copy, warna GitHub se */
 internal fun CodingAgent.current(path: String): String? =
     if (staged.containsKey(path)) staged[path]
-    else original.getOrPut(path) { snap?.get(path) ?: if (snap != null && files?.none { it.path == path } == true) null else gh.read(repo, path, branch) }
+    else original.getOrPut(path) { fromRepo(path) }
 
-internal fun CodingAgent.remember(path: String) { if (!original.containsKey(path)) original[path] = try { snap?.get(path) ?: gh.read(repo, path, branch) } catch (_: Exception) { null } }
-
-internal fun CodingAgent.similar(path: String): String {
-    val name = path.substringAfterLast('/')
-    val hits = allPaths().filter { it.endsWith("/$name") || it.substringAfterLast('/').equals(name, true) }.take(5)
-    return if (hits.isEmpty()) "" else "\nDid you mean: " + hits.joinToString()
+/**
+ * 4 दिसंबर 2026 ("पहले लोकल, फिर API"): रिपो में फ़ाइल की हालत - पहले फ़ोन की copy (zip snapshot, 0 API कॉल).
+ * copy पूरी है और फ़ाइल उसमें नहीं = फ़ाइल है ही नहीं (null, बिना API). GitHub सिर्फ़ तब जब copy नहीं / अधूरी (80MB+ रिपो).
+ * (पहले: नई फ़ाइल लिखने पर remember() हर बार GitHub से माँगता था -> 404 -> स्क्रीन पर लाल "getContent — नहीं हुआ".)
+ */
+internal fun CodingAgent.fromRepo(path: String): String? {
+    snap?.get(path)?.let { CoderLive.countLocal(); return it }
+    if (localSure()) { CoderLive.countLocal(); return null }
+    return gh.read(repo, path, branch)
 }
+
+/** फ़ोन की copy पूरी है (snapshot है, 80MB की सीमा से कटा नहीं) - इसमें न मिली फ़ाइल सच में नहीं है */
+internal fun CodingAgent.localSure(): Boolean = snap != null && GitHub.TRUNCATED !in snapSkipped
+
+internal fun CodingAgent.remember(path: String) { if (!original.containsKey(path)) original[path] = try { fromRepo(path) } catch (_: Exception) { null } }
+
+/** फ़ोन की copy में फ़ाइल खोजो (क्रम: सटीक → बड़े-छोटे → _ - → एक्सटेंशन → fuzzy → अंदर का नाम). स्क्रीन पर छोटी लाइन, 0 API */
+internal fun CodingAgent.findLocal(path: String): LocalFind.Result {
+    CoderLive.finding(path)
+    val r = LocalFind.find(path, allPaths(), { p -> if (staged.containsKey(p)) staged[p] else snap?.get(p) })
+    CoderLive.countLocal()
+    if (r.found) CoderLive.step(LocalFind.screen(r)) else CoderLive.file(path, CoderLive.HOW_NEW)
+    return r
+}
+
+internal fun CodingAgent.similar(path: String): String = LocalFind.hint(findLocal(path))
 
 /** Saari files me khojo: path:line: text */
 internal fun CodingAgent.grep(q: String, folder: String, regex: Boolean): String {
@@ -157,6 +186,7 @@ internal fun CodingAgent.grep(q: String, folder: String, regex: Boolean): String
         val byName = paths.filter { it.contains(q, true) }
         return (r + byName).distinct().take(40).joinToString("\n").ifBlank { "No results." }
     }
+    CoderLive.countLocal()   // 4 दिसंबर 2026: फ़ोन की copy में खोज = 0 API कॉल
     for (p in paths) {
         val t = (if (staged.containsKey(p)) staged[p] else snap?.get(p)) ?: continue
         var inFile = 0

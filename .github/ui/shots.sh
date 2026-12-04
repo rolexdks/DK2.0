@@ -107,6 +107,10 @@ run() {
   adb shell input keyevent KEYCODE_BACK
   adb shell am force-stop $PKG
   adb shell am start -S -W -n $PKG/.CodingActivity;                        shot ${tag}_10_coding 5
+  # 4 दिसंबर 2026: कोड एजेंट का लाइव दृश्य - "🔍 फ़ाइल खोज रहा हूँ…", "नई बनेगी" (शांत रंग), API कॉल गिनती (debug demo)
+  adb shell am force-stop $PKG
+  adb shell am start -S -W -n $PKG/.CodingActivity --ez dk_live_demo true;  shot ${tag}_10b_coding_localfind 9
+  adb shell am force-stop $PKG
   go .ComputerActivity;                      shot ${tag}_11_computer 6
   adb shell input keyevent KEYCODE_BACK; sleep 1;                        shot ${tag}_11_coding_nokb 2
   timeout 20 adb logcat -d -b crash > "$OUT/${tag}_crash.txt" || true

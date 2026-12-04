@@ -14,7 +14,8 @@ object CoderLive {
     const val MAX_DETAIL = 600
 
     enum class Kind { STEP, TOOL, FILE, SHOT }
-    enum class State { RUNNING, DONE, FAILED }
+    /** MISSING (4 दिसंबर 2026) = फ़ाइल/चीज़ मौजूद नहीं (404) - असफलता नहीं, शांत रंग में "नई बनेगी" */
+    enum class State { RUNNING, DONE, FAILED, MISSING }
 
     /** एक घटना. [id] बढ़ता नंबर (स्क्रीन पहचानती है क्या नया है); TOOL की [state] बाद में बदलती है */
     class Event(
@@ -46,16 +47,39 @@ object CoderLive {
     const val HOW_WRITE = "बदली"
     const val HOW_READ = "पढ़ी"
     const val HOW_DELETE = "हटाई"
+    /** 4 दिसंबर 2026: लोकल copy + (ज़रूरत हो तो) GitHub में भी नहीं = गलती नहीं, नई फ़ाइल बनेगी (शांत रंग) */
+    const val HOW_NEW = "नहीं मिली, नई बनेगी"
+
+    // ------------------------------------------------------------------ 4 दिसंबर 2026: "पहले लोकल, फिर API" का हिसाब
+    private val apiCalls = java.util.concurrent.atomic.AtomicInteger()
+    private val localOps = java.util.concurrent.atomic.AtomicInteger()
+    /** इस काम में अब तक की GitHub API कॉल (हर HTTP अनुरोध; retry भी) */
+    val apiCount: Int get() = apiCalls.get()
+    /** इस काम में फ़ोन की copy से हुए काम (पढ़ना/खोजना/grep) - इनमें API कॉल 0 */
+    val localCount: Int get() = localOps.get()
+    /** GitHub की हर असली HTTP कॉल पर (GitHub.runOnce) */
+    fun countApi() { if (active) apiCalls.incrementAndGet() }
+    /** फ़ोन की copy से हुआ काम (बिना API) */
+    fun countLocal() { if (active) localOps.incrementAndGet() }
+    /** काम के आख़िर की छोटी लाइन (pure - JVM test) */
+    fun tally(api: Int = apiCount, local: Int = localCount): String =
+        "📊 इस काम में GitHub API कॉल: $api • फ़ोन की copy से पढ़ना/खोजना: $local (इनमें API कॉल 0)"
+
+    /** "🔍 फ़ाइल खोज रहा हूँ…" (लोकल, बिना API) */
+    fun finding(name: String) = step("🔍 फ़ाइल खोज रहा हूँ… " + name.substringAfterLast('/'))
 
     /** कोडिंग का काम शुरू - पिछला लाइव दृश्य साफ़ */
     fun begin() = synchronized(lock) {
         if (!hooked) { hooked = true; CodeLive.listen(onWrite) }
-        events.clear(); think.setLength(0); thinking = false; active = true; changed()
+        events.clear(); think.setLength(0); thinking = false; active = true
+        apiCalls.set(0); localOps.set(0); changed()
     }
 
     /** काम खत्म: चलती औज़ार-लाइनें "पूरा हुआ" (बंद हुई), सोच का बॉक्स बंद */
     fun end() = synchronized(lock) {
         events.forEach { if (it.state == State.RUNNING) it.state = State.DONE }
+        // 4 दिसंबर 2026: कितनी GitHub API कॉल लगीं (लक्ष्य: पढ़ने/खोजने में शून्य)
+        if (active && (apiCalls.get() > 0 || localOps.get() > 0)) push(Kind.STEP, tally(), "", State.DONE, 0L)
         thinking = false; active = false; changed()
     }
 
@@ -82,10 +106,11 @@ object CoderLive {
         push(Kind.TOOL, name, detail, State.RUNNING, 0L).id
     }
 
-    fun toolEnd(id: Long, ok: Boolean) = synchronized(lock) {
+    /** [missing] = 404 (चीज़ मौजूद नहीं) - लाल "नहीं हुआ" नहीं, शांत "नहीं मिली" */
+    fun toolEnd(id: Long, ok: Boolean, missing: Boolean = false) = synchronized(lock) {
         if (id == 0L) return@synchronized
         val e = events.lastOrNull { it.id == id } ?: return@synchronized
-        e.state = if (ok) State.DONE else State.FAILED
+        e.state = if (ok) State.DONE else if (missing) State.MISSING else State.FAILED
         changed()
     }
 
@@ -159,9 +184,14 @@ object CoderLive {
             State.RUNNING -> "GitHub… " + e.title
             State.DONE -> "GitHub • " + e.title + " — पूरा हुआ"
             State.FAILED -> "GitHub • " + e.title + " — नहीं हुआ"
+            State.MISSING -> "GitHub • " + e.title + " — " + if (e.title == "getContent") "फ़ाइल नहीं मिली, नई बनेगी" else "मौजूद नहीं (गलती नहीं)"
         }
-        Kind.FILE -> "फ़ाइल ${e.title}: " + e.detail.substringAfterLast('/')
+        Kind.FILE -> if (e.title == HOW_NEW) "📄 फ़ाइल नहीं मिली, नई बनेगी: " + e.detail.substringAfterLast('/')
+            else "फ़ाइल ${e.title}: " + e.detail.substringAfterLast('/')
     }
+
+    /** शांत (गलती नहीं) लाइन? - स्क्रीन इसे धीमे नीले-धूसर रंग में दिखाती है, लाल में नहीं */
+    fun calm(e: Event): Boolean = e.state == State.MISSING || (e.kind == Kind.FILE && e.title == HOW_NEW)
 
     fun clear() = synchronized(lock) { events.clear(); think.setLength(0); thinking = false; active = false; nextId = 1L; changed() }
 }
