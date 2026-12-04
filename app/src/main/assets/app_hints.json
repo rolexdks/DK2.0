@@ -1,0 +1,13 @@
+{
+  "blinkit": "Search bar at the top says 'Search \"...\"'. Each product card has its own green ADD button; after Add it becomes '- 1 +' and a bottom bar shows 'N item(s) ₹... View cart'.",
+  "grofers": "Same as Blinkit: top search bar, ADD on each product card, bottom bar 'N item(s) View cart'.",
+  "zepto": "Tap the top search bar, type, press Enter. ADD is on each product card; added = '- 1 +' stepper and bottom 'View Cart' bar. Location / login may be asked first: ask the user.",
+  "swiggy": "Food: search icon at the bottom or top 'Search for restaurant, item'. Instamart is a separate tab inside Swiggy. ADD on each dish; added = bottom 'View Cart' bar.",
+  "zomato": "Top search bar 'Restaurant name or a dish...'. Open a restaurant, ADD on the dish; customise popups may appear - choose the default and Add item.",
+  "amazon": "Top search box 'Search Amazon.in'. Sponsored results first - match the exact product name. On product page 'Add to Cart'; proof = 'Added to Cart' or cart count rises.",
+  "flipkart": "Top search 'Search for Products'. Product page: 'Add to cart' then it becomes 'Go to cart'.",
+  "com.android.vending": "Play Store: search box at the top. Install only the exact app (check developer name; skip ads marked 'Ad' / 'Sponsored'). Proof of install = 'Open' / 'खोलें' button.",
+  "com.whatsapp": "Search icon at the top of Chats. Open the exact contact, type in 'Message' box; the send arrow appears after typing. Proof = the message bubble in the chat.",
+  "com.google.android.youtube": "Search icon at the top. Tap a video thumbnail to play; ads show 'Skip'.",
+  "com.android.settings": "Settings: use 'Search settings' at the top to reach any setting quickly."
+}
