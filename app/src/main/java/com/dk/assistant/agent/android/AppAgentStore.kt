@@ -23,7 +23,7 @@ object AppAgentStore {
         try {
             val j = JSONObject().put("goal", m.goal).put("pkg", m.pkg).put("steps", m.steps.takeLast(600)).put("at", m.at)
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, j.toString()).apply()
-        } catch (_: Exception) { }
+        } catch (e: Exception) { com.dk.assistant.DKLog.d("काम की हालत सेव नहीं: ${e.message?.take(60)}") }
     }
 
     @Volatile private var hints: String? = null
