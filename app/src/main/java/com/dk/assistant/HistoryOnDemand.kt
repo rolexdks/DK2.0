@@ -108,6 +108,20 @@ object HistoryOnDemand {
     /** tool वाले turn की जोड़ी गिनती → एक बार सोचने का context (rounds = इस turn में आए toolCall) */
     fun perGeneration(raw: Long, rounds: Int): Long = if (rounds <= 0 || raw <= 0) raw else raw / (rounds + 1)
 
+    /**
+     * 4 दिसंबर 2026 (मालिक का लॉग: "जवाब की जगह वही बात फिर बोलती है"): dk_agent वाले turn में server ने कभी जोड़ी गिनती नहीं भेजी
+     * (15,720 = एक ही बार का context), पर भाग देकर 7,860 बना - वही "स्थिर हिस्सा" बनकर सेव हुआ, सीमा 11,360 हो गई और हर एक
+     * बारी पर सत्र चुपचाप नया (सिर्फ़ 2 संदेश) = DK को पिछली बात पता ही नहीं. भाग देने पर स्थिर हिस्से ([fixed]) से भी बहुत
+     * कम आए = जोड़ी नहीं थी, raw ही सही. pure
+     */
+    fun oneGeneration(raw: Long, rounds: Int, fixed: Long): Long {
+        val one = perGeneration(raw, rounds)
+        return if (rounds > 0 && fixed > 0 && one < fixed * 8 / 10) raw else one
+    }
+
+    /** server की सेव गिनती setup के अंदाज़े से बहुत कम (< 70%) = गलत नाप (ऊपर वाला भाग) - उसे मत मानो. pure */
+    fun plausibleFixed(saved: Long, guess: Long): Boolean = saved > 0 && (guess <= 0 || saved >= guess * 7 / 10)
+
     /** तरीका B: नया सत्र कब (शांत पल का फ़ैसला GeminiLive करता है) */
     fun rotateDue(method: Method, ctxTokens: Long, turnsSinceFresh: Int, fixed: Long = 0L): Boolean =
         method == Method.B_ROTATE && (ctxTokens > maxOf(ROTATE_AT_TOKENS, (if (fixed > 0) fixed else FIXED_GUESS) + 4_000L) || turnsSinceFresh >= ROTATE_TURNS)
@@ -123,13 +137,21 @@ object HistoryOnDemand {
     data class Turn(val role: String, val text: String, val time: Long)
 
     /** आख़िरी [n] संदेश (u/d), [TAIL_WINDOW_MS] के अंदर (reopened = समय की शर्त नहीं). कुछ न हो / n=0 = "" */
-    fun tail(turns: List<Turn>, now: Long, n: Int = HISTORY_TAIL, reopened: Boolean = false): String {
+    fun tail(turns: List<Turn>, now: Long, n: Int = HISTORY_TAIL, reopened: Boolean = false, continuing: Boolean = false): String {
         if (n <= 0) return ""
         val last = turns.filter { it.text.isNotBlank() && !it.text.endsWith("…") && (it.role == "u" || it.role == "d") &&
             (reopened || now - it.time in 0..TAIL_WINDOW_MS) }.takeLast(n)
         if (last.isEmpty()) return ""
         // 28 नवंबर 2026 (मालिक का लॉग): नेट जाने के बाद जुड़ते ही DK ने पूँछ वाला पुराना सवाल ("realme का दाम") खुद खोज डाला,
         // जबकि आपने कुछ और कहा था. अब साफ़: यह बात खत्म हो चुकी; आख़िरी लाइन आपकी (जवाब नहीं मिला) हो तो वह भी पुरानी.
+        // 4 दिसंबर 2026 (मालिक: "मैंने कहा ठीक है बताओ, तो वही बात फिर बोलती है"): तरीका B = बात चलते-चलते चुपचाप नया सत्र.
+        // वहाँ "already over / never answer again" लिखा था, तो "हाँ बताओ" पर DK ने अपनी पेशकश दोबारा कर दी. अब: बात जारी है.
+        if (continuing) return "\n\nCONVERSATION SO FAR (the call is still going on - continue it naturally: his next words reply to your " +
+            "last line, e.g. \"हाँ / ठीक है, बताओ\" = now do what you just offered; never repeat your last line, never greet again):\n" +
+            last.joinToString("\n") { t ->
+                val x = t.text.replace(Regex("\\s+"), " ").trim().let { if (it.length > TAIL_TURN_CHARS) it.take(TAIL_TURN_CHARS) + "…" else it }
+                (if (t.role == "u") "User: " else "DK: ") + x
+            }
         return "\n\nLAST EXCHANGE (already over - only for follow-ups like \"उसे दोबारा बोलो\"; never answer, search or act on it again " +
             "unless his newest words ask for it):\n" +
             last.withIndex().joinToString("\n") { (i, t) ->

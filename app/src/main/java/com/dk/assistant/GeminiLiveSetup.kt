@@ -81,7 +81,7 @@ internal fun GeminiLive.carryNote(resume: Boolean): String {
         val turns = DKState.messages.map { HistoryOnDemand.Turn(it.role, it.text, it.time) }
         val reopened = ChatGreet.reopenedChat != 0 && ChatGreet.reopenedChat == com.dk.assistant.dkai.Dkai.chatNo(svc)
         carriedFrom = 0L
-        HistoryOnDemand.tail(turns, System.currentTimeMillis(), HistoryOnDemand.HISTORY_TAIL, reopened)
+        HistoryOnDemand.tail(turns, System.currentTimeMillis(), HistoryOnDemand.HISTORY_TAIL, reopened, continuing = freshRotate)
             .also { log("इतिहास: नया सत्र - पिछली बातचीत नहीं भेजी, सिर्फ़ पूँछ ${if (it.isEmpty()) "0" else "${HistoryOnDemand.HISTORY_TAIL}"} संदेश (${it.length} अक्षर)") }
     } catch (_: Exception) { "" }
     return try {
@@ -534,8 +534,9 @@ internal fun GeminiLive.historyRule(): String = if (histOn) HistoryOnDemand.RULE
 
 /** तरीका A: स्थिर हिस्से (server की पिछली असली गिनती, न हो तो इसी setup का अंदाज़ा + ज़रूरी बातें) के हिसाब से तंग सीमा */
 internal fun GeminiLive.histCompression(m: String, setup: JSONObject): JSONObject {
-    val saved = Prefs.liveFixedTokens(svc, m)
     val guess = HistoryOnDemand.estimateTokens(setup.optJSONObject("systemInstruction")?.toString().orEmpty() + setup.optJSONArray("tools")?.toString().orEmpty()) + 500L
+    // 4 दिसंबर 2026: पहले से सेव गलत (आधी) गिनती भी न माने - फ़ोन पर बिना कुछ किए ठीक
+    val saved = Prefs.liveFixedTokens(svc, m).takeIf { HistoryOnDemand.plausibleFixed(it, guess) } ?: 0L
     val fixed = if (saved > 0) saved else guess
     histFixed = fixed
     val c = HistoryOnDemand.tightCompression(fixed)

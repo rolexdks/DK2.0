@@ -11,11 +11,12 @@ package com.dk.assistant
  */
 internal fun GeminiLive.histUsage(raw: Long): Long {
     val rounds = histToolRounds; histToolRounds = 0
-    val t = HistoryOnDemand.perGeneration(raw, rounds)
+    val t = HistoryOnDemand.oneGeneration(raw, rounds, histFixed)
     val note = if (rounds > 0) " (tool के साथ ${rounds + 1} बार सोचा - server की जोड़ी गिनती $raw)" else ""
     if (!histOn) { log("इस turn पर context $t token (~${t / 1000}k)$note"); return t }
     // नए (बिना handle वाले) सत्र की पहली गिनती = स्थिर हिस्सा (निर्देश + tools + ज़रूरी बातें + पूँछ) + पहला सवाल
-    if (!histFixedReal && !connResumed && turnsSinceFresh <= 1) {
+    // 4 दिसंबर 2026: tool वाले turn की गिनती भरोसे की नहीं (कभी जोड़ी, कभी नहीं) - स्थिर हिस्सा सिर्फ़ बिना tool वाली बारी से
+    if (!histFixedReal && !connResumed && turnsSinceFresh <= 1 && rounds == 0) {
         histFixedReal = true
         log("इतिहास: स्थिर हिस्सा (server की असली गिनती) = $t token [$model] - setup में अंदाज़ा $histFixed था")
         Prefs.setLiveFixedTokens(svc, model, t)
