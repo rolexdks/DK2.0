@@ -588,6 +588,35 @@ class AgentRunner(
         var shotWarned = false
         // Normal baatcheet ho to screen padhe bina seedha jawab = bahut tez
         var chatMode = autoS == null && !looksLikePhoneTask(lower)
+        // 4 दिसंबर 2026 (मालिक: सार्वभौमिक ऐप-नियंत्रण एजेंट): पिछला काम ("COD कर दो" / "हाँ आगे बढ़ाओ") = वहीं से आगे
+        val memoPrev = if (autoS == null) com.dk.assistant.agent.android.AppAgentStore.load(svc) else null
+        val memoNow = System.currentTimeMillis()
+        com.dk.assistant.agent.core.AppAgent.memoNote(memoPrev, goal, memoNow)?.let { chatMode = false; feedback += it }
+        val memoGoal = com.dk.assistant.agent.core.AppAgent.memoGoal(memoPrev, goal, memoNow)
+        val memoSteps = StringBuilder(if (memoGoal != goal) memoPrev?.steps.orEmpty() else "")
+        // ऐप के अंदर का काम = एक ही लूप (एक कदम, सबूत, लोडिंग / पॉप-अप) + मतलब (ऐप, खोज-शब्द, जोखिम) पहले
+        val inApp = !chatMode && com.dk.assistant.agent.core.AppAgent.inApp(goal)
+        if (inApp) {
+            feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
+            if (autoS == null) {
+                val raw = kotlinx.coroutines.withTimeoutOrNull(6000) {
+                    try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                }
+                val intent = com.dk.assistant.agent.core.AppAgent.parseIntent(raw) ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal)
+                DKLog.d("मतलब: ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\" • जोखिम=${intent.risky.size} • ${if (raw == null) "फ़ोन पर" else "AI"}")
+                if (intent.ask.isNotBlank()) {
+                    say(intent.ask)
+                    DKState.set(Mode.LISTENING)
+                    val ans = svc.hearForAgent()
+                    ans?.let { DKState.user(it) }
+                    if (ans.isNullOrBlank()) { say("ठीक है, जब साफ़ बताएँगे तब आगे करूँगी।"); return }
+                    DKState.set(Mode.WORKING)
+                    feedback += "\nUSER CLARIFIED: \"$ans\""
+                }
+                feedback += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
+            }
+        }
         var step = 0
 
         // 2) Taaza jaankari (mausam/bhav/score/news) -> Google Search (tez). Baaki sab -> seedha AI = turant jawab.
@@ -636,6 +665,8 @@ class AgentRunner(
             if (handled) return
         }
         val firstSeen = HashMap<String, String>()   // 4 दिसंबर 2026: हर ऐप की पहली पढ़ी स्क्रीन = कार्ट जाँच की शुरुआती हालत
+        val stuck = com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
+        var proofAsked = false
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         while (step < MAX_STEPS) {
             step++
@@ -647,7 +678,13 @@ class AgentRunner(
             if (chatMode) {
                 prompt = "CHAT MODE (no screen info).\nUSER SAYS: $goal"
             } else {
-                val screen = svc.readScreen()
+                var screen = svc.readScreen()
+                // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
+                if (inApp) {
+                    var w = 0
+                    while (w < com.dk.assistant.agent.core.AppAgent.BUSY_MAX_WAITS && com.dk.assistant.agent.core.AppAgent.busy(screen.text)) { delay(1000); screen = svc.readScreen(); w++ }
+                    if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
+                }
                 seenScreen = screen.text; seenPkg = screen.packageName
                 if (screen.packageName.isNotBlank()) firstSeen.putIfAbsent(screen.packageName, screen.text)
                 com.dk.assistant.plus.ConfirmGate.markUntrusted()   // 16 नवंबर 2026 (G2): दूसरों की लिखावट अभी-अभी AI ने पढ़ी
@@ -664,15 +701,17 @@ class AgentRunner(
                     DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
                 }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
-                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName)) shot = svc.screenshotBase64()
+                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName) &&
+                    !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 wantShot = false
                 prompt = buildString {
                     append(feedback)
                     append("\n\nSTEP: $step\nFOREGROUND APP: ${screen.packageName}")
                     append("\nSCREEN SIZE: ${screen.width}x${screen.height}")
+                    com.dk.assistant.agent.android.AppAgentStore.hint(svc, screen.packageName)?.let { append("\nAPP HINTS: ").append(it) }   // ऐप-संकेत सूची (न हो = सामान्य)
                     append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
                     append("\nSCREEN ELEMENTS:\n")
-                    append(screen.text.ifBlank { "(kuch nahi mila)" })
+                    append(com.dk.assistant.agent.core.AppAgent.mask(screen.text).ifBlank { "(kuch nahi mila)" })   // OTP / कार्ड / CVV के अंक छिपे
                 }
             }
 
@@ -732,8 +771,10 @@ class AgentRunner(
             // Bolna aur kaam saath-saath
             // v3.51: "कर दिया/भेज दिया" वाली बात कदम चलने से पहले ही बोल दी जाती थी - कदम फेल हो तब भी (= झूठ).
             // अब ऐसा दावा कदमों के नतीजे देखकर ही बोलो; "खोल रहा हूँ" जैसी बात पहले जैसी साथ-साथ.
-            val holdSay = done && hasActions && !cartCheck && !delCheck && HonestGuard.claimsDone(sayText)
-            val speakJob = if (sayText.isNotBlank() && !cartCheck && !delCheck && !holdSay) scope.launch { say(sayText) } else null
+            // 4 दिसंबर 2026 (मालिक: "हो गया तभी जब स्क्रीन पर सबूत"): ऐप के अंदर का काम = पहले स्क्रीन पर सबूत, फिर बोलना
+            val proofHold = done && inApp && !chatMode && !cartCheck && !delCheck && HonestGuard.claimsDone(sayText)
+            val holdSay = done && hasActions && !cartCheck && !delCheck && HonestGuard.claimsDone(sayText) && !proofHold
+            val speakJob = if (sayText.isNotBlank() && !cartCheck && !delCheck && !holdSay && !proofHold) scope.launch { say(sayText) } else null
 
             val results = StringBuilder()
             val prevPkg = svc.currentPackage()
@@ -744,6 +785,11 @@ class AgentRunner(
                 for (i in 0 until actions!!.length()) {
                     coroutineContext.ensureActive()
                     val a = actions.optJSONObject(i) ?: continue
+                    if (inApp && !shopGoal && moved) {   // 4 दिसंबर 2026: हर ऐप में एक बार में एक कदम
+                        results.append(com.dk.assistant.agent.core.ShopQuery.SKIP_NOTE + "\n")
+                        done = false
+                        break
+                    }
                     if (shopGoal && moved) {
                         results.append(com.dk.assistant.agent.core.ShopQuery.SKIP_NOTE + "\n")
                         done = false
@@ -852,6 +898,16 @@ class AgentRunner(
                     if (a.optString("type") == "youtube_play" && r.startsWith("PLAYING")) done = true
                     results.append("${a.optString("type")} -> $r\n")
                     if (com.dk.assistant.agent.core.ShopQuery.movesScreen(a.optString("type"))) moved = true
+                    if (!chatMode) {   // 4 दिसंबर 2026: काम की हालत सहेजो (बाद में "आगे बढ़ाओ" = वहीं से)
+                        memoSteps.append(a.optString("type")).append(" -> ").append(com.dk.assistant.agent.core.AppAgent.mask(r.take(60))).append("; ")
+                        com.dk.assistant.agent.android.AppAgentStore.save(svc, com.dk.assistant.agent.core.AppAgent.Memo(memoGoal, svc.currentPackage(), memoSteps.toString(), System.currentTimeMillis()))
+                    }
+                    if (autoS == null && inApp && stuck.note(com.dk.assistant.auto.AutoSafety.sig(a, step), HonestGuard.actionFailed(r))) {
+                        speakJob?.join()
+                        sayFailed("मैं अटक गई — यह कदम लगातार 3 बार नहीं हो पाया: " + com.dk.assistant.auto.AutoSafety.describe(a, seenScreen) +
+                            "। इसलिए काम यहीं रोक दिया।")
+                        return
+                    }
                     // ऑटोनोमस: हर कदम लॉग में; बार-बार fail / वही कदम बार-बार = रुककर बताओ (अंतहीन कोशिश नहीं)
                     autoS?.let { s ->
                         com.dk.assistant.auto.AutoLog.add(svc, "कदम: " + com.dk.assistant.auto.AutoSafety.describe(a, s.screen) + " → " + r.take(120))
@@ -890,6 +946,21 @@ class AgentRunner(
                 if (ok) say(sayText.ifBlank { "मैसेज डिलीट हो गया, स्क्रीन पर पक्का दिखा।" })
                 else sayFailed("मैंने कोशिश की, पर स्क्रीन पर मैसेज डिलीट होने की पुष्टि नहीं दिखी। एक बार चैट खोलकर देख लीजिए।")
                 return
+            }
+            if (proofHold && done) {
+                if (hasActions) svc.waitSettle(prevPkg, opensApp, 3000)
+                val failed = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
+                val ok = !failed && com.dk.assistant.agent.core.AppAgent.proofOk(resp.optString("proof"), svc.readScreen().text)
+                DKLog.d("सबूत-जाँच: ${if (ok) "स्क्रीन पर दिखा" else "नहीं दिखा"} (\"${resp.optString("proof").take(40)}\")")
+                if (ok) { say(sayText); return }
+                if (!proofAsked && step < MAX_STEPS) {
+                    proofAsked = true; done = false
+                    if (failed) results.append("NOTE: an action above FAILED, so the task is NOT done yet.\n")
+                    results.append(com.dk.assistant.agent.core.AppAgent.PROOF_NOTE + "\n")
+                } else {
+                    sayFailed("मैंने कोशिश की, पर स्क्रीन पर काम पूरा होने का पक्का सबूत नहीं दिखा, इसलिए 'हो गया' नहीं कह रही। एक बार स्क्रीन देख लीजिए।")
+                    return
+                }
             }
             if (holdSay && done) {
                 val failed = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
