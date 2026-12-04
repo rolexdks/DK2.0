@@ -112,6 +112,7 @@ run() {
   adb shell am start -S -W -n $PKG/.CodingActivity --ez dk_live_demo true;  shot ${tag}_10b_coding_localfind 9
   adb shell input keyevent KEYCODE_BACK; sleep 1                          # keyboard हटाओ (लाइव दृश्य पूरा दिखे)
   { tap "कदम पूरे हुए" || tap "steps completed"; } ; shot ${tag}_10c_coding_localfind_open 3
+  adb shell input swipe 540 1250 540 650 400; shot ${tag}_10d_coding_localfind_end 2       # नीचे: API कॉल की गिनती
   adb shell am force-stop $PKG
   go .ComputerActivity;                      shot ${tag}_11_computer 6
   adb shell input keyevent KEYCODE_BACK; sleep 1;                        shot ${tag}_11_coding_nokb 2

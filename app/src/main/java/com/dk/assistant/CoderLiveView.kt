@@ -306,7 +306,8 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
                 box.isClickable = true; box.isFocusable = true
                 box.setOnClickListener { detail.visibility = if (detail.visibility == VISIBLE) GONE else VISIBLE }
             }
-            CoderLive.Kind.FILE -> {
+            // 4 दिसंबर 2026: "नई बनेगी" = फ़ाइल अभी है ही नहीं - प्रीव्यू बटन नहीं (सिर्फ़ शांत लाइन)
+            CoderLive.Kind.FILE -> if (e.title == CoderLive.HOW_NEW) line.addView(text(13f, CALM), LayoutParams(0, -2, 1f)) else {
                 line.addView(text(13f, 0xE6FFFFFF.toInt()), LayoutParams(0, -2, 1f))
                 line.addView(TextView(context).apply {
                     text = "प्रीव्यू"; textSize = 12f; setTextColor(FutureViews.CYAN); setTypeface(typeface, Typeface.BOLD)
