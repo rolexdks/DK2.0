@@ -716,6 +716,9 @@ class DKAccessibilityService : AccessibilityService() {
     @Volatile internal var bargeListen: kotlinx.coroutines.Deferred<String?>? = null
 
     suspend fun hearForAgent(): String? {
+        // 4 दिसंबर 2026 (मालिक का लॉग: काम के बीच DK का सवाल सुनाई नहीं दिया, अलग माइक ने 1 सेकंड में "" सुना और काम रुक गया):
+        // Live चालू = सवाल Live से बोलो और जवाब Live की ही सुनी बात से लो (दूसरा माइक नहीं)
+        if (DKState.live && gemLive.canTalk()) return gemLive.askOwner(DKState.lastReply)
         agentHearing = true
         try {
             bargeListen?.cancelAndJoin()
@@ -1343,7 +1346,7 @@ class DKAccessibilityService : AccessibilityService() {
                 "recents" -> global(GLOBAL_ACTION_RECENTS)
                 "notifications" -> global(GLOBAL_ACTION_NOTIFICATIONS)
                 "quick_settings" -> global(GLOBAL_ACTION_QUICK_SETTINGS)
-                "shop_search" -> AppLauncher.shopSearch(this, a.optString("app"), a.optString("query"))
+                "shop_search" -> shopSearchChecked(a.optString("app"), a.optString("query"))
                 "torch" -> DeviceActions.torch(this, if (a.has("on")) a.optBoolean("on") else null)
                 "open_settings" -> DeviceActions.openSettings(this, a.optString("page"))
                 "panel" -> DeviceActions.panel(this, a.optString("name", "internet"))

@@ -18,6 +18,8 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     if (req != given) log("phone_task: Gemini ने \"${given.take(30)}\" भेजा - आपकी बात \"${req.take(40)}\" (Play Store से इंस्टॉल) से काम")
     // 30 नवंबर 2026 (मालिक): "सब काम रोक दो" = कतार हो या न हो, हर चलता काम तुरंत बंद (कुछ नया शुरू नहीं)
     if (StopAll.match(req)) { StopAll.now(svc, "phone_task: \"${req.take(24)}\"", kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]); return StopAll.NOTE }
+    // 4 दिसंबर 2026: चलता फ़ोन-काम मालिक से जवाब माँग रहा है और Gemini ने जवाब phone_task में भेजा = वही जवाब (नया काम नहीं)
+    ownerAnswer?.takeIf { !it.isCompleted }?.let { it.complete(req); log("phone_task = चलते काम के सवाल का जवाब"); return OwnerAsk.TOOK_NOTE }
     val running = taskQueue?.takeIf { it.running }
     if (running != null) {
         if (TaskQueue.isStop(req)) { com.dk.assistant.agent.master.DkMaster.stopped(svc, req); stopQueue("phone_task: \"${req.take(20)}\""); return TaskQueue.stoppedNote() }
