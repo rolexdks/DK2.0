@@ -969,9 +969,6 @@ class CodingActivity : AppCompatActivity() {
                 CoderLive.step(LocalFind.screen(LocalFind.find("settings_activity", demoPaths)))
                 CoderSession.add("s", "पढ़ रहा हूँ: SettingsActivity.kt")
                 CoderLive.file("app/src/main/java/com/dk/assistant/SettingsActivity.kt", CoderLive.HOW_READ)
-                CoderLive.finding("ThemeSwitch.kt")
-                CoderLive.file("app/src/main/java/com/dk/assistant/ThemeSwitch.kt", CoderLive.HOW_NEW)
-                CoderLive.toolStart("getContent", "GET /repos/demo/app/contents/Old.kt").also { kotlinx.coroutines.delay(200); CoderLive.toolEnd(it, false, missing = true) }
                 CoderSession.add("s", "नई branch बना रहा हूँ: feature/dk-dark-mode")
                 tool("createRef", "POST /repos/demo/app/git/refs", 300)
                 val old = "class ThemeSwitch {\n    fun on(c: Context) = Prefs.dark(c)\n}\n"
@@ -982,6 +979,9 @@ class CodingActivity : AppCompatActivity() {
                     9 -> "    }"; 10 -> "}"; else -> if (i > 10) "// लाइन $i" else "" } }
                 val w = CodeLive.put(CodeLive.WHO_CODER, "app/src/main/java/com/dk/assistant/ThemeSwitch.kt", code, old)
                 CoderSession.add("s", "लिखा: ThemeSwitch.kt (${w.lines} लाइन)")
+                CoderLive.toolStart("getContent", "GET /repos/demo/app/contents/DarkModeRow.kt").also { kotlinx.coroutines.delay(200); CoderLive.toolEnd(it, false, missing = true) }
+                CoderLive.finding("DarkModeRow.kt")
+                CoderLive.file("app/src/main/java/com/dk/assistant/DarkModeRow.kt", CoderLive.HOW_NEW)
                 CoderLive.thinkStart()
                 CoderLive.thinkText("अब Settings की सूची में स्विच जोड़ना है।\nPrefs.dark() पहले से है, इसलिए नया key नहीं चाहिए।\n\nfun addDarkRow(box: LinearLayout) {\n    val sw = switch(box, \"डार्क मोड\", ThemeSwitch.on(this))\n    sw.setOnCheckedChangeListener { _, v -> ThemeSwitch.set(this, v) }\n}\n\nफिर CI चलाकर देखूँगा कि टेस्ट पास हैं…")
                 CoderLive.step(CoderLive.tally(3, 6))
