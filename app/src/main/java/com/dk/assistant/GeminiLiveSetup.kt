@@ -98,6 +98,9 @@ internal fun GeminiLive.carryNote(resume: Boolean): String {
 internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Boolean = true): String {
     NetProbe.refresh(svc)      // v3.88: धीमा नेटवर्क = छोटे जवाब (अपने-आप, कोई सेटिंग नहीं)
     val brain = BrainManager(svc)
+    // 6 दिसंबर 2026 ([LiveDiet], मालिक: "setup बहुत भारी, जवाब 8-9 सेकंड"): छोटा कोर निर्देश + छोटे tools, विस्तृत नियम ज़रूरत पर
+    val diet = Prefs.bool(svc, LiveDiet.PREF, LiveDiet.DEFAULT_ON)
+    LiveDiet.newSession(diet)
     val ex = extrasFor(m)
     val tools = JSONArray().put(JSONObject().put("functionDeclarations", JSONArray()
         .put(JSONObject().put("name", "phone_task")
@@ -479,10 +482,12 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
     // v3.93: Tavily/Exa की key हो तो Live की अपनी Google Search नहीं - हर खोज web_search से (Tavily -> Exa -> Gemini क्रम)
     val ownChain = Prefs.tavilySearchKey(svc).isNotBlank() || Prefs.exaSearchKey(svc).isNotBlank()
     if (useSearch && !ownChain) tools.put(JSONObject().put("googleSearch", JSONObject()))
+    val fullTools = if (diet) JSONArray(tools.toString()) else null   // पूरे विवरण (पहली बार tool चलने पर उसी हिस्से की गाइड)
     // नवंबर 2026 (Live जाँच #2): रोज़ के tools सीधे, बाकी एक dk_agent router के पीछे = हल्का setup, तेज़ पहला जवाब
     LiveToolSlim.slimInPlace(tools, Prefs.bool(svc, LiveSmooth.PREF_SLIM_TOOLS, true)).let { r ->
         if (r.kept >= 0) log("हल्के tools: ${r.kept} सीधे + ${r.routed.size} dk_agent के पीछे (${r.charsBefore} -> ${r.charsAfter} अक्षर)")
     }
+    if (diet) LiveDiet.tools(tools, fullTools).let { r -> log("हल्का setup: ${r.shortened} tool विवरण छोटे (${r.charsBefore} -> ${r.charsAfter} अक्षर)") }
     // 18 नवंबर 2026 (ऑडिट G3): 3.8-live का default async tools - DK का flow blocking मानकर बना है -> साफ़ BLOCKING
     if (toolBehavior && LiveSetupRules.blockingTools(m)) LiveSetupRules.stampBehavior(tools).let { n -> if (n > 0) log("Live: $n tools पर behavior=BLOCKING ($m का default async)") }
     val setup = JSONObject()
@@ -502,7 +507,7 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
             .apply { if (!txt) put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                 .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ex.voice)))
                 .apply { if (ex.lang && LiveSetupRules.sendLanguageCode(m)) put("languageCode", LiveVoice.LANGUAGE) }) })
-        .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Lang.sys(brain.liveSystemPrompt(withMemory = false)) + FAST_START + NetSpeed.promptNote() + carryNote(resume) + historyRule() + DoneTasks.contextFor(svc) + LiveDkServer.keyNote(askKey).also { if (it.isNotEmpty()) askKey = false } + (if (connSplit) SPLIT_NOTE + (if (txt) MOOD_TAG_NOTE else "") else
+        .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Lang.sys(if (diet) brain.liveCorePrompt() else brain.liveSystemPrompt(withMemory = false)) + FAST_START + NetSpeed.promptNote() + carryNote(resume) + historyRule() + DoneTasks.contextFor(svc) + LiveDkServer.keyNote(askKey).also { if (it.isNotEmpty()) askKey = false } + (if (connSplit) SPLIT_NOTE + (if (txt) MOOD_TAG_NOTE else "") else
             com.dk.assistant.voice.engine.LiveNativeEngine.styleNote(com.dk.assistant.voice.engine.LiveNativeEngine.style(svc).ifBlank { CalmPersona.VOICE_STYLE }))))))
         .put("tools", LiveStay.cleanTools(tools))
         .put("realtimeInputConfig", JSONObject()
@@ -540,7 +545,8 @@ internal fun GeminiLive.histCompression(m: String, setup: JSONObject): JSONObjec
     val guess = HistoryOnDemand.estimateTokens(setup.optJSONObject("systemInstruction")?.toString().orEmpty() + setup.optJSONArray("tools")?.toString().orEmpty()) + 500L
     // 4 दिसंबर 2026: पहले से सेव गलत (आधी) गिनती भी न माने - फ़ोन पर बिना कुछ किए ठीक
     val saved = Prefs.liveFixedTokens(svc, m).takeIf { HistoryOnDemand.plausibleFixed(it, guess) } ?: 0L
-    val fixed = if (saved > 0) saved else guess
+    // 6 दिसंबर 2026 ([LiveDiet]): पुराने भारी setup की सेव गिनती (अंदाज़े से दोगुनी से ज़्यादा) भी नहीं - पहले ही सत्र से सही सीमा
+    val fixed = if (saved in 1..guess * 2) saved else guess
     histFixed = fixed
     val c = HistoryOnDemand.tightCompression(fixed)
     histTrigger = c.trigger

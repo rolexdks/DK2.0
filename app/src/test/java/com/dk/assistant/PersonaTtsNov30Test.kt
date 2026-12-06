@@ -56,7 +56,7 @@ class PersonaTtsNov30Test {
         assertTrue(src("GeminiTts.kt").contains("ExprTags.forGemini(text0)"))
         assertTrue(src("PhoneVoice.kt").contains("ExprTags.strip(text0)"))
         assertEquals(2, Regex(Regex.escape("ExprTags.strip(ReplyShape.")).findAll(src("DKState.kt")).count())
-        assertEquals(4, Regex(Regex.escape("append(exprTagsBlock())")).findAll(src("BrainManager.kt")).count())
+        assertEquals(5, Regex(Regex.escape("append(exprTagsBlock())")).findAll(src("BrainManager.kt")).count()) // 6 दिसंबर 2026: + हल्का Live कोर (liveCorePrompt)
     }
 
     // ---------------- prompt

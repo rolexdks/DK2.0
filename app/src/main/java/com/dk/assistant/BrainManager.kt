@@ -1165,6 +1165,44 @@ class BrainManager(private val ctx: Context) {
         }
     }
 
+    /**
+     * 6 दिसंबर 2026 ([LiveDiet], मालिक: "निर्देश + tools ≈ 7-8 हज़ार token"): Live setup का कोर - पहचान, भाषा, बोलने का तरीका,
+     * ज़रूरी सुरक्षा / ईमानदारी / tool नियम एक-एक बार. फ़ोन / WhatsApp / YouTube / कॉल / कैमरा / एजेंट / टीचर वगैरह के
+     * विस्तृत नियम उस काम के पहले tool नतीजे के साथ ([LiveDiet.afterTool]). स्वभाव (Settings) और संबोधन वही.
+     * पुराना पूरा रूप = [liveSystemPrompt] (सेटिंग [LiveDiet.PREF] बंद).
+     */
+    fun liveCorePrompt(): String {
+        val name = Prefs.assistantName(ctx); val user = Prefs.userName(ctx); val persona = Prefs.personality(ctx)
+        val f = dkFemale()
+        val p = DkPersona.effective(ctx)
+        return buildString {
+            append("You are $name, a smart, warm voice companion on the user's Android phone, talking like a real person in a live voice call.")
+            if (user.isNotBlank()) append(" The user's name is $user.")
+            append(personaLine(persona))
+            append("\n").append(PrivacyGate.RULE)   // बिना पूछे गैलरी / स्क्रीन नहीं (शब्दशः)
+            append(LiveDiet.core(f, Prefs.oneKeyOn(ctx)))
+            append(LiveDiet.identity(AssistantBrand.OWNER_NAME)).append("\n").append(NameRule.block(user, name)).append(OwnerProfile.block(ctx))
+            append("\n" + NowClock.line())
+            if (JarvisMode.on(ctx)) append(JarvisMode.block(user)) else {
+                append(DkPersona.pick(ctx, GirlfriendPersona.block(user, lite = true)))
+                append(LiveDiet.STYLE)
+                val words = DkPersona.cleanAddress(DkPersona.address(ctx, p))
+                val sir = DkPersona.firstWord(words).ifEmpty { user.trim().ifEmpty { if (p == DkPersona.P.GIRLFRIEND) "बाबू" else "सर" } }
+                if (words.isNotBlank()) append("\n").append(DkPersona.addressRule(p, words, user).trimEnd())
+                append("\n").append(DkPersona.affection(p, sir).trimEnd())
+                if (RomanticPersona.live) append(if (RomanticPersona.unlocked()) RomanticPersona.BLOCK else RomanticPersona.LOCKED)
+            }
+            append(AssistantPersona.block(ctx))
+            append(exprTagsBlock())
+            if (Prefs.dkOnly(ctx)) append(DkOnly.PROMPT)
+            if (SideTalk.on(ctx)) append(LiveDiet.SIDE_TALK)
+            append(awarenessBlock())
+            append(LiveDiet.setupPacks(TeacherBoard.open))
+            append(NameRule.placementShort(user))
+            append(LivePromptLite.TAIL)
+        }
+    }
+
     /** 21 नवंबर 2026 (मालिक): अवेयरनेस मोड का Live नियम - परिवार के सीखे नाम के साथ. बंद = "" */
     private fun awarenessBlock(): String = try {
         val on = com.dk.assistant.voice.VoiceGuardian.awareOn(ctx)

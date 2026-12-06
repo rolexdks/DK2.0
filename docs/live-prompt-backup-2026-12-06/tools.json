@@ -1,0 +1,355 @@
+[
+  {
+    "functionDeclarations": [
+      {
+        "name": "phone_task",
+        "description": "Do something on the user's Android phone: open apps (including opening WhatsApp), call, SMS, YouTube, music, settings (wifi, bluetooth, torch, volume, brightness), maps\/directions, shopping, read or tap the screen, delete gallery photos \/ screenshots (last N, today's \/ yesterday's, top \/ bottom - pass his exact words; if DK asks which ones, call again with his answer). NOT for a single WhatsApp message - use whatsapp_task (action=send_message) for that. BUT if the user gives SEVERAL tasks in one go (e.g. alarm, then WhatsApp, then delete photo, then YouTube, then maps), call phone_task ONCE with his full request (any number of tasks - 3, 10, 20 or more; never split them into several calls) - the phone picks a smart order and runs them one by one. For YouTube pass his full words including फुल स्क्रीन \/ ऐड स्किप - the phone itself waits for an ad, skips it, makes the video full screen and reports exactly what happened. While tasks run: a new task = phone_task with only that task (added at the end); 'रुको'\/'बंद करो' = phone_task with request 'रुको' (stops at once).",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "request": {
+              "type": "STRING",
+              "description": "The user's request in their own words"
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      {
+        "name": "web_search",
+        "description": "Live search RIGHT NOW: searches several websites at once (official government websites first for government questions, plus reputed news and reference sites), cross-checks them and returns one verified, up-to-date answer with the website names (SOURCES). Use it for anything live or changing: news, prices, weather, scores, government schemes\/rules\/forms\/dates, results, recruitments, people in office, products, releases - and anything you are not sure about. Whenever you say you will search \/ check \/ look it up, you MUST call this in the SAME turn - never only promise. (Opening a website or searching inside Chrome\/an app on the phone = phone_task.)",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "query": {
+              "type": "STRING",
+              "description": "What to search, with all details the user gave"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "deep_research",
+        "description": "DEEP RESEARCH: searches many websites (Exa, Tavily, Linkup), reads 8-15 full pages (Firecrawl), keeps only facts that at least 2 different websites confirm, and returns a Hindi report with dates and sources. Use it when the user says डीप रिसर्च \/ गहरी खोज \/ पूरी रिसर्च करो \/ research karo, or asks something that needs many websites joined together (comparison, full latest details). Takes 30-120 seconds - first say one short line like 'डीप रिसर्च कर रहा हूँ, थोड़ा समय लगेगा'. For a quick fact use web_search.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "query": {
+              "type": "STRING",
+              "description": "The full research question with every detail the user gave"
+            }
+          },
+          "required": [
+            "query"
+          ]
+        }
+      },
+      {
+        "name": "look_photo",
+        "description": "Look at a PHOTO and answer about it: the photo the user just attached in the DK chat (+ button), or else the newest photo in his gallery. Use it whenever the user says फोटो देखो \/ फोटो पढ़ो \/ इस फोटो में क्या है \/ ये तस्वीर पढ़ो \/ photo में क्या लिखा है \/ I sent a photo. You CAN see photos with this tool - never say you cannot read photos. Tell ONLY what the result says; never invent.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "question": {
+              "type": "STRING",
+              "description": "What the user wants to know about the photo, in his words"
+            }
+          }
+        }
+      },
+      {
+        "name": "current_time",
+        "description": "Get the exact current date, day and time (internet-checked clock, user's time zone). Call it whenever the user asks the time, date or day, or before saying how late\/early it is - never guess."
+      },
+      {
+        "name": "deep_think",
+        "description": "Solve a genuinely HARD question with a much stronger reasoning model (multi-step maths, logic puzzles, code, detailed comparisons, planning, exam-level or deep why\/how questions). Returns a carefully reasoned answer in Hindi to speak. NEVER for normal chat, greetings, हालचाल (how are you), feelings or emotional talk, jokes or simple facts - answer those yourself at once.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "question": {
+              "type": "STRING",
+              "description": "The complete question with all details the user gave"
+            }
+          },
+          "required": [
+            "question"
+          ]
+        }
+      },
+      {
+        "name": "generate_image",
+        "description": "Make a picture with DK's own server (Cloudflare FLUX). Use it whenever the user asks to make \/ generate \/ create \/ draw an image, photo, picture, logo, poster or wallpaper (इमेज बनाओ, फोटो बनाओ, तस्वीर बनाओ, एक शेर की तस्वीर बनाओ). It runs in the BACKGROUND: say only one short line and keep talking - never wait silently. When it is ready a SYSTEM NOTE comes; then say exactly: \"इमेज बन गई है, चैट खोलकर देख लीजिए।\" The picture is saved in the DK chat section. If the user wants Hindi or long text written INSIDE the picture, first tell him in one short Hindi line that this model cannot write Hindi or long text correctly (only 1-3 short English words). If it says the daily limit is over, say exactly what it returns and never try any other app or service.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "prompt": {
+              "type": "STRING",
+              "description": "YOU write a detailed ENGLISH image description from the user's idea (never just copy Hindi words): subject + every detail he gave (colours, numbers, clothes, exact short text in quotes), setting\/background, style, composition\/camera angle, lighting, colour palette, mood, quality. 50-110 words. Do not add subjects he did not ask for."
+            },
+            "user_words": {
+              "type": "STRING",
+              "description": "The user's own words for the picture, exactly as he said them"
+            }
+          },
+          "required": [
+            "prompt"
+          ]
+        }
+      },
+      {
+        "name": "whatsapp_task",
+        "description": "WhatsApp on the phone - ALWAYS use this (never phone_task) to send a WhatsApp message or make a WhatsApp call: send_voice_note (user says 'X को WhatsApp पर वॉइस मैसेज भेजो': contact = X, message = only what he wants said; DK itself speaks it in its own voice, starting with 'मैं DK हूँ, <owner's name from Settings> का असिस्टेंट। उन्होंने कहा है कि', and sends it as audio in that chat - never ask him to record), read_unread \/ screen_chats (DK opens WhatsApp and reads the chat list on screen: which names \/ numbers are visible, who sent new messages and what - tell the user, then ask whose chat to open), open_chat (contact = a name\/number he said or 'पहला\/दूसरा' from the list on screen; opens that chat and reads the last messages - tell him what they said), smart_reply (ONLY after the user asks DK to reply on his behalf, e.g. 'हाँ, मेरी तरफ़ से रिप्लाई कर दो': contact = whose chat, empty = the chat open on screen; message = what he wants conveyed, empty = DK reads what the other person said\/asked and replies to exactly that in his voice; sends at once and returns what was sent - tell him), auto_chat_on (the user says to keep chatting \/ reply to whoever messages: contact = only that person, empty = anyone except groups; minutes = how long if he said, default 30; message = any instruction for the replies; DK replies from notifications in the background, never on money\/OTP\/bank asks), auto_chat_off (stop it), auto_chat_confirm (ONLY after the user clearly said yes to the auto_chat_on question 'X को मैसेज करना है, क्या इसी को...?'), auto_chat_cancel (he said no), chat_mode_on (the user says चैटिंग मोड \/ चैट मोड \/ WhatsApp मोड ऑन: DK opens WhatsApp, reads who messaged, says 'ठीक है बॉस, चैटिंग मोड ऑन कर दिया।' and from then on tells him every new message and first asks 'बॉस, क्या जवाब दूँ? या मैं खुद कर दूँ?'; minutes = how long if he said, default 60), chat_mode_off (चैटिंग मोड बंद), chat_pick (in chat mode, when several people wrote: contact = the names he chose, or 'all' for दोनों\/तीनों\/सबसे - DK then talks only to them), chat_reply (in chat mode: contact + message = the answer the boss dictated, in Hinglish; DK types and sends exactly that), chat_self (in chat mode he says तुम खुद कर दो \/ अपने से कर दो: contact = that person or 'all'; DK replies by itself and tells him what it sent), chat_boss (he says नहीं, इसका जवाब मैं दूँगा: contact; DK asks him again first), send_location (contact: sends his current location as a Google Maps link; same waiting_confirmation rule), send_live_location (contact: shares WhatsApp live location from inside the chat), send_camera_photo (contact: opens the chat camera in WhatsApp, takes a photo and sends it), send_contact (contact = to whom, query = whose number to send, a saved contact name; same waiting_confirmation rule), voice_call \/ video_call (contact - WhatsApp audio or video call; when the user says WhatsApp पर कॉल \/ वीडियो कॉल; a plain X को कॉल करो without WhatsApp is a normal phone call, not this), send_message (contact + message; if the user himself asked to send it, DK sends at once - no question; if he did not, you get CONFIRM_BY_VOICE or a waiting_confirmation SYSTEM NOTE - ask him in one short line and continue only after his clear yes), send_file (contact + file: DK itself finds the file on the phone - photo, video, PDF, document, or a website\/game DK made - and sends it into that chat; file = which file in the user's words, e.g. 'आधार कार्ड वाली PDF', 'snake game', or latest_photo; same waiting_confirmation rule; file_ambiguous = ask which one; file_permission = tell him what the result says), read_chat (contact), search_chat (query), mute \/ unmute \/ mark_read (contact), delete_message (the user wants a message he already sent - e.g. sent by mistake - deleted \/ unsent: contact = whose chat if he said it, else empty = the chat open on screen or the message DK just sent; you first get CONFIRM_BY_VOICE with the exact message - read it to him and ask हाँ या ना, call again only after his own clear yes; set for_me=true only if he said only from his phone). post_status (put the photo\/video the user shared to DK on his WhatsApp STATUS - स्टेटस लगा दो \/ स्टेटस डाल दो; caption optional; media=all_shared for all the items he shared together; you get waiting_confirmation - ask that exact question, confirm only after his clear yes). If the contact is ambiguous you get contact_ambiguous - ask the user which one. post_status STORY\/STATUS ABOUT A TOPIC (owner, 30 Nov 2026): when he asks for a story\/status about a topic (मोटिवेशन वाला स्टोरी डाल दो, कोई अच्छा सा सुविचार \/ शायरी \/ good morning स्टेटस लगा दो) and did NOT say which photo\/video, do NOT pick from the gallery or the shared photos on your own - FIRST ask in one short line: \"गैलरी से कोई फोटो लूँ, या मैं खुद अच्छा-सा टेक्स्ट लिखकर लगा दूँ?\". If he says लिखो \/ खुद लिखो: write a short, original, positive text yourself (Hindi\/Hinglish, 1-3 lines, max 200 characters, no hashtags spam) and call again with story_text = that text (DK turns it into a clean story image) - read the text to him in the confirmation question. If he says गैलरी से: use media=latest_gallery or media_query. You get ask_story_source if you skipped the question - then ask it. ",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "action": {
+              "type": "STRING",
+              "enum": [
+                "read_unread",
+                "screen_chats",
+                "open_chat",
+                "smart_reply",
+                "auto_chat_on",
+                "auto_chat_off",
+                "auto_chat_confirm",
+                "auto_chat_cancel",
+                "chat_mode_on",
+                "chat_mode_off",
+                "chat_pick",
+                "chat_reply",
+                "chat_self",
+                "chat_boss",
+                "send_location",
+                "send_live_location",
+                "send_camera_photo",
+                "send_contact",
+                "voice_call",
+                "video_call",
+                "send_message",
+                "send_file",
+                "read_chat",
+                "search_chat",
+                "mute",
+                "unmute",
+                "mark_read",
+                "delete_message",
+                "post_status",
+                "send_voice_note"
+              ],
+              "description": "action"
+            },
+            "contact": {
+              "type": "STRING",
+              "description": "Contact name as saved, or phone number"
+            },
+            "caption": {
+              "type": "STRING",
+              "description": "post_status: caption for the WhatsApp Status photo\/video (optional)"
+            },
+            "story_text": {
+              "type": "STRING",
+              "description": "post_status only, ONLY after the user chose 'खुद लिखो': the short text DK wrote itself (max 200 chars) - DK makes a status image from it"
+            },
+            "media": {
+              "type": "STRING",
+              "description": "post_status: latest_shared (default) or all_shared (everything he shared to DK together)"
+            },
+            "message": {
+              "type": "STRING",
+              "description": "send_message: the text to send, ALWAYS written in Hinglish - Hindi in Roman\/English letters mixed with everyday English words (e.g. 'Kal milte hain bhai, 5 baje aa jana'), never Devanagari script, keeping exactly his meaning. smart_reply \/ auto_chat_on: what he wants conveyed."
+            },
+            "file": {
+              "type": "STRING",
+              "description": "send_file: which file, in the user's words (name \/ type \/ 'latest_photo')"
+            },
+            "query": {
+              "type": "STRING",
+              "description": "search_chat: what to search; send_contact: whose number to send (saved contact name)"
+            },
+            "minutes": {
+              "type": "INTEGER",
+              "description": "auto_chat_on: for how many minutes (only if the user said)"
+            },
+            "for_me": {
+              "type": "BOOLEAN",
+              "description": "delete_message: true only if the user said delete it just for me \/ from my phone"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      },
+      {
+        "name": "show_page",
+        "description": "The user's saved TASK LIST, and his last page. TASK LIST: list=true when he asks मैंने क्या-क्या बोला \/ कौन-कौन से काम बोले (read back the list it returns, in order); which = a task number \/ app name when he says 'तीसरा वाला दिखाओ' \/ 'वो YouTube वाला दिखाओ' \/ 'फिर से खोलो' (empty = the latest - never ask which) - it reopens the same app and the same search. Open on the phone screen, in front of the user, the page or app where DK did its LAST task - the DK Computer browser page (booking \/ cart \/ form \/ payment page, with the same login and filled details), the website DK opened, or the app DK worked in. Use it whenever the user says पेज दिखाओ, वो पेज खोल के दो, कहाँ है दिखाओ, जो कर रहे हो वो दिखाओ, पेमेंट वाला पेज दिखाओ - even while DK is still working in the background (the work does not stop). Returns SHOWN or NOTHING_TO_SHOW; say only what it returns.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "which": {
+              "type": "STRING",
+              "description": "Task number from the list (1 = oldest shown), or app name like youtube; empty = latest"
+            },
+            "list": {
+              "type": "BOOLEAN",
+              "description": "true = return the list of tasks the user gave"
+            }
+          }
+        }
+      },
+      {
+        "name": "task_status",
+        "description": "Get the REAL current status of background work given to DK Computer, the coding team or App Studio (the app being built on the phone), and of the social media review running on the screen (state, real steps done, latest step, result). Call it whenever the user asks how far a task has got \/ is it done (काम कहाँ तक पहुँचा, हुआ या नहीं). Tell ONLY what it returns - never guess progress or percentages."
+      },
+      {
+        "name": "phone_call",
+        "description": "Handle the phone call that is ringing now (or is in progress) - ONLY after the user told you what to do. action: answer = pick up; answer_speaker = pick up and put it on loudspeaker; reject = cut \/ decline \/ hang up; speaker_on \/ speaker_off during a call; who = who is calling. Never answer or reject a call on your own.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "action": {
+              "type": "STRING",
+              "description": "One of: answer, answer_speaker, reject, speaker_on, speaker_off, who"
+            }
+          },
+          "required": [
+            "action"
+          ]
+        }
+      },
+      {
+        "name": "look_screen",
+        "description": "Look at the phone screen ONCE, right now (screenshot + on-screen text, NO popup, NO screen share needed), and answer the user's question about it. When the user says स्क्रीन देखो \/ देखो क्या दिख रहा है \/ ये पढ़ो \/ look at my screen, call THIS immediately - never ask 'स्क्रीन शेयर चालू करूँ?' first. E.g. while shopping: which product is this, its colour, price (MRP \/ discount), brand \/ company, rating, offers, size; or what is written \/ shown on the screen. Call it ONLY when the user himself asks about what is on his screen (स्क्रीन देखो \/ ये क्या है \/ इसका प्राइस कितना है \/ कौन-सी कंपनी का है \/ इसका कलर क्या है \/ स्क्रीन पर क्या दिख रहा है). It really reads the screen (screenshot + on-screen text) - tell ONLY what it returns, never guess a price or brand.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "question": {
+              "type": "STRING",
+              "description": "The user's question about the screen, in his words"
+            }
+          }
+        }
+      },
+      {
+        "name": "notifications",
+        "description": "Read the phone's recent notifications (messages, WhatsApp, calls missed, apps). Call it when the user asks क्या notification आया \/ किसका मैसेज आया \/ क्या लिखा है \/ कोई मैसेज आया क्या. Optional app = app or sender name to filter (e.g. WhatsApp, Rahul). Tell the user briefly who sent what - only what it returns.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "app": {
+              "type": "STRING",
+              "description": "Optional: app or sender name to filter"
+            }
+          }
+        }
+      },
+      {
+        "name": "recall_conversation",
+        "description": "The user asks what HE said earlier or what you two talked about (मैंने क्या बोला था \/ अभी मैंने क्या कहा था \/ कल क्या बात हुई थी \/ मैंने उस बारे में क्या बताया था \/ तुमने क्या कहा था). Searches the conversation saved ONLY on this phone (ALL of it, from the very first day - nothing is ever auto-deleted - + permanent short notes + ALL saved personal facts, matched by meaning: गाड़ी = बाइक, राहुल = rahul) - no internet. Also call it before saying you don't know something personal about the user. question = the user's question in his own words (include the time like अभी\/कल\/आज and the topic). Then say the result to the user briefly in your own voice; if it says it was not found, say exactly 'बॉस, मुझे ये याद नहीं मिल रहा।' - never invent.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "question": {
+              "type": "STRING",
+              "description": "The user's question, his words"
+            }
+          },
+          "required": [
+            "question"
+          ]
+        }
+      },
+      {
+        "name": "local_info",
+        "description": "Get the user's CURRENT location (fresh GPS\/network, checked right now - never an old saved one): street, area, city, nearby places (temple, market, hospital, petrol pump, school...) and live weather. Call it when the user asks where he is (\"मैं अभी कहाँ खड़ा हूँ\", \"मैं कहाँ हूँ\"), what is around him (आसपास), about weather, his area, nearby events\/news\/traffic\/pandals\/melas, or anything 'here\/मेरे शहर'. Call it AT ONCE - never say \"हाँ ठीक है \/ कर रहा हूँ\" and never ask anything first. While it runs, say only one short line first like \"ठीक है सर, एक मिनट देखती हूँ...\" or \"रुकिए सर, देखती हूँ...\" so he knows you are checking (DK plays it itself if you stay silent). For 'एग्ज़ैक्ट कहाँ हूँ' \/ 'बाजू में क्या है' use the exact spot, the RIGHT WHERE HE STANDS list and the GOOGLE MAPS list (closest first, meters + direction) - never a vague area-only answer. Speak the answer only after the result. Then answer in short human sentences like \"सर, आप अभी ... के पास हैं। आपके आसपास ... है।\" For local news or events, then use Google Search with the city name. If he asks for a SPECIFIC kind of place near him (\"पास में पेट्रोल पंप कहाँ है\", \"बाजू में कोई मेडिकल \/ ATM \/ किराना दुकान \/ होटल \/ गैरेज है?\"), pass it in find - DK returns the nearest ones with distance. SHOPPING (\"कपड़े लेना है\", \"कुछ खरीदना है\", \"पास का मॉल \/ अच्छी दुकान ढूँढो\"): find = that thing (e.g. 'कपड़े', 'मॉल', 'शॉपिंग') - never ask which shop or which kind. If he wants to GO there (\"रास्ता लगा दो\", \"ले चलो\", \"जाने के लिए\", \"direction\", or a shopping need like \"कपड़े लेने जाना है\") set go=true: DK itself picks the nearest one and starts Google Maps navigation right away - then just tell its name and distance in one line.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "find": {
+              "type": "STRING",
+              "description": "Only when he asks for one kind of place near him: that kind in his words, e.g. 'पेट्रोल पंप', 'ATM', 'medical', 'किराना दुकान', 'hotel'. Empty for 'मैं कहाँ हूँ' \/ 'आसपास क्या है'."
+            },
+            "go": {
+              "type": "BOOLEAN",
+              "description": "true = he wants to go there (route \/ रास्ता \/ ले चलो \/ जाना है): DK starts Google Maps navigation to the nearest one immediately. Needs find."
+            }
+          }
+        }
+      },
+      {
+        "name": "remember_fact",
+        "description": "Save a personal fact or preference the user told about themselves. ALWAYS call it when the user says याद रखो \/ याद रख लो \/ याद करके रख लो \/ नोट कर लो - save that thing (number, date, place, name, plan) in their words, so it can be found any time later.",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "fact": {
+              "type": "STRING",
+              "description": "fact"
+            }
+          },
+          "required": [
+            "fact"
+          ]
+        }
+      },
+      {
+        "name": "dk_agent",
+        "description": "Run one of DK's other abilities. Use it exactly like calling that tool directly: set tool to the ability name and args_json to a JSON object of its arguments. If any instruction or system note mentions a tool name that is not in your list, call it through dk_agent. Abilities:\n- coding_task(task): Give a programming task to the user's coding team (Builder + Reviewer + Coordinator) that…\n- computer_task(task): Give a multi-step task to DK Computer, the user's autonomous agent: web research, reading…\n- build_website(prompt, site_type, business_name, sections, style, contact, details_done): DK Website Forge: build a complete professional animated website from the user's descript…\n- website_action(action, change, contact, as_file, user_words): Work on the website DK already built (Website Forge): edit = change something on it by vo…\n- make_game(description, change): Make a game: DK Computer builds a complete playable HTML5 game exactly as the user descri…\n- dk_features: Get the REAL list of everything DK can do - all agents and modes (phone control, WhatsApp…\n- story_task(topic, minutes): Story Mode: the Story Writer Agent writes a long emotional Hindi story (10, 15, 20, 25 or…\n- teacher_mode(on): Open (on=true) or close (on=false) DK Teacher Mode - a whiteboard page where everything y…\n- teacher_draw(title, figure): Draw a diagram on the Teacher board to explain a topic visually, then explain it part by…\n- dk_settings(action, setting, on, confirmed): Know, open and switch DK's own settings.\n- dk_inspector(action, id, question, approved): DK Inspector - DK's own debugger that reads the real Debug data (Gemini Live status, late…\n- social_media_task(platform, action, caption, story_text, media, media_query, media_days, auto_caption, caption_hint, caption_language, song, tags, mode): Post on Instagram, Facebook or YouTube Shorts by driving the real app on the phone.\n- social_insights(platforms, request, action, background): Full REVIEW of the user's own Instagram \/ Facebook \/ YouTube account: DK opens the app's…\n- image_task(prompt, user_words, app, download): Generate a picture with the REAL ChatGPT or Gemini app on the phone (DK opens the app, ty…\n- ai_app_prompt(prompt, app, new_chat): Type ANY prompt or question into the REAL ChatGPT or Gemini app on the phone, press Send…\n- form_fill(action, field, value, app, confirm): Fill ANY form in ANY app or browser on the phone (sign-up, application, booking, KYC, Goo…\n- ai_talk(app, goal, mode, rounds, question, action): DK itself opens a REAL AI chat app on the phone (ChatGPT, Claude, Gemini, Perplexity, Cop…\n- video_task(action, story, seconds, style, characters, site, url): Make a long 1-3 min video (2D\/3D\/emotional) part by part in Gemini or any video website.\n- shop_search(item, item_hindi, app, user_words): Show a product the user wants to see or buy (shirt, jeans, lower\/track pants, shoes, watc…\n- social_media_task_control(command, task_id): Control the running Instagram\/Facebook\/WhatsApp task: status, confirm (ONLY after the use…\n- screen_share(on): Turn CONTINUOUS sharing of the user's phone screen with you ON or OFF (it is OFF by defau…\n- app_studio(action, text): App Studio - the app being built right on the phone with a live preview (DK Computer and…\n- camera(on, facing): DK Lens (DK लेंस \/ डीके लेंस \/ DK लैंस) = DK's own camera.\n- screen_guard(minutes): Turn ON Touch Mode (टच मोड, old names स्क्रीन गार्ड \/ गार्ड मोड, anti-theft) - ONLY when…\n- notification_reply(to, message): Send a reply to a notification directly from the notification (WhatsApp, SMS, Telegram, e…\n- forget_memory(about): When the user says to forget something (यह भूल जाओ \/ वो बात भूल जाओ \/ इसे मिटा दो), call…\n- reel_stats: The user's own reel \/ Shorts \/ video WATCHING record on this phone (Instagram, YouTube, F…",
+        "parameters": {
+          "type": "OBJECT",
+          "properties": {
+            "tool": {
+              "type": "STRING",
+              "description": "ability name",
+              "enum": [
+                "coding_task",
+                "computer_task",
+                "build_website",
+                "website_action",
+                "make_game",
+                "dk_features",
+                "story_task",
+                "teacher_mode",
+                "teacher_draw",
+                "dk_settings",
+                "dk_inspector",
+                "social_media_task",
+                "social_insights",
+                "image_task",
+                "ai_app_prompt",
+                "form_fill",
+                "ai_talk",
+                "video_task",
+                "shop_search",
+                "social_media_task_control",
+                "screen_share",
+                "app_studio",
+                "camera",
+                "screen_guard",
+                "notification_reply",
+                "forget_memory",
+                "reel_stats"
+              ]
+            },
+            "args_json": {
+              "type": "STRING",
+              "description": "JSON object with that ability's arguments, e.g. {\"task\":\"...\"}"
+            }
+          },
+          "required": [
+            "tool"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "googleSearch": {}
+  }
+]

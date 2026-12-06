@@ -42,7 +42,7 @@ class GirlfriendPersonaTest {
 
     @Test fun appliedInAllVoicePrompts() {
         val bm = src("BrainManager.kt")
-        assertEquals(4, Regex("GirlfriendPersona\\.block\\(").findAll(bm).count())  // 20 नवंबर 2026: + छोटे निर्देश (LivePromptLite)
+        assertEquals(5, Regex("GirlfriendPersona\\.block\\(").findAll(bm).count())  // 20 नवंबर 2026: + छोटे निर्देश (LivePromptLite) // 6 दिसंबर 2026: + हल्का Live कोर (liveCorePrompt)
         assertFalse(bm.contains("Prefs.voiceGender(ctx) != \"male\""))
     }
 }

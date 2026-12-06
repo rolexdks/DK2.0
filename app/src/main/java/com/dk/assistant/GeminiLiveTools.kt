@@ -639,7 +639,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
             // 6 दिसंबर 2026: पूरा काम सूची में (ऐप बंद होने पर भी) + नतीजे के साथ अब तक के काम और अभी खुला ऐप
             val result = try { DoneTasks.afterTool(svc, name, args, result0, (turnUser.trim().ifBlank { lastUserLine.trim() } + " " + DKState.lastUser.trimEnd('…')).trim()) } catch (e: Exception) { Quiet.note(e); result0 }
             val resp = JSONObject().put("toolResponse", JSONObject().put("functionResponses", JSONArray().put(
-                JSONObject().put("id", id).put("name", callName).put("response", JSONObject().put("result", result.take(if (name == "deep_think" || name == "connector_task" || name == "web_search" || name == "deep_research") 4000 else 1500) + (if (held) com.dk.assistant.insights.InsightsAgent.HOLD_NOTE else ""))))))
+                JSONObject().put("id", id).put("name", callName).put("response", JSONObject().put("result", result.take(if (name == "deep_think" || name == "connector_task" || name == "web_search" || name == "deep_research") 4000 else 1500) + (if (held) com.dk.assistant.insights.InsightsAgent.HOLD_NOTE else "") + LiveDiet.afterTool(name, args))))))
             log("tool $name ${(System.currentTimeMillis() - tStart)} ms: ${result.take(if (name == "connector_task") 24 else 80)}")
             if (name != "remember_fact") lastEvidenceAt = System.currentTimeMillis()
             // v3.67: नतीजा "अभी हुआ नहीं" -> इसके बाद Gemini "हो गया" बोले तो वह नहीं बजेगा
