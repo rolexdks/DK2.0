@@ -30,8 +30,8 @@ class LiveServerCloseDec06Test {
         val g = LiveSrc.all()
         assertTrue(g.contains("val srvDrop = !goAwayDrop && lasted < 20_000 && LiveStay.serverClosed(code)"))
         assertTrue(g.contains("else if (srvDrop) serverDrops++ else quickDrops++"))
-        assertTrue(g.contains("val waitNow = if (srvDrop) LiveStay.serverBackoffMs(serverDrops) else wait"))
-        assertTrue(g.contains("LiveSpare.waitAfterSwitch(seamless, waitNow)"))
+        assertTrue(g.contains("val wait = LiveStay.backoffMs(quickDrops).let { if (srvDrop) LiveStay.serverBackoffMs(serverDrops) else it }"))
+        assertTrue(g.contains("LiveSpare.waitAfterSwitch(seamless, wait)"))
     }
 
     @Test fun silenceGate_keepAlive_sendsOneChunkEvery10s() {

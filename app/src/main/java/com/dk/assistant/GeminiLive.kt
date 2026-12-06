@@ -1756,11 +1756,10 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         DKState.setLink("नेटवर्क कमज़ोर है - पीछे से जोड़ रहा हूँ")
                         log("बार-बार टूट रहा है ($quickDrops) - यूज़र को एक बार बताया: नेटवर्क कमज़ोर है")
                     }
-                    val wait = LiveStay.backoffMs(quickDrops)
-                    val waitNow = if (srvDrop) LiveStay.serverBackoffMs(serverDrops) else wait
-                    if (srvDrop) log("Google ने बंद किया (code=$code, ${lasted / 1000}s चला) - नेट ठीक, $waitNow ms में दोबारा (#$serverDrops)")
+                    val wait = LiveStay.backoffMs(quickDrops).let { if (srvDrop) LiveStay.serverBackoffMs(serverDrops) else it }
+                    if (srvDrop) log("Google ने बंद किया (code=$code, ${lasted / 1000}s चला) - नेट ठीक, $wait ms में दोबारा (#$serverDrops)")
                     else if (quickDrops > 0) log("जल्दी टूटा (${lasted / 1000}s) - $wait ms रुककर दोबारा (#$quickDrops)")
-                    LiveSpare.waitAfterSwitch(seamless, waitNow).let { if (it > 0) delay(it) }
+                    LiveSpare.waitAfterSwitch(seamless, wait).let { if (it > 0) delay(it) }
                 }
             } finally {
                 stopped = true
