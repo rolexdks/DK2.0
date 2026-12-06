@@ -1383,7 +1383,7 @@ class DKAccessibilityService : AccessibilityService() {
                 "end_call" -> endCall()
                 "speaker" -> setSpeaker(a.optBoolean("on", true))
                 "who_calls" -> whoCalls()
-                "close_app" -> closeApp()
+                "close_app" -> closeApp(a.optString("name"))
                 "close_all_apps" -> closeAllApps()
                 in com.dk.assistant.plus.PlusCommands.TYPES -> com.dk.assistant.plus.PlusCommands.run(this, a)   // 15 नवंबर 2026: SOS / ड्राइविंग मोड
                 com.dk.assistant.ironlock.IronCommands.TYPE -> com.dk.assistant.ironlock.IronLock.voice(this, a)   // 6 दिसंबर 2026: DK आयरन लॉक

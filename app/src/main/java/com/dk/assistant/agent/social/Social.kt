@@ -82,7 +82,11 @@ sealed class PlanStep {
                      /** 30 नवंबर 2026 (मालिक: "स्टेटस में आख़िरी भेजें नहीं दबता"): पक्का नाम न मिले तो ढीला मेल (नीचे वाला "भेज…" बटन) */
                      val alt: TargetSpec? = null,
                      /** स्क्रीन देखकर (screenshot) ढूँढने के लिए बटन का वर्णन - खाली = नहीं */
-                     val see: String = "") : PlanStep()
+                     val see: String = "",
+                     /** 6 दिसंबर 2026: बटन आने तक कितनी बार देखें (वॉइस मैसेज - WhatsApp पहले "Processing" दिखाता है) */
+                     val waits: Int = 3,
+                     /** बटन गायब होना ही पक्का सबूत (वॉइस मैसेज का "भेजें / OK" डिब्बा - दबते ही बंद) */
+                     val goneIsProof: Boolean = false) : PlanStep()
     data class Read(val maxLines: Int = 20, override val optional: Boolean = false, override val name: String = "read") : PlanStep()
     /**
      * 16 नवंबर 2026 (गाना / टैग): हो जाए तो अच्छा - न हो तो पोस्ट नहीं रुकती, पर आख़िरी सवाल और नतीजे में साफ़ बताया जाता है (warn).
@@ -330,5 +334,11 @@ object Selectors {
     val WA_SEND_LOOSE = TargetSpec(listOf("send", "भेज"), listOf("send", "send_media_btn", "send_btn", "send_button", "fab", "conversation_send", "media_send"),
         exact = false, bottomFraction = 0.55f, name = "Send")
     const val WA_SEND_SEE = "the green round SEND button (paper-plane / arrow icon) at the bottom-right that posts this WhatsApp status / sends this media"
+    /**
+     * 6 दिसंबर 2026 (मालिक: "वॉइस मैसेज पर प्रोसेसिंग लिखा, भेजने का बटन नहीं; फिर OK दबाना पड़ा"): ऑडियो share करने पर WhatsApp
+     * Send स्क्रीन नहीं, "<नाम> को भेजें?" वाला डिब्बा (OK / भेजें) दिखाता है - पहले सिर्फ़ "Send" ढूँढते थे.
+     */
+    val WA_AUDIO_SEND = TargetSpec(listOf("send", "भेजें", "ok", "ठीक है"), listOf("button1", "send", "conversation_send"), exact = true, clickableOnly = true, name = "भेजें (OK)")
+    const val WA_AUDIO_SEE = "the OK / SEND button of WhatsApp's dialog asking to send this audio to the contact (or the green round send button)"
     val WA_DIALOG_OK = TargetSpec(listOf("ok", "mute", "ठीक है", "म्यूट करें"), listOf("button1", "ok"), exact = true, clickableOnly = true, name = "OK")
 }

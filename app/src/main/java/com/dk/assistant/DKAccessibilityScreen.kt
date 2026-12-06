@@ -544,33 +544,108 @@ internal fun DKAccessibilityService.clickById(vararg parts: String): Boolean {
     return allRoots().any { walk(it, 0) }
 }
 
-/** Abhi wala app band karo: recents me card upar fenko. */
-internal suspend fun DKAccessibilityService.closeApp(): String {
-    val pkg = rootInActiveWindow?.packageName?.toString()
-    if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) return "ERROR recents"
-    delay(900)
+/**
+ * ऐप बंद करो: recents में उसका card ऊपर फेंको.
+ * 6 दिसंबर 2026 (मालिक: "YouTube क्लोज कर दो" - हुआ नहीं): नाम दिया हो तो वही ऐप (पहले सिर्फ़ सामने वाला - होम पर आने के बाद
+ * DK खुद / launcher बंद होता था). recents खुलने का इंतज़ार असली (तय 900 ms नहीं); card न दिखे तो ऐप सामने लाकर बंद.
+ */
+internal suspend fun DKAccessibilityService.closeApp(name: String = ""): String {
+    var pkg = currentPackage()
+    var label = AppLauncher.labelOf(this, pkg)
+    if (name.isNotBlank()) {
+        val hit = AppLauncher.findPkg(this, name) ?: return "ERROR_NOT_INSTALLED: \"$name\" नाम का ऐप फ़ोन में नहीं मिला।"
+        label = hit.first; pkg = hit.second
+    }
+    if (pkg.isBlank() || pkg == packageName || pkg == launcherPkg()) return "SAID: अभी सामने कोई ऐप खुला नहीं है - कौन सा बंद करूँ?"
     val dm = resources.displayMetrics
-    swipe(dm.widthPixels / 2f, dm.heightPixels * 0.5f, dm.widthPixels / 2f, dm.heightPixels * 0.05f, 220)
-    delay(500)
+    val w = dm.widthPixels.toFloat(); val h = dm.heightPixels.toFloat()
+    if (currentPackage() != pkg) {
+        // पीछे खुला है? recents में उसी नाम का card ढूँढो
+        if (!openRecents()) return "ERROR recents"
+        val card = recentsNode(label)
+        if (card != null) {
+            val b = Rect().also { card.getBoundsInScreen(it) }
+            val x = b.exactCenterX().coerceIn(w * 0.1f, w * 0.9f)
+            swipe(x, h * 0.55f, x, h * 0.04f, 200)
+            delay(450)
+            val gone = recentsNode(label) == null
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            return if (gone) "CLOSED: $label बंद कर दिया" else "ERROR_CLOSE: $label का card हटाया पर पक्का नहीं हुआ"
+        }
+        // card नहीं दिखा = पहले सामने लाओ, फिर बंद
+        val it0 = packageManager.getLaunchIntentForPackage(pkg) ?: run { performGlobalAction(GLOBAL_ACTION_HOME); return "SAID: $label पहले से बंद है।" }
+        startActivity(it0.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (!waitForeground(2500) { it == pkg }) { performGlobalAction(GLOBAL_ACTION_HOME); return "ERROR_CLOSE: $label सामने नहीं आया" }
+        delay(250)
+    }
+    if (!openRecents()) return "ERROR recents"
+    swipe(w / 2f, h * 0.55f, w / 2f, h * 0.04f, 200)
+    delay(400)
     performGlobalAction(GLOBAL_ACTION_HOME)
-    return "closed recent app ${pkg ?: ""}"
+    return "CLOSED: $label बंद कर दिया"
 }
 
-/** Sab apps band: recents me "Clear all / सभी बंद करें" dabao. */
+private val CLEAR_ALL = listOf("clear all", "close all", "सभी साफ़ करें", "सभी साफ करें", "सब साफ़ करें", "सब साफ करें", "सभी बंद करें", "सब बंद करें",
+    "सभी को बंद करें", "सभी हटाएँ", "सभी हटाएं", "सब हटाएँ", "सब हटाएं", "सभी साफ़", "सभी बंद")
+private val NO_RECENTS = listOf("no recent items", "no recent apps", "कोई हाल का आइटम नहीं", "हाल ही का कोई आइटम नहीं", "कोई हाल ही में उपयोग किया गया ऐप नहीं")
+
+/**
+ * सारे ऐप बंद: recents में "Clear all / सभी बंद करें" दबाओ.
+ * 6 दिसंबर 2026 (मालिक: "बैकग्राउंड हटा दो" - नहीं हटाया): Pixel पर बटन सूची के आख़िर में होता है (पहले स्क्रीन पर न दिखे तो
+ * "नहीं मिला" कहकर छोड़ देते थे, और वह भी "हो गया" गिना जाता था). अब सूची खिसकाकर ढूँढो, न मिले तो एक-एक card हटाओ, फिर होम.
+ */
 internal suspend fun DKAccessibilityService.closeAllApps(): String {
-    if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) return "ERROR recents"
-    delay(1000)
-    val root = rootInActiveWindow ?: return "ERROR recents screen"
-    val words = listOf("clear all", "close all", "सभी साफ़", "सब हटाएँ", "सभी बंद", "सभी हटाएं", "सभी साफ करें", "x")
-    for (w in words) {
-        val n = root.findAccessibilityNodeInfosByText(w).firstOrNull { it.isClickable || it.parent?.isClickable == true }
-        if (n != null) {
-            (if (n.isClickable) n else n.parent).performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            return "cleared all recent apps"
+    if (!openRecents()) return "ERROR recents"
+    if (NO_RECENTS.any { recentsNode(it) != null }) { performGlobalAction(GLOBAL_ACTION_HOME); return "SAID: बैकग्राउंड में कोई ऐप खुला नहीं था।" }
+    val dm = resources.displayMetrics
+    val w = dm.widthPixels.toFloat(); val h = dm.heightPixels.toFloat()
+    fun clickClear(): Boolean {
+        for (word in CLEAR_ALL) {
+            val n = recentsNode(word) ?: continue
+            var c: AccessibilityNodeInfo? = n; var k = 0
+            while (c != null && !c.isClickable && k < 3) { c = c.parent; k++ }
+            if (c?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true) return true
         }
+        return false
     }
-    return "recents khula hai, 'Clear all' button nahi mila - screen dekh kar dabao"
+    repeat(6) { i ->
+        if (clickClear()) { delay(450); performGlobalAction(GLOBAL_ACTION_HOME); return "CLEARED: बैकग्राउंड के सारे ऐप हटा दिए" }
+        if (i < 5) { swipe(w * 0.15f, h * 0.5f, w * 0.92f, h * 0.5f, 160); delay(320) }   // पुराने ऐप की तरफ़ (बटन वहीं)
+    }
+    // बटन नहीं मिला: एक-एक card ऊपर फेंको (recents बंद होकर होम आ जाए = सब हट गए)
+    val recents = currentPackage()
+    var n = 0
+    while (n < 15 && currentPackage() == recents) {
+        swipe(w / 2f, h * 0.55f, w / 2f, h * 0.04f, 180); delay(330); n++
+        if (clickClear()) break
+    }
+    performGlobalAction(GLOBAL_ACTION_HOME)
+    return if (n > 0) "CLEARED: बैकग्राउंड के ऐप हटा दिए ($n card)" else "ERROR_CLEAR: recents में 'सभी बंद करें' बटन नहीं मिला"
 }
+
+/** recents खोलो और सच में खुलने तक रुको (तय देर नहीं) */
+private suspend fun DKAccessibilityService.openRecents(): Boolean {
+    val before = currentPackage()
+    if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) return false
+    val t0 = System.currentTimeMillis()
+    while (System.currentTimeMillis() - t0 < 1500 && currentPackage() == before) delay(60)
+    delay(280)   // card की animation
+    return true
+}
+
+private fun DKAccessibilityService.recentsNode(text: String): AccessibilityNodeInfo? {
+    if (text.isBlank()) return null
+    for (r in allRoots()) {
+        if (r.packageName?.toString() == packageName) continue   // DK की अपनी परत (caption में "YouTube" लिखा हो सकता है)
+        val hit = try { r.findAccessibilityNodeInfosByText(text) } catch (e: Exception) { Quiet.note(e); null }
+        hit?.firstOrNull { it.isVisibleToUser }?.let { return it }
+    }
+    return null
+}
+
+private fun DKAccessibilityService.launcherPkg(): String = try {
+    packageManager.resolveActivity(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName.orEmpty()
+} catch (e: Exception) { Quiet.note(e); "" }
 
 internal fun DKAccessibilityService.global(action: Int): String = if (performGlobalAction(action)) "ok" else "ERROR"
 
