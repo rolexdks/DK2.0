@@ -8,15 +8,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import java.io.File
 
 /**
  * 6 दिसंबर 2026 (मालिक): "YouTube क्लोज कर दो / बैकग्राउंड हटा दो" - समय लगा, हुआ नहीं; वॉइस मैसेज पर OK खुद दबाना पड़ा,
  * आवाज़ फ़ोन की ऑफलाइन TTS की गई.
  */
-@RunWith(RobolectricTestRunner::class)
 class FastCloseVoiceNoteDec06Test {
     private val wake = listOf("डीके", "dk")
     private fun src(n: String) = listOf(File("src/main/java/com/dk/assistant/$n"), File("app/src/main/java/com/dk/assistant/$n")).first { it.exists() }.readText()
