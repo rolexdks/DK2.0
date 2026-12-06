@@ -221,9 +221,36 @@ export const READ_TIMEOUT_MS = 20_000;
 export const SEARCH_GOOGLE_MODEL = "gemini-3.5-flash-lite";
 export const SEARCH_TIMEOUT_MS = 8_000;
 
+/**
+ * 6 दिसंबर 2026 (मालिक): कोडिंग एजेंट की वेब-खोज (POST /agent-search, सिर्फ़ मालिक - agentsearch.js).
+ * code/docs = Exa मुख्य, news/answer = Tavily पहले, Linkup तीसरा. fetch = एक पेज का पाठ (छोटा करके).
+ * dailyLimit = हर कंपनी की रोज़ (भारत का दिन) की सीमा - wrangler var AGENT_SEARCH_LIMIT (या AGENT_SEARCH_LIMIT_EXA ...) से बदलें.
+ */
+export const AGENT_SEARCH = {
+  modes: ["code", "docs", "news", "answer", "fetch"],
+  chains: {
+    code: ["exa", "tavily", "linkup"],
+    docs: ["exa", "tavily", "linkup"],
+    news: ["tavily", "exa", "linkup"],
+    answer: ["tavily", "exa", "linkup"],
+    fetch: ["exa", "tavily", "linkup"],
+  },
+  dailyLimit: 100,
+  timeoutMs: 9_000,
+  defaultResults: 6,
+  maxResults: 8,
+  /** इससे कम नतीजे = कमज़ोर, अगली कंपनी भी आज़माओ */
+  minGood: 2,
+  queryChars: 400,
+  snippetChars: 300,
+  contentChars: 700,
+  fetchChars: 4_000,
+  answerChars: 1_200,
+};
+
 /** Worker secrets के नाम - deploy workflow सिर्फ़ भरे हुए भेजता है */
 export const SECRET_NAMES = [
-  "ALLOWED_EMAILS", "WEBHOOK_SECRET",
+  "ALLOWED_EMAILS", "OWNER_EMAIL", "WEBHOOK_SECRET",
   "GEMINI_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "COHERE_API_KEY", "OPENROUTER_API_KEY", "ZAI_API_KEY", "NVIDIA_API_KEY",
   "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
   "ONEAI_API_KEY", "ONEAI_API_KEY_2",
