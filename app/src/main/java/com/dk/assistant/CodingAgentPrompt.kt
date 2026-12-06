@@ -3,6 +3,7 @@ package com.dk.assistant
 import android.content.Context
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -109,6 +110,9 @@ internal fun CodingAgent.contextFromApi(): Map<String, String> {
     val want = all.filter { it == "AGENTS.md" || (it.startsWith(".github/workflows/") && (it.endsWith(".yml") || it.endsWith(".yaml"))) }.take(8)
     val out = LinkedHashMap<String, String>()
     all.filter { it.endsWith(".kt") }.forEach { out[it] = "" }
-    want.forEach { out[it] = gh.read(repo, it, baseBranch).orEmpty() }
+    // 6 दिसंबर 2026: AGENTS.md + workflows एक साथ (parallel), एक-एक करके नहीं
+    kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        want.map { p -> async { p to gh.read(repo, p, baseBranch).orEmpty() } }.map { it.await() }
+    }.forEach { (p, t) -> out[p] = t }
     return out
 }

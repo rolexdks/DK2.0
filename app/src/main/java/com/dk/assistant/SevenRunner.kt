@@ -235,12 +235,19 @@ object SevenRunner {
         override val prUrl: String get() = a.pr?.url.orEmpty()
         // 2 दिसंबर 2026: काम-सूची GitHub Issue में (IssueTasks) - नंबर याद, हर बार खोज नहीं
         private var issueNo = 0
+        // 6 दिसंबर 2026 (मालिक: "Issue नहीं चाहिए"): सूची हमेशा फ़ोन के SQLite में ([TaskListDb]); GitHub Issue सिर्फ़ स्विच चालू हो तो
+        private fun issueOn() = c?.let { Prefs.coderIssueTasks(it) } == true
         override suspend fun issueLoad(key: String): String = withContext(Dispatchers.IO) {
+            val local = c?.let { TaskListDb.load(it, a.repo, key) }.orEmpty()
+            if (!issueOn()) return@withContext local
             val f = try { a.gh.issueFind(a.repo, IssueTasks.marker(key)) } catch (e: Exception) { Quiet.note(e); null }
             if (f != null) issueNo = f.first
-            f?.second.orEmpty()
+            // फ़ोन वाली + GitHub वाली (मालिक ने वहाँ ✔ लगाया हो) - दोनों के ✔ गिने जाएँ
+            listOf(local, f?.second.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
         }
         override suspend fun issueSave(key: String, title: String, body: String, close: Boolean): String = withContext(Dispatchers.IO) {
+            c?.let { TaskListDb.save(it, a.repo, key, title, body, close) }
+            if (!issueOn()) return@withContext ""
             try {
                 if (issueNo > 0) a.gh.issueEdit(a.repo, issueNo, body, close)
                 else a.gh.issueCreate(a.repo, title, body).let { issueNo = it.first; it.second }
@@ -280,7 +287,7 @@ object SevenRunner {
         try {
             a.teamLoad { say("s", it) }
             val shown = Shown()
-            val team = SevenTeam(Ai(ai, Prefs.coderLightModel(c), CoderAi.forStrong(c, ai)).scoped(Prefs.coderStrongScope(c)).lite(Prefs.coderLiteSide(c)), RepoFiles(a), Git(a, task), full = true, aiResult = true, fast = true, ev = teamEvents(c, shown)).also { shown.team = it }
+            val team = SevenTeam(Ai(ai, Prefs.coderLightModel(c), CoderAi.forStrong(c, ai)).scoped(Prefs.coderStrongScope(c)).lite(Prefs.coderLiteSide(c)), RepoFiles(a), Git(a, task, c), full = true, aiResult = true, fast = true, ev = teamEvents(c, shown)).also { shown.team = it }
             val u = SevenPlus.Understanding(Seven.Kind.BUG, title, "रिपो डॉक्टर: $title — जड़ ढूँढकर ठीक करना, ताकि सारे checks पास हों", task,
                 listOf("जो check fail था वह पास हो", "बाकी सारे checks और पुराने tests पास हों", "कोई पुराना फ़ीचर न बदले"),
                 listOf("सारे मौजूदा फ़ीचर और tests"), emptyList(), emptyList())

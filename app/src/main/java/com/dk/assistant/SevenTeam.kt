@@ -905,6 +905,7 @@ class SevenTeam(
             }
             val url = g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey), close = false)
             if (url.isNotBlank()) ev(Agent.MANAGER, "📋 काम की सूची GitHub Issue में: $url")
+            else ev(Agent.MANAGER, "📋 काम की सूची फ़ोन में सेव (${taskList.size} काम) — ऐप बंद हो तब भी यहीं से आगे")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
     }
 
@@ -929,8 +930,9 @@ class SevenTeam(
         if (issueKey.isBlank()) return
         try {
             val all = ok && taskList.all { it.status == TaskSplit.DONE }
-            g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey, pr.substringBefore(" (")), close = false)
-            if (all) ev(Agent.MANAGER, "📋 GitHub Issue में सारे काम ✔ (merge के बाद Issue बंद कर सकते हैं)")
+            // 6 दिसंबर 2026 (मालिक): सारे काम पूरे = Issue अपने-आप बंद (स्विच चालू हो तब; फ़ोन वाली सूची भी "पूरी")
+            val url = g.issueSave(issueKey, IssueTasks.title(taskList), IssueTasks.body(taskList, issueKey, pr.substringBefore(" (")), close = all)
+            if (all) ev(Agent.MANAGER, if (url.isNotBlank()) "📋 सारे काम ✔ — GitHub Issue अपने-आप बंद कर दिया" else "📋 सारे काम ✔ (फ़ोन वाली काम-सूची पूरी)")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("issue", e) }
     }
 

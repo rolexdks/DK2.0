@@ -13,6 +13,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import com.dk.assistant.CodingAgent.Call
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 
 // CodingAgent का हिस्सा: tools चलाना: पढ़ना, खोज (grep), बदलना (fuzzy replace), bracket जाँच, diff, view.
 // यह code पहले CodingAgent.kt में था; सिर्फ़ जगह बदली है, व्यवहार वही (extension functions, वही state CodingAgent में)।
@@ -38,6 +40,7 @@ internal fun CodingAgent.runTool(tool: String, path: String, c: Call, onStep: (S
                 val ps = (0 until many.length()).map { many.optString(it).trim().trimStart('/') }.filter { it.isNotBlank() }.take(6)
                 onStep("पढ़ रहा हूँ: " + ps.joinToString(", ") { it.substringAfterLast('/') })
                 readInTask.addAll(ps)
+                prefetch(ps)   // 6 दिसंबर 2026: सब एक साथ, एक-एक करके नहीं
                 val per = (CoderContext.readChars(budget) * 2) / ps.size.coerceAtLeast(1)   // v4.4: मॉडल जितना पढ़ सके
                 return ps.joinToString("\n\n") { p ->
                     val t = current(p)
@@ -156,7 +159,41 @@ internal fun CodingAgent.current(path: String): String? =
 internal fun CodingAgent.fromRepo(path: String): String? {
     snap?.get(path)?.let { CoderLive.countLocal(); return it }
     if (localSure()) { CoderLive.countLocal(); return null }
+    // 6 दिसंबर 2026: फ़ोन की copy अधूरी / नहीं = पूरे रिपो की फ़ाइल-सूची (एक बार) से जाँच; सूची में नहीं = नई फ़ाइल, getContent नहीं
+    knownPaths()?.let { if (path !in it) { CoderLive.countLocal(); return null } }
     return gh.read(repo, path, branch)
+}
+
+/**
+ * 6 दिसंबर 2026 (मालिक: "हर फ़ाइल के लिए GitHub getContent अलग-अलग और क्रम से"): पूरे रिपो का फ़ाइल-ट्री Git Trees API
+ * (recursive=1) से एक ही बार, मेमोरी में (repo@branch के हिसाब से). null = सूची नहीं मिली / GitHub ने काटी (तब पुराना रास्ता).
+ */
+@Synchronized internal fun CodingAgent.knownPaths(): Set<String>? {
+    val k = "$repo@$branch"
+    if (treeKey == k) return treeSet
+    val t0 = System.currentTimeMillis()
+    val t = try { gh.treeFull(repo, branch) } catch (e: Exception) { DKLog.d("Coder: फ़ाइल-ट्री नहीं मिला (${e.message?.take(60)}) - हर फ़ाइल API से"); null }
+    treeKey = k
+    treeSet = t?.takeIf { !it.second }?.first?.map { it.path }?.toHashSet()
+    if (t != null) DKLog.d("Timing: फ़ाइल-ट्री एक बार ${System.currentTimeMillis() - t0}ms (${t.first.size} फ़ाइलें${if (t.second) ", GitHub ने काटी - भरोसा नहीं" else ""})")
+    return treeSet
+}
+
+/**
+ * 6 दिसंबर 2026: कई फ़ाइलें चाहिए (एक साथ पढ़ना) = जो सच में रिपो में हैं और अभी पास नहीं, वो सब समानांतर (parallel) माँगो.
+ * नई फ़ाइलें (सूची में नहीं) पर कोई API नहीं. गलती वाली फ़ाइल छूटे = बाद में [current] पुराने रास्ते से फिर माँगेगा.
+ */
+internal fun CodingAgent.prefetch(paths: Collection<String>) {
+    if (snap != null && localSure()) return
+    val known = knownPaths()
+    val need = paths.distinct().filter { !staged.containsKey(it) && !original.containsKey(it) && snap?.containsKey(it) != true && (known == null || it in known) }
+    if (need.size < 2) return
+    val t0 = System.currentTimeMillis()
+    val got = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+        need.map { p -> async { p to runCatching { gh.read(repo, p, branch) } } }.awaitAll()
+    }
+    got.forEach { (p, r) -> r.onSuccess { original.putIfAbsent(p, it) } }
+    DKLog.d("Timing: ${need.size} फ़ाइलें एक साथ ${System.currentTimeMillis() - t0}ms")
 }
 
 /** फ़ोन की copy पूरी है (snapshot है, 80MB की सीमा से कटा नहीं) - इसमें न मिली फ़ाइल सच में नहीं है */

@@ -145,6 +145,9 @@ internal fun SettingsActivity.secCoder() {
         edCoderSteps = field(box, "एक काम में ज़्यादा से ज़्यादा कदम (3–30)", Prefs.coderMaxSteps(this).toString(),
             "5 (सुझाया) — कम कदम = कम API खर्च, limit/413 कम").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         swBuildFix = switch(box, "Push के बाद tests + build जाँचो, fail हो तो पहले जड़ ढूँढकर खुद ठीक करो (पास होने तक)", Prefs.coderBuildFix(this))
+        // 6 दिसंबर 2026 (मालिक: "DK काम: ..." Issue नहीं चाहिए): काम-सूची फ़ोन में; GitHub Issue सिर्फ़ यह चालू हो तो
+        swIssueTasks = switch(box, "काम-सूची GitHub Issue में दिखाओ", Prefs.coderIssueTasks(this))
+        hint(box, "काम-सूची (T1, T2…) हमेशा फ़ोन में सेव रहती है — ऐप बंद / क्रैश हो तब भी काम वहीं से आगे। यह चालू करेंगे तो GitHub पर \"DK काम: …\" Issue भी बनेगा और सारे काम पूरे होते ही अपने-आप बंद होगा। पुराने Issue नहीं हटते।")
         hint(box, "🔒 सुरक्षित PR मोड हमेशा चालू: हर काम पहले main से नई feature/dk-… branch में, फिर Pull Request; सारे पुराने + नए unit tests और build पास होने के बाद " +
             "आपकी मंज़ूरी (\"Merge करें\" / \"PR merge कर दो\") से ही main में जाता है। पुराना फ़ीचर बदलने/हटाने से पहले backup/dk-… branch बनती है। " +
             "Token में Pull requests: Read and write दें; Actions: Read and write देंगे तो GitHub की नेटवर्क दिक्कत पर build अपने-आप दोबारा चलेगा।")
