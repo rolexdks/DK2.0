@@ -109,6 +109,24 @@ object HeyDk {
         return if (VoiceEngines.activeId(c) == VoiceEngines.LIVE_NATIVE) live ?: eng else eng ?: live
     }
 
+    /**
+     * 6 दिसंबर 2026 (मालिक: "काम से पहले एक बार ऑफ़लाइन TTS 'ठीक है' बोलता है, फिर DK लाइव - ऑफ़लाइन तो बैकअप है").
+     * जड़: [ackPick] जो भी क्लिप मिले (ऑफ़लाइन आवाज़ वाला भी) बजा देता था, भले DK लाइव अभी दूसरी (ऑनलाइन) आवाज़ में बोल रहा हो.
+     * अब: जो आवाज़ अभी बोल रही है ([speakerId]) उसी का बना क्लिप; Live / Gemini TTS बोल रहे हों तो ऑफ़लाइन क्लिप कभी नहीं.
+     * null = उस आवाज़ का क्लिप नहीं बना (तब चुप - आइलैंड पर काम दिखता रहता है).
+     */
+    fun sameVoicePcm(c: Context, text: String, speakerId: String): ByteArray? {
+        fun ok(f: File?) = f?.takeIf { it.exists() && it.length() > 1000 }
+        val live = { ok(liveAckFile(c, Prefs.geminiVoice(c), text)) }
+        val gem = { VoiceEngines.byId(VoiceEngines.GEMINI_TTS)?.let { ok(ackFile(c, it.id, it.voice(c), text)) } }
+        val f = when (speakerId) {
+            VoiceEngines.LIVE_NATIVE -> live() ?: gem()
+            VoiceEngines.GEMINI_TTS -> gem() ?: live()
+            else -> VoiceEngines.byId(speakerId)?.let { ok(ackFile(c, it.id, it.voice(c), text)) }
+        } ?: return null
+        return try { f.readBytes() } catch (_: Exception) { null }
+    }
+
     /** पहले से बनी आवाज़ बजाओ (रुककर, ~1 s). @return false = बनी नहीं थी (तब आम तरीके से बोलो) */
     fun playAck(c: Context, text: String): Boolean {
         val f = ackPick(c, text) ?: return false

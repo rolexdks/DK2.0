@@ -96,6 +96,17 @@ object SearchWords {
     const val FINAL_WAIT_MS = 1_200L
     const val FINAL_POLL_MS = 100L
 
+    /**
+     * 6 दिसंबर 2026: पक्का text न आए तब Gemini को सिर्फ़ खोज वाला काम (कटा खोज-शब्द ही असली ख़तरा था).
+     * ऐप खोलना / बंद करना / होम / आवाज़ = फ़ोन ही तुरंत करे (उसका अपना 700 ms ठहराव [LiveFast.settleMs] काफ़ी).
+     */
+    fun holdForFinal(a: JSONObject): Boolean {
+        if (a.optString("type") in SEARCH_TYPES) return true
+        val arr = a.optJSONArray("steps") ?: return false
+        for (i in 0 until arr.length()) if (arr.optJSONObject(i)?.optString("type") in SEARCH_TYPES) return true
+        return false
+    }
+
     /** caption का अभी का text = आख़िरी पक्का text? */
     fun settled(cur: String, capFinal: String): Boolean = cur.isNotBlank() && cur.trim() == capFinal.trim()
 }
@@ -106,6 +117,12 @@ object SearchWords {
  */
 object StallRetry {
     const val GAP_MS = 20_000L
+    /** फ़ोन का तेज़ काम इतनी देर पहले हुआ हो तब भी "अटका" नहीं ([busy]) */
+    const val BUSY_MS = 15_000L
+
+    /** 6 दिसंबर 2026: फ़ोन खुद काम कर रहा (तेज़ रास्ता / tool / WORKING) या [BUSY_MS] में किया = Gemini अटका नहीं, दोबारा मत भेजो */
+    fun busy(fastRunning: Boolean, toolsRunning: Boolean, working: Boolean, lastFastOkAt: Long, now: Long): Boolean =
+        fastRunning || toolsRunning || working || (lastFastOkAt > 0L && now - lastFastOkAt in 0 until BUSY_MS)
     const val LINE_M = "एक सेकंड, फिर देखता हूँ।"
     const val LINE_F = "एक सेकंड, फिर देखती हूँ।"
     fun line(female: Boolean) = if (female) LINE_F else LINE_M

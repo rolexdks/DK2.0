@@ -278,6 +278,8 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         fastMemo.finish(q, r)
         DoneTasks.fast(svc, req, q.action, r)   // 6 दिसंबर 2026: तेज़ रास्ते का काम भी सूची में (पहले कहीं याद नहीं होता था)
         log("phone_task सीधे (बिना AI): ${q.action} = ${r.take(60)}")
+        // 6 दिसंबर 2026 (मालिक): "... सर्च करो और बताओ कौन सा है" = स्क्रीन-रिपोर्ट एजेंट (AI नहीं) तुरंत पढ़कर बताए
+        if (LiveFast.ok(q.action.optString("type"), r) && ScreenReportRules.wantsReport(req)) fastReport(q, req)?.let { return it }
         // v3.33: ऐप है ही नहीं / कॉन्टैक्ट नहीं / user से पूछना है = AI से कुछ नहीं सुधरेगा -> सीधे सच
         if (LiveFast.ok(q.action.optString("type"), r) || LocalRouter.final(r)) return withSeen(q, r, LiveFast.quickResult(q, r, already = false))
     }
@@ -293,6 +295,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             DoneTasks.fast(svc, req, pre.action, r)
             log("phone_task: पहला हिस्सा फ़ोन पर (${pre.action.optString("type")}) = ${r.take(60)}, बाकी AgentRunner")
             if (!LiveFast.ok(pre.action.optString("type"), r) && LocalRouter.final(r)) return LiveFast.quickResult(pre, r, already = false)
+            // 6 दिसंबर 2026 (मालिक: "सर्च करो और बताओ कौन सा है" में टाइम लग रहा): बचा हिस्सा सिर्फ़ "बताओ" = पूरा AI एजेंट नहीं,
+            // स्क्रीन-रिपोर्ट एजेंट ([ScreenReport]) - स्क्रीन थमते ही नतीजे पढ़कर तुरंत DK लाइव को
+            if (LiveFast.ok(pre.action.optString("type"), r) && ScreenReportRules.wantsReport(req)) fastReport(pre, req)?.let { return it }
             note = LocalRouter.DONE_NOTE + " " + LiveFast.describe(pre.action) + " -> " + r.take(160) +
                 "\nContinue the rest of the user's goal from the CURRENT screen."
         }
@@ -339,4 +344,14 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     }
     return LiveFast.agentResult(finished, reply, failed = finished && DKState.failedAt != failBefore)
         .also { if (mPre != null) com.dk.assistant.agent.master.DkMaster.after(svc, if (finished) it else "चल रहा है: ${req.take(60)}") }
+}
+
+/** स्क्रीन-रिपोर्ट एजेंट: काम हो चुका, अब स्क्रीन के ऊपर के नतीजे (AI नहीं) -> DK लाइव के लिए नोट. null = कुछ नहीं पढ़ा (तब AI एजेंट) */
+internal suspend fun GeminiLive.fastReport(q: QuickCommands.Quick, req: String): String? {
+    val t0 = System.currentTimeMillis()
+    val titles = ScreenReport.read(svc, q.action.optString("query"))
+    log("स्क्रीन-रिपोर्ट एजेंट: \"${req.take(40)}\" -> ${titles.size} नतीजे पढ़े (${System.currentTimeMillis() - t0} ms, बिना AI)")
+    if (titles.isEmpty()) return null
+    ShowPage.appNow(svc)
+    return ScreenReportRules.note(LiveFast.describe(q.action), titles)
 }

@@ -82,7 +82,7 @@ object WaVoiceNote {
         val f = make(svc, script) ?: return WaVoiceRules.TTS_FAILED
         DKLog.d("वॉइस मैसेज: \"${script.take(60)}\" -> ${f.name} (${f.length() / 1024} KB), $contact को WhatsApp पर")
         val a = JSONObject().put("action", "send_file").put("contact", contact).put("file", FILE_PREFIX + f.absolutePath)
-        val r = com.dk.assistant.agent.android.SocialAgent.start(svc, a, com.dk.assistant.agent.social.Platform.WHATSAPP)
+        val r = com.dk.assistant.agent.android.SocialAgent.start(svc, a, com.dk.assistant.agent.social.Platform.WHATSAPP, ownerAsked = true)
         return if (r.contains("\"error\"") || r.startsWith("FAILED") || r.startsWith("ERROR")) r else r + "\n" + WaVoiceRules.sentNote(contact)
     }
 }

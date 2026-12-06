@@ -646,6 +646,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     /** 19 नवंबर 2026: यह connection किस चैट (नंबर) के लिए बना - चैट बदली = नया सत्र ([ChatGreet.switchDue]) */
     @Volatile internal var connChat = 0
     @Volatile internal var splitEngine: com.dk.assistant.voice.engine.VoiceEngine? = null
+    /** 6 दिसंबर 2026: अभी असल में कौन-सी आवाज़ बोल रही है (बँटवारा = उसका इंजन, नहीं तो Live की अपनी) */
+    internal fun speakerId(): String = (if (connSplit) splitEngine?.id else null) ?: com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE
     /** replyText का कितना हिस्सा pipeline को भेजा जा चुका (DoneGate रोके तो आगे नहीं) */
     @Volatile internal var splitFedTo = 0
     /** v3.71: जवाब की शुरुआत का भाव-टैग पढ़कर हटाने वाला (सिर्फ़ TEXT बँटवारे में) */

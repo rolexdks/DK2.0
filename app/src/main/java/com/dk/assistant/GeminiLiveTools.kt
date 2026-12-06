@@ -351,6 +351,10 @@ internal suspend fun GeminiLive.waCardDenied(act: String, args: JSONObject): Str
     val gate = com.dk.assistant.agent.core.LiveWaGate
     if (gate.readsOthers(act)) { com.dk.assistant.plus.ConfirmGate.markUntrusted(); return null }
     val untrusted = com.dk.assistant.plus.ConfirmGate.untrustedNow()
+    // 6 दिसंबर 2026 (मालिक: "ऑडियो भेजने में कंफर्म का मैसेज आता है, OK दबाने तक नहीं जाता - बोल दिया तो सीधे जाए"):
+    // वॉइस मैसेज सिर्फ़ मालिक के कहने पर बनता है (DK की अपनी आवाज़, मालिक का लिखवाया) = कोई सवाल नहीं.
+    // अभी-अभी किसी और का लिखा पढ़ा हो (untrusted) तभी पहले जैसा पूछो.
+    if (!untrusted && act.trim().lowercase() in com.dk.assistant.agent.social.WaVoiceRules.ACTIONS) return null
     if (!gate.sendNeedsCard(act, ownerWordsNow(), untrusted)) return null
     val denied = com.dk.assistant.plus.ConfirmGate.check(svc, gate.sendTitle(args.optString("contact")),
         gate.sendDetail(act, args.optString("message"), untrusted), "WhatsApp send")
@@ -686,7 +690,9 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 if (stopped || !SlowAck.due(j.isActive, isPlaying(), playEnd, startedAt, SlowAck.lastAt, now)) return@launch
                 val female = try { GirlfriendPersona.female(Prefs.voiceGender(svc)) && !AssistantPersona.male(svc) && !JarvisMode.on(svc) } catch (_: Exception) { true }
                 val line = SlowAck.line(name, female)
-                val pcm = try { com.dk.assistant.voice.HeyDk.clipPcm(svc, line) } catch (_: Exception) { null } ?: return@launch
+                // 6 दिसंबर 2026 (मालिक): जो आवाज़ अभी बोल रही है उसी में - Live चालू हो तो ऑफ़लाइन क्लिप कभी नहीं ([sameVoicePcm])
+                val pcm = try { com.dk.assistant.voice.HeyDk.sameVoicePcm(svc, line, speakerId()) } catch (_: Exception) { null }
+                    ?: return@launch log("धीमा काम ($name) - \"$line\" इसी आवाज़ में बना नहीं, दूसरी (ऑफ़लाइन) आवाज़ में नहीं बोला")
                 SlowAck.lastAt = now
                 log("धीमा काम ($name) - पहले \"$line\" बोला")
                 playOut(pcm)
