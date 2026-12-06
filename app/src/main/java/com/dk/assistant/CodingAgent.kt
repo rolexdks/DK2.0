@@ -95,6 +95,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     fun reset() {
         staged.clear(); original.clear(); msgs.clear(); files = null; snap = null; snapSkipped = emptySet(); checkWarned = false
         treeSet = null; treeKey = ""
+        synchronized(baseCache) { baseCache.clear() }; baseShasKey = ""   // merge के बाद main बदली - सूची फिर से
         branch = baseBranch; pr = null; prError = ""; lastTask = ""; lastSummary = ""; projectCtx = ""
         lastPushMsg = ""; lastChangeText = ""
         intentional = false; backupBranch = ""; rootCause = ""; pushedToBranch = false
@@ -223,10 +224,45 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     private val baseCache = HashMap<String, String?>()
 
     /** base branch (main) पर फ़ाइल = इस काम से पहले की असली शक्ल (दोबारा चले काम में भी सही) */
-    fun baseRead(path: String): String? = synchronized(baseCache) {
-        if (baseCache.containsKey(path)) return baseCache[path]
-        val r = try { gh.read(repo, path, baseBranch) } catch (_: Exception) { null }
-        baseCache[path] = r; r
+    fun baseRead(path: String): String? {
+        synchronized(baseCache) { if (baseCache.containsKey(path)) return baseCache[path] }
+        val r = baseFetch(path)
+        synchronized(baseCache) { baseCache[path] = r }
+        return r
+    }
+
+    /**
+     * 6 दिसंबर 2026 (मालिक: "हर फ़ाइल के लिए अलग getContent, 20+ बार 'नहीं मिली, नई बनेगी'"). जड़: [taskChanges] हर
+     * बदली फ़ाइल को main से एक-एक करके getContent से माँगता था - नई फ़ाइल पर हर बार 404 लाइन. अब main की पूरी
+     * फ़ाइल-सूची (Git Trees API, recursive=1) एक बार, मेमोरी में: सूची में नहीं = नई (कोई API नहीं), है = उसी sha से blob.
+     */
+    @Volatile private var baseShas: Map<String, String>? = null
+    @Volatile private var baseShasTrunc = false
+    @Volatile private var baseShasKey = ""
+    private fun baseList(): Map<String, String>? = synchronized(baseCache) {
+        val k = "$repo@$baseBranch"
+        if (baseShasKey == k) return baseShas
+        val t = try { gh.treeShas(repo, baseBranch) } catch (e: Exception) { DKLog.d("Coder: main की फ़ाइल-सूची नहीं मिली (${e.message?.take(60)})"); null }
+        baseShasKey = k; baseShas = t?.first; baseShasTrunc = t?.second ?: false
+        baseShas
+    }
+    private fun baseFetch(path: String): String? = try {
+        val l = baseList()
+        val sha = l?.get(path)
+        when {
+            sha != null -> gh.blobText(repo, sha)
+            l != null && !baseShasTrunc -> null          // सूची पूरी और उसमें नहीं = नई फ़ाइल, बिना API
+            else -> gh.read(repo, path, baseBranch)       // सूची नहीं मिली / कटी - पुराना रास्ता
+        }
+    } catch (_: Exception) { null }
+
+    /** कई फ़ाइलें main से: सब एक साथ (समानांतर, Promise.all जैसा), एक-एक करके नहीं */
+    private fun basePrefetch(paths: Collection<String>) {
+        val need = synchronized(baseCache) { paths.distinct().filter { !baseCache.containsKey(it) } }
+        if (need.isEmpty()) return
+        baseList()
+        val got = kotlinx.coroutines.runBlocking(Dispatchers.IO) { need.map { p -> async { p to baseFetch(p) } }.map { it.await() } }
+        synchronized(baseCache) { got.forEach { (p, r) -> baseCache[p] = r } }
     }
 
     /** इस काम ने main से क्या बदला: पहले के push (GitHub compare) + अभी के staged. हटाई/आधी फ़ाइलें पहचान के साथ */
@@ -235,6 +271,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         if (branch.isNotBlank() && branch != baseBranch) try {
             gh.compareFiles(repo, baseBranch, branch).forEach { m[it.path] = it }
         } catch (e: Exception) { DKLog.d("Coder: main से तुलना नहीं मिली: ${e.message}") }
+        basePrefetch(staged.keys)
         for ((p, c) in staged.toMap()) {
             val b = baseRead(p)
             if (b == null && c == null) { m.remove(p); continue }
@@ -316,7 +353,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     suspend fun dropEmptyBranch() = withContext(Dispatchers.IO) {
         if (!safePr || pushedToBranch || pr != null || staged.isNotEmpty() || SafePr.isBlocked(branch, baseBranch)) return@withContext
         val br = branch
-        try { gh.deleteBranch(repo, br); DKLog.d("Coder: खाली branch $br हटाई") } catch (e: Exception) { DKLog.d("Coder: खाली branch नहीं हटी: ${e.message}") }
+        try { val d = gh.deleteBranch(repo, br); DKLog.d("Coder: खाली branch $br: ${d.text}") } catch (e: Exception) { DKLog.d("Coder: खाली branch नहीं हटी: ${e.message}") }
         branch = baseBranch
     }
 
@@ -563,6 +600,11 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         if (staged.isEmpty()) throw GitHub.NoChange("सिर्फ़ binary फ़ाइलें लिखनी थीं — रोकीं, कोई commit नहीं")
         // GitHub API से सीधा commit (git push नहीं); commit() खुद पक्का करता है कि branch नए commit पर पहुँची
         val tPush = System.currentTimeMillis()
+        // 6 दिसंबर 2026: नई/बदली = branch की फ़ाइल-सूची (एक ही Trees API कॉल) से; हर फ़ाइल की 404 लाइन नहीं, एक सार-लाइन
+        val known = if (localSure()) snap?.keys else knownPaths()
+        val fresh = staged.count { (p, c) -> c != null && (if (known != null) p !in known else original[p] == null) }
+        CoderLive.step(CoderLive.checkedLine(staged.size, fresh, staged.size - fresh))
+        // सारी फ़ाइलें एक ही commit: tree (सामग्री सहित = GitHub उसी कॉल में blobs बनाता है) -> commit -> ref आगे
         val url = gh.commit(repo, branch, staged.toMap(), msg)
         DKLog.d("Timing: push/commit took ${System.currentTimeMillis() - tPush}ms")
         pushedToBranch = true
@@ -653,9 +695,15 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         val sha = gh.mergePull(repo, p.number, "${lastTask.ifBlank { p.head.ifBlank { "DK changes" } }.take(90)} (#${p.number})")
         lastMergeSha = sha
         val br = branch
-        try { gh.deleteBranch(repo, br) } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: branch $br नहीं हटी: ${e.message}") }
+        // repo में "Automatically delete head branches" हो तो GitHub merge पर खुद हटा देता है - तब "पहले से नहीं थी" (गलती नहीं)
+        val del = try { gh.deleteBranch(repo, br) } catch (e: Exception) { Quiet.note(e); GitHub.delResult(0, e.message.orEmpty()) }
+        if (!del.ok) DKLog.d("Coder: branch $br नहीं हटी: ${del.text}")
         reset()
-        "✓ PR #${p.number} $baseBranch में merge हो गया (${sha.take(7)}), branch $br हटा दी"
+        "✓ PR #${p.number} $baseBranch में merge हो गया (${sha.take(7)}), " + when (del.kind) {
+            GitHub.Del.DELETED -> "branch $br हटा दी"
+            GitHub.Del.ABSENT -> "branch $br GitHub ने पहले ही हटा दी"
+            else -> "branch $br नहीं हटी: ${del.text}"
+        }
     }
 
     /**

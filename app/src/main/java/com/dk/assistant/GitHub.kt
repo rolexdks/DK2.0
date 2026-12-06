@@ -203,6 +203,21 @@ class GitHub(private val token: String) {
      * 6 दिसंबर 2026 (मालिक: "हर फ़ाइल के लिए getContent अलग-अलग, 20-30 बार 'नई बनेगी'"): पूरे रिपो की फ़ाइल-सूची
      * एक ही कॉल में (Git Trees API, recursive=1). second = GitHub ने सूची काटी (बहुत बड़ा रिपो) - तब इस पर पक्का भरोसा नहीं.
      */
+    /**
+     * 6 दिसंबर 2026: वही एक कॉल (git/trees/{branch}?recursive=1) - फ़ाइल -> sha. नई/पुरानी फ़ाइल और पुरानी का sha
+     * इसी से (हर फ़ाइल का getContent नहीं). second = सूची कटी (बहुत बड़ा रिपो).
+     */
+    fun treeShas(repo: String, branch: String): Pair<Map<String, String>, Boolean> {
+        val o = JSONObject(get("/repos/$repo/git/trees/${enc(branch)}?recursive=1"))
+        val t = o.optJSONArray("tree") ?: JSONArray()
+        return (0 until t.length()).map { t.getJSONObject(it) }.filter { it.optString("type") == "blob" }
+            .associate { it.optString("path") to it.optString("sha") } to o.optBoolean("truncated", false)
+    }
+
+    /** sha से फ़ाइल (text) - tree की सूची से मिला sha, getContent नहीं */
+    fun blobText(repo: String, sha: String): String =
+        String(Base64.decode(JSONObject(get("/repos/$repo/git/blobs/$sha")).optString("content"), Base64.DEFAULT), Charsets.UTF_8)
+
     fun treeFull(repo: String, branch: String): Pair<List<Entry>, Boolean> {
         val o = JSONObject(get("/repos/$repo/git/trees/${enc(branch)}?recursive=1"))
         val t = o.optJSONArray("tree") ?: JSONArray()
@@ -447,7 +462,9 @@ class GitHub(private val token: String) {
     private fun delete(path: String) = run(req(path).delete())
     /** नवंबर 2026: Codespaces sandbox ([CoderSandbox]) के लिए सीधी कॉल - वही token/retry/गलती-संदेश */
     internal fun call(method: String, path: String, body: JSONObject? = null): String = when (method) {
-        "GET" -> get(path); "POST" -> post(path, body ?: JSONObject()); "DELETE" -> delete(path)
+        "GET" -> get(path); "POST" -> post(path, body ?: JSONObject())
+        // 6 दिसंबर 2026: branch हटाना = सुरक्षित रास्ता (है भी? मुख्य/सुरक्षित नहीं; न हो तो चुपचाप आगे)
+        "DELETE" -> refBranch(path)?.let { (r, b) -> deleteBranch(r, b).also { if (!it.ok) throw Err(it.code, it.text) }; "" } ?: delete(path)
         else -> throw IllegalArgumentException(method)
     }
 
@@ -504,7 +521,64 @@ class GitHub(private val token: String) {
         JSONObject(put("/repos/$repo/pulls/$number/merge", JSONObject().put("merge_method", method).put("commit_title", title.take(120))))
             .optString("sha")
 
-    fun deleteBranch(repo: String, branch: String) { delete("/repos/$repo/git/refs/heads/${enc(branch)}") }
+    /**
+     * 6 दिसंबर 2026 (मालिक: deleteRef लाल "नहीं हुआ"). जड़: रिपो में "Automatically delete head branches" चालू -
+     * PR merge होते ही GitHub खुद branch हटा देता है, फिर हमारा DELETE = 422 "Reference does not exist".
+     * अब: (1) मुख्य/सुरक्षित branch कभी नहीं, (2) पहले देखो branch है भी - नहीं तो DELETE चलाओ ही मत,
+     * (3) 404/422 = "पहले से नहीं थी" (गलती नहीं), (4) असली status + body log और स्क्रीन पर कारण.
+     * रास्ता: DELETE /repos/{owner}/{repo}/git/refs/heads/{branch} (refs/ दोबारा नहीं).
+     */
+    fun deleteBranch(repo: String, branch: String): DelResult {
+        val b = branch.trim().removePrefix("refs/").removePrefix("heads/")
+        if (b.isBlank()) return DelResult(Del.SKIPPED, 0, "branch का नाम खाली")
+        val def = try { defaultBranchCached(repo) } catch (e: Exception) { return DelResult(Del.SKIPPED, 0, "मुख्य शाखा पता नहीं चली (${e.message?.take(80)}) - नहीं हटाई") }
+        if (b == def || b == "main" || b == "master") return DelResult(Del.SKIPPED, 0, "मुख्य शाखा $b - कभी नहीं हटती")
+        // है भी? (matching-refs = 200 + सूची, 404 की लाइन नहीं बनती)
+        val refs = try { JSONArray(get("/repos/$repo/git/matching-refs/heads/${enc(b)}")) } catch (e: Err) {
+            return delFail(b, e.code, e.message.orEmpty())
+        }
+        if ((0 until refs.length()).none { refs.getJSONObject(it).optString("ref") == "refs/heads/$b" }) {
+            DKLog.d("GitHub deleteRef $b: branch पहले से नहीं थी (DELETE नहीं चलाया)")
+            return DelResult(Del.ABSENT, 0, "branch पहले से नहीं थी")
+        }
+        val prot = try { JSONObject(get("/repos/$repo/branches/${enc(b)}")).optBoolean("protected", false) } catch (e: Err) {
+            if (e.code == 404) return DelResult(Del.ABSENT, 404, "branch पहले से नहीं थी")
+            return delFail(b, e.code, e.message.orEmpty())
+        }
+        if (prot) return DelResult(Del.SKIPPED, 0, "सुरक्षित (protected) शाखा $b - नहीं हटाई")
+        return deleteRefRaw(repo, b)
+    }
+
+    /** असली DELETE: status + body बिना बदले log में, स्क्रीन पर कारण के साथ */
+    private fun deleteRefRaw(repo: String, b: String): DelResult {
+        val rq = req("/repos/$repo/git/refs/heads/${enc(b)}").delete()
+        val id = CoderLive.toolStart("deleteRef", "DELETE /git/refs/heads/$b")
+        var res = DelResult(Del.FAILED, 0, "")
+        try {
+            val (code, body) = try {
+                http.also { CoderLive.countApi() }.newCall(rq.build()).execute().use { r -> r.code to (r.body?.string() ?: "") }
+            } catch (e: java.io.IOException) { 0 to "नेटवर्क: ${e.javaClass.simpleName} ${e.message.orEmpty()}" }
+            DKLog.d("GitHub deleteRef $b: HTTP $code ${body.take(300)}")
+            res = delResult(code, body)
+            return res
+        } finally {
+            CoderLive.toolEnd(id, res.kind == Del.DELETED || res.kind == Del.ABSENT, note = res.text)
+        }
+    }
+
+    private fun delFail(b: String, code: Int, msg: String): DelResult {
+        DKLog.d("GitHub deleteRef $b जाँच: HTTP $code $msg")
+        return delResult(code, msg)
+    }
+
+    /** "/repos/o/r/git/refs/heads/x/y" -> (o/r, x/y), नहीं तो null */
+    private fun refBranch(path: String): Pair<String, String>? {
+        val m = Regex("^/repos/([^/]+/[^/]+)/git/refs/heads/(.+)$").find(path.substringBefore('?')) ?: return null
+        return m.groupValues[1] to java.net.URLDecoder.decode(m.groupValues[2], "UTF-8")
+    }
+
+    private val defaults = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun defaultBranchCached(repo: String) = defaults.getOrPut(repo) { defaultBranch(repo) }
 
     fun createBranch(repo: String, newBranch: String, from: String) {
         val sha = JSONObject(get("/repos/$repo/git/ref/heads/${enc(from)}")).getJSONObject("object").getString("sha")
@@ -629,6 +703,32 @@ class GitHub(private val token: String) {
         }
 
         internal const val SNAP_FILE_MAX = 1_000_000
+
+        /** branch हटाने का नतीजा */
+        enum class Del { DELETED, ABSENT, SKIPPED, NO_PERMISSION, FAILED }
+        class DelResult(val kind: Del, val code: Int, val body: String) {
+            /** स्क्रीन/लॉग की छोटी हिंदी लाइन (कारण सहित) */
+            val text: String get() = when (kind) {
+                Del.DELETED -> "branch हटाई"
+                Del.ABSENT -> "branch पहले से नहीं थी"
+                Del.SKIPPED -> body
+                Del.NO_PERMISSION -> "$NO_WRITE (HTTP $code${if (body.isBlank()) "" else ": " + body.take(120)})"
+                Del.FAILED -> "HTTP $code: " + body.take(160).ifBlank { "खाली जवाब" }
+            }
+            val ok get() = kind != Del.NO_PERMISSION && kind != Del.FAILED
+        }
+        const val NO_WRITE = "टोकन में Contents: Read and write की अनुमति नहीं है।"
+
+        /** HTTP status -> नतीजा (pure - JVM test). 404/422 = पहले से नहीं थी, 401/403 = इजाज़त नहीं */
+        fun delResult(code: Int, body: String): DelResult {
+            val m = try { JSONObject(body).optString("message").ifBlank { body } } catch (_: Exception) { body }
+            return when (code) {
+                in 200..299 -> DelResult(Del.DELETED, code, "")
+                404, 422 -> DelResult(Del.ABSENT, code, m)
+                401, 403 -> DelResult(Del.NO_PERMISSION, code, m)
+                else -> DelResult(Del.FAILED, code, m)
+            }
+        }
 
         private val http = com.dk.assistant.NetFix.builder()
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
