@@ -156,8 +156,10 @@ class LiveCaption(
         val setup = JSONObject()
             .put("model", "models/$m")
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("TEXT")))
-            // languageCodes khaali = Hindi/English/Hinglish apne-aap pehchaane; verbatim = jo bola wahi likho
-            .put("inputAudioTranscription", JSONObject().put("languageCodes", JSONArray()))
+            // 6 दिसंबर 2026 (मालिक: "जो बोलूँ वह हूबहू लिखो, हिंदी देवनागरी में"): पहले languageCodes खाली (अपने-आप पहचान) -
+            // अब hi-IN + en-IN का संकेत (Hinglish) और mode VERBATIM = जो बोला वही (Google docs: transcribe-live)
+            .put("inputAudioTranscription", if (hints) JSONObject().put("languageCodes", JSONArray(LiveListen.CAPTION_LANGS)).put("mode", LiveListen.CAPTION_MODE)
+                else JSONObject().put("languageCodes", JSONArray()))
         return JSONObject().put("setup", setup).toString()
     }
 
@@ -215,6 +217,9 @@ class LiveCaption(
         }.apply { isDaemon = true; name = "dk-caption-rotate"; start() }
     }
 
+    /** hi-IN/en-IN + VERBATIM भेजें? server मना करे (setup से पहले टूटा) = एक बार इनके बिना (पहले जैसा) */
+    @Volatile private var hints = true
+
     private fun dropped(code: Int, reason: String) {
         val wasReady = ready
         ready = false
@@ -224,6 +229,7 @@ class LiveCaption(
         val now = System.currentTimeMillis()
         log("टूटा code=$code $reason • ${if (upAt > 0) (now - upAt) / 1000 else 0}s चला • आख़िरी असली आवाज़ " +
             if (lastRealAt > 0) "${(now - lastRealAt) / 1000}s पहले" else "कभी नहीं")
+        if (!wasReady && hints && LiveListen.hintRejected(code, r)) { hints = false; log("भाषा का संकेत (hi-IN/en-IN) नहीं लिया - पहले जैसा, अपने-आप पहचान"); connect(); return }
         // setup hi nahi hua aur model/key ki dikkat -> agla model, phir band
         if (!wasReady && (r.contains("model") || r.contains("not found") || r.contains("not supported") ||
                 r.contains("permission") || r.contains("api key") || r.contains("quota") || r.contains("exhausted") ||
