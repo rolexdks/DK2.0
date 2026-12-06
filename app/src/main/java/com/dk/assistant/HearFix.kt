@@ -33,9 +33,16 @@ object HearFix {
         """(?:अरजीत|अरीजीत|अरिजित|अरिजीत)\s*(?:सिंह|सिंग)""" to "अरिजीत सिंह",
     ).map { (p, v) -> Regex("""(?<![\p{L}\p{M}])$p(?![\p{L}\p{M}])""", RegexOption.IGNORE_CASE) to v }
 
+    /**
+     * 6 दिसंबर 2026 (मालिक: IndicConformer ने "यूट्यूब खोलो" को "यूट्यूबॉलो" लिखा): ऐप का नाम + चिपका आधा "खोलो"
+     * (ॉलो / ोलो / खोलो / ओलो / होलो) = "<ऐप> खोलो".
+     */
+    private val GLUED_OPEN = Regex("""(?<![\p{L}\p{M}])($APP_ALT)(?:ॉलो|ोलो|ौलो|खोलो|ओलो|होलो|ॉल|ोल)(?![\p{L}\p{M}])""")
+
     fun fix(t: String): String {
         if (t.isBlank()) return t
-        var s = OPEN_FIX.replace(t) { m -> m.groupValues[1] + " खोलो" }
+        var s = GLUED_OPEN.replace(t) { m -> m.groupValues[1] + " खोलो" }
+        s = OPEN_FIX.replace(s) { m -> m.groupValues[1] + " खोलो" }
         for ((re, v) in NAMES) s = re.replace(s, v)
         return s
     }

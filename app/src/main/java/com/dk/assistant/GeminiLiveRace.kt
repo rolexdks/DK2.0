@@ -73,6 +73,9 @@ internal fun GeminiLive.startRace(keys: List<String>, models: List<String>, live
     if (resumeId == null && liveStartKey in keys.indices) queue = LiveKeys.preferKey(queue, liveStartKey) { it.keyIdx }.toMutableList()
     // 20 नवंबर 2026 (लॉग: "Gemini key गलत है"): गलत निकली key की जोड़ियाँ सबसे पीछे ([LiveBadKeys])
     queue = LiveBadKeys.last(queue) { it.keyIdx in keys.indices && LiveBadKeys.bad(svc, keys[it.keyIdx]) }.toMutableList()
+    // 6 दिसंबर 2026 (मालिक: "सिर्फ़ जुड़ने की गति नहीं, भरोसा भी"): आख़िरी क्रम - हाल में 1011 वाला मॉडल सबसे पीछे (पिछली जीत हो तब भी),
+    // नई बातचीत में Settings वाला पसंद का मॉडल सबसे आगे ([LiveStay.trustOrder])
+    queue = LiveStay.trustOrder(queue, { it.model }, if (resumeId == null) LiveModelPick.get(svc) else "") { broken1011.isBroken(it, now) }.toMutableList()
     var stickyRetried = 0
     log("दौड़${if (live) "" else " (पीछे से, माइक नहीं)"}: ${queue.size} जोड़ियाँ, हर एक का इंतज़ार $tmo ms (हाल के नाप: ${health.recentTimes().joinToString()}) • " +
         queue.take(4).joinToString { it.label })
@@ -181,7 +184,7 @@ internal fun GeminiLive.attemptFailed(r: Race, a: Attempt, code: Int, reason: St
             if (r.config == null) { r.config = code to reason; r.configCombo = a.c }
             log("दौड़: [${a.c.label}] $ms ms - setup की बनावट नहीं ली (code=$code ${reason.take(80)}) - ठीक करके फिर")
         }
-        LiveRace.Fail.NET -> if (code == 1011 && model1011.hit(a.c.model, now) || code == 1011 && LiveStay.known1011(a.c.model)) {
+        LiveRace.Fail.NET -> if (code == 1011 && model1011.hit(a.c.model, now).also { if (!it) markBroken1011(a.c.model, LiveStay.RECENT_1011_MS) } || code == 1011 && LiveStay.known1011(a.c.model)) {
             // नवंबर 2026: जुड़ते समय भी इसी मॉडल पर बार-बार 1011 = Google की तरफ़ मॉडल की खराबी, नेट नहीं - पूरा मॉडल हटाओ
             for (k in 0 until r.keyCount) health.comboFail(LiveRace.Combo(a.c.model, k), now)
             markBroken1011(a.c.model)

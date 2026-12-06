@@ -132,7 +132,10 @@ object LocalRouter {
      * 30 नवंबर 2026 (मालिक: "वेबसाइट खोलकर वहाँ डाउनलोड / प्ले स्टोर से इंस्टॉल करके ओपन / लॉग इन"): खोलने के बाद का काम बचा हो
      * तो वह AI एजेंट को ([SiteWork.fix]) - पहले सिर्फ़ खुलकर रुक जाता था.
      */
-    fun split(raw: String, wakeWords: List<String>, fg: String = ""): Split = SiteWork.fix(splitRaw(raw, wakeWords, fg), raw)
+    fun split(raw: String, wakeWords: List<String>, fg: String = ""): Split = SiteWork.fix(splitRaw(raw, wakeWords, fg), raw).let { sp ->
+        // 6 दिसंबर 2026 ([SearchWords]): खोज में सिर्फ़ असली शब्द ("पवन सिंह"); अधूरा / टूटा शब्द = सीधा काम नहीं, पूरी बात Gemini को
+        if (SearchWords.guard(sp.local)) sp else Split(null, raw)
+    }
 
     private fun splitRaw(raw: String, wakeWords: List<String>, fg: String = ""): Split {
         // v4.1: "SMS भेजूँ?" का हाँ/ना (ना = "मत भेजो" - इसलिए negated से पहले)

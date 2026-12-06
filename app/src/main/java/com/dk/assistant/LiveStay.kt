@@ -97,7 +97,7 @@ object LiveStay {
 
     class Broken1011 {
         private val until = HashMap<String, Long>()
-        @Synchronized fun mark(m: String, now: Long = System.currentTimeMillis()) { until[m] = now + BROKEN_1011_MS }
+        @Synchronized fun mark(m: String, now: Long = System.currentTimeMillis(), ms: Long = BROKEN_1011_MS) { until[m] = maxOf(until[m] ?: 0L, now + ms) }
         @Synchronized fun isBroken(m: String, now: Long = System.currentTimeMillis()) = (until[m] ?: 0L) > now
         @Synchronized fun encode(now: Long = System.currentTimeMillis()) =
             until.filter { it.value > now }.entries.joinToString(";") { it.key + "=" + it.value }
@@ -111,6 +111,21 @@ object LiveStay {
     }
 
     /** क्रम वैसा ही, बस 1011 से टूटे मॉडल सबसे पीछे (कोई मॉडल हटता नहीं) */
+    /**
+     * 6 दिसंबर 2026 (मालिक: "सबसे जल्दी जुड़ने वाला चुना = gemini-2.5-flash-native-audio-latest, बीच में 1011"):
+     * जड़: [safeOrder] से टूटा मॉडल पीछे होता था, पर उसके बाद [LiveRace.Health.order] (पिछली जीत / ताज़ा सफल पहले) और
+     * [LiveRace.stickyOrder] (पिछली जीत पहले) उसे फिर सबसे आगे ले आते थे - गति ने भरोसे को हरा दिया.
+     * अब: कोई भी 1011 = वह मॉडल कम से कम [RECENT_1011_MS] पीछे, और दौड़ का आख़िरी क्रम [trustOrder] से -
+     * हाल में 1011 वाले सबसे पीछे, मालिक का चुना मॉडल (Settings) बाकी में सबसे आगे; बाकी का आपसी क्रम (गति) वैसा.
+     */
+    const val RECENT_1011_MS = 30 * 60_000L
+
+    fun <T> trustOrder(queue: List<T>, model: (T) -> String, pick: String, broken: (String) -> Boolean): List<T> {
+        val p = pick.trim()
+        return queue.withIndex().sortedWith(compareBy({ if (broken(model(it.value))) 2 else if (p.isNotBlank() && model(it.value) == p) 0 else 1 }, { it.index }))
+            .map { it.value }
+    }
+
     fun safeOrder(models: List<String>, broken: (String) -> Boolean): List<String> {
         val (bad, ok) = models.partition(broken)
         return ok + bad

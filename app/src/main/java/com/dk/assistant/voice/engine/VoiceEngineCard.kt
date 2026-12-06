@@ -145,8 +145,8 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
         tv.post { tv.postDelayed(tick, 2_000) }
 
         // DK लाइव का मॉडल
-        label(box, "DK लाइव का मॉडल (जवाब देने वाला)")
-        radioList(box, listOf("" to "अपने-आप (सबसे तेज़ जो चले)") + com.dk.assistant.LiveModelPick.choices(a).map { it to it },
+        label(box, "पसंद का Live मॉडल (जवाब देने वाला - चुना हुआ सबसे पहले)")
+        radioList(box, listOf("" to "अपने-आप (तेज़ + भरोसेमंद - हाल में 1011 वाला 30 मिनट पीछे)") + com.dk.assistant.LiveModelPick.choices(a).map { it to it },
             com.dk.assistant.LiveModelPick.get(a)) { m -> com.dk.assistant.LiveModelPick.set(a, m); refreshNow() }
         hint(box, "बदलते ही लगता है - चलती बातचीत में DK का जवाब पूरा होते ही नया मॉडल जुड़ जाता है।")
 

@@ -20,13 +20,19 @@ object DoneTasks {
 
     private fun sp(c: Context) = c.getSharedPreferences("dk_prefs", Context.MODE_PRIVATE)
 
-    fun all(c: Context): List<DoneRules.Task> = cache ?: DoneRules.decode(sp(c).getString(KEY, "")).also { cache = it }
+    /** 6 दिसंबर 2026: SQLite ([DoneTasksDb]) से; पहली बार पुरानी SharedPreferences वाली सूची वहीं ले जाओ */
+    fun all(c: Context): List<DoneRules.Task> = cache ?: synchronized(this) {
+        cache ?: DoneTasksDb.load(c).ifEmpty {
+            DoneRules.decode(sp(c).getString(KEY, "")).onEach { DoneTasksDb.add(c, it) }
+        }.takeLast(DoneRules.KEEP).also { cache = it }
+    }
 
     @Synchronized fun record(c: Context, make: (Int) -> DoneRules.Task?) {
         val l = all(c)
         val t = make(DoneRules.nextSeq(l)) ?: return
         val now = DoneRules.push(l, t)
         cache = now
+        DoneTasksDb.add(c, t)
         sp(c).edit().putString(KEY, DoneRules.encode(now)).apply()
         DKLog.d("काम की सूची: #${t.seq} ${t.kind.name} \"${DoneRules.describe(t).take(60)}\" (${now.size} याद)")
     }
@@ -43,16 +49,17 @@ object DoneTasks {
 
     /** तेज़ रास्ते (बिना AI) का काम पूरा हुआ - पहले यही कहीं याद नहीं होता था */
     fun fast(svc: DKAccessibilityService, said: String, action: JSONObject, r: String) {
-        if (!LiveFast.ok(action.optString("type"), r)) return
-        val pkg = openApp(svc)
-        record(svc) { n -> DoneRules.fromAction(n, said, action, pkg, System.currentTimeMillis()) }
+        // 6 दिसंबर 2026: असफल काम भी (सफल/असफल के साथ) - "पिछला काम" सिर्फ़ सफल में से चुनता है
+        val ok = LiveFast.ok(action.optString("type"), r)
+        val pkg = if (ok) openApp(svc) else ""
+        record(svc) { n -> DoneRules.fromAction(n, said, action, pkg, System.currentTimeMillis(), ok) }
     }
 
     /** AI एजेंट का काम पूरा - जो ऐप अभी खुला है वही (तेज़ रास्ते ने इसी बात का पहला हिस्सा लिखा हो तो उसी में ऐप भरो) */
     fun agent(svc: DKAccessibilityService, said: String) {
         val pkg = openApp(svc)
         val last = all(svc).lastOrNull()
-        if (last != null && last.said == said.trim().take(200) && System.currentTimeMillis() - last.at < 10 * 60_000L) return
+        if (last != null && last.ok && last.said == said.trim().take(200) && System.currentTimeMillis() - last.at < 10 * 60_000L) return
         record(svc) { n -> DoneRules.fromWords(n, said, pkg, AppLauncher.labelOf(svc, pkg), System.currentTimeMillis(), pkg.isNotBlank()) }
     }
 
@@ -61,7 +68,7 @@ object DoneTasks {
 
     /** whatsapp_task का नतीजा -> सूची (भेजना / कॉल / वॉइस मैसेज) */
     private fun fromTool(svc: DKAccessibilityService, name: String, args: JSONObject, r: String, said: String) {
-        if (failed(r)) return
+        val ok = !failed(r)
         val act = args.optString("action").trim().lowercase()
         val contact = args.optString("contact").trim()
         val kind = when {
@@ -71,7 +78,7 @@ object DoneTasks {
             else -> return
         }
         record(svc) { n ->
-            DoneRules.Task(n, said.trim().take(200), "com.whatsapp", "WhatsApp", kind, contact = contact.take(60), text = args.optString("message").take(200), at = System.currentTimeMillis())
+            DoneRules.Task(n, said.trim().take(200), "com.whatsapp", "WhatsApp", kind, contact = contact.take(60), text = args.optString("message").take(200), at = System.currentTimeMillis(), ok = ok)
         }
     }
 
@@ -102,6 +109,16 @@ object DoneTasks {
         }
         if (name !in setOf("phone_task", "computer_task", "show_page")) return null
         val ref = DoneRules.ref(t, l, afterList = System.currentTimeMillis() - listedAt < LIST_FRESH_MS) ?: return null
+        // 6 दिसंबर 2026 (मालिक: "पिछला काम करो" पर अभी वाला / आइलैंड वाला कमांड दोबारा चला): "पिछला" = अभी की बात से ठीक पहले का सफल काम
+        if (ref == DoneRules.Ref.Latest) {
+            val prev = DoneRules.previous(l, heard.trim()) ?: return if (DoneRules.isRedoAsk(t)) DoneRules.EMPTY_NOTE else null
+            if (DoneRules.isRedoAsk(heard.ifBlank { t }) && DoneRules.ambiguous(heard.ifBlank { t }, l)) {
+                DKLog.d("काम की सूची: \"${heard.take(40)}\" अस्पष्ट - पहले पूछा (#${prev.seq})")
+                return DoneRules.askNote(l, prev)
+            }
+            DKLog.d("काम की सूची: \"${t.take(40)}\" -> पिछला सफल #${prev.seq} दोबारा")
+            return replay(svc, prev)
+        }
         val task = DoneRules.pick(l, ref) ?: return null
         DKLog.d("काम की सूची: \"${t.take(40)}\" -> #${task.seq} दोबारा दिखाओ")
         return replay(svc, task)
@@ -113,7 +130,7 @@ object DoneTasks {
     }
 
     /** सबसे ताज़ा काम दोबारा ([ShowPage.show] में कुछ याद न हो तब) */
-    suspend fun replayLatest(svc: DKAccessibilityService): String? = all(svc).lastOrNull()?.let { replay(svc, it) }
+    suspend fun replayLatest(svc: DKAccessibilityService): String? = all(svc).let { l -> DoneRules.previous(l) ?: l.lastOrNull() }?.let { replay(svc, it) }
 
     /** वही काम सामने: ऐप + वही सर्च; कॉल = कॉल लिस्ट; मैसेज = वही चैट. कुछ भेजा / मिलाया नहीं जाता */
     suspend fun replay(svc: DKAccessibilityService, t: DoneRules.Task): String {
