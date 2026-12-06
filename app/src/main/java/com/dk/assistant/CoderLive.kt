@@ -14,6 +14,13 @@ object CoderLive {
     const val MAX_DETAIL = 600
 
     enum class Kind { STEP, TOOL, FILE, SHOT }
+
+    /**
+     * 6 दिसंबर 2026 (मालिक: "AI सच में सोच नहीं रहा तब भी 'thinking' लिखा रहता है"): अभी असल में क्या हो रहा है.
+     * हर हालत सिर्फ़ असली घटना पर ([enter] … [leave]); कुछ नहीं चल रहा = [IDLE] = लेबल छिपा. "Thinking" कभी डिफ़ॉल्ट नहीं -
+     * सिर्फ़ जब मॉडल का reasoning पाठ सच में आए ([reasoning]). जवाब का इंतज़ार = [WAITING_API].
+     */
+    enum class Phase { IDLE, WAITING_API, THINKING, READING_FILE, EDITING_FILE, WRITING_FILE, RUNNING_COMMAND, SEARCHING, DONE }
     /** MISSING (4 दिसंबर 2026) = फ़ाइल/चीज़ मौजूद नहीं (404) - असफलता नहीं, शांत रंग में "नई बनेगी" */
     enum class State { RUNNING, DONE, FAILED, MISSING }
 
@@ -32,6 +39,87 @@ object CoderLive {
     /** "सोच रहा है…" अभी चल रही है (AI का जवाब आने तक) */
     @Volatile var thinking = false
         private set
+    /** अभी की असली हालत (सबसे नई चलती घटना) + किस चीज़ पर (फ़ाइल / काम का नाम) */
+    @Volatile var phase = Phase.IDLE
+        private set
+    @Volatile var phaseOf = ""
+        private set
+    private class Act(val key: Long, var p: Phase, val what: String)
+    /** चलती घटनाएँ (एक के अंदर दूसरी: फ़ाइल पढ़ते समय GitHub कॉल) - सबसे नई ही दिखे, खत्म होते ही पिछली */
+    private val acts = ArrayList<Act>()
+    private var actKey = 0L
+    private var apiAct = 0L
+
+    private fun showPhase() {
+        val a = acts.lastOrNull()
+        phase = a?.p ?: if (active) Phase.IDLE else phase
+        phaseOf = a?.what.orEmpty()
+    }
+
+    /** असली काम शुरू (टूल कॉल). लौटाया key [leave] को दो - finally में, ताकि गलती/timeout पर भी लेबल न अटके */
+    fun enter(p: Phase, what: String = ""): Long = synchronized(lock) {
+        if (!active || p == Phase.IDLE || p == Phase.DONE) return@synchronized 0L
+        val k = ++actKey
+        acts.add(Act(k, p, short(what))); showPhase(); changed(); k
+    }
+
+    fun leave(key: Long) = synchronized(lock) {
+        if (key == 0L) return@synchronized
+        if (acts.removeAll { it.key == key }) { showPhase(); changed() }
+    }
+
+    /** [block] चलते समय यह हालत (खत्म / गलती = तुरंत हटे) */
+    inline fun <T> doing(p: Phase?, what: String, block: () -> T): T {
+        val k = if (p == null) 0L else enter(p, what)
+        try { return block() } finally { leave(k) }
+    }
+
+    /** कोडिंग एजेंट का टूल -> हालत (pure - JVM test). null = कोई लेबल नहीं */
+    fun phaseFor(tool: String): Phase? = when (tool) {
+        "read", "list", "diff" -> Phase.READING_FILE
+        "edit", "delete" -> Phase.EDITING_FILE
+        "write" -> Phase.WRITING_FILE
+        "grep", "search" -> Phase.SEARCHING
+        else -> null
+    }
+
+    /** स्क्रीन की लाइन - सिर्फ़ असली हालत से. IDLE / DONE = "" (लेबल छिपाओ). pure */
+    fun phaseLabel(p: Phase = phase, what: String = phaseOf): String = when (p) {
+        Phase.IDLE, Phase.DONE -> ""
+        Phase.WAITING_API -> WAIT_LABEL
+        Phase.THINKING -> "Thinking"
+        Phase.READING_FILE -> "Reading " + what.ifBlank { "files" }
+        Phase.EDITING_FILE -> "Editing " + what.ifBlank { "file" }
+        Phase.WRITING_FILE -> "Writing " + what.ifBlank { "file" }
+        Phase.RUNNING_COMMAND -> "Running " + what.ifBlank { "command" }
+        Phase.SEARCHING -> "Searching " + what.ifBlank { "code" }
+    }
+    const val WAIT_LABEL = "जवाब का इंतज़ार"
+
+    private fun short(w: String): String = w.trim().trimEnd('/').substringAfterLast('/').take(60)
+
+    /** "N कदम पूरे हुए" की सूची में हर कदम का असली प्रकार (pure): पढ़ा / बदला / चलाया / खोजा / बनाया / कदम */
+    fun typeOf(e: Event): String = when (e.kind) {
+        Kind.TOOL -> "चलाया"
+        Kind.SHOT -> "बनाया"
+        Kind.FILE -> when (e.title) { HOW_READ -> "पढ़ा"; HOW_NEW -> "खोजा"; else -> "बदला" }
+        Kind.STEP -> stepType(e.title)
+    }
+
+    private fun stepType(t: String): String {
+        val s = t.lowercase()
+        return when {
+            listOf("खोज", "search", "grep", "ढूँढ", "🔍").any { it in s } -> "खोजा"
+            listOf("बदल", "लिख", "हटा", "जोड़", "edit", "write", "delete").any { it in s } -> "बदला"
+            listOf("पढ़", "देख", "read", "list", "clone", "क्लोन").any { it in s } -> "पढ़ा"
+            listOf("चला", "build", "बिल्ड", "commit", "push", "pr ", "pull request", "ci", "github", "📊", "जाँच", "test").any { it in s } -> "चलाया"
+            else -> "कदम"
+        }
+    }
+
+    /** सूची की लाइन: "[पढ़ा] फ़ाइल पढ़ी: X.kt" */
+    fun typedLabel(e: Event): String = "[" + typeOf(e) + "] " + label(e).removePrefix("• ")
+
     /** हर बदलाव पर +1 - स्क्रीन सिर्फ़ तब दोबारा बनती है जब यह बदले */
     @Volatile var version = 0L
         private set
@@ -72,6 +160,7 @@ object CoderLive {
     fun begin() = synchronized(lock) {
         if (!hooked) { hooked = true; CodeLive.listen(onWrite) }
         events.clear(); think.setLength(0); thinking = false; active = true
+        acts.clear(); apiAct = 0L; phase = Phase.IDLE; phaseOf = ""
         apiCalls.set(0); localOps.set(0); changed()
     }
 
@@ -80,7 +169,9 @@ object CoderLive {
         events.forEach { if (it.state == State.RUNNING) it.state = State.DONE }
         // 4 दिसंबर 2026: कितनी GitHub API कॉल लगीं (लक्ष्य: पढ़ने/खोजने में शून्य)
         if (active && (apiCalls.get() > 0 || localOps.get() > 0)) push(Kind.STEP, tally(), "", State.DONE, 0L)
-        thinking = false; active = false; changed()
+        thinking = false; active = false
+        acts.clear(); apiAct = 0L; phase = Phase.DONE; phaseOf = ""     // काम खत्म = लेबल तुरंत हटे
+        changed()
     }
 
     private fun push(kind: Kind, title: String, detail: String, state: State, ref: Long): Event {
@@ -103,13 +194,16 @@ object CoderLive {
     /** औज़ार चलना शुरू (जैसे GitHub listWorkflowRuns). लौटाया id [toolEnd] को दो. काम न चल रहा हो = 0 */
     fun toolStart(name: String, detail: String = ""): Long = synchronized(lock) {
         if (!active) return@synchronized 0L
-        push(Kind.TOOL, name, detail, State.RUNNING, 0L).id
+        val id = push(Kind.TOOL, name, detail, State.RUNNING, 0L).id
+        acts.add(Act(-id, Phase.RUNNING_COMMAND, name.take(60))); showPhase(); changed()
+        id
     }
 
     /** [missing] = 404 (चीज़ मौजूद नहीं) - लाल "नहीं हुआ" नहीं, शांत "नहीं मिली" */
     fun toolEnd(id: Long, ok: Boolean, missing: Boolean = false) = synchronized(lock) {
         if (id == 0L) return@synchronized
-        val e = events.lastOrNull { it.id == id } ?: return@synchronized
+        if (acts.removeAll { it.key == -id }) showPhase()
+        val e = events.lastOrNull { it.id == id } ?: run { changed(); return@synchronized }
         e.state = if (ok) State.DONE else if (missing) State.MISSING else State.FAILED
         changed()
     }
@@ -136,6 +230,9 @@ object CoderLive {
         synchronized(lock) {
             if (!active) return
             thinking = true
+            // 6 दिसंबर 2026: request भेजी, अभी कोई पाठ नहीं = "जवाब का इंतज़ार" (Thinking नहीं)
+            acts.removeAll { it.key == apiAct }
+            apiAct = ++actKey; acts.add(Act(apiAct, Phase.WAITING_API, "")); showPhase()
             changed()
         }
     }
@@ -149,9 +246,26 @@ object CoderLive {
         changed()
     }
 
+    /** मॉडल का असली reasoning/सोच पाठ आया = तभी "Thinking" (जवाब का बाकी हिस्सा आते ही [thinkEnd]) */
+    fun reasoning(t: String) = synchronized(lock) {
+        if (!active || t.isBlank()) return@synchronized
+        acts.firstOrNull { it.key == apiAct }?.p = Phase.THINKING
+        showPhase()
+        if (think.isNotEmpty()) think.append("\n\n")
+        think.append(if (t.length > MAX_THINK) t.takeLast(MAX_THINK) else t)
+        if (think.length > MAX_THINK) think.delete(0, think.length - MAX_THINK)
+        changed()
+    }
+
     fun thinkEnd() {
         synchronized(lock) {
-            if (!thinking) return
+            val had = acts.removeAll { it.key == apiAct }
+            apiAct = 0L
+            if (had) showPhase()
+            if (!thinking) {
+                if (had) changed()
+                return
+            }
             thinking = false
             changed()
         }
@@ -162,7 +276,9 @@ object CoderLive {
         val done: List<Event>, val current: Event?, val running: List<Event>, val files: List<Event>,
         val think: String, val thinking: Boolean, val active: Boolean,
         /** सारी घटनाएँ समय के क्रम में (ज़्यादा से ज़्यादा [MAX_EVENTS]) */
-        val all: List<Event> = emptyList()
+        val all: List<Event> = emptyList(),
+        /** 6 दिसंबर 2026: असली हालत (लेबल इसी से) */
+        val phase: Phase = Phase.IDLE, val phaseOf: String = ""
     )
 
     /** स्क्रीन का हाल: पूरे हुए कदम (सिमटे), अभी का कदम, चलते/हाल के औज़ार, फ़ाइलें, सोच */
@@ -173,7 +289,7 @@ object CoderLive {
         val tools = events.filter { it.kind == Kind.TOOL }
         val running = (tools.filter { it.state == State.RUNNING } + tools.takeLast(1)).distinctBy { it.id }.takeLast(maxTools)
         val files = events.filter { it.kind == Kind.FILE }.distinctBy { it.detail + "|" + it.title }.takeLast(maxFiles)
-        View(done, cur, running, files, think.toString(), thinking, active, events.toList())
+        View(done, cur, running, files, think.toString(), thinking, active, events.toList(), phase, phaseOf)
     }
 
     /** एक घटना की लाइन (pure - JVM test) */
@@ -193,7 +309,10 @@ object CoderLive {
     /** शांत (गलती नहीं) लाइन? - स्क्रीन इसे धीमे नीले-धूसर रंग में दिखाती है, लाल में नहीं */
     fun calm(e: Event): Boolean = e.state == State.MISSING || (e.kind == Kind.FILE && e.title == HOW_NEW)
 
-    fun clear() = synchronized(lock) { events.clear(); think.setLength(0); thinking = false; active = false; nextId = 1L; changed() }
+    fun clear() = synchronized(lock) {
+        events.clear(); think.setLength(0); thinking = false; active = false; nextId = 1L
+        acts.clear(); apiAct = 0L; phase = Phase.IDLE; phaseOf = ""; changed()
+    }
 }
 
 /**

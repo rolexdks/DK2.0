@@ -240,11 +240,14 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
             LiveGlow.set(row, glowing)
         }
         fillDone()
-        // सोच
-        val thinkOn = v.active && (v.thinking || v.think.isNotEmpty())
-        thinkHead.visibility = if (thinkOn) VISIBLE else GONE
-        thinkHead.text = if (v.thinking) "सोच रहा है…" else "सोच"
-        LiveGlow.set(thinkHead, v.active && v.thinking)
+        // 6 दिसंबर 2026 (मालिक: "सोच नहीं रहा तब भी thinking"): ऊपर की लाइन सिर्फ़ असली हालत से ([CoderLive.phaseLabel]) -
+        // जवाब का इंतज़ार / Thinking (असली reasoning पर) / Reading X / Editing X / Running X. कुछ नहीं चल रहा = छिपी.
+        // चमक (shimmer) वही [LiveGlow], सिर्फ़ चलती हालत पर. बॉक्स में AI के लौटे पाठ (पहले की तरह).
+        val thinkOn = v.active && v.think.isNotEmpty()
+        val now = if (v.active) CoderLive.phaseLabel(v.phase, v.phaseOf) else ""
+        thinkHead.visibility = if (now.isNotEmpty() || thinkOn) VISIBLE else GONE
+        thinkHead.text = now.ifEmpty { "AI का पाठ" }
+        LiveGlow.set(thinkHead, now.isNotEmpty())
         if (thinkOn) {
             if (thinkBox.visibility != VISIBLE) { thinkBox.visibility = VISIBLE; thinkBox.alpha = 1f; thinkBox.layoutParams = thinkBox.layoutParams.apply { height = boxH } }
             if (v.think != thinkTarget) {
@@ -267,7 +270,7 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
         if (key == doneShown) return
         doneShown = key
         doneList.removeAllViews()
-        allDone.takeLast(DONE_SHOWN).forEach { e -> doneList.addView(makeRow(e).also { updateRow(it, e); it.alpha = 0.75f }) }
+        allDone.takeLast(DONE_SHOWN).forEach { e -> doneList.addView(makeRow(e).also { updateRow(it, e); typed(it, e); it.alpha = 0.75f }) }
         doneList.visibility = VISIBLE
     }
 
@@ -320,6 +323,12 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
             else -> line.addView(text(13f, 0xCCFFFFFF.toInt()), LayoutParams(0, -2, 1f))
         }
         return box
+    }
+
+    /** 6 दिसंबर 2026: पूरे हुए कदमों की सूची में हर कदम का प्रकार (पढ़ा / बदला / चलाया / खोजा) */
+    private fun typed(row: View, e: CoderLive.Event) {
+        val line = (row as LinearLayout).getChildAt(0) as LinearLayout
+        (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<TextView>().firstOrNull()?.text = CoderLive.typedLabel(e)
     }
 
     private fun updateRow(row: View, e: CoderLive.Event) {

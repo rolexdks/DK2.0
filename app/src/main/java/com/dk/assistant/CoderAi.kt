@@ -382,6 +382,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             ?: throw AiException(0, "Gemini ने खाली जवाब दिया")
         val sb = StringBuilder()
         for (i in 0 until p.length()) { val x = p.optJSONObject(i) ?: continue; if (!x.optBoolean("thought")) sb.append(x.optString("text")) }
+        // 6 दिसंबर 2026: मॉडल का असली सोच-पाठ (thought) आया हो तभी लाइव दृश्य में "Thinking"
+        if (CoderLive.active) (0 until p.length()).mapNotNull { p.optJSONObject(it) }.filter { it.optBoolean("thought") }
+            .joinToString("\n") { it.optString("text") }.let { CoderLive.reasoning(it) }
         return sb.toString()
     }
 
@@ -412,6 +415,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         }
         val msg = JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
             ?: throw AiException(0, "${provider.name} ने खाली जवाब दिया")
+        // 6 दिसंबर 2026: reasoning_content / <think>…</think> = असली सोच-पाठ -> लाइव दृश्य में तभी "Thinking"
+        if (CoderLive.active) CoderLive.reasoning(msg.optString("reasoning_content").ifBlank { msg.optString("reasoning") }
+            .ifBlank { Regex("(?s)<think>(.*?)</think>").find(msg.optString("content"))?.groupValues?.get(1).orEmpty() }.trim())
         return msg.optString("content").replace(Regex("(?s)<think>.*?</think>"), "").trim()
     }
 

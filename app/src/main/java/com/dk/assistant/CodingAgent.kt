@@ -472,7 +472,10 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                 return@withContext Outcome(o.optString("summary").ifBlank { "हो गया।" },
                     o.optString("commit").ifBlank { if (staged.isEmpty()) "" else "DK: code changes" }, false)
             }
-            val result = try { runTool(tool, path, call, onStep) } catch (e: GitHub.Err) { "GITHUB ERROR: ${e.message}" }
+            // 6 दिसंबर 2026: लाइव दृश्य में असली हालत - "Reading X" / "Editing X" / "Searching" (टूल चलने तक ही)
+            val result = CoderLive.doing(CoderLive.phaseFor(tool), path.ifBlank { call.o.optString("query") }) {
+                try { runTool(tool, path, call, onStep) } catch (e: GitHub.Err) { "GITHUB ERROR: ${e.message}" }
+            }
             if (result.startsWith("ERROR") || result.startsWith("NOT FOUND") || result.startsWith("GITHUB ERROR")) {
                 repeated("$tool: $result")?.let { onStep("चेतावनी दोबारा आई — रुक गया"); return@withContext it }
             } else {

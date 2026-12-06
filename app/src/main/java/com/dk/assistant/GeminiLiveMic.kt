@@ -345,7 +345,7 @@ internal suspend fun GeminiLive.micLoop() = coroutineScope {
                 val capHeard = turnDet.inSpeech && heard.at >= turnDet.lastTalkAt
                 turnDet.endNeedMs = if (turnDet.inSpeech && !guardHeld)
                     TurnEnd.adaptiveEndMs(heard.text, heard.at, turnDet.lastTalkAt,
-                        turnDet.speechMsNow, turnDet.typicalPauseMs, heard.on, CLIENT_END_MS, now) else 0
+                        turnDet.speechMsNow, turnDet.typicalPauseMs, heard.on, CLIENT_END_MS, now) + LiveListen.PATIENCE_MS else 0   // 6 दिसंबर 2026: पूरा सुनो
                 var ev = turnDet.feed(rms, now, prob)
                 // ऑडिट S1: वेक वर्ड वाली आवाज़ में ही बात पूरी हो गई थी - Live तैयार होते ही फ़ोन का "बात खत्म" (3 s तक)
                 if (!wakeEndDone && (ready && ws != null || now > wakeEndBy)) {
@@ -366,11 +366,11 @@ internal suspend fun GeminiLive.micLoop() = coroutineScope {
                     val cap = heard.text
                     if (cap != capSeen) { capSeen = cap; capSeenAt = now }
                     // 16 नवंबर 2026 (ऑडिट S6): caption 0.3s स्थिर (पहले 0.2s) + आप आदतन लंबा रुकते हैं तो उतनी चुप्पी (0.5s तक)
-                    if (turnDet.silentMs >= TurnEnd.EARLY_END_MS && turnDet.speechMsNow < TurnEnd.LONG_SPEECH_MS &&
+                    if (turnDet.silentMs >= TurnEnd.EARLY_END_MS + LiveListen.PATIENCE_MS && turnDet.speechMsNow < TurnEnd.LONG_SPEECH_MS &&
                         now - capSeenAt >= LiveVadFix.EARLY_SETTLE_MS && LiveVadFix.earlySafe(turnDet.silentMs, turnDet.typicalPauseMs, CLIENT_END_MS) &&
                         capHeard && TurnEnd.earlyOk(cap) && turnDet.forceEnd()) {
                         ev = TurnDetector.Event.SPEECH_END; earlyEnds++; endRule = "पूरा वाक्य (जल्दी)"; LatencyBoard.count("पूरा वाक्य: 0.36s पर बात खत्म")
-                        if (earlyEnds <= 3 || earlyEnds % 20 == 0) log("वाक्य पूरा लगा - ${TurnEnd.EARLY_END_MS} ms चुप्पी पर ही बात खत्म (#$earlyEnds)")
+                        if (earlyEnds <= 3 || earlyEnds % 20 == 0) log("वाक्य पूरा लगा - ${TurnEnd.EARLY_END_MS + LiveListen.PATIENCE_MS} ms चुप्पी पर ही बात खत्म (#$earlyEnds)")
                     } else if (TurnEnd.noiseTail(now, turnDet.lastTalkAt, heard.at, turnDet.endNeedMs, true) && turnDet.forceEnd()) {
                         // नवंबर 2026: पंखा / TV की आवाज़ से "अभी भी बोल रहा" - पर आपकी आवाज़ और नए शब्द 1s से नहीं
                         ev = TurnDetector.Event.SPEECH_END; noiseEnds++; endRule = "पीछे का शोर"; LatencyBoard.count("शोर के बीच बात खत्म पहचानी")
