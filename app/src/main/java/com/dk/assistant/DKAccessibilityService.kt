@@ -175,6 +175,7 @@ class DKAccessibilityService : AccessibilityService() {
         if (event != null) try { Guard.onEvent(this, event) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // नवंबर 2026: लॉक में पावर मेनू / PIN खाना
         if (event != null) try { PrivacyScreen.onEvent(this, event) } catch (e: Exception) { DKLog.d("प्राइवेसी: ${e.message}") }   // सामने वाला ऐप बदला
         if (event != null) try { AppLock.onEvent(this, event) } catch (e: Exception) { DKLog.d("ऐप लॉक: ${e.message}") }   // 21 नवंबर 2026: ताले वाला ऐप खुला
+        if (event != null) try { com.dk.assistant.ironlock.IronLock.onEvent(this, event) } catch (e: Exception) { DKLog.d("आयरन लॉक: ${e.message}") }   // 6 दिसंबर 2026
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
@@ -1249,6 +1250,8 @@ class DKAccessibilityService : AccessibilityService() {
 
     // ---------------------------------------------------------------- actions (haath)
     suspend fun perform(a: JSONObject): String {
+        // 6 दिसंबर 2026 (मालिक): आयरन लॉक लगा = DK भी सिर्फ़ कॉल / अलार्म वाले काम (कोई और ऐप नहीं)
+        com.dk.assistant.ironlock.IronLock.deny(this, a.optString("type"))?.let { return it }
         return try {
             when (a.optString("type")) {
                 "show_face" -> {
@@ -1383,6 +1386,7 @@ class DKAccessibilityService : AccessibilityService() {
                 "close_app" -> closeApp()
                 "close_all_apps" -> closeAllApps()
                 in com.dk.assistant.plus.PlusCommands.TYPES -> com.dk.assistant.plus.PlusCommands.run(this, a)   // 15 नवंबर 2026: SOS / ड्राइविंग मोड
+                com.dk.assistant.ironlock.IronCommands.TYPE -> com.dk.assistant.ironlock.IronLock.voice(this, a)   // 6 दिसंबर 2026: DK आयरन लॉक
                 com.dk.assistant.translate.TrCommands.TYPE -> com.dk.assistant.translate.TrEngine.voice(this, a.optBoolean("on", true))   // 25 नवंबर 2026: DK ट्रांसलेटर
                 in NativeActionEngine.TYPES -> NativeActionEngine.run(this, a)   // नवंबर 2026: ब्राइटनेस / ऑटो रोटेट / DND
                 in OfflineExec.TYPES -> OfflineExec.run(this, a)   // v4.1: अलार्म / टाइमर / कैमरा / समय / टैप / SMS (बिना API)
