@@ -45,7 +45,13 @@ object ShowPage {
 
     /** "पेज दिखाओ" - Gemini के लिए सच्चा नतीजा */
     suspend fun show(c: Context): String = withContext(Dispatchers.Main) {
-        val s = ShowRules.pick(spots, System.currentTimeMillis()) ?: return@withContext ShowRules.NOTHING_NOTE
+        // 6 दिसंबर 2026 (मालिक: YouTube खोला था फिर भी "कोई पेज नहीं खुला"): यहाँ कुछ याद नहीं = सहेजी काम-सूची का ताज़ा काम
+        // (वही ऐप + वही सर्च); "कुछ नहीं खुला" सिर्फ़ तब जब सूची सच में खाली हो और स्क्रीन पर भी कोई ऐप न हो
+        val s = ShowRules.pick(spots, System.currentTimeMillis()) ?: return@withContext (c as? DKAccessibilityService)?.let { svc ->
+            DoneTasks.replayLatest(svc) ?: DoneTasks.openApp(svc).takeIf { it.isNotBlank() }?.let { p ->
+                "SHOWN: ${AppLauncher.labelOf(svc, p).ifBlank { p }} is open on the screen right now. Tell the user in one short line that it is in front of him."
+            }
+        } ?: ShowRules.NOTHING_NOTE
         val ok = try {
             when (s.kind) {
                 ShowRules.Kind.DK_WEB -> { c.startActivity(Intent(c, BrowserShowActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true }

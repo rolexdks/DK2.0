@@ -276,6 +276,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         DKState.set(Mode.WORKING)
         val r = try { NativeActionEngine.exec(svc, q, "Live phone_task") } catch (e: CancellationException) { throw e } catch (e: Exception) { "ERROR ${e.message}" }
         fastMemo.finish(q, r)
+        DoneTasks.fast(svc, req, q.action, r)   // 6 दिसंबर 2026: तेज़ रास्ते का काम भी सूची में (पहले कहीं याद नहीं होता था)
         log("phone_task सीधे (बिना AI): ${q.action} = ${r.take(60)}")
         // v3.33: ऐप है ही नहीं / कॉन्टैक्ट नहीं / user से पूछना है = AI से कुछ नहीं सुधरेगा -> सीधे सच
         if (LiveFast.ok(q.action.optString("type"), r) || LocalRouter.final(r)) return withSeen(q, r, LiveFast.quickResult(q, r, already = false))
@@ -289,6 +290,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         if (pre != null && sp.rest != null && fastMemo.begin(pre, System.currentTimeMillis())) {
             val r = try { NativeActionEngine.exec(svc, pre, "Live पहला हिस्सा") } catch (e: CancellationException) { throw e } catch (e: Exception) { "ERROR ${e.message}" }
             fastMemo.finish(pre, r)
+            DoneTasks.fast(svc, req, pre.action, r)
             log("phone_task: पहला हिस्सा फ़ोन पर (${pre.action.optString("type")}) = ${r.take(60)}, बाकी AgentRunner")
             if (!LiveFast.ok(pre.action.optString("type"), r) && LocalRouter.final(r)) return LiveFast.quickResult(pre, r, already = false)
             note = LocalRouter.DONE_NOTE + " " + LiveFast.describe(pre.action) + " -> " + r.take(160) +
@@ -303,6 +305,8 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     val (mPre, mBlock) = com.dk.assistant.agent.master.DkMaster.before(svc, req)
     if (mBlock != null) return mBlock
     if (mPre != null) note = (note + "\n" + mPre.note).trim()
+    // 6 दिसंबर 2026 (मालिक): "पिछला काम" / "वो वाला" / "फिर से करो" समझने को अब तक के काम एजेंट के संदर्भ में
+    note = (note + DoneTasks.contextFor(svc)).trim()
     val job = agent.run(req, speak = false, note = note)
     // v3.41: 20s -> 7s. Gemini tool ke jawab tak CHUP rehta hai - 20s chuppi = "sun hi nahi raha". Ab 7s me
     // "kar raha hoon" bolta hai; kaam peeche chalta rehta hai aur poora hote hi lateNote se batata hai.
@@ -311,6 +315,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (queued && !finished) job.cancel()
     // 25 नवंबर 2026 (मालिक): बाद में "पेज दिखाओ" = जिस ऐप में यह काम हुआ, वही स्क्रीन
     if (finished) ShowPage.appNow(svc)
+    if (finished && DKState.failedAt == failBefore) DoneTasks.agent(svc, req)
     val reply = DKState.lastReply.takeIf { it != before && it.isNotBlank() }
     if (!finished && !queued) {
         log("phone_task ${AGENT_WAIT_MS / 1000}s में पूरा नहीं - Gemini को सच बताया (चल रहा है), पूरा होने पर बताऊँगा")
@@ -320,6 +325,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             if (!done) job.cancel()
             val rep = DKState.lastReply.takeIf { it != before && it.isNotBlank() }
                 ?: if (!done) "It could not be finished in time and was stopped." else null
+            if (done && DKState.failedAt == failBefore) DoneTasks.agent(svc, req)   // 6 दिसंबर 2026: देर से पूरा हुआ काम भी सूची में
             // DK बोल रहा हो तो बीच में नहीं - चुप होने तक (10s तक) रुको
             if (!waitQuiet(45_000)) { log("Gemini चुप नहीं हुआ (45s) - बीच बातचीत text नहीं भेजा"); return@launch }
             if (stopped || !ready) return@launch

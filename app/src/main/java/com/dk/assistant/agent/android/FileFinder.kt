@@ -33,6 +33,15 @@ object FileFinder {
     /** IO thread पर बुलाओ */
     fun find(c: Context, raw: String): Result {
         val r = raw.trim()
+        // 6 दिसंबर 2026: DK की बनाई वॉइस मैसेज फ़ाइल (WaVoiceNote) - खोजना नहीं, सीधे यही (सिर्फ़ DK के cache के अंदर की)
+        if (r.startsWith(com.dk.assistant.WaVoiceNote.FILE_PREFIX)) {
+            val f = File(r.removePrefix(com.dk.assistant.WaVoiceNote.FILE_PREFIX))
+            val inside = try { f.canonicalPath.startsWith(com.dk.assistant.WaVoiceNote.dir(c).canonicalPath + File.separator) } catch (_: Exception) { false }
+            if (!inside || !f.isFile) return Result.Ask("file_not_found", "वॉइस मैसेज की फ़ाइल नहीं बनी")
+            val uri = try { FileProvider.getUriForFile(c, c.packageName + ".files", f).toString() } catch (_: Exception) { null }
+                ?: return Result.Ask("file_not_found", "वॉइस मैसेज की फ़ाइल नहीं बनी")
+            return Result.Found(SharedItem(uri, if (f.extension == "wav") "audio/wav" else "audio/mp4", f.lastModified(), ""))
+        }
         if (r.equals("latest_shared", true)) {
             return MediaPolicy.resolve("latest_shared", SharedMedia.all(c), null)?.let { Result.Found(it.copy(name = it.name.ifBlank { "shared" })) }
                 ?: Result.Ask("file_not_found", "DK को अभी कोई फ़ाइल share नहीं की गई है")
