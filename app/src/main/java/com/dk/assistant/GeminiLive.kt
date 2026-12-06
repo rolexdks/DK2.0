@@ -1215,6 +1215,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         var lostAt = 0L                                   // नवंबर 2026: connection कब टूटा (फिर जुड़ने तक कितनी रुकावट)
         zombieSwaps.reset(); zombieFor = 0L; unheardSwapAt = 0L; replayAudio = null; recoverWhy = null; utt.clear(); lastAnyServerAt = 0L
         var quickDrops = 0                               // judne ke turant baad baar-baar tootna
+        var serverDrops = 0                              // दिसंबर 2026 (DKI-406DD9): Google ने खुद बंद किया (1011/1008/1001) - नेट ठीक
         // v3.39: Bluetooth headset जुड़ा = कॉल वाला तरीका (माइक+आवाज़ headset पर), नहीं तो speaker (पहले जैसा)
         drop1007.reset(); endGate.reset(); quietSince = 0L; routeChanged = false
         visionBroken = false; synchronized(vision1007) { vision1007.clear() }; micMuted = false
@@ -1744,7 +1745,10 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                     if (turnActive) finishTurn()
                     // 20 sec se pehle toota = network/server dikkat -> har baar zyada ruko (battery bachao)
                     val lasted = System.currentTimeMillis() - upAt
-                    if (goAwayDrop || lasted >= 20_000) { quickDrops = 0; softQuota = 0 } else quickDrops++
+                    // दिसंबर 2026 (DKI-406DD9): 1011 "Internal error" / 1008 inactivity / 1001 = Google ने खुद बंद किया, फ़ोन का नेट ठीक है.
+                    // पहले यह भी "जल्दी टूटा" गिना जाता था = 1, 2, 4.5s रुकना + "नेटवर्क कमज़ोर" (गलत) - DK बेवजह चुप रहता था
+                    val srvDrop = !goAwayDrop && lasted < 20_000 && LiveStay.serverClosed(code)
+                    if (goAwayDrop || lasted >= 20_000) { quickDrops = 0; serverDrops = 0; softQuota = 0 } else if (srvDrop) serverDrops++ else quickDrops++
                     goAwayDrop = false
                     // नवंबर 2026 (मालिक): 7 बार के बाद हार नहीं - ✕ दबाने तक कोशिश. इंतज़ार 1, 2, 4, 8, 15s (+ random)
                     if (quickDrops >= LiveStay.WEAK_NET_TELL_AT && !weakNetTold) {
@@ -1753,8 +1757,10 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         log("बार-बार टूट रहा है ($quickDrops) - यूज़र को एक बार बताया: नेटवर्क कमज़ोर है")
                     }
                     val wait = LiveStay.backoffMs(quickDrops)
-                    if (quickDrops > 0) log("जल्दी टूटा (${lasted / 1000}s) - $wait ms रुककर दोबारा (#$quickDrops)")
-                    LiveSpare.waitAfterSwitch(seamless, wait).let { if (it > 0) delay(it) }
+                    val waitNow = if (srvDrop) LiveStay.serverBackoffMs(serverDrops) else wait
+                    if (srvDrop) log("Google ने बंद किया (code=$code, ${lasted / 1000}s चला) - नेट ठीक, $waitNow ms में दोबारा (#$serverDrops)")
+                    else if (quickDrops > 0) log("जल्दी टूटा (${lasted / 1000}s) - $wait ms रुककर दोबारा (#$quickDrops)")
+                    LiveSpare.waitAfterSwitch(seamless, waitNow).let { if (it > 0) delay(it) }
                 }
             } finally {
                 stopped = true
