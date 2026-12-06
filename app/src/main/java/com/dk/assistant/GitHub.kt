@@ -634,6 +634,20 @@ class GitHub(private val token: String) {
     /** सुधार से tree हूबहू वही रहा - खाली commit नहीं बनाया (वही build दोबारा चलाना बेकार) */
     class NoChange(msg: String) : IllegalStateException(msg)
 
+    /** branch हटाने का नतीजा */
+    enum class Del { DELETED, ABSENT, SKIPPED, NO_PERMISSION, FAILED }
+    class DelResult(val kind: Del, val code: Int, val body: String) {
+        /** स्क्रीन/लॉग की छोटी हिंदी लाइन (कारण सहित) */
+        val text: String get() = when (kind) {
+            Del.DELETED -> "branch हटाई"
+            Del.ABSENT -> "branch पहले से नहीं थी"
+            Del.SKIPPED -> body
+            Del.NO_PERMISSION -> "$NO_WRITE (HTTP $code${if (body.isBlank()) "" else ": " + body.take(120)})"
+            Del.FAILED -> "HTTP $code: " + body.take(160).ifBlank { "खाली जवाब" }
+        }
+        val ok get() = kind != Del.NO_PERMISSION && kind != Del.FAILED
+    }
+
     /**
      * नवंबर 2026: binary फ़ाइलें (तस्वीर/font) base branch से हूबहू वापस - blob sha से, bytes text नहीं बनते.
      * base पर न हो तो branch से हटाओ. @return commit का link, कुछ न बदला हो तो ""
@@ -704,19 +718,6 @@ class GitHub(private val token: String) {
 
         internal const val SNAP_FILE_MAX = 1_000_000
 
-        /** branch हटाने का नतीजा */
-        enum class Del { DELETED, ABSENT, SKIPPED, NO_PERMISSION, FAILED }
-        class DelResult(val kind: Del, val code: Int, val body: String) {
-            /** स्क्रीन/लॉग की छोटी हिंदी लाइन (कारण सहित) */
-            val text: String get() = when (kind) {
-                Del.DELETED -> "branch हटाई"
-                Del.ABSENT -> "branch पहले से नहीं थी"
-                Del.SKIPPED -> body
-                Del.NO_PERMISSION -> "$NO_WRITE (HTTP $code${if (body.isBlank()) "" else ": " + body.take(120)})"
-                Del.FAILED -> "HTTP $code: " + body.take(160).ifBlank { "खाली जवाब" }
-            }
-            val ok get() = kind != Del.NO_PERMISSION && kind != Del.FAILED
-        }
         const val NO_WRITE = "टोकन में Contents: Read and write की अनुमति नहीं है।"
 
         /** HTTP status -> नतीजा (pure - JVM test). 404/422 = पहले से नहीं थी, 401/403 = इजाज़त नहीं */
