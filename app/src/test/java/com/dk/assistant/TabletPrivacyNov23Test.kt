@@ -155,7 +155,7 @@ class TabletPrivacyNov23Test {
 
     @Test fun ruleInEveryPromptAndGateInCode() {
         for (w in listOf("क्या मैं ये देखूँ?", "गैलरी", "स्क्रीन", "कैमरा", "सिर्फ़ उसी एक काम", "याद मत रखो", "दोबारा मत पूछो", "गलती से सुना", "फिर से मत पूछो")) assertTrue(w, PrivacyGate.RULE.contains(w))
-        assertEquals(5, Regex("PrivacyGate\\.RULE").findAll(src("BrainManager.kt")).count())
+        assertEquals(6, Regex("PrivacyGate\\.RULE").findAll(src("BrainManager.kt")).count()) // 6 दिसंबर 2026: + हल्का Live कोर (liveCorePrompt)
         val tools = src("GeminiLiveTools.kt")
         val gateAt = tools.indexOf("?: PrivacyGate.gate(name, args)")
         assertTrue(gateAt > 0 && gateAt < tools.indexOf("\"look_screen\" -> ScreenLook.liveTool"))
