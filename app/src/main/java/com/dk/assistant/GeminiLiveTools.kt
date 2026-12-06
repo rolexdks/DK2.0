@@ -460,7 +460,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 // 15 नवंबर 2026: बहुत tools हों तो router की खोज ([LiveToolSlim.SEARCH]) + DK AI Plus plug-in tools (हमारा नहीं = null, पुराना रास्ता)
                 ?: (if (name == LiveToolSlim.SEARCH) LiveToolSlim.search(args.optString("query")) else null)
                 // 6 दिसंबर 2026 (मालिक): "मैंने क्या-क्या बोला" = सूची; "जो काम बोला था दिखाओ" / "तीसरा वाला" = वही ऐप + वही सर्च दोबारा
-                ?: DoneTasks.liveIntercept(svc, name, args, (turnUser.trim().ifBlank { lastUserLine.trim() } + " " + DKState.lastUser.trimEnd('…')).trim())
+                ?: DoneTasks.liveIntercept(svc, name, args, turnUser.trim().ifBlank { lastUserLine.trim() }.ifBlank { DKState.lastUser.trimEnd('…').trim() })   // अभी बोली बात ही, आइलैंड वाली पुरानी नहीं
                 // 25 नवंबर 2026 (मालिक): "पेज दिखाओ" DK कंप्यूटर / फ़ोन एजेंट को नया काम नहीं - वही आख़िरी पेज सामने
                 ?: (if ((name == "computer_task" || name == "phone_task") && ShowPage.has() &&
                         com.dk.assistant.agent.master.ShowRules.isShowAsk(args.optString(if (name == "phone_task") "request" else "task"))) ShowPage.show(svc) else null)

@@ -138,7 +138,8 @@ internal fun GeminiLive.onStalled() {
     }
     if (!textRescue) {
         // 18 नवंबर 2026 (मालिक: "लिखा दिखता है पर जवाब नहीं"): पहले यहाँ सिर्फ़ इंतज़ार = DK चुप. अब मिनट में एक बार लिखी बात text में
-        if (!lastChance("Gemini ने सुना पर जवाब शुरू नहीं किया", sorryOk = false))
+        if (lastChance("Gemini ने सुना पर जवाब शुरू नहीं किया", sorryOk = false)) { sayStallLine(); return }
+        if (!stallRetry())
             log("Gemini ने सुना पर जवाब धीमा - वही बात text में दोबारा नहीं भेजी (बचाव-text बंद), 1 मिनट में एक बार भेज चुका; इंतज़ार, न आया तो नया connection")
         return
     }
@@ -151,6 +152,7 @@ internal fun GeminiLive.onStalled() {
     val ok = try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", t)).toString()) == true } catch (_: Exception) { false }
     if (ok) { stalledN++; repeatGuard.onResent(now); rescueText = t; rescueAt = now }
     log("Gemini ने सुना पर 4.5s में जवाब शुरू नहीं किया - वही बात text में दोबारा भेजी: \"${t.take(60)}\"" + if (ok) "" else " (भेज नहीं पाया)")
+    if (ok) sayStallLine()
     if (DKState.mode != Mode.WORKING) setMode(Mode.THINKING)
 }
 
@@ -167,8 +169,14 @@ internal fun GeminiLive.scheduleFast() {
         // v3.41: 300+350 ms -> ghanti me 150 ms; baaki 200 ms (+250 sirf jab caption ne text pakka nahi kiya)
         val ringing = svc.callRinging()
         delay(if (ringing) 150 else 200); val a = cur()
-        val b = if (ringing || (a.isNotBlank() && a == capFinal)) a else { delay(250); cur() }
-        if (b.isBlank() || a != b || turnDet.inSpeech || isPlaying() || stopped) return@launch
+        val b0 = if (ringing || (a.isNotBlank() && a == capFinal)) a else { delay(250); cur() }
+        if (b0.isBlank() || a != b0 || turnDet.inSpeech || isPlaying() || stopped) return@launch
+        // 6 दिसंबर 2026 (मालिक: "बोलना खत्म पर कटा वाक्य चला गया"): caption का आख़िरी पक्का text आने तक थोड़ा और ([SearchWords.FINAL_WAIT_MS])
+        var waited = 0L
+        while (!ringing && !SearchWords.settled(cur(), capFinal) && waited < SearchWords.FINAL_WAIT_MS && !turnDet.inSpeech && !stopped) { delay(SearchWords.FINAL_POLL_MS); waited += SearchWords.FINAL_POLL_MS }
+        val b = if (ringing) b0 else cur().ifBlank { b0 }
+        val unsettled = !ringing && !SearchWords.settled(b, capFinal)
+        if (turnDet.inSpeech || isPlaying() || stopped) return@launch
         // v3.40: घंटी बज रही है -> "हाँ / उठाओ / स्पीकर पर / काट दो" फ़ोन तुरंत करे (Gemini के tool का इंतज़ार नहीं)
         if (svc.callRinging()) {
             val act = CallReply.parse(b)
@@ -198,6 +206,8 @@ internal fun GeminiLive.scheduleFast() {
             log("तुरंत: स्क्रीन शेयर ${if (q.action.optBoolean("on", true)) "चालू" else "बंद"} -> ${r.take(60)}"); return@launch
         }
         if (q == null) { log("रूटर: \"${b.take(30)}\" फ़ोन पर सीधा नहीं - Gemini संभालेगा (वर्गीकरण $classMs ms)"); return@launch }
+        // पक्का text नहीं आया = सिर्फ़ छोटे, पलटने लायक काम (टॉर्च / आवाज़ ...) सीधे; खोज / ऐप वाला पूरा वाक्य Gemini समझे
+        if (unsettled && LiveFast.settleMs(q.action.optString("type")) > 0) { log("रूटर: caption का पक्का text नहीं आया (${waited} ms रुका) - \"${b.take(30)}\" Gemini संभालेगा"); return@launch }
         if (PhoneLockVoice.isLockType(q.action.optString("type"))) { runLockNow(q, b, "रूटर"); return@launch }
         // नवंबर 2026 (DKI-87912D): आधी बात पर बड़ा काम नहीं - थोड़ा और रुककर देखो आप आगे तो नहीं बोल रहे
         val settle = LiveFast.settleMs(q.action.optString("type"))
@@ -316,6 +326,41 @@ internal fun GeminiLive.runLockNow(q: QuickCommands.Quick, heard: String, from: 
         withTimeoutOrNull(3_000) { while (muteTurn && (generating || System.currentTimeMillis() - muteAt < 1_200)) delay(80) }
         if (muteTurn && !generating) muteTurn = false
         if (!stopped) visionNote(PhoneLockVoice.liveNote(type, r), evidence = true)
+    }
+}
+
+/**
+ * 6 दिसंबर 2026 ([StallRetry], मालिक: "जवाब न आए तो 3-4 सेकंड में अपने-आप फिर कोशिश, DK बोले 'एक सेकंड, फिर देखता हूँ'"):
+ * आख़िरी मौका (1 मिनट में एक) इस्तेमाल हो चुका हो तब भी [StallRetry.GAP_MS] में एक बार वही बात text में.
+ */
+internal fun GeminiLive.stallRetry(): Boolean {
+    val now = System.currentTimeMillis()
+    if (!ready || ws == null || muteTurn || !StallRetry.ok(now, stallRetryAt)) return false
+    val t = caption?.text().orEmpty().trim().trimEnd('…').trim().ifBlank { synchronized(turnLock) { userText.toString().trim() } }
+    if (!BargeGate.realWords(t)) return false
+    val ok = try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", t)).toString()) == true } catch (_: Exception) { false }
+    if (!ok) return false
+    stallRetryAt = now
+    repeatGuard.onResent(now); rescueText = t; rescueAt = now
+    eosAt = now; firstAudioAt = 0; trace.reset(); trace.speechEndAt = now; trace.endpointAt = now
+    timeline.begin(now, now, "अटका - फिर कोशिश"); waitingLogged = false
+    replyWatch.onRescued()
+    log("Gemini ने सुना पर जवाब शुरू नहीं किया - अपने-आप फिर कोशिश, वही बात text में: \"${t.take(60)}\"")
+    sayStallLine()
+    if (DKState.mode != Mode.WORKING) setMode(Mode.THINKING)
+    return true
+}
+
+/** DK खुद (फ़ोन की आवाज़ में) "एक सेकंड, फिर देखता हूँ" - DK पहले से बोल रहा हो तो नहीं */
+internal fun GeminiLive.sayStallLine() {
+    if (isPlaying() || stopped) return
+    svc.scope.launch {
+        val female = try { GirlfriendPersona.female(Prefs.voiceGender(svc)) && !AssistantPersona.male(svc) && !JarvisMode.on(svc) } catch (_: Exception) { true }
+        val line = StallRetry.line(female)
+        val pcm = try { com.dk.assistant.voice.HeyDk.clipPcm(svc, line) } catch (_: Exception) { null } ?: return@launch
+        if (isPlaying() || stopped) return@launch
+        log("जवाब अटका - पहले \"$line\" बोला")
+        playOut(pcm)
     }
 }
 

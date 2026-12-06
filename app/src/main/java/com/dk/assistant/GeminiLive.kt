@@ -425,6 +425,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     @Volatile internal var unheardSwapAt = 0L
     /** 18 नवंबर 2026: आख़िरी मौके वाला text आख़िरी बार कब ([GeminiLive.lastChance]) */
     @Volatile internal var lastChanceAt = 0L
+    /** 6 दिसंबर 2026 ([StallRetry]): आख़िरी बार कब अटके जवाब पर अपने-आप फिर कोशिश की */
+    @Volatile internal var stallRetryAt = 0L
     /** 18 नवंबर 2026: अभी लागू आवाज़ का अंदाज़ ([applyMicStyle]) */
     @Volatile internal var micStyleNow: MicStyle? = null
     @Volatile internal var zombieN = 0
@@ -1077,8 +1079,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     internal val model1011 = LiveStay.Model1011()
     /** नवंबर 2026: 1011 से टूटे मॉडल 6 घंटे सबसे पीछे (ऐप बंद-चालू पर भी याद) */
     internal val broken1011: LiveStay.Broken1011 by lazy { LiveStay.Broken1011.decode(try { raceSp.getString("b1011", "") } catch (_: Exception) { "" }) }
-    internal fun markBroken1011(m: String) {
-        broken1011.mark(m)
+    internal fun markBroken1011(m: String, ms: Long = LiveStay.BROKEN_1011_MS) {
+        broken1011.mark(m, ms = ms)
         try { raceSp.edit().putString("b1011", broken1011.encode()).apply() } catch (e: Exception) { Quiet.note(e) }
     }
     private fun dropModel1011(keys: List<String>, models: List<String>, where: String): String? {
@@ -1715,6 +1717,13 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                     if (LiveStay.resumePoisoned(code, lastedAtDrop, resumedConn) && handle != null) { handle = null; log("पुरानी बातचीत से जुड़ते ही 1011 - वह बातचीत टूटी हुई, अब नई बातचीत") }
                     // 2.5 native-audio = पहले 1011 पर ही (Google की जानी-मानी खराबी), बाकी = 3 मिनट में 2 बार
                     val drop1011 = code == 1011 && model1011.hit(model) || code == 1011 && LiveStay.known1011(model)
+                    // 6 दिसंबर 2026 (मालिक): एक भी 1011 = अगली दौड़ में यह मॉडल 30 मिनट पीछे ([LiveStay.trustOrder]), फ़ोन में सेव
+                    if (code == 1011 && !drop1011) {
+                        markBroken1011(model, LiveStay.RECENT_1011_MS)
+                        // दूसरा मॉडल बचा हो तो उसी टूटे मॉडल की पुरानी बातचीत से नहीं जुड़ना (वह handle इसी मॉडल का) - नई बातचीत दूसरे मॉडल पर
+                        if (models.size > 1) handle = null
+                        log("1011 ($model) - अगली बार ${LiveStay.RECENT_1011_MS / 60_000} मिनट तक यह मॉडल सबसे पीछे" + if (models.size > 1) ", दूसरा मॉडल" else "")
+                    }
                     if (drop1011) dropModel1011(keys, models, "बातचीत के बीच")?.let { handle = null }
                     log("connection टूटा (code=$code, ${reason.ifBlank { "-" }}, ${(System.currentTimeMillis() - upAt) / 1000}s चला) - दोबारा जुड़ रहा हूँ #$reconnects" +
                         if (handle != null) " (बातचीत वहीं से)" else " (नई बातचीत)")

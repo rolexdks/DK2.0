@@ -20,6 +20,8 @@ object DoneRules {
         val query: String = "", val contact: String = "", val text: String = "",
         /** तेज़ रास्ते का असली action (JSON) - दोबारा चलाने के लिए वही */
         val action: String = "", val at: Long = 0L,
+        /** 6 दिसंबर 2026: काम हुआ या नहीं - "पिछला काम" सिर्फ़ सफल में से */
+        val ok: Boolean = true,
     )
 
     /** ऐप बंद होने के बाद भी इतने काम याद */
@@ -77,14 +79,14 @@ object DoneRules {
     }
 
     /** तेज़ रास्ते का पूरा हुआ काम -> सूची की एक पंक्ति (null = याद नहीं रखना) */
-    fun fromAction(seq: Int, said: String, a: JSONObject, pkg: String, at: Long): Task? {
+    fun fromAction(seq: Int, said: String, a: JSONObject, pkg: String, at: Long, ok: Boolean = true): Task? {
         val type = a.optString("type")
         val kind = kindOf(type) ?: return null
         val app = appLabelOf(type, a)
         return Task(seq, said.trim().take(200), pkg, app, kind,
             query = a.optString("query").take(120),
             contact = if (kind == Kind.CALL) a.optString("name").take(60) else "",
-            action = a.toString().take(600), at = at)
+            action = a.toString().take(600), at = at, ok = ok)
     }
 
     private val NAV_ONLY = listOf("होम", "home", "बैक", "back", "वापस", "पीछे", "आवाज़", "volume", "टॉर्च", "torch", "लॉक", "lock")
@@ -98,7 +100,8 @@ object DoneRules {
     /** AI एजेंट वाला काम (action JSON नहीं) - बोली बात + अभी खुला ऐप से प्रकार */
     fun fromWords(seq: Int, said: String, pkg: String, app: String, at: Long, appOpen: Boolean): Task? {
         val t = lc(said)
-        if (t.isBlank()) return null
+        // "पिछला काम करो" / "मैंने क्या-क्या बोला" खुद कोई नया काम नहीं
+        if (t.isBlank() || isRedoAsk(t) || isListAsk(t)) return null
         val kind = when {
             has(t, CALL_W) -> Kind.CALL
             has(t, MSG_W) -> Kind.MESSAGE
@@ -133,12 +136,14 @@ object DoneRules {
     /** बोलने वाली सूची: ताज़ा [LIST_MAX], पुराने से नए - नंबर 1 = इनमें सबसे पुराना */
     fun listing(list: List<Task>): List<Task> = list.takeLast(LIST_MAX)
 
-    /** "आपने ये बोला था: 1) ..., 2) ..." */
+    /** "आपने ये बोला था: 1) ..., 2) ..." - 6 दिसंबर 2026 (मालिक: "पूरी सूची क्रम से"): सारे सहेजे ([KEEP]), नंबर = [pick] वाले */
     fun spoken(list: List<Task>): String {
-        val l = listing(list)
-        if (l.isEmpty()) return ""
-        return "आपने ये बोला था: " + l.mapIndexed { i, t -> "${i + 1}) ${describe(t)}" }.joinToString(", ") + "।"
+        if (list.isEmpty()) return ""
+        return "आपने ये बोला था: " + list.mapIndexed { i, t -> "${i + 1}) ${describe(t)}" + (if (t.ok) "" else " (नहीं हो पाया)") }.joinToString(", ") + "।"
     }
+
+    private fun hhmm(at: Long): String = if (at <= 0L) "" else
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getDefault() }.format(java.util.Date(at))
 
     fun listReply(list: List<Task>): String {
         if (list.isEmpty()) return EMPTY_NOTE
@@ -150,9 +155,15 @@ object DoneRules {
     fun contextBlock(list: List<Task>): String {
         val l = listing(list)
         if (l.isEmpty()) return ""
-        return "\nTASKS THE USER GAVE DK (saved, oldest first - numbers are the ones the user will say): " +
-            l.mapIndexed { i, t -> "${i + 1}) ${describe(t)}" + (if (t.pkg.isNotBlank()) " [${t.pkg}]" else "") }.joinToString("; ") +
-            ". 'वो वाला' / 'पिछला काम' / 'फिर से करो' / 'जो काम बोला था दिखाओ' = the LATEST one (#${l.size}) - never ask which. " +
+        // 6 दिसंबर 2026 (मालिक: नए सत्र में पिछले काम याद नहीं / "पिछला काम" पर अभी वाला कमांड दोबारा): नंबर = पूरी सूची वाले,
+        // समय + सफल/असफल; "पिछला" = सबसे ताज़ा सफल, कभी अभी बोला / आइलैंड में दिखता कमांड नहीं
+        val off = list.size - l.size
+        val prev = list.indexOfLast { it.ok }.let { if (it < 0) list.size else it + 1 }
+        return "\nTASKS THE USER GAVE DK (saved on the phone, oldest first - numbers are the ones the user will say): " +
+            l.mapIndexed { i, t -> "${off + i + 1}) ${describe(t)}" + (if (t.pkg.isNotBlank()) " [${t.pkg}]" else "") +
+                hhmm(t.at).let { if (it.isBlank()) "" else " $it" } + (if (t.ok) "" else " FAILED") }.joinToString("; ") +
+            ". 'वो वाला' / 'पिछला काम' / 'वही फिर से' / 'दोबारा करो' / 'जो काम बोला था दिखाओ' = #$prev (the latest successful one BEFORE his current words) - " +
+            "never the command he is saying right now and never the text shown in the island / status box. " +
             "To show / reopen / replay one call show_page with which = its number or app name; to list them call show_page with list=true. " +
             "Never say 'no page / nothing is open' while this list is not empty. Showing / reopening never calls or sends again."
     }
@@ -167,6 +178,59 @@ object DoneRules {
         "काम की लिस्ट", "कामों की लिस्ट", "काम की सूची", "कामों की सूची", "पिछले काम बता", "पिछले सारे काम",
         "टास्क हिस्ट्री", "task history", "kya kya bola", "kya kya kaam", "what did i ask", "what all did i",
     )
+
+    /**
+     * 6 दिसंबर 2026 (मालिक: "पिछला काम करो" पर DK ने आइलैंड में दिखता अभी वाला कमांड दोबारा चला दिया).
+     * जड़: [ref] सिर्फ़ "दिखाओ / फिर से" वाले वाक्य पकड़ता था - "पिछला काम करो" / "पिछले काम दे दो" null = एजेंट को नया काम,
+     * एजेंट ने स्क्रीन (आइलैंड) पढ़कर वही चला दिया. ये वाक्य = पुराने काम की बात.
+     */
+    private val REDO_ASK = listOf(
+        "पिछला काम", "पिछले काम", "पिछली काम", "पिछले वाला", "पिछला वाला", "पिछले वाले", "पिछली वाली", "पिछला टास्क",
+        "वही फिर से", "वही दोबारा", "वही दुबारा", "वो फिर से", "दोबारा करो", "दुबारा करो", "फिर से करो", "दोबारा कर दो", "फिर से कर दो",
+        "pichla kaam", "pichhla kaam", "pichle kaam", "pichla wala", "wahi phir se", "dobara karo", "phir se karo",
+        "previous task", "last task", "do it again", "same again",
+    )
+
+    fun isRedoAsk(text: String): Boolean {
+        val t = lc(text)
+        return REDO_ASK.any { t.contains(it) } && !NEG.any { t.contains(it) }
+    }
+
+    /** साफ़ "करो / खोलो / चलाओ / दिखाओ" = सीधा दोबारा; "पिछले काम दे दो" / "पिछला वाला" जैसा = पहले छोटा सवाल */
+    private val CLEAR_DO = listOf("करो", "कर दो", "खोलो", "खोल दो", "चलाओ", "चला दो", "दिखाओ", "दिखा दो", "फिर से", "दोबारा", "दुबारा",
+        "karo", "kholo", "chalao", "dikhao", "again", "open", "play", "show")
+
+    /** कई सफल काम + बात अस्पष्ट = पूछो (एक ही काम हो तो पूछना नहीं) */
+    fun ambiguous(text: String, list: List<Task>): Boolean = list.count { it.ok } >= 2 && !has(lc(text), CLEAR_DO)
+
+    /**
+     * "पिछला काम": अभी बोली बात ([current]) / "पिछला काम करो" जैसी बात / असफल काम नहीं - उससे ठीक पहले का सफल काम.
+     * null = सूची में ऐसा कोई नहीं.
+     */
+    fun previous(list: List<Task>, current: String = ""): Task? {
+        val cur = lc(current)
+        return list.lastOrNull { t ->
+            t.ok && !isRedoAsk(t.said) && !isListAsk(t.said) && (cur.isBlank() || lc(t.said) != cur)
+        }
+    }
+
+    /** "पिछला काम YouTube पर पवन सिंह सर्च करना था" वाला हिस्सा */
+    fun todo(t: Task): String = when (t.kind) {
+        Kind.SEARCH -> if (t.query.isNotBlank()) "${t.app.ifBlank { "ऐप" }} पर ${t.query} सर्च करना" else t.said
+        Kind.PLAY -> "${t.app.ifBlank { "YouTube" }} पर ${t.query} चलाना"
+        Kind.OPEN_APP -> if (t.app.isNotBlank()) "${t.app} खोलना" else t.said
+        Kind.CALL -> if (t.contact.isNotBlank()) "${t.contact} को कॉल करना" else t.said
+        Kind.MESSAGE, Kind.VOICE_MSG -> if (t.contact.isNotBlank()) "${t.contact} को मैसेज भेजना" else t.said
+        Kind.OTHER -> t.said
+    }.trim()
+
+    fun askLine(t: Task): String = "पिछला काम ${todo(t)} था, वही खोलूँ?"
+
+    fun askNote(list: List<Task>, t: Task): String {
+        val n = list.indexOf(t) + 1
+        return "ASK_FIRST: do NOT run anything yet. Ask the user exactly this one short question: \"${askLine(t)}\" " +
+            "If he says yes / हाँ, call show_page with which=$n. If he names another task, use that number. Never re-run the command he is saying now or the island text."
+    }
 
     /** "मैंने क्या-क्या काम बोले?" */
     fun isListAsk(text: String): Boolean {
@@ -217,6 +281,8 @@ object DoneRules {
     fun ref(text: String, list: List<Task>, afterList: Boolean = false): Ref? {
         val t = " " + lc(text) + " "
         if (t.isBlank() || NEG.any { t.contains(it) } || isListAsk(t)) return null
+        val n0 = ordinal(t)
+        if (isRedoAsk(t) && n0 == null && !(has(t, listOf("वाला", "वाले", "wala")) && appKey(t).isNotBlank() && !has(t, listOf("पिछला", "पिछले")))) return Ref.Latest
         val show = has(t, SHOW_W)
         val redo = has(t, listOf("फिर से", "दोबारा", "दुबारा", "again", "phir se", "dobara")) && has(t, REDO_W)
         if (!show && !redo) return null
@@ -247,10 +313,9 @@ object DoneRules {
     /** कौन-सा काम; अस्पष्ट = सबसे ताज़ा (बार-बार मत पूछो) */
     fun pick(list: List<Task>, ref: Ref): Task? {
         if (list.isEmpty()) return null
-        val l = listing(list)
         return when (ref) {
-            Ref.Latest -> list.last()
-            is Ref.Num -> l.getOrNull(ref.n - 1) ?: list.last()
+            Ref.Latest -> previous(list) ?: list.last()
+            is Ref.Num -> list.getOrNull(ref.n - 1) ?: list.last()
             is Ref.App -> list.lastOrNull { taskAppKey(it) == ref.key || lc(it.app).contains(ref.key) || it.pkg.contains(ref.key) } ?: list.last()
             Ref.LastMessage -> list.lastOrNull { it.kind == Kind.MESSAGE || it.kind == Kind.VOICE_MSG } ?: list.last()
         }
@@ -288,7 +353,7 @@ object DoneRules {
     fun encode(list: List<Task>): String = JSONArray().apply {
         list.forEach { t ->
             put(JSONObject().put("n", t.seq).put("said", t.said).put("pkg", t.pkg).put("app", t.app).put("kind", t.kind.name)
-                .put("query", t.query).put("contact", t.contact).put("text", t.text).put("action", t.action).put("at", t.at))
+                .put("query", t.query).put("contact", t.contact).put("text", t.text).put("action", t.action).put("at", t.at).put("ok", t.ok))
         }
     }.toString()
 
@@ -299,7 +364,7 @@ object DoneRules {
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 Task(o.optInt("n"), o.optString("said"), o.optString("pkg"), o.optString("app"),
                     runCatching { Kind.valueOf(o.optString("kind")) }.getOrDefault(Kind.OTHER),
-                    o.optString("query"), o.optString("contact"), o.optString("text"), o.optString("action"), o.optLong("at"))
+                    o.optString("query"), o.optString("contact"), o.optString("text"), o.optString("action"), o.optLong("at"), o.optBoolean("ok", true))
             }.takeLast(KEEP)
         }
     } catch (_: Exception) { emptyList() }
