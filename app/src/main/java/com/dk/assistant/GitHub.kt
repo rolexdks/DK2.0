@@ -197,11 +197,17 @@ class GitHub(private val token: String) {
     }
 
     /** Repo ki saari files (sirf files, folder nahi) */
-    fun tree(repo: String, branch: String): List<Entry> {
+    fun tree(repo: String, branch: String): List<Entry> = treeFull(repo, branch).first
+
+    /**
+     * 6 दिसंबर 2026 (मालिक: "हर फ़ाइल के लिए getContent अलग-अलग, 20-30 बार 'नई बनेगी'"): पूरे रिपो की फ़ाइल-सूची
+     * एक ही कॉल में (Git Trees API, recursive=1). second = GitHub ने सूची काटी (बहुत बड़ा रिपो) - तब इस पर पक्का भरोसा नहीं.
+     */
+    fun treeFull(repo: String, branch: String): Pair<List<Entry>, Boolean> {
         val o = JSONObject(get("/repos/$repo/git/trees/${enc(branch)}?recursive=1"))
         val t = o.optJSONArray("tree") ?: JSONArray()
         return (0 until t.length()).map { t.getJSONObject(it) }.filter { it.optString("type") == "blob" }
-            .map { Entry(it.optString("path"), it.optInt("size")) }
+            .map { Entry(it.optString("path"), it.optInt("size")) } to o.optBoolean("truncated", false)
     }
 
     /** File padho (text). null = file nahi hai */

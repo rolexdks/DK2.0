@@ -2,6 +2,7 @@ package com.dk.assistant
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -75,6 +76,10 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     internal var snap: Map<String, String>? = null
     /** snapshot में न आई (binary/बड़ी) फ़ाइलों के path - resource जाँच के लिए (GitHub.TRUNCATED = रिपो पूरा नहीं आया) */
     internal var snapSkipped: Set<String> = emptySet()
+    /** 6 दिसंबर 2026: पूरे रिपो की फ़ाइल-सूची (Git Trees API एक बार) - "फ़ाइल है?" इसी से, हर फ़ाइल पर getContent नहीं. null = नहीं ली / अधूरी */
+    internal var treeSet: Set<String>? = null
+    /** किस repo@branch की सूची है ("" = अभी नहीं ली) */
+    internal var treeKey = ""
     private var checkWarned = false
     /** इस काम में कौन-सी फ़ाइलें पढ़ीं - बिना पढ़े पूरी फ़ाइल दोबारा नहीं लिखनी */
     internal val readInTask = mutableSetOf<String>()
@@ -89,6 +94,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
 
     fun reset() {
         staged.clear(); original.clear(); msgs.clear(); files = null; snap = null; snapSkipped = emptySet(); checkWarned = false
+        treeSet = null; treeKey = ""
         branch = baseBranch; pr = null; prError = ""; lastTask = ""; lastSummary = ""; projectCtx = ""
         lastPushMsg = ""; lastChangeText = ""
         intentional = false; backupBranch = ""; rootCause = ""; pushedToBranch = false
@@ -563,6 +569,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         val m = snap?.toMutableMap()
         staged.forEach { (p, c) -> original[p] = c; if (m != null) { if (c == null) m.remove(p) else m[p] = c } }
         if (m != null) { snap = m; files = m.map { GitHub.Entry(it.key, it.value.length) } } else files = null
+        // 6 दिसंबर 2026: फ़ाइल-सूची की कैश भी नए commit जैसी (दोबारा Trees API नहीं)
+        treeSet = treeSet?.toMutableSet()?.apply { staged.forEach { (p, c) -> if (c == null) remove(p) else add(p) } }
         staged.clear()
         msgs.add("user" to "PUSHED to $branch: $url. The repository now contains these changes.")
         msgs.add("model" to "{\"tool\":\"ask\",\"question\":\"और कुछ?\"}")
@@ -667,7 +675,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             try {
                 gh.tree(repo, baseBranch).map { it.path }
                     .filter { it.startsWith(".github/workflows/") && (it.endsWith(".yml") || it.endsWith(".yaml")) }
-                    .mapNotNull { p -> gh.read(repo, p, baseBranch)?.let { p.substringAfterLast('/') to it } }
+                    .map { p -> async { gh.read(repo, p, baseBranch)?.let { p.substringAfterLast('/') to it } } }.mapNotNull { it.await() }   // 6 दिसंबर 2026: एक साथ
             } catch (_: Exception) { emptyList() }
         }
         val wf = SevenPlus.Deploy.releaseWorkflow(wfs) ?: return Triple(b, rel, "$why — release बनाने वाला workflow नहीं मिला")

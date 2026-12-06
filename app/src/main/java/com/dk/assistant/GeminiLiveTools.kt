@@ -446,7 +446,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
             // 14 नवंबर 2026 (मालिक: "मैं अपने बॉस की बात मानूँगा"): मालिक की आवाज़ ने काम दिया = याद; अभी-अभी दिया हो तो कोई और नहीं बदल सकता
             val whoNow = sideWho(); val nowMs = System.currentTimeMillis()
             if (whoNow == SideTalk.Who.BOSS && SideTalk.isAction(name, args)) SideTalk.global.bossDid(nowMs)
-            val result = try { SideTalk.blockFor(name, args, sideWho())?.also { log("tool $name - आवाज़ बॉस की नहीं, रोका") }
+            val result0 = try { SideTalk.blockFor(name, args, sideWho())?.also { log("tool $name - आवाज़ बॉस की नहीं, रोका") }
                 ?: SideTalk.ownerFirst(name, args, whoNow, SideTalk.global.bossTaskAt, nowMs)?.also { log("tool $name - मालिक का काम चल रहा, दूसरी आवाज़ का काम रोका") }
                 // 14 नवंबर 2026: DKAI पर चुना टैब + बड़े काम से पहले मालिक की हाँ ([workGate])
                 ?: workGate(name, args)
@@ -459,6 +459,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: (if (name == "local_info" && args.optBoolean("go")) localGoTool(args.optString("find")) else null)
                 // 15 नवंबर 2026: बहुत tools हों तो router की खोज ([LiveToolSlim.SEARCH]) + DK AI Plus plug-in tools (हमारा नहीं = null, पुराना रास्ता)
                 ?: (if (name == LiveToolSlim.SEARCH) LiveToolSlim.search(args.optString("query")) else null)
+                // 6 दिसंबर 2026 (मालिक): "मैंने क्या-क्या बोला" = सूची; "जो काम बोला था दिखाओ" / "तीसरा वाला" = वही ऐप + वही सर्च दोबारा
+                ?: DoneTasks.liveIntercept(svc, name, args, (turnUser.trim().ifBlank { lastUserLine.trim() } + " " + DKState.lastUser.trimEnd('…')).trim())
                 // 25 नवंबर 2026 (मालिक): "पेज दिखाओ" DK कंप्यूटर / फ़ोन एजेंट को नया काम नहीं - वही आख़िरी पेज सामने
                 ?: (if ((name == "computer_task" || name == "phone_task") && ShowPage.has() &&
                         com.dk.assistant.agent.master.ShowRules.isShowAsk(args.optString(if (name == "phone_task") "request" else "task"))) ShowPage.show(svc) else null)
@@ -545,7 +547,9 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                         com.dk.assistant.agent.android.WaLook.screenChats(svc).takeUnless { it.startsWith("FAILED") }
                             ?: notifTool("WhatsApp")
                     }
-                    in setOf("open_chat", "read_chat_screen") -> { DKState.set(Mode.WORKING); com.dk.assistant.agent.android.WaLook.openChat(svc, args.optString("contact")) }
+                    in setOf("open_chat", "read_chat_screen") -> { DKState.set(Mode.WORKING); com.dk.assistant.agent.android.WaLook.openChat(svc, args.optString("contact"))
+                        // 6 दिसंबर 2026 (मालिक: "WhatsApp की चैट दिखाओ" = सीधे खुले, सवाल नहीं): नाम नहीं बोला = WhatsApp की चैट सूची खोलकर दिखाओ
+                        .let { r -> if (args.optString("contact").isBlank() && r.startsWith("NEEDS USER CHOICE")) com.dk.assistant.agent.android.WaLook.screenChats(svc).takeUnless { it.startsWith("FAILED") } ?: r else r } }
                     in setOf("smart_reply", "reply_for_me", "reply") -> { DKState.set(Mode.WORKING); com.dk.assistant.agent.android.WaLook.smartReply(svc, args.optString("contact"), args.optString("message")) }
                     in setOf("auto_chat_on", "auto_chat", "auto_reply_on") -> com.dk.assistant.agent.android.WaAutoChat.startWithConfirm(args.optString("contact"), args.optInt("minutes", 0), args.optString("message"))
                     in setOf("auto_chat_off", "auto_reply_off") -> com.dk.assistant.agent.android.WaAutoChat.off()
@@ -601,6 +605,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                             com.dk.assistant.agent.android.SocialAgent.start(svc, args, com.dk.assistant.agent.social.Platform.WHATSAPP)
                         }
                     }
+                    // 6 दिसंबर 2026 (मालिक): "फलाने को WhatsApp पर वॉइस मैसेज भेजो" = DK अपनी आवाज़ में बोलकर, वॉइस फ़ाइल उसी की चैट में
+                    in com.dk.assistant.agent.social.WaVoiceRules.ACTIONS -> WaVoiceNote.send(svc, args)
                     else -> com.dk.assistant.agent.android.SocialAgent.start(svc, args, com.dk.assistant.agent.social.Platform.WHATSAPP)
                 } }
                 "social_media_task_control" -> com.dk.assistant.agent.android.SocialAgent.control(args)
@@ -630,6 +636,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 log("tool $name fail: ${e.message}")
                 "Tool failed (${e.javaClass.simpleName}) - tell the user it could not be done."
             }
+            // 6 दिसंबर 2026: पूरा काम सूची में (ऐप बंद होने पर भी) + नतीजे के साथ अब तक के काम और अभी खुला ऐप
+            val result = try { DoneTasks.afterTool(svc, name, args, result0, (turnUser.trim().ifBlank { lastUserLine.trim() } + " " + DKState.lastUser.trimEnd('…')).trim()) } catch (e: Exception) { Quiet.note(e); result0 }
             val resp = JSONObject().put("toolResponse", JSONObject().put("functionResponses", JSONArray().put(
                 JSONObject().put("id", id).put("name", callName).put("response", JSONObject().put("result", result.take(if (name == "deep_think" || name == "connector_task" || name == "web_search" || name == "deep_research") 4000 else 1500) + (if (held) com.dk.assistant.insights.InsightsAgent.HOLD_NOTE else ""))))))
             log("tool $name ${(System.currentTimeMillis() - tStart)} ms: ${result.take(if (name == "connector_task") 24 else 80)}")

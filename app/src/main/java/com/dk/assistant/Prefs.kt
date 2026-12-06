@@ -534,6 +534,9 @@ object Prefs {
         return cur.ifBlank { GeminiModels.CODER }
     }
     /** नवंबर 2026 (तेज़): छोटे काम वाले एजेंट ([TeamModels.LITE]) Flash-Lite पर - default चालू */
+    /** 6 दिसंबर 2026 (मालिक): कोडिंग टीम की काम-सूची GitHub Issue में भी - default बंद (सूची हमेशा फ़ोन के SQLite में, [TaskListDb]) */
+    const val CODER_ISSUE_TASKS = "coder_issue_tasks"
+    fun coderIssueTasks(c: Context) = sp(c).getBoolean(CODER_ISSUE_TASKS, false)
     const val CODER_LITE_SIDE = "coder_lite_side"
     fun coderLiteSide(c: Context) = sp(c).getBoolean(CODER_LITE_SIDE, true)
     /** नवंबर 2026: कोडर/डिबगर/प्लानर का मज़बूत (paid) मॉडल - [StrongAi]. key खाली = बंद */
