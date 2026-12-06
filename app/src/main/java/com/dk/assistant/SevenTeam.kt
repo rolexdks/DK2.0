@@ -1061,8 +1061,9 @@ class SevenTeam(
         for (round in 0..last) {
             if (full) compactOld(msgs)
             val reply = aiAsk(Agent.PLANNER, sys, msgs)
-            if (round < last) webLookup(Agent.PLANNER, reply)?.let { found ->
-                msgs.add("model" to reply); msgs.add("user" to found + "\nNow search/READ the repository files or reply with the JSON plan.")
+            val webPlan = if (round < last) webLookup(Agent.PLANNER, reply) else null
+            if (webPlan != null) {
+                msgs.add("model" to reply); msgs.add("user" to webPlan + "\nNow search/READ the repository files or reply with the JSON plan.")
                 continue
             }
             val terms = SevenPlus.RepoSearch.terms(reply)
@@ -1158,8 +1159,9 @@ class SevenTeam(
             val left = last - round
             compactOld(msgs)
             val reply = aiAsk(Agent.DEBUGGER, sys, msgs)
-            if (left > FORCE_ROUNDS) webLookup(Agent.DEBUGGER, reply)?.let { found ->
-                msgs.add("model" to reply); msgs.add("user" to found + "\nNow search/READ the repository or reply with the root cause JSON." + SevenDebug.roundsLeft(left))
+            val webRoot = if (left > FORCE_ROUNDS) webLookup(Agent.DEBUGGER, reply) else null
+            if (webRoot != null) {
+                msgs.add("model" to reply); msgs.add("user" to webRoot + "\nNow search/READ the repository or reply with the root cause JSON." + SevenDebug.roundsLeft(left))
                 continue
             }
             val terms = SevenPlus.RepoSearch.terms(reply)
@@ -1327,8 +1329,9 @@ class SevenTeam(
         var warned = false
         for (round in 0..4) {
             val reply = aiAsk(Agent.DEBUGGER, Seven.Prompts.DEBUGGER + WorkNote.PROMPT_RULE + webRule(), msgs)
-            if (round < 4) webLookup(Agent.DEBUGGER, reply)?.let { found ->
-                msgs.add("model" to reply); msgs.add("user" to found + "\nRead the files ({\"read\":[…]}) or reply with the root cause JSON.")
+            val webBug = if (round < 4) webLookup(Agent.DEBUGGER, reply) else null
+            if (webBug != null) {
+                msgs.add("model" to reply); msgs.add("user" to webBug + "\nRead the files ({\"read\":[…]}) or reply with the root cause JSON.")
                 continue
             }
             val terms = if (full) SevenPlus.RepoSearch.terms(reply) else null
@@ -1418,10 +1421,11 @@ class SevenTeam(
             val sys = Seven.Prompts.CODER + (if (strat == Seven.Strategy.REWRITE) "\n\n" + Seven.Prompts.CODER_REWRITE else "") + webRule()
             val reply = aiAsk(Agent.CODER, sys, msgs)
             // 6 दिसंबर 2026 (मालिक): इंटरनेट खोज भी lookup - कोशिश नहीं गिनी (एक काम में कुल MAX_PER_TASK)
-            if (lookups < CODER_LOOKUPS) webLookup(Agent.CODER, reply)?.let { found ->
+            val webCode = if (lookups < CODER_LOOKUPS) webLookup(Agent.CODER, reply) else null
+            if (webCode != null) {
                 lookups++; attempt--
                 msgs.add("model" to reply)
-                msgs.add("user" to found + "\nNow write the change in the exact format (FILE: + <<<FIND/<<<REPLACE or <<<FILE).")
+                msgs.add("user" to webCode + "\nNow write the change in the exact format (FILE: + <<<FIND/<<<REPLACE or <<<FILE).")
                 continue
             }
             // नवंबर 2026 (मालिक: "कोडिंग एजेंट मेरे जैसा"): कोडर को नाम पक्का न हो तो खुद रिपो में ढूँढे/पढ़े (3 बार तक, कोशिश नहीं गिनी)
