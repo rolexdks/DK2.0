@@ -1,12 +1,7 @@
 package com.dk.assistant.agent.master
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.widget.Toast
 import com.dk.assistant.DKLog
-import com.dk.assistant.Quiet
-import com.dk.assistant.UiLang
 import com.dk.assistant.plus.ConfirmGate
 import com.dk.assistant.plus.FeatureFlags
 
@@ -58,7 +53,6 @@ object DkMaster {
             note += "\n" + BookRules.agentNote(t, apps)
             trip = t
         }
-        show(c, MasterRules.planText(p))
         return Pre(p, note) to null
     }
 
@@ -71,12 +65,5 @@ object DkMaster {
     /** "रुको" - लॉग में */
     fun stopped(c: Context, req: String) {
         if (on(c)) ActionLog.add(c, "रोका", req)
-    }
-
-    /** "DK क्या करने वाला है" - स्क्रीन पर */
-    private fun show(c: Context, t: String) {
-        Handler(Looper.getMainLooper()).post {
-            try { UiLang.toast(c.applicationContext, t, Toast.LENGTH_LONG).show() } catch (e: Exception) { Quiet.note(e) }
-        }
     }
 }
