@@ -306,6 +306,8 @@ export class Db {
       await go("usage", "DELETE FROM usage WHERE day < ?", istCut);
       await go("image_usage", "DELETE FROM image_usage WHERE day < ?", utcCut);
       await go("provider_daily", "DELETE FROM provider_daily WHERE day < ?", utcCut);
+      await go("agent_search_daily", "DELETE FROM agent_search_daily WHERE day < ?", istCut);
+      await go("agent_search_log", "DELETE FROM agent_search_log WHERE day < ?", istCut);
       await go("model_health", "DELETE FROM model_health WHERE MAX(COALESCE(last_ok, 0), COALESCE(last_fail, 0)) < ?", msCut);
       await go("live_grants", "DELETE FROM live_grants WHERE until_ms < ?", msCut);
       await go("provider_errors", "UPDATE provider_stats SET last_error = NULL, last_error_at = NULL WHERE last_error_at < ?", msCut);

@@ -108,6 +108,13 @@ object BackendApi {
                 if (only.isNotBlank()) put("only", only)
             })
 
+    /** 6 दिसंबर 2026 (मालिक): कोडिंग एजेंट की वेब-खोज - सिर्फ़ मालिक ([OwnerWeb]). बैकएंड token से ओनर जाँचता है, ईमेल कभी नहीं भेजते */
+    fun agentSearch(c: Context, query: String, mode: String, url: String = ""): String =
+        postJson(c, "/agent-search", JSONObject().put("mode", mode).apply {
+            if (query.isNotBlank()) put("query", query)
+            if (url.isNotBlank()) put("url", url)
+        })
+
     /** 18 नवंबर 2026: डीप रिसर्च में वेबसाइटें पूरी पढ़ना (सर्वर की Tavily/Exa/Firecrawl) - url -> पाठ */
     fun read(c: Context, urls: List<String>): Map<String, String> =
         BackendWire.readPages(postJson(c, "/search/read", JSONObject().put("urls", org.json.JSONArray(urls.take(8)))))

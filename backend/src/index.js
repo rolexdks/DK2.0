@@ -11,6 +11,7 @@ import {
 } from "./license.js";
 import { onImage, onImageStatus } from "./image.js";
 import { onLiveToken } from "./live.js";
+import { onAgentSearch } from "./agentsearch.js";
 import { onVoiceGrant } from "./voice.js";
 import { onGuideVoice } from "./guide.js";
 import { autoOk, bench as oneaiBench, isBanned, isFree, listModels, oneaiKeys, rankTable, rankedModels } from "./oneai.js";
@@ -371,6 +372,9 @@ export async function handle(req, env, ctx, opts = {}) {
   if (path === "/webhook/build" && M === "POST") return onWebhook(req, env, opts);
   // 29 नवंबर 2026 (मालिक): पहली बार वाली सेटअप-गाइड की आवाज़ - बिना लॉगिन, सिर्फ़ तय लाइनें, cache 30 दिन (guide.js)
   if (path === "/guide/voice" && M === "GET") return onGuideVoice(req, env, ctx, opts);
+
+  // 6 दिसंबर 2026 (मालिक): कोडिंग एजेंट की वेब-खोज - अपना ओनर-लॉक (OWNER_EMAIL), कोई भी चूक = 403. बाकी रास्तों से पहले
+  if (path === "/agent-search") return onAgentSearch(req, env, opts);
 
   // DK चैट: लॉगिन जाँच का नतीजा कुछ मिनट याद (auth.js). बाकी रास्ते हर बार पूरी जाँच, पहले जैसे
   const ident = await authenticate(req, env, path === "/ai/chat" && M === "POST" ? { ...opts.auth, cache: true } : opts.auth);

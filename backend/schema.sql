@@ -105,3 +105,24 @@ CREATE TABLE IF NOT EXISTS oneai_rank (
   updated_at INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (task, model)
 );
+
+-- 6 दिसंबर 2026 (मालिक): कोडिंग एजेंट की वेब-खोज (/agent-search, सिर्फ़ मालिक). हर कंपनी (exa/tavily/linkup) की भारत-दिन की गिनती.
+CREATE TABLE IF NOT EXISTS agent_search_daily (
+  day TEXT NOT NULL,
+  api TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, api)
+);
+
+-- हर खोज का लॉग: समय, API, mode, सफल या नहीं. ईमेल / uid / key / query कभी नहीं. 7 दिन बाद cron से मिटे.
+CREATE TABLE IF NOT EXISTS agent_search_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  day TEXT NOT NULL,
+  api TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  ok INTEGER NOT NULL,
+  ms INTEGER,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS agent_search_log_day ON agent_search_log (day);

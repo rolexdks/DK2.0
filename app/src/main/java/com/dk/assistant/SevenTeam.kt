@@ -83,9 +83,25 @@ class SevenTeam(
     private val aiResult: Boolean = false,
     /** नवंबर 2026 (मालिक: "बहुत स्लो"): true = छोटे साफ़ बदलाव का अलग AI रिव्यू नहीं + AI सारांश 10 मिनट में एक बार ([CoderSpeed]). false = पुराना जैसा का तैसा */
     private val fast: Boolean = false,
+    /** 6 दिसंबर 2026 (मालिक): इंटरनेट खोज - सिर्फ़ मालिक के लॉगिन पर ([com.dk.assistant.backend.OwnerWeb]). null = औज़ार दिखता ही नहीं, पहले जैसा */
+    private val web: AgentWeb.Searcher? = null,
     ev: (Agent, String) -> Unit
 ) {
     private val sink = ev
+
+    /** इस काम में कितनी इंटरनेट खोज हुईं (ज़्यादा से ज़्यादा [AgentWeb.MAX_PER_TASK]) */
+    private var webUsed = 0
+    /** prompt में खोज के नियम - सिर्फ़ जब [web] हो और खोज बची हों */
+    private fun webRule(): String = if (web != null && webUsed < AgentWeb.MAX_PER_TASK) AgentWeb.rules(AgentWeb.MAX_PER_TASK - webUsed) else ""
+    /** जवाब खोज की माँग है ({"web":…}) = खोज करके नतीजा (छोटा, "सिर्फ़ जानकारी" के घेरे में). माँग नहीं / [web] नहीं = null */
+    private suspend fun webLookup(a: Agent, reply: String): String? {
+        val w = web ?: return null
+        val ask = AgentWeb.ask(reply) ?: return null
+        if (webUsed >= AgentWeb.MAX_PER_TASK) return AgentWeb.noMore()
+        webUsed++
+        ev(a, "इंटरनेट पर देख रहा हूँ (${ask.mode}): " + ask.query.ifBlank { ask.url }.take(120))
+        return try { w.search(ask) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { AgentWeb.failed(e.javaClass.simpleName) }
+    }
     private fun ev(a: Agent, t: String) { memory.event(a.name, t); sink(a, t) }
 
     /**
@@ -1040,11 +1056,15 @@ class SevenTeam(
         var usesFixed = false
         var whereFixed = 0
         val last = if (full) 8 else 3
-        val sys = Seven.Prompts.PLANNER + (if (full) "\n" + SevenDebug.PLANNER_EXTRA else "") + WorkNote.PROMPT_RULE
+        val sys = Seven.Prompts.PLANNER + (if (full) "\n" + SevenDebug.PLANNER_EXTRA else "") + WorkNote.PROMPT_RULE + webRule()
         val seen = SevenDebug.Seen()
         for (round in 0..last) {
             if (full) compactOld(msgs)
             val reply = aiAsk(Agent.PLANNER, sys, msgs)
+            if (round < last) webLookup(Agent.PLANNER, reply)?.let { found ->
+                msgs.add("model" to reply); msgs.add("user" to found + "\nNow search/READ the repository files or reply with the JSON plan.")
+                continue
+            }
             val terms = SevenPlus.RepoSearch.terms(reply)
             if (terms != null && round < last) {
                 ev(Agent.PLANNER, "रिपो में खोज रहा हूँ (कहाँ लिखना है): " + terms.joinToString())
@@ -1115,7 +1135,7 @@ class SevenTeam(
             notePrompt() +
             "REPO MAP (file: classes / functions / ids):\n" + map(w) + "\n" +
             "FILE LIST (${list.size}):\n" + list.take(listMax).joinToString("\n")))
-        val sys = Seven.Prompts.DEBUGGER + "\n" + SevenDebug.EXTRA + WorkNote.PROMPT_RULE
+        val sys = Seven.Prompts.DEBUGGER + "\n" + SevenDebug.EXTRA + WorkNote.PROMPT_RULE + webRule()
         val seen = SevenDebug.Seen()
         debugSeen = seen
         val keys = (w.keys + list).toSet()
@@ -1138,6 +1158,10 @@ class SevenTeam(
             val left = last - round
             compactOld(msgs)
             val reply = aiAsk(Agent.DEBUGGER, sys, msgs)
+            if (left > FORCE_ROUNDS) webLookup(Agent.DEBUGGER, reply)?.let { found ->
+                msgs.add("model" to reply); msgs.add("user" to found + "\nNow search/READ the repository or reply with the root cause JSON." + SevenDebug.roundsLeft(left))
+                continue
+            }
             val terms = SevenPlus.RepoSearch.terms(reply)
             val reads = Seven.planReads(reply)
             if ((terms != null || reads != null) && left <= FORCE_ROUNDS) {
@@ -1302,7 +1326,11 @@ class SevenTeam(
             "FILE LIST (${list.size}):\n" + list.take(listMax).joinToString("\n")))
         var warned = false
         for (round in 0..4) {
-            val reply = aiAsk(Agent.DEBUGGER, Seven.Prompts.DEBUGGER + WorkNote.PROMPT_RULE, msgs)
+            val reply = aiAsk(Agent.DEBUGGER, Seven.Prompts.DEBUGGER + WorkNote.PROMPT_RULE + webRule(), msgs)
+            if (round < 4) webLookup(Agent.DEBUGGER, reply)?.let { found ->
+                msgs.add("model" to reply); msgs.add("user" to found + "\nRead the files ({\"read\":[…]}) or reply with the root cause JSON.")
+                continue
+            }
             val terms = if (full) SevenPlus.RepoSearch.terms(reply) else null
             if (terms != null && round < 4) {
                 ev(Agent.DEBUGGER, "रिपो में खोज रहा हूँ: " + terms.joinToString())
@@ -1387,8 +1415,15 @@ class SevenTeam(
         var lookups = 0
         while (!FixLoop.stuck(errors) && !FixLoop.capped(attempt)) {
             attempt++
-            val sys = Seven.Prompts.CODER + if (strat == Seven.Strategy.REWRITE) "\n\n" + Seven.Prompts.CODER_REWRITE else ""
+            val sys = Seven.Prompts.CODER + (if (strat == Seven.Strategy.REWRITE) "\n\n" + Seven.Prompts.CODER_REWRITE else "") + webRule()
             val reply = aiAsk(Agent.CODER, sys, msgs)
+            // 6 दिसंबर 2026 (मालिक): इंटरनेट खोज भी lookup - कोशिश नहीं गिनी (एक काम में कुल MAX_PER_TASK)
+            if (lookups < CODER_LOOKUPS) webLookup(Agent.CODER, reply)?.let { found ->
+                lookups++; attempt--
+                msgs.add("model" to reply)
+                msgs.add("user" to found + "\nNow write the change in the exact format (FILE: + <<<FIND/<<<REPLACE or <<<FILE).")
+                continue
+            }
             // नवंबर 2026 (मालिक: "कोडिंग एजेंट मेरे जैसा"): कोडर को नाम पक्का न हो तो खुद रिपो में ढूँढे/पढ़े (3 बार तक, कोशिश नहीं गिनी)
             // - जैसे Perplexity लिखने से पहले rg/read करता है. पहले वह अंदाज़े से नाम बना देता था (onPlus, isImage... feature/dk-1110-0955)
             if (lookups < CODER_LOOKUPS && Seven.isLookup(reply)) {
