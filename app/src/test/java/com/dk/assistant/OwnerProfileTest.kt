@@ -47,7 +47,7 @@ class OwnerProfileTest {
 
     @Test fun wiredIntoPromptsAndSettings() {
         val bm = src("BrainManager.kt")
-        assertEquals(5, Regex(Regex.escape(".append(OwnerProfile.block(ctx))")).findAll(bm).count())   // चैट ×2, Live पूरा, Live छोटा, आवाज़
+        assertEquals(6, Regex(Regex.escape(".append(OwnerProfile.block(ctx))")).findAll(bm).count())   // चैट ×2, Live पूरा, Live छोटा, आवाज़ // 6 दिसंबर 2026: + हल्का Live कोर (liveCorePrompt)
         val st = src("SettingsSystem.kt")
         for (k in listOf("OwnerProfile.PHONE", "OwnerProfile.SONGS", "OwnerProfile.INSTAGRAM", "OwnerProfile.FACEBOOK", "OwnerProfile.YOUTUBE", "OwnerProfile.EXTRA"))
             assertTrue(k, st.contains("profileFields[$k] = field("))
