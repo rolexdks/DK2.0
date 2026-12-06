@@ -582,25 +582,35 @@ class ReplyWatchdog(
  * Ab: asli awaaz ke baad [keepMs] tak khaamoshi (server VAD ko "chup" dikhane ke liye, 500ms se zyada), phir ek
  * `audioStreamEnd` aur upload band - jab tak asli awaaz phir na aaye. Android import nahi -> unit test.
  */
-class SilenceStreamGate(private val chunkMs: Int = 40, private val keepMs: Int = 1000) {
+/**
+ * दिसंबर 2026 (DKI-406DD9, लॉग 11:27 "code=1008 Session closed due to client inactivity"): लंबी चुप्पी में upload पूरा बंद
+ * रहता था = Google कुछ देर बाद connection काट देता था. अब रुके हुए upload में भी हर [keepAliveMs] पर एक खामोशी का
+ * छोटा टुकड़ा (40 ms) - connection ज़िंदा, data लगभग शून्य. 0 = बंद.
+ */
+class SilenceStreamGate(private val chunkMs: Int = 40, private val keepMs: Int = 1000, private val keepAliveMs: Int = 10_000) {
     enum class Action { SEND, SEND_THEN_END, SKIP }
     private var silentMs = 0
+    private var pausedMs = 0
     /** true = abhi upload ruka hai (khaamoshi) */
     var paused = false
         private set
 
     /** Asli awaaz ja rahi hai - stream khula */
-    fun onReal() { silentMs = 0; paused = false }
+    fun onReal() { silentMs = 0; pausedMs = 0; paused = false }
 
     /** Khaamoshi ka tukda: bhejo / bhejo + audioStreamEnd (phir band) / mat bhejo */
     fun onSilence(): Action {
-        if (paused) return Action.SKIP
+        if (paused) {
+            pausedMs += chunkMs
+            if (keepAliveMs > 0 && pausedMs >= keepAliveMs) { pausedMs = 0; return Action.SEND }     // ज़िंदा रखने वाला टुकड़ा
+            return Action.SKIP
+        }
         silentMs += chunkMs
-        if (silentMs >= keepMs) { paused = true; return Action.SEND_THEN_END }
+        if (silentMs >= keepMs) { paused = true; pausedMs = 0; return Action.SEND_THEN_END }
         return Action.SEND
     }
 
-    fun reset() { silentMs = 0; paused = false }
+    fun reset() { silentMs = 0; pausedMs = 0; paused = false }
 }
 
 /**
