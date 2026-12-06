@@ -92,7 +92,8 @@ object BackendApi {
         BackendWire.voiceGrant(postJson(c, "/voice/grant", JSONObject())).also { g -> lastLevel = g.level; g.quota?.let { lastQuota = it } }
 
     /** 20 नवंबर 2026: इमेज - सर्वर पर Cloudflare FLUX (सिर्फ़ मालिक) -> {image: base64, mime, left_approx}. सिर्फ़ [com.dk.assistant.FluxImage] बुलाता है */
-    fun image(c: Context, prompt: String): JSONObject = JSONObject(postJson(c, "/image", JSONObject().put("prompt", prompt)))
+    fun image(c: Context, prompt: String, width: Int = 1024, height: Int = 1024): JSONObject =
+        JSONObject(postJson(c, "/image", JSONObject().put("prompt", prompt).put("width", width).put("height", height)))
     fun imageStatus(c: Context): JSONObject = JSONObject(getJson(c, "/image/status"))
 
     /** 28 नवंबर 2026: सर्वर पर चलने लायक चैट मॉडल (कड़ी की id + मॉडल) - चिप की "DK AI ..." सूची */

@@ -56,20 +56,20 @@ export class Db {
   // ---------- इमेज की रोज़ की गिनती (UTC दिन) ----------
   getImageUsage(day) {
     return run(async () => {
-      const r = await this.d1.prepare("SELECT images, limit_hit FROM image_usage WHERE day = ?").bind(day).first();
-      return { images: r?.images ?? 0, limit_hit: r?.limit_hit ?? 0 };
+      const r = await this.d1.prepare("SELECT images, neurons, limit_hit FROM image_usage WHERE day = ?").bind(day).first();
+      return { images: r?.images ?? 0, neurons: r?.neurons ?? 0, limit_hit: r?.limit_hit ?? 0 };
     });
   }
 
   /** full = Cloudflare ने सीमा पूरी बताई; नहीं = एक इमेज और बनी */
-  addImage(day, full = false) {
+  addImage(day, neurons = 0, full = false) {
     return run(() =>
       this.d1
         .prepare(
-          "INSERT INTO image_usage (day, images, limit_hit) VALUES (?, ?, ?) " +
-            "ON CONFLICT(day) DO UPDATE SET images = images + excluded.images, limit_hit = MAX(limit_hit, excluded.limit_hit)",
+          "INSERT INTO image_usage (day, images, neurons, limit_hit) VALUES (?, ?, ?, ?) " +
+            "ON CONFLICT(day) DO UPDATE SET images = images + excluded.images, neurons = neurons + excluded.neurons, limit_hit = MAX(limit_hit, excluded.limit_hit)",
         )
-        .bind(day, full ? 0 : 1, full ? 1 : 0)
+        .bind(day, full ? 0 : 1, neurons, full ? 1 : 0)
         .run(),
     );
   }
@@ -296,6 +296,38 @@ export class Db {
 
   // ---------- सफ़ाई (रोज़ cron): 7 दिन से पुराना हिसाब ----------
   /** istCut / utcCut = "YYYY-MM-DD" (उससे पहले के दिन मिटें), msCut = उससे पुराने समय वाले */
+  // ---------- image_usage (न्यूरॉन बजट) ----------
+  getImageUsage(day) {
+    return run(async () => {
+      const r = await this.d1.prepare("SELECT images, neurons, limit_hit FROM image_usage WHERE day = ?").bind(day).first();
+      return r ?? { images: 0, neurons: 0, limit_hit: 0 };
+    });
+  }
+
+  addImageNeurons(day, neurons, imagesCount = 1) {
+    return run(() =>
+      this.d1
+        .prepare(
+          "INSERT INTO image_usage (day, images, neurons, limit_hit) VALUES (?, ?, ?, 0) " +
+            "ON CONFLICT(day) DO UPDATE SET images = images + excluded.images, neurons = COALESCE(neurons, 0) + excluded.neurons",
+        )
+        .bind(day, imagesCount, neurons)
+        .run(),
+    );
+  }
+
+  setImageLimitHit(day) {
+    return run(() =>
+      this.d1
+        .prepare(
+          "INSERT INTO image_usage (day, images, neurons, limit_hit) VALUES (?, 0, 0, 1) " +
+            "ON CONFLICT(day) DO UPDATE SET limit_hit = 1",
+        )
+        .bind(day)
+        .run(),
+    );
+  }
+
   cleanup(istCut, utcCut, msCut) {
     return run(async () => {
       const out = {};

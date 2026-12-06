@@ -67,15 +67,20 @@ export const LIVE_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai
 export const STT_MODEL = "@cf/openai/whisper-large-v3-turbo";
 
 /**
- * 20 नवंबर 2026 (मालिक): इमेज = सिर्फ़ Cloudflare Workers AI का FLUX-1 schnell (कोई दूसरी कंपनी / fallback नहीं), सिर्फ़ मालिक.
- * मुफ़्त: रोज़ 10,000 Neurons, 00:00 UTC (भारत सुबह 5:30) पर नया. Cloudflare का भाव: 512x512 के हर टुकड़े पर 4.8 + हर step पर 9.6.
- * 1024x1024 = 4 टुकड़े, 4 steps: 4 x 4.8 + 4 x 4 x 9.6 = 172.8 Neurons => लगभग 57 इमेज रोज़ (Whisper भी इसी में से खाता है - इसलिए "लगभग").
+ * 20 नवंबर 2026 (मालिक): इमेज = सिर्फ़ Cloudflare Workers AI (सिर्फ़ मालिक).
+ * मुफ़्त: रोज़ 10,000 Neurons, 00:00 UTC (भारत सुबह 5:30) पर नया.
+ * 1024x1024 साइज़ पर न्यूरॉन: schnell ≈ 58, klein ≈ 105, lightning ≈ 12. 512x512 पर 1/4 न्यूरॉन.
  */
+export const IMAGE_MODELS = [
+  { id: "@cf/black-forest-labs/flux-2-klein-4b", name: "klein", neurons: 105, steps: 4, quality: true },
+  { id: "@cf/black-forest-labs/flux-1-schnell", name: "schnell", neurons: 58, steps: 4, quality: false },
+  { id: "@cf/bytedance/stable-diffusion-xl-lightning", name: "lightning", neurons: 12, steps: 1, quality: false },
+];
 export const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 export const IMAGE_STEPS = 4;
+export const NEURONS_PER_IMAGE = 58;
 export const IMAGE_PROMPT_MAX = 2048;
 export const DAILY_NEURONS = 10_000;
-export const NEURONS_PER_IMAGE = 172.8;
 
 /**
  * /ai/chat का क्रम. हर कंपनी तभी आज़माई जाती है जब उसकी key Worker secret में हो.
@@ -260,3 +265,41 @@ export const ONEAI = {
   taskMap: { chat: "chat", voice: "chat", live: "chat", search: "chat", phone: "phone", coder: "coding", computer: "coding", heavy: "coding", research: "deep_research" },
   researchRule: "Answer only from the search results given in the conversation. If they do not contain the answer, say so. Do not use outside knowledge.",
 };
+
+/**
+ * Cloudflare Workers AI इमेज मॉडल कॉन्फ़िगरेशन
+ * रोज़ 10,000 मुफ़्त न्यूरॉन (UTC 00:00 reset).
+ * वर्जित महँगे मॉडल: phoenix-1.0, lucid-origin, flux-2-dev, flux-2-klein-9b.
+ */
+export const DAILY_NEURON_BUDGET = 10000;
+export const IMAGE_MODELS = {
+  SCHNELL: {
+    id: "@cf/black-forest-labs/flux-1-schnell",
+    neurons1024: 58,
+    neurons512: 15,
+    format: "json_base64",
+    name: "flux-1-schnell"
+  },
+  KLEIN_4B: {
+    id: "@cf/black-forest-labs/flux-2-klein-4b",
+    neurons1024: 105,
+    neurons512: 26,
+    format: "json_base64",
+    name: "flux-2-klein-4b"
+  },
+  SDXL_LIGHTNING: {
+    id: "@cf/bytedance/stable-diffusion-xl-lightning",
+    neurons1024: 80,
+    neurons512: 20,
+    format: "binary",
+    name: "sdxl-lightning"
+  },
+  SDXL_BASE: {
+    id: "@cf/stabilityai/stable-diffusion-xl-base-1.0",
+    neurons1024: 150,
+    neurons512: 38,
+    format: "binary",
+    name: "sdxl-base"
+  }
+};
+export const IMAGE_LIMIT_MSG_HI = "आज की मुफ़्त इमेज सीमा पूरी हो गई है, सुबह लगभग 5:30 बजे फिर चलेगा";

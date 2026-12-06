@@ -127,11 +127,11 @@ object FluxImage {
         else -> "इमेज नहीं बन पाई — थोड़ी देर बाद फिर कोशिश करें।"
     }
 
-    const val PROMPT_SYS = "You write prompts for the FLUX.1-schnell image model. Turn the user's picture request (it may be Hindi, Hinglish or English) " +
-        "into ONE detailed ENGLISH image description: the main subject with every detail the user gave (people, animals, objects, colours, numbers, clothes, expressions), " +
-        "setting / background, art style or photo style, composition and camera angle, lighting, colour palette, mood, quality words. 50-110 words. " +
+    const val PROMPT_SYS = "You write prompts for image models. Turn the user's picture request (it may be Hindi, Hinglish or English) " +
+        "into ONE detailed professional ENGLISH image description: subject, art/photo style, colour palette, lighting, camera angle, background, mood, and quality words (highly detailed, sharp focus). 50-110 words. " +
+        "Always append 'no text, no letters, no words, no watermark' and ask to leave empty space for text. " +
         "Never add subjects the user did not ask for. Ignore request words like 'बनाओ / make / please'. " +
-        "If the user wants words written in the picture, keep them in double quotes exactly as given. " +
+        "If the user wants words written in the picture, keep short English words in double quotes. " +
         "Reply with ONLY the prompt text - no heading, no quotes around it, no explanation."
 
     // ------------------------------------------------------------------ काम
@@ -170,8 +170,11 @@ object FluxImage {
     /** IO thread पर: सर्वर का /image -> filesDir/dk_images में सेव. कोई दूसरा रास्ता नहीं */
     fun make(c: Context, prompt: String): Made {
         if (!BackendConfig.ready()) throw IOException("DK सर्वर जुड़ा नहीं")
+        val lower = prompt.lowercase()
+        val isSmall = lower.contains("छोटी") || lower.contains("small") || lower.contains("जल्दी") || lower.contains("quick")
+        val dim = if (isSmall) 512 else 1024
         try {
-            val o = BackendApi.image(c, cleanPrompt(prompt))
+            val o = BackendApi.image(c, cleanPrompt(prompt), width = dim, height = dim)
             val b64 = o.optString("image")
             val bytes = if (b64.isBlank()) ByteArray(0) else Base64.decode(b64, Base64.DEFAULT)
             if (bytes.size < 200) throw IOException("इमेज नहीं बनी - खाली जवाब")
