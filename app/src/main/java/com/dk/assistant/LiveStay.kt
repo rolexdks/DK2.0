@@ -26,6 +26,22 @@ object LiveStay {
         return (base + (base * 0.2 * rnd.coerceIn(0.0, 1.0)).toLong()).coerceAtMost(MAX_BACKOFF_MS + 3_000L)
     }
 
+    /**
+     * दिसंबर 2026 (DKI-406DD9): server ने खुद बंद किया - 1011 "Internal error" (Google की खराबी), 1008 "client inactivity",
+     * 1001 (server जा रहा). फ़ोन का नेट ठीक है, इसलिए network वाला लंबा इंतज़ार और "नेटवर्क कमज़ोर" नहीं.
+     * 1007 (गलत संदेश/key) और 0/1006 (नेट टूटा) इसमें नहीं - उनका पुराना रास्ता.
+     */
+    fun serverClosed(code: Int): Boolean = code == 1011 || code == 1008 || code == 1001
+
+    /** server वाला कटाव: 250, 500, 1000 ms (1 सेकंड में फिर जुड़ो). 6 बार लगातार के बाद ही धीरे (चक्कर न बने) */
+    private val SERVER_STEPS = longArrayOf(250L, 500L, 1_000L)
+    const val SERVER_FAST_DROPS = 5
+    fun serverBackoffMs(drop: Int, rnd: Double = Math.random()): Long = when {
+        drop <= 0 -> 250L
+        drop <= SERVER_FAST_DROPS -> SERVER_STEPS[(drop - 1).coerceAtMost(SERVER_STEPS.size - 1)]
+        else -> backoffMs(drop - SERVER_FAST_DROPS, rnd)
+    }
+
     /** इतनी बार जल्दी टूटा = यूज़र को एक बार "नेटवर्क कमज़ोर है" (स्क्रीन पर) */
     const val WEAK_NET_TELL_AT = 3
 
