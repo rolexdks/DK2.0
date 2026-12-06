@@ -53,19 +53,19 @@ object WaVoiceNote {
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->
                 var tts: TextToSpeech? = null
-                fun end(ok: Boolean) { try { tts?.shutdown() } catch (_: Exception) {}; if (cont.isActive) cont.resume(ok) }
+                fun end(ok: Boolean) { try { tts?.shutdown() } catch (e: Exception) { Quiet.note(e) }; if (cont.isActive) cont.resume(ok) }
                 tts = TextToSpeech(c.applicationContext) { st ->
                     if (st != TextToSpeech.SUCCESS) { end(false); return@TextToSpeech }
                     val t = tts ?: return@TextToSpeech end(false)
                     t.language = java.util.Locale("hi", "IN")
                     t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(id: String?) {}
+                        override fun onStart(id: String?) = Unit
                         override fun onDone(id: String?) { end(true) }
                         @Deprecated("old api") override fun onError(id: String?) { end(false) }
                     })
                     if (t.synthesizeToFile(text, null, out, "dk_voice") != TextToSpeech.SUCCESS) end(false)
                 }
-                cont.invokeOnCancellation { try { tts?.shutdown() } catch (_: Exception) {} }
+                cont.invokeOnCancellation { try { tts?.shutdown() } catch (e: Exception) { Quiet.note(e) } }
             }
         }
     } ?: false

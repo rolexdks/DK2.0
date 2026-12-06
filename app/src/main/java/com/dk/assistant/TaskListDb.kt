@@ -19,7 +19,7 @@ object TaskListDb {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE lists(repo TEXT NOT NULL, k TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, closed INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY(repo, k))")
         }
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
     }
 
     @Volatile private var db: Db? = null

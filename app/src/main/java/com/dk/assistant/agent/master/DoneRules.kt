@@ -269,7 +269,7 @@ object DoneRules {
         if (t.action.isNotBlank()) try {
             val a = JSONObject(t.action)
             if (kindOf(a.optString("type")) in listOf(Kind.OPEN_APP, Kind.SEARCH, Kind.PLAY)) return a
-        } catch (_: Exception) { }
+        } catch (ignored: Exception) { }
         val app = t.app.ifBlank { t.pkg }
         return when {
             t.kind == Kind.SEARCH && t.query.isNotBlank() && appKey(app) == "youtube" -> JSONObject().put("type", "youtube_search").put("query", t.query)
