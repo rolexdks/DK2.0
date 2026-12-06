@@ -59,6 +59,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "phonelock" -> R.drawable.ic_s_lock
     "guard" -> R.drawable.ic_s_touch
     "applock" -> R.drawable.ic_s_applock
+    "ironlock" -> R.drawable.ic_s_ironlock   // 6 दिसंबर 2026: DK आयरन लॉक
     "face" -> R.drawable.ic_s_face
     "perms" -> R.drawable.ic_s_shield_ok
     "coder" -> R.drawable.ic_s_coder

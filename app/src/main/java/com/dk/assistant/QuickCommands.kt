@@ -28,6 +28,8 @@ object QuickCommands {
         t = t.replace(Regex("\\s+"), " ").trim()
         if (t.isEmpty()) return null
         // 15 नवंबर 2026: DK AI Plus - SOS / ड्राइविंग मोड (default बंद सुविधाएँ, बोलकर)
+        // 6 दिसंबर 2026 (मालिक): "आयरन लॉक ऑन करो, 20 मिनट टाइमर, 2 घंटे लॉक" - फ़ोन लॉक वाले "लॉक" से पहले
+        com.dk.assistant.ironlock.IronCommands.parse(t)?.let { return it }
         com.dk.assistant.plus.PlusCommands.parse(t)?.let { return it }
         // 25 नवंबर 2026: "DK ट्रांसलेटर चालू / बंद करो" (सीधा दुभाषिया - default बंद)
         com.dk.assistant.translate.TrCommands.parse(t)?.let { return it }

@@ -34,6 +34,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 6 दिसंबर 2026: DK आयरन लॉक - पूरी स्क्रीन की लॉक परत + हमेशा चलने वाली सेवा -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- v3.45: सच्चा दोस्त - ऐप खुलते समय ताज़ा लोकेशन (मौसम/इलाके की खबर). कहीं सेव नहीं होती -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -373,6 +374,43 @@
         <receiver
             android:name=".inspector.InspectorReceiver"
             android:exported="false" />
+
+        <!-- 6 दिसंबर 2026 (मालिक): DK आयरन लॉक - सेवा, लॉक स्क्रीन (Lock Task), ADB गाइड, restart पर फिर से, Device Owner -->
+        <service
+            android:name=".ironlock.IronService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <activity
+            android:name=".ironlock.IronLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
+            android:taskAffinity="com.dk.assistant.ironlock"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+        <activity
+            android:name=".ironlock.IronAdbActivity"
+            android:exported="false" />
+        <receiver
+            android:name=".ironlock.IronBoot"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".ironlock.IronAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/iron_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <!-- फ़ोन restart / ऐप update के बाद DK कंप्यूटर के तय काम फिर से लगाना -->
         <receiver

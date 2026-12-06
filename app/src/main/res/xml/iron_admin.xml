@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 6 दिसंबर 2026: DK आयरन लॉक का "मज़बूत लॉक" (Device Owner -> Lock Task Mode). कोई ख़ास नीति नहीं माँगी जाती. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

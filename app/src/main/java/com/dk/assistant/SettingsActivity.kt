@@ -136,6 +136,7 @@ class SettingsActivity : AppCompatActivity() {
             "phonelock" -> { title.text = "फ़ोन लॉक / अनलॉक"; secPhoneLock() }   // 22 नवंबर 2026 (मालिक): रिकॉर्ड करके सिखाने वाला हिस्सा हटा
             "guard" -> { title.text = "टच मोड"; secGuard(); secPrivacy(); secSos() }
             "applock" -> { title.text = "ऐप लॉक"; secAppLock() }
+            "ironlock" -> { title.text = "DK आयरन लॉक"; secIronLock() }   // 6 दिसंबर 2026 (मालिक): तय समय तक फ़ोन लॉक
             "face" -> { title.text = "चेहरा पहचान"; secFace() }
             "perms" -> { title.text = "परमिशन"; secPerms() }
             "update" -> { title.text = "अपडेट"; secUpdate(); secBetaCheck() }
@@ -214,6 +215,8 @@ class SettingsActivity : AppCompatActivity() {
         items.filter { it.first in ids }.sortedBy { ids.indexOf(it.first) }.forEach { (id, t, sub) -> menuRow(id, t, sub) }
         // 22 नवंबर 2026 (मालिक: "जो डीके लाइव है ना, उसी के अंदर इसको सेट करने का ऑप्शन"): लाइव वॉलपेपर
         if (cat == "cat_live") menuRow("livewall", "लाइव वॉलपेपर", "सूर्योदय-सूर्यास्त • असली सूरज, चाँद, तारे • होम + लॉक स्क्रीन")
+        // 6 दिसंबर 2026 (मालिक): DK आयरन लॉक - सुरक्षा के अंदर
+        if (cat == "cat_security") menuRow("ironlock", "DK आयरन लॉक", (if (com.dk.assistant.ironlock.IronLock.active(this)) "✓ चालू" else "✗ बंद") + " • टाइमर के बाद तय समय तक फ़ोन लॉक • सिर्फ़ कॉल • इमरजेंसी • सीक्रेट पिन")
     }
 
     /** मेनू की एक पंक्ति (icon + नाम + विवरण + ›) - दबाने पर वह section */
