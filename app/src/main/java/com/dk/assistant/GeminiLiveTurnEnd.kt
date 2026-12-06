@@ -172,10 +172,14 @@ internal fun GeminiLive.scheduleFast() {
         val b0 = if (ringing || (a.isNotBlank() && a == capFinal)) a else { delay(250); cur() }
         if (b0.isBlank() || a != b0 || turnDet.inSpeech || isPlaying() || stopped) return@launch
         // 6 दिसंबर 2026 (मालिक: "बोलना खत्म पर कटा वाक्य चला गया"): caption का आख़िरी पक्का text आने तक थोड़ा और ([SearchWords.FINAL_WAIT_MS])
+        // 6 दिसंबर 2026 (मालिक: "काम बोलता हूँ, 'ठीक है कर रहा हूँ' बोलता है पर होता नहीं - पहले तुरंत होता था"): जड़ - यह इंतज़ार
+        // हर बात पर था, और caption बंद / पक्का text न देने वाला हो तो capFinal कभी नहीं भरता = हर ऐप / बंद करो वाला काम
+        // फ़ोन के तेज़ रास्ते से हटकर Gemini पर. अब: सिर्फ़ चालू caption पर रुको, और Gemini को सिर्फ़ खोज वाला काम दो ([SearchWords.holdForFinal]).
+        val capLive = captionOn()
         var waited = 0L
-        while (!ringing && !SearchWords.settled(cur(), capFinal) && waited < SearchWords.FINAL_WAIT_MS && !turnDet.inSpeech && !stopped) { delay(SearchWords.FINAL_POLL_MS); waited += SearchWords.FINAL_POLL_MS }
+        while (capLive && !ringing && !SearchWords.settled(cur(), capFinal) && waited < SearchWords.FINAL_WAIT_MS && !turnDet.inSpeech && !stopped) { delay(SearchWords.FINAL_POLL_MS); waited += SearchWords.FINAL_POLL_MS }
         val b = if (ringing) b0 else cur().ifBlank { b0 }
-        val unsettled = !ringing && !SearchWords.settled(b, capFinal)
+        val unsettled = capLive && !ringing && !SearchWords.settled(b, capFinal)
         if (turnDet.inSpeech || isPlaying() || stopped) return@launch
         // v3.40: घंटी बज रही है -> "हाँ / उठाओ / स्पीकर पर / काट दो" फ़ोन तुरंत करे (Gemini के tool का इंतज़ार नहीं)
         if (svc.callRinging()) {
@@ -207,7 +211,7 @@ internal fun GeminiLive.scheduleFast() {
         }
         if (q == null) { log("रूटर: \"${b.take(30)}\" फ़ोन पर सीधा नहीं - Gemini संभालेगा (वर्गीकरण $classMs ms)"); return@launch }
         // पक्का text नहीं आया = सिर्फ़ छोटे, पलटने लायक काम (टॉर्च / आवाज़ ...) सीधे; खोज / ऐप वाला पूरा वाक्य Gemini समझे
-        if (unsettled && LiveFast.settleMs(q.action.optString("type")) > 0) { log("रूटर: caption का पक्का text नहीं आया (${waited} ms रुका) - \"${b.take(30)}\" Gemini संभालेगा"); return@launch }
+        if (unsettled && SearchWords.holdForFinal(q.action)) { log("रूटर: caption का पक्का text नहीं आया (${waited} ms रुका) - \"${b.take(30)}\" Gemini संभालेगा"); return@launch }
         if (PhoneLockVoice.isLockType(q.action.optString("type"))) { runLockNow(q, b, "रूटर"); return@launch }
         // नवंबर 2026 (DKI-87912D): आधी बात पर बड़ा काम नहीं - थोड़ा और रुककर देखो आप आगे तो नहीं बोल रहे
         val settle = LiveFast.settleMs(q.action.optString("type"))
@@ -336,6 +340,9 @@ internal fun GeminiLive.runLockNow(q: QuickCommands.Quick, heard: String, from: 
 internal fun GeminiLive.stallRetry(): Boolean {
     val now = System.currentTimeMillis()
     if (!ready || ws == null || muteTurn || !StallRetry.ok(now, stallRetryAt)) return false
+    // 6 दिसंबर 2026 (मालिक: "काम रनिंग दिखता है पर होता नहीं"): फ़ोन खुद काम कर रहा / अभी किया = Gemini "अटका" नहीं, नतीजे का इंतज़ार है.
+    // उसी बात को दोबारा भेजना = Gemini नई बारी मानकर पुराना tool रद्द करता / दो बार करता. तब कभी नहीं.
+    if (phoneBusy(now)) return false
     val t = caption?.text().orEmpty().trim().trimEnd('…').trim().ifBlank { synchronized(turnLock) { userText.toString().trim() } }
     if (!BargeGate.realWords(t)) return false
     val ok = try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", t)).toString()) == true } catch (_: Exception) { false }
@@ -353,11 +360,11 @@ internal fun GeminiLive.stallRetry(): Boolean {
 
 /** DK खुद (फ़ोन की आवाज़ में) "एक सेकंड, फिर देखता हूँ" - DK पहले से बोल रहा हो तो नहीं */
 internal fun GeminiLive.sayStallLine() {
-    if (isPlaying() || stopped) return
+    if (isPlaying() || stopped || phoneBusy(System.currentTimeMillis())) return
     svc.scope.launch {
         val female = try { GirlfriendPersona.female(Prefs.voiceGender(svc)) && !AssistantPersona.male(svc) && !JarvisMode.on(svc) } catch (_: Exception) { true }
         val line = StallRetry.line(female)
-        val pcm = try { com.dk.assistant.voice.HeyDk.clipPcm(svc, line) } catch (_: Exception) { null } ?: return@launch
+        val pcm = try { com.dk.assistant.voice.HeyDk.sameVoicePcm(svc, line, speakerId()) } catch (_: Exception) { null } ?: return@launch
         if (isPlaying() || stopped) return@launch
         log("जवाब अटका - पहले \"$line\" बोला")
         playOut(pcm)
@@ -384,3 +391,7 @@ internal fun GeminiLive.lastChance(why: String, sorryOk: Boolean, text: String? 
     if (DKState.mode != Mode.WORKING) setMode(Mode.THINKING)
     return true
 }
+
+/** 6 दिसंबर 2026: फ़ोन का अपना काम चल रहा है / अभी-अभी हुआ ([StallRetry.BUSY_MS]) - तब "अटका" वाला दोबारा-भेजना / बोलना नहीं */
+internal fun GeminiLive.phoneBusy(now: Long): Boolean =
+    StallRetry.busy(fastJob?.isActive == true, toolJobs.isNotEmpty(), DKState.mode == Mode.WORKING, lastFastOkAt, now)

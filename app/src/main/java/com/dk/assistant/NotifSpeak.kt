@@ -99,7 +99,11 @@ object NotifSpeak {
     private val said = HashMap<String, Long>()
 
     private fun b(c: Context, k: String, def: Boolean) = Prefs.bool(c, k, def)
-    fun on(c: Context) = b(c, NotifSpeakRules.PREF_ON, false)
+    /** 6 दिसंबर 2026 (मालिक: "Live कटा हो तो ऑफ़लाइन TTS नोटिफ़िकेशन पढ़े") = शुरू से चालू; Settings से बंद हो सकता है */
+    fun on(c: Context) = b(c, NotifSpeakRules.PREF_ON, true)
+
+    /** 6 दिसंबर 2026: DK लाइव सच में जुड़ा है (बोल सकता है) - सिर्फ़ "Live चालू" नहीं */
+    fun liveUp(): Boolean = try { DKAccessibilityService.instance?.gemLive?.canTalk() == true } catch (_: Exception) { false }
     fun msgOnly(c: Context) = b(c, NotifSpeakRules.PREF_MSG_ONLY, true)
     fun readText(c: Context) = b(c, NotifSpeakRules.PREF_READ_TEXT, true)
     fun respectSilent(c: Context) = b(c, NotifSpeakRules.PREF_RESPECT_SILENT, true)
@@ -120,7 +124,7 @@ object NotifSpeak {
         val call = try { svc.callBusy() } catch (_: Exception) { false }
         val hidden = try { PrivacyScreen.on(c) && PrivacyScreen.appOn(c, pkg) } catch (_: Exception) { false }
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val why = NotifSpeakRules.skipWhy(true, DKState.live, call, msgOnly(c), isMsg,
+        val why = NotifSpeakRules.skipWhy(true, liveUp(), call, msgOnly(c), isMsg,
             silentPhone(c), respectSilent(c), NotifSpeakRules.night(hour), nightQuiet(c), hidden)
         if (why != null) {
             if (why != "मैसेज वाला नहीं") {
@@ -144,7 +148,7 @@ object NotifSpeak {
                 val until = System.currentTimeMillis() + NotifSpeakRules.WAIT_QUIET_MS
                 while (busy(svc) && System.currentTimeMillis() < until) delay(500)
                 val items = synchronized(queue) { queue.toList().also { queue.clear() } }
-                if (items.isEmpty() || busy(svc) || DKState.live || svc.callBusy()) {
+                if (items.isEmpty() || busy(svc) || liveUp() || svc.callBusy()) {
                     if (items.isNotEmpty()) DKLog.d("🔔 बोलकर नहीं बताया (DK व्यस्त / Live / कॉल): ${items.size}")
                     return@launch
                 }

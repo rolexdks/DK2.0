@@ -158,12 +158,15 @@ class DKNotifListener : NotificationListenerService() {
                 seen.addLast(NotifPush.Seen(sbn.key, text.trim())); while (seen.size > 60) seen.removeFirst()
                 fresh
             }
-            if (push && isNew && DKState.live) DKAccessibilityService.instance?.gemLive?.pushNotif(app, title.trim(), text.trim())
-            // 22 नवंबर 2026 (मालिक): Live बंद हो तब भी नया notification बोलकर (सेटिंग → आवाज़; शुरू में बंद)
-            if (push && isNew && !DKState.live) {
-                val isMsg = n.category == Notification.CATEGORY_MESSAGE || msgs != null || r != null
-                NotifSpeak.onPosted(this, sbn.packageName, app, title.trim(), text.trim(), isMsg)
-            }
+            // 6 दिसंबर 2026 (मालिक: "Live जुड़ा हो तभी Live बोले, ऑफ़लाइन TTS नहीं; Live कटते ही ऑफ़लाइन TTS पढ़े - ऐप खुला हो या नहीं"):
+            // पहले "Live चालू" (DKState.live) देखा जाता था - Live चालू पर कटा / जुड़ रहा हो तो Live भी चुप और ऑफ़लाइन भी चुप.
+            // अब असली जुड़ाव ([NotifSpeak.liveUp]): जुड़ा = सिर्फ़ Live; नहीं जुड़ा = फ़ोन की आवाज़.
+            val liveUp = NotifSpeak.liveUp()
+            if (push && isNew && DKState.live && liveUp) DKAccessibilityService.instance?.gemLive?.pushNotif(app, title.trim(), text.trim())
+            val isMsg = n.category == Notification.CATEGORY_MESSAGE || msgs != null || r != null
+            // 22 नवंबर 2026 (मालिक): Live बंद हो तब भी नया notification बोलकर (सेटिंग → आवाज़)
+            if (push && isNew && !DKState.live) NotifSpeak.onPosted(this, sbn.packageName, app, title.trim(), text.trim(), isMsg)
+            else if (push && isNew && !liveUp) NotifSpeak.onPosted(this, sbn.packageName, app, title.trim(), text.trim(), isMsg)
         } catch (e: Exception) { Quiet.note(e) }
     }
 }

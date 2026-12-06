@@ -57,7 +57,7 @@ object SocialAgent {
 
     /** tool: social_media_task / whatsapp_task. return = मॉडल के लिए JSON */
     /** ownConfirm = true: भेजने से पहले पूछना बुलाने वाला (टेम्पलेट कमांड) खुद करता है, फिर [confirmByDk]. false = पहले जैसा */
-    suspend fun start(svc: DKAccessibilityService, args: JSONObject, force: Platform? = null, ownConfirm: Boolean = false): String {
+    suspend fun start(svc: DKAccessibilityService, args: JSONObject, force: Platform? = null, ownConfirm: Boolean = false, ownerAsked: Boolean = false): String {
         if (busy()) return err("busy", "Another social task (${lastReport?.taskId}) is running. Use social_media_task_control status/cancel first.")
         val req = when (val p = SocialRequestParser.parse(args, force)) {
             is SocialRequestParser.Parsed.Err -> return err("bad_request", p.why)
@@ -137,10 +137,11 @@ object SocialAgent {
         sending = if (req.platform == Platform.WHATSAPP && req.action == SocialAction.SEND_MESSAGE && phone != null) Triple(who, phone, req.message) else null
         // 18 नवंबर 2026 (मालिक: "मैंने खुद बोला है तो तुरंत भेज दे"): सेटिंग चालू, या मालिक ने अपनी हाल की बात में खुद भेजने को कहा,
         // या अभी-अभी आवाज़ में "हाँ" दी (ConfirmGate) = दोबारा "भेज दूँ?" नहीं. अनजान (मालिक ने कहा ही नहीं) = पहले जैसा पूछो.
-        val ownerAsked = !com.dk.assistant.agent.core.LiveWaGate.ownerNeedsAsk(DKState.ownerSaid(), com.dk.assistant.plus.ConfirmGate.untrustedNow()) ||
+        // 6 दिसंबर 2026: [ownerAsked] = बुलाने वाले को पक्का पता है कि मालिक ने खुद कहा (वॉइस मैसेज) - WhatsApp की "भेजें" भी बिना पूछे
+        val saidSend = ownerAsked || !com.dk.assistant.agent.core.LiveWaGate.ownerNeedsAsk(DKState.ownerSaid(), com.dk.assistant.plus.ConfirmGate.untrustedNow()) ||
             com.dk.assistant.plus.ConfirmGate.justPassed("WhatsApp send")
         autoSend = !ownConfirm && req.platform == Platform.WHATSAPP && (req.action == SocialAction.SEND_MESSAGE || req.action == SocialAction.SEND_FILE) &&
-            (Prefs.waAutoSend(svc) || ownerAsked)
+            (Prefs.waAutoSend(svc) || saidSend)
         val id = "social-" + (++seq) + "-" + (System.currentTimeMillis() % 100000)
         val ready = if (smartOn && req.smart && media != null) smart(svc, req, media, fromGallery) else req
         // 25 नवंबर 2026: कई फोटो/वीडियो - Instagram/Facebook पोस्ट = एक ही पोस्ट में (carousel); स्टोरी/स्टेटस/रील = एक-एक करके, एक "हाँ" से सब

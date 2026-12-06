@@ -50,9 +50,53 @@ object ExprTags {
     }
 
     /** दूसरी आवाज़ें (फ़ोन की, Live की) और चैट में दिखना: टैग पूरी तरह हटाओ */
-    fun strip(raw: String): String {
+    fun strip(raw0: String): String {
+        val raw = dropSpoken(raw0)
         if (!raw.contains('[') && !raw.contains('<')) return raw
         return raw.replace(VOCAL, " ").replace(Regex(" {2,}"), " ").trim()
+    }
+
+    /**
+     * 6 दिसंबर 2026 (मालिक: "बीच में शॉर्ट पॉज़, लॉन्ग पॉज़, ब्रीथ, फ्रेंडली - ये सब बोल रहा है").
+     * जड़: Live हमेशा आवाज़ (AUDIO) वाला है, पर Gemini TTS चुनी हो तो उसे "[short pause] [breath]" लिखने के नियम जाते थे -
+     * आवाज़ वाला मॉडल टैग लिख नहीं सकता, वह उनके नाम बोल देता था ("शॉर्ट पॉज़"), और वही लिखा-हुआ Gemini TTS फिर पढ़ता.
+     * असली सुधार [forLiveAudio] (Live को टैग की जगह "असली ठहराव लो, नाम मत बोलो"); यह बचाव की जाली: बोले/लिखे टैग-नाम और
+     * ब्रैकेट वाले मंच-निर्देश ([friendly], (softly), <warm>) हटाओ. [1], <3 और भाव-टैग [खुश] वैसे ही (उनके अपने काम हैं).
+     */
+    fun dropSpoken(raw: String): String {
+        if (raw.isBlank()) return raw
+        val t = raw.replace(SPOKEN, " ").replace(SPOKEN_EN, " ").replace(STAGE, " ")
+        if (t == raw) return raw
+        return t.replace(Regex("\\s+([,.।!?])"), "$1").replace(Regex("^[\\s,.।]+"), "").replace(Regex("\\s{2,}"), " ").trim()
+    }
+
+    private const val NUKTA_J = "(?:ज़|ज\u093C|ज)"
+    /** हिंदी में बोले गए टैग-नाम (ब्रैकेट में हों या नहीं) - ये कभी असली टैग नहीं */
+    private val SPOKEN = Regex(
+        "[\\[<(]?\\s*(?:शॉर्ट\\s*पॉ$NUKTA_J|शार्ट\\s*पॉ$NUKTA_J|लॉन्ग\\s*पॉ$NUKTA_J|लोंग\\s*पॉ$NUKTA_J|लॉंग\\s*पॉ$NUKTA_J|ब्रीथ|ब्रेथ|चकल)\\s*[\\]>)]?\\s*[,.।]?")
+    /** अंग्रेज़ी टैग-नाम बिना ब्रैकेट (\"ok short pause then\") - [short pause] / <short pause> असली टैग हैं, वे यहाँ नहीं हटते */
+    private val SPOKEN_EN = Regex("(?<![\\[<\\p{L}])\\s*\\b(?:short|long)\\s+pause\\b(?!\\s*[\\]>])\\s*[,.]?", RegexOption.IGNORE_CASE)
+    /** ब्रैकेट में मंच-निर्देश (आवाज़ के टैग [breath] / [short pause] नहीं - वे [VOCAL] के) */
+    private val STAGE = Regex(
+        "\\s*[\\[(<]\\s*(?:friendly|warm(?:ly)?|soft(?:ly)?|gently|gentle|cheerful(?:ly)?|happy|happily|sad(?:ly)?|calm(?:ly)?|excited(?:ly)?|" +
+            "whisper(?:s|ing)?|smil(?:e|es|ing)|giggl(?:e|es|ing)|inhales?|exhales?|" +
+            "फ्रेंडली|मुस्कुराते हुए|धीरे से|प्यार से)\\s*[\\])>]\\s*",
+        RegexOption.IGNORE_CASE)
+
+    /**
+     * 6 दिसंबर 2026: Live का कनेक्शन हमेशा आवाज़ (AUDIO) वाला - वह टैग लिख नहीं सकता, नाम बोल देता है.
+     * इसलिए Live के निर्देश में Gemini TTS / Supertonic वाले टैग-नियम की जगह [DK_LIVE] (असली ठहराव / साँस, नाम कभी नहीं).
+     */
+    fun forLiveAudio(prompt: String): String {
+        var p = prompt
+        if (p.contains(DK_GEMINI)) p = p.replace(DK_GEMINI, DK_LIVE)
+        if (p.contains(DK_ST3)) p = p.replace(DK_ST3, DK_ST3_LIVE)
+        return p
+    }
+
+    /** [DK_ST3] का Live वाला रूप: हँसी / साँस के टैग नहीं (Live बोल देता), बाक़ी वही */
+    private val DK_ST3_LIVE: String by lazy {
+        DK_ST3.replace(Regex("हँसी और साँस:[^\\n]*\\n"), "") + DK_LIVE
     }
 
     /**
