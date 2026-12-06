@@ -125,6 +125,11 @@ object SocialPlanner {
                     SocialAction.SEND_FILE -> {
                         val m = media!!
                         val label = m.name.ifBlank { "फ़ाइल" }
+                        // 6 दिसंबर 2026: DK का वॉइस मैसेज (ऑडियो) = WhatsApp का "भेजें?" डिब्बा, "Processing" खत्म होने तक रुककर
+                        if (m.mime.startsWith("audio/")) return SocialTask(id, r.platform, r.action, r.mode,
+                            OpenSpec.ShareMedia(r.platform.pkg, m.mime, m.uri, emptyList(), "", jid = "$phoneDigits@s.whatsapp.net"),
+                            listOf(PlanStep.Final(S.WA_AUDIO_SEND, emptyList(), S.WA_AUDIO_SEND, alt = S.WA_SEND_LOOSE, see = S.WA_AUDIO_SEE, waits = 16, goneIsProof = true)),
+                            "$contactName को WhatsApp पर यह वॉइस मैसेज भेज दूँ?")
                         SocialTask(id, r.platform, r.action, r.mode,
                             OpenSpec.ShareMedia(r.platform.pkg, m.mime, m.uri, emptyList(), r.message, jid = "$phoneDigits@s.whatsapp.net"),
                             listOf(PlanStep.Final(S.WA_SEND, listOfNotNull(m.name.substringBeforeLast('.').take(24).takeIf { it.length >= 3 }), S.WA_SEND,

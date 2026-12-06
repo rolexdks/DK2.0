@@ -233,6 +233,19 @@ object AppLauncher {
         return launchMatch(ctx, match.first, match.second)
     }
 
+    /** 6 दिसंबर 2026: नाम -> फ़ोन में लगे ऐप का package (खोलता नहीं - "YouTube बंद करो" के लिए). null = नहीं मिला */
+    fun findPkg(ctx: Context, name: String): Pair<String, String>? {
+        val query = cleanName(name).ifBlank { name.trim().lowercase() }
+        if (query.contains('.') && !query.contains(' ')) return installedLabel(ctx.packageManager, query)?.let { it to query }
+        val apps = appList(ctx)
+        val candidates = mutableListOf(query)
+        aliases.forEach { (_, words) -> if (words.any { query.contains(it) }) candidates.addAll(words) }
+        candidates.firstNotNullOfOrNull { c -> apps.firstOrNull { it.first.lowercase() == c } }?.let { return it }
+        groupOf(query)?.let { g -> packages[g]?.firstNotNullOfOrNull { p -> installedLabel(ctx.packageManager, p)?.let { it to p } } }?.let { return it }
+        NameMatch.best(query, apps, { it.first }, min = 60).takeIf { it.size == 1 }?.let { return it[0] }
+        return candidates.firstNotNullOfOrNull { c -> apps.firstOrNull { it.first.lowercase().contains(c) || (it.first.length > 2 && c.contains(it.first.lowercase())) } }
+    }
+
     fun youtubeSearch(ctx: Context, q0: String): String {
         val q = SearchFocus.core(q0)      // 14 नवंबर 2026: बोली की भरती ("जो नया वाला … आया है उसे") खोज में नहीं
         return try {

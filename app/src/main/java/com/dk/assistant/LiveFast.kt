@@ -97,6 +97,8 @@ object LiveFast {
         "call_contact" -> "call ${a.optString("name")}"
         "wa_call" -> (if (a.optBoolean("video")) "WhatsApp video call " else "WhatsApp call ") + a.optString("name")
         "call_log" -> "opened recent calls"
+        "close_app" -> "closed " + a.optString("name").ifBlank { "the current app" }
+        "close_all_apps" -> "cleared all background (recent) apps"
         "gallery_latest" -> "opened the latest photo"
         "delete_media" -> MediaPick.fromJson(a).en()
         "steps" -> a.optJSONArray("steps")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let { o -> describe(o) } }.joinToString(", then ") } ?: "steps"

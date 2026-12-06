@@ -37,6 +37,8 @@ object QuickCommands {
         val words = t.split(' ').size
         val onW = has("जला", "चालू", "ऑन", " on", "on ", "खोल", "स्टार्ट", "start", "जगा")
         val offW = has("बंद", "ऑफ", " off", "off ", "बुझा", "हटा")
+        // 6 दिसंबर 2026 (मालिक): "बैकग्राउंड हटा दो" = सारे ऐप हटाओ (पहले "बैक" शब्द पर Back बटन दबता था)
+        if (AppClose.clearAll(t)) return Quick(a("close_all_apps"), "सारे ऐप बंद कर दिए")
 
         // ---- "apna chehra dikhao" -> dots se chehra banta hai
         if (has("चेहरा", "चेहरे", "फेस", "फ़ेस", "face", "शक्ल", "सूरत", "chehra") &&
@@ -116,7 +118,7 @@ object QuickCommands {
 
         // ---- navigation
         if (has("होम स्क्रीन", "होम पर", "होम जा", "home") || t == "होम") return Quick(a("home"), "")
-        if (has("वापस", "बैक", "back", "पीछे जा", "पीछे चल")) return Quick(a("back"), "")
+        if (has("वापस", "बैक", "back", "पीछे जा", "पीछे चल") && !AppClose.isBackground(t)) return Quick(a("back"), "")
         if (has("रीसेंट", "recent")) return Quick(a("recents"), "")
         if (has("नोटिफिकेशन", "notification")) return Quick(a("notifications"), "")
         if (has("क्विक सेटिंग", "quick setting")) return Quick(a("quick_settings"), "")
@@ -128,7 +130,8 @@ object QuickCommands {
         // (MULTI सिर्फ़ \"डिलीट\" रोकता है) - मिटाने वाली बात यहाँ नहीं, MediaPick के पास जाती है
         if (has("स्क्रीनशॉट", "screenshot") && !has(*DEL_WORDS)) return Quick(a("screenshot_save"), "स्क्रीनशॉट ले लिया")
         if (has("सारे ऐप", "सब ऐप", "सभी ऐप", "clear all", "close all", "सारे app", "सब app")) return Quick(a("close_all_apps"), "सारे ऐप बंद कर दिए")
-        if ((has("ऐप", "app", "एप") && offW) || t == "बंद करो इसे" || t == "इसे बंद करो") return Quick(a("close_app"), "ऐप बंद कर दिया")
+        if ((has("ऐप", "app", "एप") && offW) || t == "बंद करो इसे" || t == "इसे बंद करो")
+            return AppClose.name(t)?.let { Quick(a("close_app", "name" to it), "") } ?: Quick(a("close_app"), "ऐप बंद कर दिया")
 
         // ---- volume / media
         if (has("आवाज़", "आवाज", "वॉल्यूम", "volume", "साउंड", "sound")) {
@@ -157,6 +160,8 @@ object QuickCommands {
         if (has("हॉटस्पॉट", "hotspot")) return Quick(a("open_settings", "page" to "hotspot"), "")
         if (has("इंटरनेट", "मोबाइल डेटा", "data")) return Quick(a("panel", "name" to "internet"), "")
 
+        // 6 दिसंबर 2026 (मालिक): "YouTube बंद करो / क्लोज कर दो" = वही ऐप बंद (पहले सीधा काम नहीं था -> धीमा AI एजेंट)
+        AppClose.name(t)?.let { return Quick(a("close_app", "name" to it), "") }
         // ---- app kholna:  "<app> खोलो" / "open <app>"
         val m = Regex("^(?:open\\s+|ओपन\\s+)?(.+?)(?:\\s+(?:ऐप|app|एप))?\\s*(खोलो|खोल दो|खोलिए|खोल|ओपन करो|ओपन कर दो|open करो|open|ओपन|चालू करो|स्टार्ट करो|लगाओ)$").find(t)
             ?: Regex("^(?:open|ओपन)\\s+(.+)$").find(t)

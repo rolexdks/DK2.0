@@ -38,16 +38,39 @@ object WaVoiceNote {
         d.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
         val stamp = System.currentTimeMillis()
         val wav = File(d, "dk_voice_$stamp.wav")
-        val ok = withContext(Dispatchers.IO) {
-            try {
-                val w = GeminiTts.synthesizeAny(DkaiCastTts.keys(c), script, Prefs.geminiVoice(c), "Say it warmly and clearly, like a polite personal assistant:")
-                val (pcm, rate) = DkaiKit.wavPcm(w)
-                DkaiCastTts.writeWav(wav, pcm, rate); true
-            } catch (e: Exception) { DKLog.d("वॉइस मैसेज: Gemini आवाज़ नहीं बनी (${e.message?.take(60)}) - फ़ोन की आवाज़"); false }
-        } || phoneTts(c, script, wav)
+        // 6 दिसंबर 2026 (मालिक: "वॉइस मैसेज फ़ोन की ऑफलाइन आवाज़ में गया - Gemini TTS की आवाज़ जानी चाहिए"): जड़ - Gemini का
+        // एक ही प्रयास (22 s की सीमा, सिर्फ़ Live वाली keys) न चले तो चुपचाप फ़ोन की TTS. अब: आवाज़ वाली key + Live keys, छोटा फिर
+        // लंबी सीमा वाला रास्ता, 2 बार; फ़ोन की आवाज़ कभी नहीं ([VoicePolicy.PHONE_TTS_ALLOWED] = false) - न बने तो सच बताओ.
+        val ok = withContext(Dispatchers.IO) { geminiWav(c, script, wav) } ||
+            (VoicePolicy.PHONE_TTS_ALLOWED && phoneTts(c, script, wav))
         if (!ok || !wav.isFile || wav.length() < 1000) return null
         return withContext(Dispatchers.IO) { DkaiCastTts.shareable(wav, d) }
     }
+
+    /** Gemini TTS (DK की चुनी आवाज़) -> [out]. सब keys, 2 तरीके, 2 बार */
+    internal fun geminiKeys(c: Context): List<String> = (listOf(Prefs.ttsGeminiKey(c)) + DkaiCastTts.keys(c)).filter { it.isNotBlank() }.distinct()
+
+    private suspend fun geminiWav(c: Context, script: String, out: File): Boolean {
+        val keys = geminiKeys(c)
+        if (keys.isEmpty()) { DKLog.d("वॉइस मैसेज: Gemini की key नहीं"); return false }
+        val voice = Prefs.geminiVoice(c)
+        for (round in 0 until 2) {
+            val w = try { GeminiTts.synthesizeAny(keys, script, voice, STYLE) } catch (e: Exception) {
+                DKLog.d("वॉइस मैसेज: Gemini आवाज़ (तेज़ रास्ता) नहीं बनी: ${e.message?.take(80)}")
+                try { GeminiTts.synthesizeDialog(keys, listOf("DK" to script), mapOf("DK" to voice), "warm, clear, polite personal assistant") } catch (e2: Exception) {
+                    DKLog.d("वॉइस मैसेज: Gemini आवाज़ (लंबा रास्ता) नहीं बनी: ${e2.message?.take(80)}"); null
+                }
+            }
+            if (w != null) {
+                val ok = try { val (pcm, rate) = DkaiKit.wavPcm(w); DkaiCastTts.writeWav(out, pcm, rate); true } catch (e: Exception) { Quiet.note(e); false }
+                if (ok && out.length() >= 1000) { DKLog.d("वॉइस मैसेज: Gemini आवाज़ ($voice) बनी"); return true }
+            }
+            if (round == 0) kotlinx.coroutines.delay(1500)
+        }
+        return false
+    }
+
+    private const val STYLE = "Say it warmly and clearly, like a polite personal assistant:"
 
     private suspend fun phoneTts(c: Context, text: String, out: File): Boolean = withTimeoutOrNull(25_000) {
         withContext(Dispatchers.Main) {

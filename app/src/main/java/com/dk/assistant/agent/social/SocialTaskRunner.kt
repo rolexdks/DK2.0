@@ -253,7 +253,7 @@ class SocialTaskRunner(
 
     /** आख़िरी, वापस न होने वाला टैप */
     private suspend fun final(step: PlanStep.Final): TaskReport {
-        val at0 = where(step, 3)
+        val at0 = where(step, step.waits)
         if (at0 == null) {
             driver.capture()?.let { o -> BlockerDetector.detect(o)?.let { b -> return fail("${b.hi} - काम रोक दिया") } }
             return fail("\"${step.name}\" बटन नहीं मिला - कुछ पोस्ट/भेजा नहीं गया")
@@ -307,7 +307,7 @@ class SocialTaskRunner(
         return when (r) {
             is ActionResult.Success -> {
                 sm.go(ExecPhase.VERIFYING)
-                val sure = step.requireBoth || (words.isNotEmpty() && r.obs?.hasText(*words.toTypedArray()) == true)
+                val sure = step.requireBoth || (step.goneIsProof && at !is Where.Seen && words.isEmpty()) || (words.isNotEmpty() && r.obs?.hasText(*words.toTypedArray()) == true)
                 sm.go(ExecPhase.COMPLETED)
                 if (sure) report(TaskStatus.COMPLETED, withWarnings(doneMessage()))
                 else report(TaskStatus.SUBMITTED_UNVERIFIED, "\"${step.name}\" दबा दिया, पर पक्का नहीं दिखा कि हो गया - ${task.platform.label} में एक बार देख लीजिए")
