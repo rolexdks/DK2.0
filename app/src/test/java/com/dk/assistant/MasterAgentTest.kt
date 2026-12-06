@@ -67,6 +67,14 @@ class MasterAgentTest {
         assertTrue(t.contains("रुको"))
     }
 
+    @Test fun planText_staysInternal_noScreenPopup() {
+        val d = src("agent/master/DkMaster.kt")
+        assertTrue(d.contains("ActionLog.add(c, \"प्लान\", MasterRules.planText(p))"))
+        assertFalse(d.contains("Toast"))
+        assertFalse(d.contains("UiLang.toast"))
+        assertFalse(d.contains("private fun show"))
+    }
+
     @Test fun sharesSecret_onlyWhenSending() {
         assertTrue(MasterRules.sharesSecret("मेरा OTP राहुल को भेज दो"))
         assertTrue(MasterRules.sharesSecret("send my password to him"))
