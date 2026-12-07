@@ -12,15 +12,18 @@ import android.database.sqlite.SQLiteOpenHelper
  */
 object ReminderDb {
     private const val DB_NAME = "dk_reminders.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2   // 2 = ask (DK बंद था तब बजा, बाद में पूछना)
     private const val T = "reminders"
 
     private class Db(c: Context) : SQLiteOpenHelper(c, DB_NAME, null, DB_VERSION) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE $T(id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, at INTEGER NOT NULL, rep TEXT NOT NULL, " +
-                "kind TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, fired INTEGER NOT NULL DEFAULT 0, greeted INTEGER NOT NULL DEFAULT 0)")
+                "kind TEXT NOT NULL, created INTEGER NOT NULL, done INTEGER NOT NULL DEFAULT 0, fired INTEGER NOT NULL DEFAULT 0, greeted INTEGER NOT NULL DEFAULT 0, ask INTEGER NOT NULL DEFAULT 0)")
         }
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            // पुराने रिमाइंडर बचे रहें - सिर्फ़ नया कॉलम जुड़े
+            if (oldVersion < 2) db.execSQL("ALTER TABLE $T ADD COLUMN ask INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     @Volatile private var db: Db? = null
@@ -31,7 +34,7 @@ object ReminderDb {
 
     private fun values(r: ReminderRules.Rem) = ContentValues().apply {
         put("text", r.text); put("at", r.at); put("rep", r.rep.code); put("kind", r.kind.code); put("created", r.created)
-        put("done", if (r.done) 1 else 0); put("fired", r.fired); put("greeted", r.greeted)
+        put("done", if (r.done) 1 else 0); put("fired", r.fired); put("greeted", r.greeted); put("ask", if (r.ask) 1 else 0)
     }
 
     /** नया = नई id के साथ लौटाता है (गलती = id 0) */
@@ -70,6 +73,6 @@ object ReminderDb {
         at = c.getLong(c.getColumnIndexOrThrow("at")), rep = ReminderRules.Rep.of(c.getString(c.getColumnIndexOrThrow("rep"))),
         kind = ReminderRules.Kind.of(c.getString(c.getColumnIndexOrThrow("kind"))), created = c.getLong(c.getColumnIndexOrThrow("created")),
         done = c.getInt(c.getColumnIndexOrThrow("done")) == 1, fired = c.getLong(c.getColumnIndexOrThrow("fired")),
-        greeted = c.getInt(c.getColumnIndexOrThrow("greeted")),
+        greeted = c.getInt(c.getColumnIndexOrThrow("greeted")), ask = c.getInt(c.getColumnIndexOrThrow("ask")) == 1,
     )
 }

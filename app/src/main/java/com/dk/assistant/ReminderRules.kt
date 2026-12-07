@@ -47,6 +47,8 @@ object ReminderRules {
     data class Rem(
         val id: Long, val text: String, val at: Long, val rep: Rep, val kind: Kind, val created: Long,
         val done: Boolean = false, val fired: Long = 0L, val greeted: Int = 0,
+        /** बजते समय DK बंद था = DK चालू होते ही एक बार पूछना है "काम हुआ?" */
+        val ask: Boolean = false,
     )
 
     /** तारीख़ दी, समय नहीं = सुबह इतने बजे */

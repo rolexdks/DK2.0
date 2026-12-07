@@ -16,7 +16,7 @@ import org.json.JSONObject
 /**
  * 7 दिसंबर 2026 (मालिक: "जो बोलूँ, उस टाइम पर याद दिला देना - DK ऑन रहे या न रहे"; "बर्थडे पर विश करना").
  * फ़ोन का अपना रिमाइंडर: [ReminderDb] में सेव + AlarmManager (ऐप का process बंद हो तब भी Android जगाता है) ->
- * [ReminderAlarm]: notification + DK की आवाज़ (Gemini की, न चले तो DK की ऑफ़लाइन आवाज़) - AI / इंटरनेट ज़रूरी नहीं.
+ * [ReminderAlarm]: notification + आवाज़ (DK ऑन = DK ही बोले; DK बंद = ऑफ़लाइन आवाज़, फिर DK ऑन होते ही "काम हुआ?").
  * फ़ोन restart / ऐप update = [ComputerBoot] से फिर लगते हैं; फ़ोन बंद में निकल गया = चालू होते ही देर से बताता है.
  * जन्मदिन के दिन DK खोलते ही भी एक बार बधाई ([greetOnOpen]).
  */
@@ -98,18 +98,30 @@ object Reminders {
         return n
     }
 
-    /** समय हो गया (ReminderAlarm): अगली बार लगाओ / पूरा, फिर notification + आवाज़. लौटाता है बोली गई लाइन */
-    fun fire(c: Context, id: Long, late: Boolean, now: Long = System.currentTimeMillis(), speak: Boolean = true): String? {
+    /** DK सेवा चालू है? (मालिक की नज़र में "DK ऑन") */
+    fun dkOn(): Boolean = DKAccessibilityService.instance != null
+
+    /** DK लाइव अभी बात कर सकता है? */
+    private fun liveTalking(): Boolean = try {
+        DKState.live && DKAccessibilityService.instance?.gemLive?.canTalk() == true
+    } catch (e: Exception) { Quiet.note(e); false }
+
+    /**
+     * समय हो गया (ReminderAlarm): अगली बार लगाओ / पूरा, फिर notification + आवाज़. लौटाता है बोली गई लाइन.
+     * 7 दिसंबर 2026 (शाम, मालिक): DK ऑन = DK ही बोले (Live / DK की आवाज़); DK बंद = ऑफ़लाइन आवाज़ + DK ऑन होते ही एक बार पूछो.
+     */
+    fun fire(c: Context, id: Long, late: Boolean, now: Long = System.currentTimeMillis(), speak: Boolean = true, dkOn: Boolean = dkOn()): String? {
         val r = ReminderDb.get(c, id) ?: return null
         if (r.done) return null
         val line = ReminderRules.sayText(r, Prefs.userName(c), late)
         val greetedToday = r.kind == ReminderRules.Kind.BIRTHDAY && r.greeted == ReminderRules.dayKey(now)
         val nextAt = ReminderRules.afterFire(r, now)
-        ReminderDb.put(c, if (nextAt != null) r.copy(at = nextAt, fired = now) else r.copy(done = true, fired = now))
+        val ask = ReminderRules.askLater(r, dkOn)
+        ReminderDb.put(c, (if (nextAt != null) r.copy(at = nextAt) else r.copy(done = true)).copy(fired = now, ask = ask))
         nextAt?.let { arm(c, id, it, false) }
         notify(c, id, if (r.kind == ReminderRules.Kind.BIRTHDAY) "DK: जन्मदिन मुबारक" else "DK रिमाइंडर", line)
-        DKLog.d("रिमाइंडर बजा: #$id" + if (late) " (देर से)" else "")
-        if (speak && !greetedToday) say(c, line)
+        DKLog.d("रिमाइंडर बजा: #$id" + (if (late) " (देर से)" else "") + if (ask) " - DK बंद था, बाद में पूछेगा" else "")
+        if (speak && !greetedToday) say(c, line, ReminderRules.voice(dkOn, dkOn && liveTalking()))
         return line
     }
 
@@ -118,22 +130,55 @@ object Reminders {
         val r = ReminderDb.all(c).firstOrNull { ReminderRules.greetToday(it, now) } ?: return null
         ReminderDb.put(c, r.copy(greeted = ReminderRules.dayKey(now)))
         val line = ReminderRules.sayText(r.copy(text = ""), Prefs.userName(c), false)
-        if (speak) say(c, line)
+        if (speak) say(c, line, ReminderRules.voice(dkOn(), liveTalking()))
         return line
     }
 
-    /** DK लाइव चल रहा = Live खुद बोले; DK सेवा चालू = उसकी आवाज़; कुछ नहीं = थोड़ी देर के लिए नई आवाज़ */
-    private fun say(c: Context, line: String) {
+    /**
+     * DK ऑन हुआ (सेवा जुड़ी / ऐप खुला): जो रिमाइंडर DK बंद में बजे थे (24 घंटे के अंदर) - एक बार पूछो "काम हुआ?".
+     * DK अभी भी बंद = रुको (पूछना बाक़ी रहे). लौटाता है पूछी गई बात.
+     */
+    fun askPending(c: Context, now: Long = System.currentTimeMillis(), speak: Boolean = true, dkOn: Boolean = dkOn()): String? {
+        if (!dkOn) return null
+        val all = ReminderDb.all(c)
+        all.filter { it.ask && !ReminderRules.needsAsk(it, now) }.forEach { ReminderDb.put(c, it.copy(ask = false)) }   // बहुत पुराना = छोड़ो
+        val due = all.filter { ReminderRules.needsAsk(it, now) }.sortedBy { it.fired }.takeLast(3)
+        if (due.isEmpty()) return null
+        due.forEach { ReminderDb.put(c, it.copy(ask = false)) }
+        val q = ReminderRules.askText(due, Prefs.userName(c))
+        DKLog.d("रिमाइंडर: DK बंद में बजे ${due.size} - अब पूछा")
+        if (speak) say(c, q, ReminderRules.voice(true, liveTalking()), ask = true)
+        return q
+    }
+
+    /** [askPending] को DK सेवा जुड़ने के थोड़ी देर बाद ("तैयार है" बोलने के बाद) */
+    fun askPendingSoon(c: Context) {
+        val ctx = c.applicationContext
+        Thread {
+            try { Thread.sleep(ASK_DELAY_MS); askPending(ctx) } catch (e: Exception) { Quiet.note(e) }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private const val ASK_DELAY_MS = 12_000L
+
+    private fun say(c: Context, line: String, v: ReminderRules.Voice, ask: Boolean = false) {
         try {
             val svc = DKAccessibilityService.instance
-            val live = svc?.gemLive
             when {
-                DKState.live && live != null -> live.pushNote("SYSTEM NOTE: a REMINDER the owner set is due NOW. Tell him at once, warmly, in his language: \"$line\"")
-                svc != null -> svc.scope.launch { try { svc.speaker.speak(line) } catch (e: Exception) { Quiet.note(e) } }
-                else -> runBlocking { withTimeoutOrNull(9_000) { Speaker(c.applicationContext).speak(line) } }
+                v == ReminderRules.Voice.LIVE && svc != null -> svc.gemLive.pushNote(
+                    if (ask) "SYSTEM NOTE: while DK was off, a REMINDER he set rang. Ask him ONCE, kindly, in his language: \"$line\" If not done, offer to set it again (reminder tool)."
+                    else "SYSTEM NOTE: a REMINDER the owner set is due NOW. Tell him at once, warmly, in his language: \"$line\"")
+                // DK ऑन = DK की अपनी आवाज़ (ऑफ़लाइन TTS नहीं)
+                v == ReminderRules.Voice.DK_VOICE && svc != null -> svc.scope.launch {
+                    try { DKState.reply(line); svc.speaker.speak(line) } catch (e: Exception) { Quiet.note(e) }
+                }
+                // DK बंद = DK की ऑफ़लाइन आवाज़ (बिना इंटरनेट); मॉडल नहीं = सिर्फ़ notification
+                else -> runBlocking { withTimeoutOrNull(OFFLINE_MAX_MS) { com.dk.assistant.voice.st3.OfflineVoice.say(c.applicationContext, line) } }
             }
         } catch (e: Exception) { Quiet.note(e) }
     }
+
+    private const val OFFLINE_MAX_MS = 9_000L
 
     private fun notify(c: Context, id: Long, title: String, text: String) = try {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
