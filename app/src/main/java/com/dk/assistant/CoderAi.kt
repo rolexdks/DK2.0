@@ -321,6 +321,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     }
                     return r
                 } catch (e: AiException) {
+                    // 7 दिसंबर 2026: खाली जवाब ([EMPTY]) = इसी key का अगला मॉडल
+                    if (e.code == EMPTY) { errs.add(m to e); DKLog.d("Coder: $m -> खाली जवाब, अगला मॉडल"); break }
                     if (e.code !in listOf(404, 429, 500, 503)) throw e
                     if (e.code == 429) {
                         // limit: rukne ki jagah turant agla model (sab khatm ho to chat() ek baar rukta hai)
@@ -378,13 +380,19 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                 body.getJSONObject("generationConfig").remove("thinkingConfig"); exec(req())
             } else throw e
         })
-        val p = o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
-            ?: throw AiException(0, "Gemini ने खाली जवाब दिया")
+        // 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - सोचने वाले मॉडल की पूरी token-सीमा सोच में
+        // खत्म (finishReason MAX_TOKENS) या SAFETY/RECITATION = सिर्फ़ "thought" parts / कोई part नहीं. पहले "" लौटता था, कोडर उसे
+        // "कमांड नहीं भेजी" गिनता और उसी मॉडल से फिर पूछता. अब खाली = [EMPTY] गलती, अगला मॉडल / अगली API ([gemini] / [chatChain])
+        val cand = o.optJSONArray("candidates")?.optJSONObject(0)
+        val why = cand?.optString("finishReason").orEmpty().ifBlank { o.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty() }
+        val p = cand?.optJSONObject("content")?.optJSONArray("parts")
+            ?: throw AiException(EMPTY, "Gemini $m ने खाली जवाब दिया" + if (why.isNotBlank()) " ($why)" else "")
         val sb = StringBuilder()
         for (i in 0 until p.length()) { val x = p.optJSONObject(i) ?: continue; if (!x.optBoolean("thought")) sb.append(x.optString("text")) }
         // 6 दिसंबर 2026: मॉडल का असली सोच-पाठ (thought) आया हो तभी लाइव दृश्य में "Thinking"
         if (CoderLive.active) (0 until p.length()).mapNotNull { p.optJSONObject(it) }.filter { it.optBoolean("thought") }
             .joinToString("\n") { it.optString("text") }.let { CoderLive.reasoning(it) }
+        if (sb.isBlank()) throw AiException(EMPTY, "Gemini $m ने खाली जवाब दिया" + if (why.isNotBlank()) " ($why)" else "")
         return sb.toString()
     }
 
@@ -418,7 +426,13 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         // 6 दिसंबर 2026: reasoning_content / <think>…</think> = असली सोच-पाठ -> लाइव दृश्य में तभी "Thinking"
         if (CoderLive.active) CoderLive.reasoning(msg.optString("reasoning_content").ifBlank { msg.optString("reasoning") }
             .ifBlank { Regex("(?s)<think>(.*?)</think>").find(msg.optString("content"))?.groupValues?.get(1).orEmpty() }.trim())
-        return msg.optString("content").replace(Regex("(?s)<think>.*?</think>"), "").trim()
+        // 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - content JSON null (सोचने वाले मॉडल की सीमा
+        // सोच में खत्म / tool_calls) पर optString "null" शब्द लौटाता था, और content parts की सूची हो तो उसका JSON. अब असली पाठ;
+        // खाली = [EMPTY] गलती, ताकि chain अगली API पर जाए (वही खाली जवाब कोडर तक नहीं)
+        val text = CoderAi.contentText(msg.opt("content")).replace(Regex("(?s)<think>.*?</think>"), "").trim()
+        if (text.isEmpty()) throw AiException(EMPTY, "${provider.name} ($model) ने खाली जवाब दिया" +
+            JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason").orEmpty().let { if (it.isNotBlank() && it != "null") " ($it)" else "" })
+        return text
     }
 
     private fun exec(req: Request): String = http.newCall(req).execute().use { r ->
@@ -433,6 +447,19 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
     }
 
     companion object {
+        /** 7 दिसंबर 2026: AI ने खाली जवाब दिया (कोई पाठ नहीं) - अगला मॉडल / API. HTTP कोड नहीं, सिर्फ़ यहाँ की पहचान */
+        const val EMPTY = 598
+
+        /** OpenAI जैसा message.content -> पाठ. null / JSON null = "", parts की सूची = उनके text जोड़कर */
+        fun contentText(c: Any?): String = when (c) {
+            null, JSONObject.NULL -> ""
+            is String -> if (c == "null") "" else c
+            is JSONArray -> (0 until c.length()).joinToString("") { i ->
+                when (val x = c.opt(i)) { is JSONObject -> x.optString("text").takeIf { x.has("text") }.orEmpty(); is String -> x; else -> "" }
+            }
+            else -> c.toString()
+        }
+
         private val JSON = "application/json".toMediaType()
         private val http = com.dk.assistant.NetFix.builder().connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(150, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()

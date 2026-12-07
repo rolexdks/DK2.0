@@ -797,14 +797,21 @@ class SevenTeam(
             val reply = try { aiAsk(Agent.CODER, Solo.SYSTEM + webRule(), soloMsgs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 lastBlock = "AI से जवाब नहीं मिला: " + (e.message ?: e.javaClass.simpleName).take(200); return false
             }
-            soloMsgs.add("model" to reply)
+            // 7 दिसंबर 2026: खाली जवाब बातचीत में खाली नहीं (Gemini खाली part पर 400)
+            soloMsgs.add("model" to reply.ifBlank { Solo.EMPTY_REPLY })
             val acts = Solo.parse(reply)
             if (acts.isEmpty()) {
                 val found = webLookup(Agent.CODER, reply)
                 if (found != null) { formatErrs.clear(); soloMsgs.add("user" to found + "\n" + Solo.AFTER_WEB); continue }
                 formatErrs.add("no-command")
-                if (FixLoop.stuck(formatErrs)) { lastBlock = "AI ने ${FixLoop.TEAM_SAME_LIMIT} बार लगातार काम की कोई कमांड नहीं भेजी"; return false }
-                soloMsgs.add("user" to Solo.NO_ACTION); continue
+                // 7 दिसंबर 2026 (मालिक): वजह साफ़ - AI ने असल में क्या भेजा (खाली / सिर्फ़ बातें) - टीम की याद में
+                memory.found("Coder reply had no command (${formatErrs.size}): " + reply.take(300))
+                if (FixLoop.stuck(formatErrs)) {
+                    if (Solo.miss(reply) == Solo.Miss.PROSE) ev(Agent.CODER, "AI का आख़िरी जवाब (कमांड नहीं): " + Solo.missSample(reply))
+                    lastBlock = "AI ने ${FixLoop.TEAM_SAME_LIMIT} बार लगातार काम की कोई कमांड नहीं भेजी — " + Solo.missNote(reply); return false
+                }
+                ev(Agent.CODER, "⚠ AI के जवाब में काम की कमांड नहीं थी (${formatErrs.size}/${FixLoop.TEAM_SAME_LIMIT}) — दोबारा साफ़ ढंग से माँग रहा हूँ")
+                soloMsgs.add("user" to Solo.noAction(reply, formatErrs.size, task)); continue
             }
             formatErrs.clear()
             val out = StringBuilder()

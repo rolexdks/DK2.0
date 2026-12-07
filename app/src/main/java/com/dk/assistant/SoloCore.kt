@@ -139,18 +139,115 @@ object Solo {
         }
         if (mode.isNotEmpty()) out.add(Act.Bad("${file ?: "?"}: <<<$mode का घेरा बंद नहीं हुआ ($mode>>> नहीं मिला) — जवाब शायद बीच में कट गया, छोटे हिस्सों में भेजें"))
         else { flushFile(); flushDone() }
+        // 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - कई मॉडल (और पुराने कोडिंग एजेंट की आदत)
+        // कमांड JSON में भेजते हैं ({"tool":"read","path":…}). पहले ये पूरी तरह अनदेखी = "कोई कमांड नहीं". अब वही कमांड
+        if (out.isEmpty()) out.addAll(jsonActs(text))
         return out
+    }
+
+    /**
+     * JSON वाली कमांड ({"tool"|"command"|"action"|"cmd": "read", "path": …}, एक या कई, ``` में भी) -> वही [Act].
+     * बदलाव (edit/write) JSON में नहीं - उनके लिए [Act.Bad] (FILE + <<<FIND का ढंग बताकर), ताकि AI अगली बार सही ढंग भेजे.
+     * {"web":…} (इंटरनेट खोज) यहाँ नहीं - वह [AgentWeb.ask] पहचानता है.
+     */
+    internal fun jsonActs(text: String): List<Act> {
+        val out = mutableListOf<Act>()
+        var from = 0
+        while (from < text.length && out.size < 30) {
+            val at = text.indexOf('{', from); if (at < 0) break
+            val end = braceEnd(text, at)
+            if (end < 0) break
+            from = end + 1
+            val o = try { org.json.JSONObject(text.substring(at, end + 1)) } catch (_: Exception) { continue }
+            val list = o.optJSONArray("commands") ?: o.optJSONArray("actions") ?: o.optJSONArray("tools")
+            val objs = if (list != null) (0 until list.length()).mapNotNull { list.optJSONObject(it) } else listOf(o)
+            for (x in objs) jsonAct(x)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** [at] वाले '{' का जोड़ीदार '}' (string के अंदर वाले छोड़कर), -1 = बंद नहीं हुआ */
+    private fun braceEnd(text: String, at: Int): Int {
+        var depth = 0; var inStr = false; var esc = false
+        for (i in at until text.length) {
+            val c = text[i]
+            if (inStr) { if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false; continue }
+            when (c) { '"' -> inStr = true; '{' -> depth++; '}' -> { depth--; if (depth == 0) return i } }
+        }
+        return -1
+    }
+
+    private fun jsonAct(o: org.json.JSONObject): Act? {
+        if (o.has("web")) return null
+        val cmd = listOf("tool", "command", "action", "cmd", "type", "name").firstNotNullOfOrNull { k -> o.optString(k).trim().takeIf { it.isNotEmpty() } }
+            ?.lowercase()?.removeSuffix("_file")?.removePrefix("read_")?.let { if (it == "file") "read" else it } ?: return null
+        val args = o.optJSONObject("args") ?: o.optJSONObject("arguments") ?: o.optJSONObject("input") ?: o
+        fun a(vararg k: String) = k.firstNotNullOfOrNull { n -> args.optString(n).trim().takeIf { it.isNotEmpty() && it != "null" } }.orEmpty()
+        val path = cleanPath(a("path", "file", "filename", "file_path"))
+        return when (cmd) {
+            "read", "open", "view", "cat" -> if (path.isEmpty()) null else {
+                val r = SevenDebug.parseRead(path)
+                val f = args.optInt("from", args.optInt("start", 0)).takeIf { it > 0 }
+                val t = args.optInt("to", args.optInt("end", 0)).takeIf { it > 0 }
+                Act.Read(cleanPath(r.path), r.from ?: f, r.to ?: t)
+            }
+            "grep", "search", "find" -> a("pattern", "regex", "query", "text").takeIf { it.isNotEmpty() }?.let { Act.Grep(it, cleanPath(a("in", "under", "dir", "path"))) }
+            "list", "ls", "list_files", "files" -> Act.ListFiles(cleanPath(a("prefix", "path", "dir")))
+            "check" -> Act.Check
+            "done", "finish" -> Act.Done(a("title", "commit", "message"), a("summary", "text"))
+            "ask" -> a("question", "text").takeIf { it.isNotEmpty() }?.let { Act.Ask(it) }
+            "delete", "remove" -> if (path.isEmpty()) null else Act.Delete(path)
+            "edit", "write", "replace", "create", "patch", "update" ->
+                Act.Bad("${path.ifEmpty { "?" }}: बदलाव JSON में नहीं चलता — FILE: path फिर <<<FIND … FIND>>> <<<REPLACE … REPLACE>>> (या नई फ़ाइल के लिए <<<FILE … FILE>>>) भेजें")
+            else -> null
+        }
+    }
+
+    /** कमांड-रहित जवाब किस तरह का था - वजह साफ़ दिखे (user को) और AI को सही याद-दिलाई जाए */
+    enum class Miss { EMPTY, PROSE }
+    fun miss(reply: String): Miss = if (reply.isBlank() || reply.trim() == "null" || reply.trim() == EMPTY_REPLY) Miss.EMPTY else Miss.PROSE
+    /** खाली जवाब बातचीत में खाली नहीं जाता (Gemini खाली part पर 400 देता है) */
+    const val EMPTY_REPLY = "(empty reply)"
+
+    /** user के लिए: AI ने क्या भेजा था (छोटा) */
+    fun missNote(reply: String): String = when (miss(reply)) {
+        Miss.EMPTY -> "AI के जवाब खाली आए (मॉडल ने कुछ नहीं लिखा)"
+        Miss.PROSE -> "AI ने कमांड की जगह सिर्फ़ बातें / योजना लिखी"
+    }
+
+    /** स्क्रीन के लॉग के लिए (रिपोर्ट/सार में नहीं - वहाँ AI की मनगढ़ंत बातें नहीं जातीं): AI का असली जवाब, छोटा */
+    fun missSample(reply: String): String = reply.replace(Regex("\\s+"), " ").trim().take(200)
+
+    /**
+     * कोई कमांड नहीं आई - [n] = लगातार कितनी बार. दूसरी बार से काम दोबारा + पक्का उदाहरण (कमज़ोर मॉडल लंबी बातचीत में काम भूल जाते हैं).
+     */
+    fun noAction(reply: String, n: Int, task: String): String = buildString {
+        append(if (miss(reply) == Miss.EMPTY) "Your last reply was EMPTY. " else "Your last reply had no command (only text). ")
+        append(NO_ACTION)
+        if (n >= 2) {
+            append("\n\nTHE TASK (again): ").append(task.trim().take(1_500))
+            append("\n\nYour next reply must look exactly like this (no other text):\nLIST: app/src/main\nGREP: <a word from the task>")
+        }
     }
 
     /** कमांड वाली लाइन से markdown की सजावट हटाओ ("**READ:** a" -> "READ: a"). कमांड न हो तो लाइन वैसी ही (trim) */
     internal fun cmdLine(raw: String): String {
         val t = raw.trim()
         val bare = t.replace("**", "").replace("__", "").trim().trim('`').trim()
-        val noBullet = bare.replace(Regex("""^(?:[-*+>]|\d{1,2}[.)])\s+"""), "").trim().trim('`').trim()
+        // 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): "### READ: x" (heading) भी
+        val noBullet = bare.replace(Regex("""^(?:[-*+>]|#{1,6}|\d{1,2}[.)])\s+"""), "").trim().trim('`').trim()
         if (noBullet.startsWith("<<<FIND") || noBullet.startsWith("<<<REPLACE") || noBullet.startsWith("<<<FILE")) return noBullet.trimEnd(':').trim()
-        return if (CMD_START.containsMatchIn(noBullet)) noBullet else t
+        if (CMD_START.containsMatchIn(noBullet)) return noBullet
+        // 7 दिसंबर 2026: बैकअप/दूसरी कंपनी के मॉडल "Read: x", "grep: y", "Check" लिखते थे - बड़े अक्षर वाला ही पहचाना जाता था.
+        // सिर्फ़ कोलन वाली (या अकेली "check") लाइन - आम वाक्य ("Read the file") कमांड नहीं बनता
+        CMD_ANY.find(noBullet)?.let { m ->
+            val w = m.groupValues[1].ifEmpty { m.groupValues[2] }
+            return w.uppercase() + noBullet.substring(w.length)
+        }
+        return t
     }
     private val CMD_START = Regex("""^(READ|GREP|LIST|FILE|DELETE|DONE|ASK)\s*:|^CHECK\s*$""")
+    private val CMD_ANY = Regex("""^(read|grep|list|file|delete|done|ask)(?=\s*:)|^(check)(?=\s*:?\s*$)""", RegexOption.IGNORE_CASE)
 
     /** पूरी फ़ाइल (<<<FILE) ``` में लिपटी आई = घेरा हटाओ (वरना ``` फ़ाइल में जाकर compile गलती). .md फ़ाइलें वैसी ही */
     internal fun unfenceFile(path: String, content: String): String {
@@ -417,7 +514,9 @@ RULES
 - Kotlin: every name you use must exist (GREP it), imports must be right, braces balanced, never write a slash-star inside a KDoc comment, string templates need a dollar sign only when meant.
 - User-visible text in the app: simple Hindi (Devanagari), like the rest of the app. No raw exception text in toasts.
 - Screenshots: when you add or change a screen, also write .github/ui/extra_shots.sh (bash lines run on the emulator by .github/ui/shots.sh with ${'$'}tag set) that open the new screen and take a picture, using the existing helpers: go .SomeActivity [--es section x] ; tap "visible text" ; shot ${'$'}{tag}_20_name 4 . Keep it to a few lines; replace the old content of that file.
-- Do not stop early. DONE only when every point of the task is really implemented and CHECK is clean."""
+- Do not stop early. DONE only when every point of the task is really implemented and CHECK is clean.
+
+""" + Lang.commandsOnly()
 }
 
 /**

@@ -94,6 +94,15 @@ object Lang {
         "language as soon as the user asks."
 
     /** system prompt + भाषा का नियम (एक ही बार) */
+    /**
+     * 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): कमांड से चलने वाला एजेंट (एक-दिमाग कोडर).
+     * [sys] उसके prompt के आख़िर में "final rule - overrides every other" वाला "हमेशा हिंदी में जवाब" जोड़ता था - मॉडल
+     * कमांड की जगह हिंदी में योजना लिखने लगते थे. यह नियम [MARK] के साथ = [sys] दूसरा नहीं जोड़ता; हिंदी सिर्फ़ DONE / ASK में.
+     */
+    fun commandsOnly(): String = "$MARK - it overrides every other language instruction): every reply is ONLY commands with their exact English " +
+        "keywords (READ / GREP / LIST / FILE / DELETE / CHECK / DONE / ASK) and code. Never reply with a plan, explanation or chat in any language. " +
+        "Only the Hindi lines after DONE and the ASK question are written for the user, in simple Hindi (Devanagari)."
+
     fun sys(system: String, code: String = current): String =
         if (system.contains(MARK)) system else system.trimEnd() + "\n\n" + rule(code)
 
