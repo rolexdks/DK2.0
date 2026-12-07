@@ -28,7 +28,7 @@ object EnergyShaders {
         layout(location = 0) in vec4 aS;          // बीज, धारा, रफ़्तार, आकार
         uniform float uTime, uPlatY, uPx, uMaxPt, uBright, uAudio;
         uniform vec3 uOrb;                        // गोले का बीच (x, y) + त्रिज्या
-        uniform vec2 uAspect;
+        uniform vec2 uAspect, uOff;
         uniform vec3 uPal[7];
         out vec3 vCol;
         out float vA;
@@ -57,7 +57,7 @@ object EnergyShaders {
                 p = mix(enter, target, u * (2.0 - u));
                 a = 1.0 - u * u;
             }
-            gl_Position = vec4(p * uAspect, 0.0, 1.0);
+            gl_Position = vec4(p * uAspect + uOff, 0.0, 1.0);
             gl_PointSize = clamp(sz * uPx * (0.7 + 0.5 * a), 1.0, uMaxPt);
             vCol = mix(pal(seed + lane * 0.3), vec3(1.0), 0.35);
             vA = a * uBright * 0.95;
@@ -67,7 +67,7 @@ object EnergyShaders {
     val ENERGY_FS = """
         #version 300 es
         precision highp float;
-        uniform vec2 uRes;
+        uniform vec3 uScene;   // दृश्य का बीच (px) + इकाई (px) - पूरे view में ([EnergyCore.scene])
         uniform vec3 uOrb;
         uniform vec3 uPal[7];
         uniform float uTime, uAudio, uPulse, uGlow, uPlatY, uBright;
@@ -103,8 +103,7 @@ object EnergyShaders {
             return min(dD, min(stem, min(a1, a2)));
         }
         void main() {
-            float mn = min(uRes.x, uRes.y);
-            vec2 uv = (gl_FragCoord.xy - uRes * 0.5) / (mn * 0.5);
+            vec2 uv = (gl_FragCoord.xy - uScene.xy) / uScene.z;
             float t = uTime;
             vec3 add = vec3(0.0);
             // ---- नीचे का platform: गोल छल्ले (ellipse = नीचे से देखा 3D), बीच का emitter, घूमती रोशनी
@@ -135,9 +134,6 @@ object EnergyShaders {
             // ---- गोले के अंदर बहती लहरें (DK के चारों ओर)
             vec2 q = (uv - uOrb.xy) / uOrb.z;
             float qr = length(q);
-            float fill = 0.0;
-            vec3 txt = vec3(0.0);
-            float side = 0.0;
             if (qr < 1.02) {
                 float edge = 1.0 - smoothstep(0.82, 1.0, qr);
                 for (int i = 0; i < 3; i++) {
@@ -147,31 +143,32 @@ object EnergyShaders {
                     float ln = exp(-abs(q.y - yv) * 34.0) * 0.55 + exp(-abs(q.y - yv) * 9.0) * 0.12;
                     add += pal(q.x * 0.25 + fi * 0.33 + t * 0.03) * ln * edge * 0.55 * uGlow;
                 }
-                // ---- "DK": धातु जैसा, नरम चमकते किनारे, हल्की 3D गहराई, अंदर बहती ऊर्जा
+                // ---- "DK" (7 दिसंबर 2026, मालिक): छोटे-छोटे चमकते बिंदुओं से बना, हर बिंदु रंग बदलता (पैलेट), गोले के
+                // अंदर घुला हुआ (ऊपर चिपका ठोस अक्षर नहीं) - सब additive, पीछे के कण / लहरें बिंदुओं के बीच से दिखती हैं
                 vec2 lp = q / 0.72;
                 if (abs(lp.x) < 0.95 && abs(lp.y) < 0.8) {
-                    float aa = 2.2 / (mn * 0.5 * uOrb.z * 0.72);
+                    const float CELL = 0.052;
+                    vec2 gid = floor(lp / CELL);
+                    vec2 gf = lp / CELL - gid - 0.5;
+                    float dc = dk((gid + 0.5) * CELL);           // बिंदु का बीच अक्षर के अंदर = पूरा बिंदु
+                    float h = fract(sin(dot(gid, vec2(12.9898, 78.233))) * 43758.5453);
+                    float on = smoothstep(0.012, -0.012, dc);
+                    float tw = 0.62 + 0.38 * sin(t * (1.6 + h * 1.8) + h * 6.2832);
+                    float rr = 0.30 + 0.06 * uPulse;
+                    float px = 1.5 / (uScene.z * uOrb.z * 0.72 * CELL);   // ~1.5px नरम किनारा
+                    float dotA = smoothstep(rr + px, rr - px, length(gf)) * on;
+                    float halo = exp(-dot(gf, gf) * 9.0) * on * 0.35;
+                    vec3 dcol = pal(gid.x * 0.035 - gid.y * 0.02 + h * 0.18 + t * 0.07);
+                    float lvl = tw * (0.85 + 0.35 * uPulse + 0.25 * uAudio);
+                    add += mix(dcol, vec3(1.0), 0.28 * dotA) * (dotA * 1.35 + halo) * lvl;
+                    // अक्षरों के आसपास हल्की चमक (बिंदुओं की धुंध)
                     float d = dk(lp);
-                    fill = smoothstep(aa, -aa, d);
-                    float ds = dk(lp + vec2(-0.03, 0.045));
-                    side = smoothstep(aa, -aa, ds) * (1.0 - fill);
-                    float inner = clamp(-d / 0.085, 0.0, 1.0);
-                    vec3 metal = mix(vec3(0.46, 0.52, 0.64), vec3(1.0), smoothstep(-0.55, 0.45, lp.y));
-                    metal += exp(-pow((lp.y - 0.06 + lp.x * 0.15) * 7.0, 2.0)) * 0.45;
-                    vec3 tint = pal(lp.x * 0.3 + t * 0.02);
-                    txt = mix(tint * 1.15, metal * (0.62 + 0.38 * inner), smoothstep(0.0, 0.6, inner));
-                    txt += tint * 0.32 * (0.5 + 0.5 * sin(lp.x * 9.0 - t * 2.5 + lp.y * 4.0)) * inner * (0.6 + 0.4 * uPulse);
-                    txt *= 0.86 + 0.22 * uPulse;
                     float win = (1.0 - smoothstep(0.7, 0.95, abs(lp.x))) * (1.0 - smoothstep(0.55, 0.8, abs(lp.y)));
-                    float g = exp(-max(d, 0.0) * 16.0) * (0.45 + 0.25 * uPulse) * uGlow * win;
-                    add += tint * g * (1.0 - fill);
+                    add += pal(lp.x * 0.3 + t * 0.05) * exp(-abs(d) * 14.0) * (0.22 + 0.12 * uPulse) * uGlow * win;
                 }
             }
-            vec3 sideCol = pal(0.5) * 0.30;
-            float a = max(fill, side * 0.92);
-            vec3 c = txt * fill + sideCol * side + add * (1.0 - a * 0.95);
-            c *= uBright;
-            o = vec4(min(c, vec3(4.0)), a);
+            vec3 c = add * uBright;
+            o = vec4(min(c, vec3(4.0)), 0.0);   // alpha 0 = सब कुछ additive (गोले के कणों के साथ घुलता)
         }
     """.let(::clean)
 }

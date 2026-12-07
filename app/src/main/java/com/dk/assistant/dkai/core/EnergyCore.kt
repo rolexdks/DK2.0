@@ -149,6 +149,37 @@ object EnergyCore {
     /**
      * pure: गोले वाला viewport (px) [out] = x, y, w, h - view के बीच में, थोड़ा ऊपर. GL का y नीचे से.
      */
+    // ---------------------------------------------------------------- पूरी जगह (7 दिसंबर 2026, मालिक: "Energy Core छोटा")
+    /** पूरा दृश्य (गोला + छल्ले + platform) इकाइयों में: आधी चौड़ाई, ऊपर, नीचे (बीच = 0) */
+    const val SCENE_HALF_W = 0.76f
+    const val SCENE_TOP = ORB_Y + ORB_BOX + 0.02f
+    const val SCENE_BOT = PLAT_Y - 0.18f
+    /** platform के नीचे (माइक वाली पट्टी से ऊपर) छोड़ी जगह - view की ऊँचाई का हिस्सा */
+    const val SCENE_FLOOR = 0.03f
+    /** असल में दिखने वाली आधी चौड़ाई (छल्ले / platform) - ORB साइज़ बढ़ाने पर भी यह कभी न कटे */
+    const val SCENE_VIS_W = 0.64f
+
+    /**
+     * pure: पूरे view में दृश्य कहाँ, कितना बड़ा - [out] = इकाई (px), बीच x, बीच y (GL, नीचे से).
+     * फ़ोन / टैबलेट / आड़ा - जो छोटा पड़े (चौड़ाई या ऊँचाई) उसी से इकाई, यानी हर स्क्रीन पर पूरा भरा पर कभी कटे नहीं.
+     * [k] = ORB साइज़ (Settings, 1 = अपने आप पूरा). platform नीचे टिका (माइक वाली पट्टी से थोड़ा ऊपर), बाकी जगह ऊपर.
+     */
+    fun scene(w: Int, h: Int, k: Float, out: FloatArray) {
+        val ww = w.coerceAtLeast(1).toFloat(); val hh = h.coerceAtLeast(1).toFloat()
+        val floor = hh * SCENE_FLOOR
+        val byW = ww * 0.98f / (2f * SCENE_HALF_W)
+        val byH = (hh - floor) * 0.98f / (SCENE_TOP - SCENE_BOT)
+        val u = (minOf(byW, byH) * k.coerceIn(0.5f, 1.5f)).coerceAtMost(minOf(byH, ww * 0.98f / (2f * SCENE_VIS_W))).coerceAtLeast(1f)
+        out[0] = u; out[1] = ww / 2f; out[2] = floor - SCENE_BOT * u
+    }
+
+    /** pure: [scene] वाले दृश्य में गोले का viewport (px) [out] = x, y, w, h */
+    fun orbViewport(u: Float, cx: Float, cy: Float, out: IntArray) {
+        val s = (2f * u * ORB_BOX).toInt().coerceAtLeast(1)
+        val oy = cy + ORB_Y * u
+        out[0] = (cx - s / 2f).toInt(); out[1] = (oy - s / 2f).toInt(); out[2] = s; out[3] = s
+    }
+
     fun orbViewport(w: Int, h: Int, out: IntArray) {
         val minPx = minOf(w, h)
         val s = (minPx * ORB_BOX).toInt().coerceAtLeast(1)

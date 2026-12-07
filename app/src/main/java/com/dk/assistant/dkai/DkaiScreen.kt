@@ -1384,12 +1384,15 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         centerAvatar.visibility = if (showAv) View.VISIBLE else View.GONE
         val showSpirit = !showAv && !full && spirit != null
         // कैरेक्टर = अभिवादन और नीचे के बीच की पूरी जगह (पूरा सिर-बाल-शरीर, कभी न कटे)
-        centerGlow?.layoutParams = avatarArea(showAv || showSpirit || full, k)
+        // 7 दिसंबर 2026 (मालिक: "Energy Core छोटा - 3D कैरेक्टर जैसा पूरी स्क्रीन"): Energy Core = वही पूरी जगह (ऊपर से माइक वाली
+        // पट्टी तक); अंदर गोला + platform हर फ़ोन / टैबलेट के हिसाब से अपने आप बड़ा ([com.dk.assistant.dkai.core.EnergyCore.scene])
+        val energyFull = energy && !showAv && !classic && !showSpirit && !full
+        centerGlow?.layoutParams = avatarArea(showAv || showSpirit || full || energyFull, k)
         // चलता ORB भी उसी साइज़ में (स्क्रीन की चौड़ाई से बड़ा नहीं)
         val orbPx = minOf(d(200f * k), (c.resources.displayMetrics.widthPixels * 0.72f).toInt())
         for (v in listOf<View>(centerOrb, centerClassic)) v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
         centerLogo.layoutParams = (centerLogo.layoutParams as FrameLayout.LayoutParams).apply { width = d(92f * k); height = d(92f * k) }
-        centerGlow?.background?.alpha = if (showAv || showSpirit || full) 0 else 255
+        centerGlow?.background?.alpha = if (showAv || showSpirit || full || energyFull) 0 else 255
         // पीछे की गोल चमक भी ORB के साइज़ के साथ (छोटे डिब्बे में बड़ी चमक = चौकोर किनारे)
         (centerGlow?.background as? android.graphics.drawable.GradientDrawable)?.gradientRadius = minOf(d(130f * k), c.resources.displayMetrics.widthPixels / 2).toFloat()
         liveBox.background = if (full) glassCard(0x9A, 0x8C) else if (showAv) glassCard() else com.dk.assistant.ui.Clay.card(c)
@@ -1414,10 +1417,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // तुरंत छूटे; वापस चुना तो नया बनता है
         if (!showCore) centerCore?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerCore = null }
         centerCore?.let { v ->
-            // Energy Core में नीचे platform भी = थोड़ा बड़ा डिब्बा (गोला उसका ~74%), बीच वाली जगह से बड़ा नहीं
-            val px = if (energy) minOf(d(250f * k), (c.resources.displayMetrics.widthPixels * 0.86f).toInt()) else orbPx
+            // Energy Core = पूरी जगह (गोला + platform अंदर अपने आप फ़िट, ORB साइज़ Settings से छोटा / बड़ा)
+            val px = if (energy) -1 else orbPx
             v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = px; height = px }
             v.energy = energy
+            v.energyK = k
             if (energy) { v.energyMode = com.dk.assistant.dkai.core.EnergyPrefs.mode(c); v.energyColors = com.dk.assistant.dkai.core.EnergyPrefs.colors(c) }
             v.visibility = View.VISIBLE
         }
