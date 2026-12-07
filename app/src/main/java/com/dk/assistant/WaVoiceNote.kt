@@ -105,7 +105,9 @@ object WaVoiceNote {
         val owner = ownerName(svc)
         if (owner.isBlank()) return WaVoiceRules.NAME_MISSING
         DKState.set(Mode.WORKING)
-        val script = WaVoiceRules.script(owner, msg)
+        // 7 दिसंबर 2026 (मालिक): "नमस्ते / Good evening, मैं DK हूँ, धीरज सर का असिस्टेंट। उन्होंने कहा है कि ..."
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val script = WaVoiceRules.greetScript(owner, msg, hour, args.optString("greet"))
         val f = make(svc, script) ?: return WaVoiceRules.TTS_FAILED
         DKLog.d("वॉइस मैसेज: \"${script.take(60)}\" -> ${f.name} (${f.length() / 1024} KB), $contact को WhatsApp पर")
         val a = JSONObject().put("action", "send_file").put("contact", contact).put("file", FILE_PREFIX + f.absolutePath)
