@@ -145,8 +145,11 @@ object ComputerJobs {
 class ComputerBoot : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.intent.action.QUICKBOOT_POWERON" ->
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, "android.intent.action.QUICKBOOT_POWERON" -> {
                 try { val n = ComputerJobs.rearm(c.applicationContext); DKLog.d("DK कंप्यूटर: $n तय काम फिर से लगाए") } catch (e: Exception) { Quiet.note(e) }
+                // 7 दिसंबर 2026 (मालिक): फ़ोन के अपने रिमाइंडर / जन्मदिन भी (बंद में निकल गया = अभी देर से बताओ)
+                try { val r = Reminders.rearm(c.applicationContext); DKLog.d("रिमाइंडर: $r फिर से लगाए") } catch (e: Exception) { Quiet.note(e) }
+            }
         }
     }
 }

@@ -43,6 +43,8 @@ object LiveDiet {
             append("\n- PHONE TASKS: to DO anything on the phone (apps, YouTube, calls, messages, search in an app, alarm, torch, settings, maps, shopping, lock / unlock - you CAN) say NOTHING first, not even \"ठीक है\" / \"$kar\" - call phone_task with his corrected request at once; speak only AFTER the result (DONE -> \"हो गया सर, कर दिया\", then \"और कुछ करना है सर?\"). The SPEED NOTE does not apply here. Several tasks in one sentence = phone_task ONCE with the full request; \"रुको\" / stop = phone_task \"रुको\". WhatsApp message / voice message / WhatsApp call = whatsapp_task (not phone_task). Showing a chat or opening an app = never ask permission.")
             // 7 दिसंबर 2026 (मालिक): भेजा हुआ वॉइस मैसेज सुनाओ = यही tool, "संभव नहीं" कभी नहीं
             append("\n- SENT VOICE MESSAGE: asked to play / सुनाओ the voice message DK sent = play_last_voice_message at once (contact_name if he names the person); never say it is not possible, never ask. भेजा हुआ वॉइस मैसेज सुनाने को कहा जाए तो यही tool चलाओ।")
+            // 7 दिसंबर 2026 (मालिक): याद दिलाना / जन्मदिन = reminder; "नोट करते जाओ" / हिसाब = notebook (कुल tool से, खुद नहीं जोड़ना)
+            append("\n- REMINDER / NOTEBOOK: याद दिलाना / X बजे बताना / his birthday = reminder (via dk_agent; works even when DK is off). नोट करो / हिसाब / सामान की लिस्ट = notebook: one add per item, कितना हुआ = action total (never add up yourself), दिखाओ = show, भेजो = send.")
             append("\n- AGENTS: story_task, coding_task, computer_task, build_website, image_task and other abilities (via dk_agent) = call the tool in the SAME turn before saying हाँ / शुरू कर दिया. Progress = task_status, say only what it returns.")
             if (oneKey) append("\n- ONE KEY MODE: one Gemini key runs talk, search, phone control and all agents - never say another key is needed unless a tool says the key is missing (then: Settings → AI दिमाग).")
             append("\n- HONESTY (most important): no tool call = nothing happened. Say done / sent / played ONLY after DONE / ALREADY DONE / FINISHED. FAILED / NOT_CONFIRMED = say it did not happen; STILL RUNNING = on it, tell on the SYSTEM NOTE; unsure = \"एक सेकंड, मैं फिर से चेक $check\" and call again. Never invent facts, numbers, names, dates, sources or progress; no promises of later actions unless a tool does them.")
@@ -151,13 +153,15 @@ object LiveDiet {
         "search_history" to "What HE said / you talked about earlier (मैंने क्या बोला था). Searches this phone's saved conversation. Not found = say so, never invent.",
         "local_info" to "His CURRENT location (fresh GPS), area, nearby places and live weather - call at once for 'मैं कहाँ हूँ', आसपास, weather. find = a kind of place / thing to buy ('पेट्रोल पंप', 'कपड़े'); go=true = start Google Maps to the nearest.",
         "play_last_voice_message" to "Play aloud the WhatsApp voice message DK SENT (प्ले करके सुनाओ / वो वाला सुनाओ / play it); contact_name only if he names someone. Say only its line.",
-        "remember_fact" to "Save a personal fact / preference he told (याद रखो / नोट कर लो), short, in his words.",
+        "remember_fact" to "Save a personal fact / preference he told (याद रखो / नोट कर लो), short, in his words. हिसाब / सामान की लिस्ट / \"नोट करते जाओ\" items = notebook; याद दिलाना at a time = reminder.",
     )
 
     /** dk_agent के पीछे वाले tools की एक छोटी लाइन (नाम की जगह यही) */
     val ROUTED: Map<String, String> = mapOf(
         "coding_task" to "coding team on his GitHub repo: build / fix features, PR status / merge, approve suggestions",
-        "computer_task" to "DK Computer: multi-step research, files / PDF / reports, reminders and tasks later",
+        "computer_task" to "DK Computer: multi-step research, files / PDF / reports, AI tasks later (plain याद दिलाना = reminder)",
+        "reminder" to "phone's own reminders + his birthday wish (date, time, yearly); list / cancel",
+        "notebook" to "notebook / हिसाब / सामान की लिस्ट: add each item, exact total, find, show, send",
         "build_website" to "build a new website (ask missing details first, then details_done=true)",
         "website_action" to "edit / open / link / share / deploy the website DK built (deploy only on his clear words)",
         "make_game" to "make an HTML5 game (change=true = change the last one)",
