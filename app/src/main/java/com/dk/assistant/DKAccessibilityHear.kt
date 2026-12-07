@@ -257,6 +257,7 @@ internal suspend fun DKAccessibilityService.runWithBarge(first: kotlinx.coroutin
 }
 
 internal fun DKAccessibilityService.showEdgeGlow() {
+    try { Prefs.migrateEdgeGlowV2(this) } catch (e: Exception) { Quiet.note(e) }
     try {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val params = WindowManager.LayoutParams(

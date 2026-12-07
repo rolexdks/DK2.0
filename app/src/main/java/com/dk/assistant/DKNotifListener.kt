@@ -126,6 +126,8 @@ class DKNotifListener : NotificationListenerService() {
                 val app0 = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString() } catch (_: Exception) { sbn.packageName }
                 val wasCall = AppCall.current?.key == sbn.key
                 if (AppCall.posted(sbn.key, sbn.packageName, app0, n, t0, x0, sbn.postTime)) {
+                    // 7 दिसंबर 2026: WhatsApp/Instagram… की आती कॉल = किनारों पर कॉल वाली झलक (वही कॉल का अपडेट = दोबारा नहीं)
+                    if (push && !wasCall) com.dk.assistant.fx.EdgeGlowPulse.notification(this, call = true)
                     if (push) AppCall.current?.let { r -> DKAccessibilityService.instance?.onAppCall(r.who, CallCmd.announce(r.who, r.app, r.video)) }
                     return
                 }
@@ -161,6 +163,8 @@ class DKNotifListener : NotificationListenerService() {
             // 6 दिसंबर 2026 (मालिक: "Live जुड़ा हो तभी Live बोले, ऑफ़लाइन TTS नहीं; Live कटते ही ऑफ़लाइन TTS पढ़े - ऐप खुला हो या नहीं"):
             // पहले "Live चालू" (DKState.live) देखा जाता था - Live चालू पर कटा / जुड़ रहा हो तो Live भी चुप और ऑफ़लाइन भी चुप.
             // अब असली जुड़ाव ([NotifSpeak.liveUp]): जुड़ा = सिर्फ़ Live; नहीं जुड़ा = फ़ोन की आवाज़.
+            // 7 दिसंबर 2026: सच में नया notification = किनारों पर एक झलक (पुराना / अपडेट / अपना / चलने वाला = नहीं)
+            if (push && isNew) com.dk.assistant.fx.EdgeGlowPulse.notification(this)
             val liveUp = NotifSpeak.liveUp()
             if (push && isNew && DKState.live && liveUp) DKAccessibilityService.instance?.gemLive?.pushNotif(app, title.trim(), text.trim())
             val isMsg = n.category == Notification.CATEGORY_MESSAGE || msgs != null || r != null

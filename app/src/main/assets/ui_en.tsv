@@ -44,6 +44,20 @@ Speaking • बोल रहा है…	Speaking…
 DK सुन या बोल रहा हो तो स्क्रीन के किनारे चमकें	Screen edges glow while DK is listening or speaking
 सुनते समय बैंगनी, बोलते समय गुलाबी चमक	Violet while listening, pink while speaking
 चमक छूने पर कुछ नहीं करती — नीचे का ऐप वैसे ही चलता है। फ़ोन में animation बंद हों तो चमक स्थिर रहती है।	The glow ignores touches — the app underneath works normally. If animations are off on the phone, the glow stays still.
+Edge Glow — 7 रंगों की चलती चमक, स्क्रीन के चारों किनारों और कोनों पर घड़ी की दिशा में	Edge Glow — a moving 7-colour glow, clockwise around all four edges and corners
+Notification Glow — नया notification या आती कॉल आए तो पूरे किनारे पर एक झलक	Notification Glow — a full-border pulse when a new notification or call arrives
+Notification Glow के लिए DK को "Notification access" चाहिए (कॉल की झलक फ़ोन की इजाज़त से भी चलती है)।	Notification Glow needs "Notification access" for DK (the call pulse also works with the phone permission).
+Notification access खोलें	Open Notification access
+चमक की चाल	Glow speed
+चमक की तेज़ी	Glow intensity
+रंग-तरीका	Colour style
+इंद्रधनुष — 7 रंग (नीला, सियान, हरा, पीला, नारंगी, गुलाबी, बैंगनी)	Rainbow — 7 colours (blue, cyan, green, yellow, orange, pink, purple)
+समंदर — नीला, सियान, बैंगनी	Ocean — blue, cyan, purple
+सूर्यास्त — पीला, नारंगी, गुलाबी, बैंगनी	Sunset — yellow, orange, pink, purple
+झलक देखें (notification जैसी)	Preview pulse (like a notification)
+चमक के लिए DK की Accessibility सेवा चालू होनी चाहिए	DK's Accessibility service must be on for the glow
+DK बंद = कोई चमक नहीं। तैयार = धीमी हल्की चमक, सुन रहा = नीली/सियान, सोच रहा = इंद्रधनुष, बोल रहा = आवाज़ के साथ, काम कर रहा = लगातार इंद्रधनुष, गड़बड़ = छोटी लाल झलक। चमक छूने पर कुछ नहीं करती — नीचे का ऐप वैसे ही चलता है। फ़ोन में animation बंद हों तो चमक स्थिर रहती है; बैटरी सेवर में हल्की।	DK off = no glow. Ready = slow soft glow, listening = blue/cyan, thinking = rainbow, speaking = follows the voice, working = continuous rainbow, error = short red pulse. The glow ignores touches — the app underneath works normally. With phone animations off the glow stays still; lighter in battery saver.
+नया notification / कॉल आने पर किनारे की चमक	Edge glow on new notification / call
 ) पर काम करूँगा।	) I'll work on it.
 ) — काम दोबारा भेजें:	) — send the task again:
 ) • बदलने के लिए ऊपर "रिपो"	) • to change, use "Repo" at the top

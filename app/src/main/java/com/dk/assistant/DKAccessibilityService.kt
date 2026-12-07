@@ -130,7 +130,8 @@ class DKAccessibilityService : AccessibilityService() {
             try { if (talk) speaker.speak(say) } catch (e: Exception) { Quiet.note(e) }
         } }
         OfflineQueue.drain(this)        // v3.88: पिछली बार नेटवर्क न होने से रुका काम
-        calls = CallManager(this) { who -> scope.launch { onIncomingCall(who) } }
+        // 7 दिसंबर 2026: आती कॉल = किनारों पर धड़कन वाली झलक (Notification Glow चालू हो तो)
+        calls = CallManager(this) { who -> com.dk.assistant.fx.EdgeGlowPulse.notification(this, call = true); scope.launch { onIncomingCall(who) } }
         CallCmd.liveCheck = { calls.ringing || calls.inCall }   // v4.1: घंटी/कॉल में कॉल-कमांड बिना DK
         calls.start()
         scope.launch { speaker.warmCallVoice() }   // v4.2: "सर, कॉल आ रहा है" पहले से तैयार - limit / नेट न हो तब भी कॉल पर चुप नहीं
