@@ -161,7 +161,7 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
 
 /** Pichhli baat ka pakka text der se aaya - wahi line theek karo, nayi line nahi */
 internal fun GeminiLive.onLateCaption(t: String) {
-    if (!userDone) { turnUser = t; DKState.user("$t…") } else DKState.fixLastUser(t)
+    if (!userDone) { turnUser = t; DKState.user("$t…") } else { DKState.fixLastUser(t); hindiShow(t) }
     checkMicOff(t)
 }
 

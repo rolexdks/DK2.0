@@ -19,7 +19,7 @@ object LangLock {
         "marathi" to "मराठी", "bhojpuri" to "भोजपुरी", "urdu" to "उर्दू", "bengali" to "बंगाली", "punjabi" to "पंजाबी",
         "gujarati" to "गुजराती", "odia" to "ओड़िया", "tamil" to "तमिल", "telugu" to "तेलुगु", "kannada" to "कन्नड़",
         "malayalam" to "मलयालम", "nepali" to "नेपाली", "spanish" to "स्पेनिश", "french" to "फ़्रेंच", "german" to "जर्मन",
-        "arabic" to "अरबी", "chinese" to "चीनी", "japanese" to "जापानी", "russian" to "रूसी",
+        "arabic" to "अरबी", "chinese" to "चीनी", "japanese" to "जापानी", "russian" to "रूसी", "english" to "इंग्लिश",
     )
 
     /** भाषा के नाम से पहचान (हिंदी या रोमन में लिखा) */
@@ -94,6 +94,27 @@ object LangLock {
         return null
     }
 
+    /**
+     * 7 दिसंबर 2026 (मालिक: "सिर्फ़ हिंदी में बोले; 'इंग्लिश में बोलो' कहूँ तो पहले पूछे, हाँ पर ही बदले"):
+     * सेटिंग हिंदी है और यूज़र ने इंग्लिश में बोलने को कहा?
+     */
+    fun askedEnglish(text: String?): Boolean {
+        val t = text?.lowercase()?.trim().orEmpty()
+        return Regex("(इंग्लिश|अंग्रेज़ी|अंग्रेजी|english|angrezi)\\s*(भाषा\\s*)?(में|मे|me|mein|mai)\\s*(ही\\s*)?(बोल|बात|जवाब|बता|bol|baat|jawab|bata)").containsMatchIn(t) ||
+            Regex("(speak|talk|reply|answer)\\s+(to me\\s+)?in\\s+english").containsMatchIn(t)
+    }
+
+    /** जवाब ज़्यादातर अंग्रेज़ी (रोमन) अक्षरों में? (ऐप के नाम वाला छोटा हिंदी जवाब = नहीं) */
+    fun english(text: String?): Boolean {
+        var latin = 0; var letters = 0
+        for (ch in text.orEmpty()) {
+            if (!ch.isLetter()) continue
+            letters++
+            if (ch in 'a'..'z' || ch in 'A'..'Z') latin++
+        }
+        return latin >= 15 && latin * 10 >= letters * 7
+    }
+
     /** हिंदी/इंग्लिश में वापस आने को कहा? */
     fun backHome(text: String?): Boolean {
         val t = text?.lowercase().orEmpty()
@@ -133,22 +154,27 @@ object LangLock {
                 st.askedFor = null
             }
         }
-        if (backHome(user)) { st.approved = null; st.pending = null; st.count = 0; st.askedFor = null }
+        // 7 दिसंबर 2026: सेटिंग "हिंदी" = इंग्लिश भी दूसरी भाषा (पहले पूछो, हाँ पर ही)
+        val hindiOnly = Lang.norm(code) == Lang.HINDI
+        val enAsk = hindiOnly && askedEnglish(user)
+        if (backHome(user) && !enAsk) { st.approved = null; st.pending = null; st.count = 0; st.askedFor = null }
         // 2) यूज़र की बात में दूसरी भाषा (बोलकर या माँगकर) - लगातार दो बार गिनो
-        val ul = asked(user) ?: foreign(user)
+        val explicit = enAsk || asked(user) != null
+        val ul = (if (enAsk) "english" else null) ?: asked(user) ?: foreign(user)
         if (ul != null && ul != st.approved) {
             if (ul == st.pending) st.count++ else { st.pending = ul; st.count = 1 }
         } else if (user.isNotBlank() && ul == null && st.askedFor == null) {
             st.pending = null; st.count = 0
         }
         // 3) DK ने खुद पूछ लिया?
-        val dkAsked = reply.contains("में बात करना चाहते") || reply.contains("में बात करें") || reply.contains("want to talk in")
+        val dkAsked = reply.contains("में बात करना चाहते") || reply.contains("में बात करें") || reply.contains("want to talk in") || reply.contains("में बोलूँ?") || reply.contains("में बोलूं?")
         if (dkAsked) { st.askedFor = st.pending ?: ul ?: st.askedFor; return null }
         // 4) DK का जवाब किसी और भाषा में (हाँ नहीं कहा) = वापस
-        val rl = foreign(reply)
-        val home = if (Lang.norm(code) == Lang.ENGLISH) "English" else "Hindi/Hinglish"
+        val rl = foreign(reply) ?: (if (hindiOnly && english(reply)) "english" else null)
+        val home = if (Lang.norm(code) == Lang.ENGLISH) "English" else if (hindiOnly) "Hindi" else "Hindi/Hinglish"
         if (rl != null && rl != st.approved) {
-            val ask = st.pending?.takeIf { st.count >= 2 }
+            // 7 दिसंबर 2026: यूज़र ने खुद माँगा ("इंग्लिश में बोलो") = एक बार में ही पूछो, अपने-आप बदलो नहीं
+            val ask = st.pending?.takeIf { st.count >= 2 || explicit }
             return if (ask != null) {
                 st.askedFor = ask
                 "SYSTEM NOTE (not from the user): you just replied in ${rl.replaceFirstChar { it.uppercase() }}, but the user's language setting is $home and they " +

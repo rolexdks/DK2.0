@@ -184,6 +184,7 @@ internal fun GeminiLive.finishTurn(close: Boolean = true) {
     turnUser = u; userDone = true                           // der se aaya pakka text isi line ko theek karega
     if (u.isNotBlank()) DKState.user(u)
     if (u.isNotBlank()) lastUserLine = u
+    if (u.isNotBlank()) hindiShow(u)      // 7 दिसंबर 2026: "आप" वाली लाइन हिंदी में ([HindiLine])
     if (r.isNotBlank()) { lastDkLine = r; checkHonest(r) }
     if (r.isNotBlank()) repeatGuard.onReplyDone(r, System.currentTimeMillis(), u)   // 27 नवंबर 2026: अगला जवाब यही दोहराए तो रोको
     repeatGuard.onReplyStart()
@@ -233,4 +234,18 @@ internal fun GeminiLive.carryToServer() {
         .ifBlank { synchronized(turnLock) { userText.toString().trim() } }
     if (BargeGate.realWords(t)) firstText = t
     log("limit खत्म - DK सर्वर से तुरंत जोड़ रहा हूँ" + if (firstText != null) ", आपकी आख़िरी बात वहीं से जवाब पाएगी" else "")
+}
+
+/**
+ * 7 दिसंबर 2026 (मालिक: "आप वाले बॉक्स में मेरी बात हिंदी में दिखे"): सेटिंग हिंदी + लाइन रोमन / दूसरी लिपि = पीछे छोटा AI
+ * उसे हिंदी में लिखे और वही लाइन बदले. Gemini को गई बात / काम वही (सिर्फ़ दिखाना). AI न चले = पुरानी लाइन.
+ */
+internal fun GeminiLive.hindiShow(u: String) {
+    if (Lang.norm(Lang.current) != Lang.HINDI || !HindiLine.need(u)) return
+    svc.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        val h = try { kotlinx.coroutines.withTimeoutOrNull(HindiLine.WAIT_MS) { brain.quickText(HindiLine.SYS, u) } }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); null }
+        val line = HindiLine.clean(h, u) ?: return@launch
+        if (DKState.lastUser == u) { DKState.fixLastUser(line); log("आप-लाइन हिंदी में: \"${u.take(30)}\" -> \"${line.take(30)}\"") }
+    }
 }

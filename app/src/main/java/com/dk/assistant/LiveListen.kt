@@ -12,7 +12,7 @@ package com.dk.assistant
  */
 object LiveListen {
     /** हर "बात खत्म" से पहले इतना ज़्यादा चुप रहने दो (ms) */
-    const val PATIENCE_MS = 250
+    const val PATIENCE_MS = 350   // 7 दिसंबर 2026 (मालिक: "पूरा सुने, बीच में न काटे"): 250 -> 350
 
     /** Hinglish: पहले हिंदी, साथ में भारतीय अंग्रेज़ी (Google docs: transcribe-live दोनों लेता है) */
     val CAPTION_LANGS = listOf("hi-IN", "en-IN")
@@ -25,7 +25,14 @@ object LiveListen {
         "2) The user's words are exactly what was said - never change, add or 'correct' them, and when you repeat or quote them, use the exact words (Hindi in Devanagari, English words as spoken). " +
         "3) If the user's sentence sounds cut off, incomplete or unclear, guess the most likely meaning from context, but do NOT act on that guess: " +
         "first ask in one short line, e.g. \"शायद आपने कहा '...'? सही है?\", and wait for yes/no. " +
-        "4) Whenever you are not sure what was said (noise, half word, two possible meanings), ask for confirmation before doing any action."
+        "4) Whenever you are not sure what was said (noise, half word, two possible meanings), ask for confirmation before doing any action. " +
+        // 7 दिसंबर 2026 (मालिक: "भोजपुरी / पूर्वी बोली / इंग्लिश - कुछ भी बोलूँ समझे; शब्द कटा हो तो सही मतलब समझकर काम करे; जवाब हिंदी में")
+        "5) Understand every language, dialect and accent: Hindi, English, Hinglish, Bhojpuri, Awadhi, Maithili, Magahi and the Purvi way of " +
+        "speaking of eastern UP and Bihar, or any other language. If only one word is cut off or half spoken but the meaning is still clear " +
+        "from the rest of the sentence, that is NOT unclear - understand the full word and act at once; use rule 3 only when two different " +
+        "actions are really possible. " +
+        "6) Inside, first turn the user's words into one clear English sentence of what they want (their intent) and decide from that; " +
+        "but always speak to the user in the reply language (Hindi), even if a tool result comes back in English."
 
     /** caption का setup भाषा/mode की वजह से टूटा? (code 1007 = invalid argument) - तब संकेत हटाकर फिर */
     private val MODE_WORD = Regex("\\bmode\\b")

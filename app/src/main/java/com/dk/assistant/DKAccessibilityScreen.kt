@@ -646,11 +646,14 @@ private val NO_RECENTS = listOf("no recent items", "no recent apps", "कोई 
  * "नहीं मिला" कहकर छोड़ देते थे, और वह भी "हो गया" गिना जाता था). अब सूची खिसकाकर ढूँढो, न मिले तो एक-एक card हटाओ, फिर होम.
  */
 internal suspend fun DKAccessibilityService.closeAllApps(): String {
-    if (!openRecents()) return "ERROR recents"
-    if (NO_RECENTS.any { recentsNode(it) != null }) { performGlobalAction(GLOBAL_ACTION_HOME); return "SAID: बैकग्राउंड में कोई ऐप खुला नहीं था।" }
+    // 7 दिसंबर 2026 (मालिक: "बैकग्राउंड से ऐप हटाने में बहुत टाइम लग रहा"): recents खुलते ही (animation का तय 280 ms
+    // इंतज़ार नहीं) बटन ढूँढो - पहले view-id से (लिखावट/भाषा से अलग, सबसे तेज़), फिर नाम से; सूची तेज़ खिसकाओ
+    val before = currentPackage()
+    if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) return "ERROR recents"
     val dm = resources.displayMetrics
     val w = dm.widthPixels.toFloat(); val h = dm.heightPixels.toFloat()
     fun clickClear(): Boolean {
+        clearAllById()?.let { c -> if (c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true }
         for (word in CLEAR_ALL) {
             val n = recentsNode(word) ?: continue
             var c: AccessibilityNodeInfo? = n; var k = 0
@@ -659,19 +662,50 @@ internal suspend fun DKAccessibilityService.closeAllApps(): String {
         }
         return false
     }
-    repeat(6) { i ->
-        if (clickClear()) { delay(450); performGlobalAction(GLOBAL_ACTION_HOME); return "CLEARED: बैकग्राउंड के सारे ऐप हटा दिए" }
-        if (i < 5) { swipe(w * 0.15f, h * 0.5f, w * 0.92f, h * 0.5f, 160); delay(320) }   // पुराने ऐप की तरफ़ (बटन वहीं)
+    fun done(): String { performGlobalAction(GLOBAL_ACTION_HOME); return "CLEARED: बैकग्राउंड के सारे ऐप हटा दिए" }
+    // recents खुलने तक (1.5 s तक) हर 50 ms पर बटन देखो - Samsung / Xiaomi / Vivo पर बटन तुरंत नीचे होता है
+    val t0 = System.currentTimeMillis()
+    while (System.currentTimeMillis() - t0 < 1500) {
+        if (currentPackage() != before) {
+            if (clickClear()) { delay(250); return done() }
+            if (NO_RECENTS.any { recentsNode(it) != null }) { performGlobalAction(GLOBAL_ACTION_HOME); return "SAID: बैकग्राउंड में कोई ऐप खुला नहीं था।" }
+        }
+        delay(50)
+    }
+    // Pixel: बटन सूची के आख़िर (पुराने ऐप की तरफ़) - तेज़ झटके से खिसकाओ, हर बार देखो
+    repeat(8) {
+        swipe(w * 0.1f, h * 0.5f, w * 0.95f, h * 0.5f, 90); delay(180)
+        if (clickClear()) { delay(250); return done() }
     }
     // बटन नहीं मिला: एक-एक card ऊपर फेंको (recents बंद होकर होम आ जाए = सब हट गए)
     val recents = currentPackage()
     var n = 0
     while (n < 15 && currentPackage() == recents) {
-        swipe(w / 2f, h * 0.55f, w / 2f, h * 0.04f, 180); delay(330); n++
+        swipe(w / 2f, h * 0.55f, w / 2f, h * 0.04f, 120); delay(220); n++
         if (clickClear()) break
     }
     performGlobalAction(GLOBAL_ACTION_HOME)
     return if (n > 0) "CLEARED: बैकग्राउंड के ऐप हटा दिए ($n card)" else "ERROR_CLEAR: recents में 'सभी बंद करें' बटन नहीं मिला"
+}
+
+/** 7 दिसंबर 2026: आम launcher के "सब हटाएँ" बटन की view-id (Pixel / Samsung / Xiaomi / Vivo / Oppo / OnePlus) */
+private val CLEAR_IDS = listOf("clear_all", "clear_all_button", "recents_clear_all", "clearAnimView", "clearbox",
+    "clear_recents", "recents_clear_button", "button_clear_all", "kill_all_button")
+
+private fun DKAccessibilityService.clearAllById(): AccessibilityNodeInfo? {
+    for (r in allRoots()) {
+        val pkg = r.packageName?.toString().orEmpty()
+        if (pkg.isBlank() || pkg == packageName) continue
+        for (id in CLEAR_IDS) {
+            val hit = try { r.findAccessibilityNodeInfosByViewId("$pkg:id/$id") } catch (e: Exception) { Quiet.note(e); null }
+            hit?.firstOrNull { it.isVisibleToUser && it.isEnabled }?.let { n ->
+                var c: AccessibilityNodeInfo? = n; var k = 0
+                while (c != null && !c.isClickable && k < 3) { c = c.parent; k++ }
+                if (c != null) return c
+            }
+        }
+    }
+    return null
 }
 
 /** recents खोलो और सच में खुलने तक रुको (तय देर नहीं) */
