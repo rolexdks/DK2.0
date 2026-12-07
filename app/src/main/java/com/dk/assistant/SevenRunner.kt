@@ -114,7 +114,7 @@ object SevenRunner {
             // नवंबर 2026 (फ़्री घंटे बचाओ): codespace अब यहाँ नहीं - योजना/कोड लिखते समय खाली चलता था. अब push से ठीक पहले
         }
         /** नवंबर 2026: GitHub Codespaces sandbox - push के बाद CI से पहले असली compile + unit tests ([CoderSandbox]). इजाज़त न हो = अपने-आप बंद */
-        private val box: CoderSandbox? by lazy { c?.let { ctx -> GitHub.fromPrefs(ctx)?.let { gh -> CoderSandbox({ m, p, b -> gh.call(m, p, b) }, a.repo, meter = CodespaceUsage.init(ctx)) } } }
+        private val box: CoderSandbox? by lazy { c?.let { ctx -> GitHub.fromPrefs(ctx)?.let { gh -> CoderSandbox({ m, p, b -> gh.call(m, p, b) }, a.repo, meter = CodespaceUsage.init(ctx), wait = { CoderLive.waitLine("sandbox", it) }) } } }
         /** नवंबर 2026: फ़्री घंटे 10% से कम बचे = sandbox नहीं (सिर्फ़ GitHub Actions) - एक बार बताया */
         private var boxSkip: Boolean? = null
         private fun boxOk(onStep: (String) -> Unit): Boolean {

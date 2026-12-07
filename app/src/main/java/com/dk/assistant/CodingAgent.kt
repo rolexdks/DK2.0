@@ -39,6 +39,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         private set
     /** इस feature branch पर अब तक कुछ push हुआ? (नहीं = खाली branch, काम के बाद हटा दो) */
     private var pushedToBranch = false
+    /** 7 दिसंबर 2026: अभी की branch इसी काम ने main से बनाई ([ensureBranch]) - push से पहले उसकी फ़ाइलें = main की */
+    private var freshFromBase = false
     /** Is kaam ka khula PR (null = abhi nahi bana) */
     var pr: GitHub.Pull? = null
         private set
@@ -80,6 +82,16 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     internal var treeSet: Set<String>? = null
     /** किस repo@branch की सूची है ("" = अभी नहीं ली) */
     internal var treeKey = ""
+    /** 7 दिसंबर 2026: फ़ाइल-सूची लेने की कोशिशें (गलती पर दोबारा, पर 2 से ज़्यादा नहीं) */
+    internal var treeTries = 0
+    /** 7 दिसंबर 2026: इस काम में हर फ़ाइल के GitHub कॉल की सीमा (2) + एक जैसी गलती 3 बार = रुको */
+    internal val ghBudget = CoderGhBudget()
+    /**
+     * 7 दिसंबर 2026: main (base branch) की पूरी copy - काम शुरू होते समय का snapshot, जब वह main का ही था.
+     * main से तुलना ([baseRead]) इसी से - हर बदली फ़ाइल पर GitHub (tree + blob) नहीं. null = नहीं है (पुराना रास्ता).
+     */
+    internal var baseSnap: Map<String, String>? = null
+    internal var baseSnapSkipped: Set<String> = emptySet()
     private var checkWarned = false
     /** इस काम में कौन-सी फ़ाइलें पढ़ीं - बिना पढ़े पूरी फ़ाइल दोबारा नहीं लिखनी */
     internal val readInTask = mutableSetOf<String>()
@@ -94,11 +106,11 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
 
     fun reset() {
         staged.clear(); original.clear(); msgs.clear(); files = null; snap = null; snapSkipped = emptySet(); checkWarned = false
-        treeSet = null; treeKey = ""
+        treeSet = null; treeKey = ""; treeTries = 0; ghBudget.clear(); baseSnap = null; baseSnapSkipped = emptySet()
         synchronized(baseCache) { baseCache.clear() }; baseShasKey = ""   // merge के बाद main बदली - सूची फिर से
         branch = baseBranch; pr = null; prError = ""; lastTask = ""; lastSummary = ""; projectCtx = ""
         lastPushMsg = ""; lastChangeText = ""
-        intentional = false; backupBranch = ""; rootCause = ""; pushedToBranch = false
+        intentional = false; backupBranch = ""; rootCause = ""; pushedToBranch = false; freshFromBase = false
         workNote = ""; lastMergeAsk = false
     }
 
@@ -150,7 +162,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             name = "$name-" + (System.currentTimeMillis() / 1000 % 100000)
             gh.createBranch(repo, name, baseBranch)
         }
-        branch = name; pushedToBranch = false
+        branch = name; pushedToBranch = false; freshFromBase = true
         // पहली बार (msgs खाली) system prompt में ही branch है; बाद में बताओ
         if (msgs.isNotEmpty()) {
             msgs.add("user" to "NOTE: working branch is now \"$name\" (created from $baseBranch). All work and pushes go here; a PR goes to $baseBranch.")
@@ -173,6 +185,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         val skip = HashSet<String>()
         snap = try { gh.snapshot(repo, branch, skip).also { onStep("पूरा रिपो फ़ोन में आ गया (${it.size} फ़ाइलें)") } } catch (e: Exception) { null }
         snapSkipped = skip
+        keepBase()
         files = snap?.let { m -> m.map { GitHub.Entry(it.key, it.value.length) } } ?: gh.tree(repo, branch)
         DKLog.d("Timing: teamLoad took ${System.currentTimeMillis() - t0}ms")
     }
@@ -246,21 +259,41 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         baseShasKey = k; baseShas = t?.first; baseShasTrunc = t?.second ?: false
         baseShas
     }
+    /** अभी का snapshot main का ही है (branch = main, या नई branch जिस पर अभी कुछ push नहीं हुआ) = उसे main की copy मानो */
+    internal fun keepBase() {
+        val s = snap
+        if (s != null && (branch == baseBranch || (freshFromBase && !pushedToBranch))) { baseSnap = s; baseSnapSkipped = snapSkipped }
+    }
+
+    /** main की फ़ोन वाली copy से: Pair(true, content/null) = पक्का जवाब (0 API). Pair(false, _) = copy से पता नहीं */
+    internal fun baseLocal(path: String): Pair<Boolean, String?> {
+        val b = baseSnap ?: return false to null
+        b[path]?.let { CoderLive.countLocal(); return true to it }
+        if (GitHub.TRUNCATED in baseSnapSkipped || path in baseSnapSkipped) return false to null
+        CoderLive.countLocal()
+        return true to null
+    }
+
     private fun baseFetch(path: String): String? = try {
+        val loc = baseLocal(path)
+        if (loc.first) loc.second else baseFetchApi(path)
+    } catch (_: Exception) { null }
+
+    private fun baseFetchApi(path: String): String? {
         val l = baseList()
         val sha = l?.get(path)
         when {
-            sha != null -> gh.blobText(repo, sha)
+            sha != null -> ghBudget.read("$repo@$baseBranch:$path") { gh.blobText(repo, sha) }
             l != null && !baseShasTrunc -> null          // सूची पूरी और उसमें नहीं = नई फ़ाइल, बिना API
-            else -> gh.read(repo, path, baseBranch)       // सूची नहीं मिली / कटी - पुराना रास्ता
+            else -> ghBudget.read("$repo@$baseBranch:$path") { gh.read(repo, path, baseBranch) }   // सूची नहीं मिली / कटी - पुराना रास्ता
         }
-    } catch (_: Exception) { null }
+    }
 
     /** कई फ़ाइलें main से: सब एक साथ (समानांतर, Promise.all जैसा), एक-एक करके नहीं */
     private fun basePrefetch(paths: Collection<String>) {
         val need = synchronized(baseCache) { paths.distinct().filter { !baseCache.containsKey(it) } }
         if (need.isEmpty()) return
-        baseList()
+        if (need.any { !baseLocal(it).first }) baseList()
         val got = kotlinx.coroutines.runBlocking(Dispatchers.IO) { need.map { p -> async { p to baseFetch(p) } }.map { it.await() } }
         synchronized(baseCache) { got.forEach { (p, r) -> baseCache[p] = r } }
     }
@@ -407,6 +440,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             snap = try { gh.snapshot(repo, branch, skip).also { onStep("पूरा repo फ़ोन में आ गया (${it.size} फ़ाइलें)") } }
                    catch (e: Exception) { DKLog.d("Coder: zip nahi mila (${e.message}) - har file API se"); null }
             snapSkipped = skip
+            keepBase()
             files = snap?.let { m -> m.map { GitHub.Entry(it.key, it.value.length) } } ?: gh.tree(repo, branch)
             // पूरी list नहीं - सिर्फ़ ज़रूरी (code/res/build) फ़ाइलें; बाकी list/grep से
             val list = importantPaths(files!!.map { it.path }, 250).joinToString("\n")

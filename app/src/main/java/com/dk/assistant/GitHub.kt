@@ -38,7 +38,7 @@ class GitHub(private val token: String) {
      */
     private fun run(b: Request.Builder): String {
         // 2 दिसंबर 2026 (मालिक: लाइव दृश्य "GitHub… listWorkflowRuns"): कोडिंग का काम चल रहा हो तभी (बाकी ऐप पर कोई असर नहीं)
-        if (!CoderLive.active) return runRetry(b)
+        if (!CoderLive.active || quiet.get() == true) return runRetry(b)
         val rq = b.build()
         val id = CoderLive.toolStart(GhName.of(rq.method, rq.url.encodedPath), rq.method + " " + rq.url.encodedPath)
         var ok = false; var missing = false
@@ -695,6 +695,16 @@ class GitHub(private val token: String) {
     }
 
     companion object {
+        /** 7 दिसंबर 2026: इस thread के कॉल लाइव दृश्य में अलग लाइन नहीं बनाते (polling - [quietly]) */
+        internal val quiet = ThreadLocal<Boolean>()
+
+        /** [f] के अंदर के GitHub कॉल = बार-बार की जाँच (polling): लाइव दृश्य में हर कॉल की नई लाइन नहीं (गिनती वैसी ही) */
+        fun <T> quietly(f: () -> T): T {
+            val old = quiet.get()
+            quiet.set(true)
+            try { return f() } finally { quiet.set(old) }
+        }
+
         /** zip की एक entry: bytes = text (≤ [limit], binary नहीं), वरना null. size = कुल कितने byte थे */
         internal class Read(val bytes: ByteArray?, val size: Long)
 

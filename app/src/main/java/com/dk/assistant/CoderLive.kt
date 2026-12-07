@@ -12,6 +12,8 @@ object CoderLive {
     const val MAX_EVENTS = 200
     const val MAX_THINK = 4000
     const val MAX_DETAIL = 600
+    /** इंतज़ार वाली बदलती लाइन की पहचान ([waitLine]) */
+    const val WAIT_TAG = "wait:"
 
     enum class Kind { STEP, TOOL, FILE, SHOT }
 
@@ -26,9 +28,12 @@ object CoderLive {
 
     /** एक घटना. [id] बढ़ता नंबर (स्क्रीन पहचानती है क्या नया है); TOOL की [state] बाद में बदलती है */
     class Event(
-        val id: Long, val kind: Kind, val title: String, val detail: String = "",
+        val id: Long, val kind: Kind, title: String, val detail: String = "",
         @Volatile var state: State = State.DONE, val ref: Long = 0L, val at: Long = System.currentTimeMillis()
     ) {
+        /** 7 दिसंबर 2026: इंतज़ार वाली लाइन ([waitLine]) अपनी जगह बदलती है - बाकी लाइनें वैसी ही */
+        @Volatile var title: String = title
+            internal set
         /** 6 दिसंबर 2026: नतीजे का कारण (जैसे deleteRef का HTTP status + संदेश) - सिर्फ़ "नहीं हुआ" नहीं */
         @Volatile var note: String = ""
     }
@@ -205,6 +210,18 @@ object CoderLive {
         id
     }
 
+    /**
+     * 7 दिसंबर 2026 (मालिक): नतीजे का इंतज़ार (polling) = एक ही लाइन, जो अपनी जगह बदलती है
+     * ("… (5 बार देखा, 0:40)") - हर बार नई लाइन / हर बार "getContent — नहीं मिली" नहीं. [key] = किसका इंतज़ार
+     */
+    fun waitLine(key: String, text: String) = synchronized(lock) {
+        if (!active) return@synchronized
+        val tag = WAIT_TAG + key
+        val e = events.lastOrNull { it.kind == Kind.STEP && it.detail == tag }
+        if (e == null) push(Kind.STEP, text.take(MAX_DETAIL), tag, State.DONE, 0L) else e.title = text.take(MAX_DETAIL)
+        changed()
+    }
+
     /** [missing] = 404 (चीज़ मौजूद नहीं) - लाल "नहीं हुआ" नहीं, शांत "नहीं मिली" */
     fun toolEnd(id: Long, ok: Boolean, missing: Boolean = false, note: String = "") = synchronized(lock) {
         if (id == 0L) return@synchronized
@@ -337,6 +354,8 @@ object GhName {
         if (!p.startsWith("/repos/")) return when {
             p == "/user/repos" || p.startsWith("/user/repos") -> "listReposForUser"
             p == "/user" -> "getAuthenticatedUser"
+            // 7 दिसंबर 2026: एक codespace की हालत / चालू / बंद = सही नाम (पहले सब "listCodespaces")
+            p.startsWith("/user/codespaces/") -> codespaceName(m, p)
             p.startsWith("/user/codespaces") -> if (m == "POST") "createCodespace" else "listCodespaces"
             p.startsWith("/graphql") -> "graphql"
             else -> "$m ${p.take(40)}"
@@ -384,5 +403,12 @@ object GhName {
             "codespaces" -> if (m == "POST") "createCodespace" else "listCodespaces"
             else -> "$m $a"
         }
+    }
+
+    private fun codespaceName(m: String, p: String): String = when {
+        p.endsWith("/start") -> "startCodespace"
+        p.endsWith("/stop") -> "stopCodespace"
+        m == "DELETE" -> "deleteCodespace"
+        else -> "getCodespace"
     }
 }
