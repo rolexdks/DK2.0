@@ -77,8 +77,10 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         prepare = { prev, next, prevOk -> queuePrepare(prev, next, prevOk) },
         ask = { queueAsk(it) },
         log = { log(it) },
-        onStep = { n, total, item -> TaskStatus.step(TaskQueue.STATUS_KEY, TaskQueue.stepLine(n, total, item)) }
+        onStep = { n, total, item -> TaskStatus.step(TaskQueue.STATUS_KEY, TaskQueue.stepLine(n, total, item)) },
+        onLeft = { QueueSave.save(svc, it) }   // 7 दिसंबर 2026 (चरण 6a): ऐप बंद हुआ तो दोबारा खुलने पर "आगे करूँ?"
     )
+    QueueSave.live = true
     q.add(items)
     taskQueue = q
     TeacherBoard.exitBlocked = { taskQueue?.running == true }
@@ -101,7 +103,9 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         var cut = false
         try { q.runAll() } catch (e: CancellationException) { cut = true; Quiet.note(e) }
             catch (e: Exception) { log("कतार गड़बड़: ${e.message}") }
-            finally { watcher.cancel() }
+            finally { watcher.cancel(); QueueSave.live = false }
+        // 7 दिसंबर 2026 (चरण 6a): पूरा हुआ / "रुको" = सहेजा काम मिटाओ; बीच में कटा (सेवा बंद) = रहने दो, अगली बार पूछेंगे
+        if (!cut || q.stopped) QueueSave.clear(svc)
         // आख़िरी काम देखने / बताने वाला था (Instagram followers…) = होम पर लौटो; गाना / नेविगेशन / कॉल को नहीं छेड़ना
         q.results.lastOrNull()?.let { r ->
             if (!q.stopped && !cut && TaskQueue.homeAfter(r.item)) {

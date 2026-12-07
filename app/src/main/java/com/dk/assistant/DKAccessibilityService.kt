@@ -1320,7 +1320,10 @@ class DKAccessibilityService : AccessibilityService() {
                     val ex = YtAssist.extras(raw)
                     val q = ex?.text?.takeIf { it.isNotBlank() } ?: raw
                     val full = a.optBoolean("full", false) || ex?.full == true || YtAssist.wantsFull(DKState.lastUser)
-                    val id = kotlinx.coroutines.withContext(Dispatchers.IO) { AppLauncher.youtubeFirstVideo(q) }
+                    // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 6c): पहले याद किया ID (तुरंत); नहीं तो ढूँढो - पर 3 सेकंड से ज़्यादा नहीं, फिर सीधी खोज (search Intent)
+                    val id = YtIdCache.get(this, q) ?: kotlinx.coroutines.withTimeoutOrNull(YtIdCache.LOOKUP_MS) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) { kotlinx.coroutines.runInterruptible { AppLauncher.youtubeFirstVideo(q) } }
+                    }?.also { YtIdCache.put(this, q, it) }
                     val r = verifyYoutube(AppLauncher.youtubePlay(this, q, id))
                     // 22 नवंबर 2026 (मालिक: "YouTube चला जाता है, 'सोच रहा हूँ' लिखा रहता है, जवाब नहीं आता"): जड़ - ऐड / फुल स्क्रीन
                     // वाला काम (ऐड का इंतज़ार 3 बार x 9 s + बिना स्किप वाले ऐड पर 20 s) पूरा होने तक DK लाइव को tool का जवाब

@@ -411,6 +411,8 @@ class MainActivity : AppCompatActivity() {
         // 13 नवंबर 2026: Settings / DK लाइव से नया UI ↔ क्लासिक बदला = लौटते ही वही होम
         if (com.dk.assistant.dkai.Dkai.on(this) != (dkai != null)) { recreate(); return }
         DKState.listen(stateListener)
+        QueueSave.maybeAsk(this)   // 7 दिसंबर 2026 (चरण 6a): "पिछला काम अधूरा है, आगे करूँ?"
+        if (QueueSave.pending(this).isEmpty()) Setup.maybeWarnKeepAlive(this)   // 7 दिसंबर 2026 (चरण 6b): दोनों डायलॉग एक साथ नहीं
         CrashUi.maybeAsk(this)   // 16 नवंबर 2026: सिर्फ़ जब मालिक ने "पूछो" चालू किया हो
         com.dk.assistant.backend.WelcomeBoss.showIfDue(this)   // 18 नवंबर 2026: मालिक पहली बार पहचाना गया
         VoiceWarm.onAppOpen(this)      // v3.71: ऐप खुलते ही Worker/TTS का कनेक्शन तैयार

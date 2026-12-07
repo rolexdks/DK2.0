@@ -505,8 +505,12 @@ class TaskRunQueue(
     private val ask: suspend (String) -> String?,
     private val log: (String) -> Unit = {},
     /** 22 नवंबर 2026: अभी कौन-सा काम (n / कुल) - island में दिखाने को */
-    private val onStep: (n: Int, total: Int, item: TaskQueue.Item) -> Unit = { _, _, _ -> }
+    private val onStep: (n: Int, total: Int, item: TaskQueue.Item) -> Unit = { _, _, _ -> },
+    /** 7 दिसंबर 2026 (चरण 6a): बचे काम (चलता + बाक़ी) बदले = फ़ाइल में सहेजो ([QueueSave]) */
+    private val onLeft: (List<TaskQueue.Item>) -> Unit = {}
 ) {
+    @Volatile private var current: TaskQueue.Item? = null
+    private fun saveLeft() { try { onLeft(listOfNotNull(current) + synchronized(this) { pending.toList() }) } catch (e: Exception) { log("कतार सहेजना: ${e.message}") } }
     private val pending = ArrayDeque<TaskQueue.Item>()
     val results = mutableListOf<TaskQueue.Result>()
     @Volatile var stopped = false
@@ -516,7 +520,7 @@ class TaskRunQueue(
     @Volatile var asking = false
         private set
 
-    @Synchronized fun add(items: List<TaskQueue.Item>): Int { pending.addAll(items); return pending.size }
+    fun add(items: List<TaskQueue.Item>): Int { val n = synchronized(this) { pending.addAll(items); pending.size }; saveLeft(); return n }
     @Synchronized private fun next(): TaskQueue.Item? = pending.removeFirstOrNull()
     @Synchronized fun left(): Int = pending.size
 
@@ -536,6 +540,7 @@ class TaskRunQueue(
         try {
             while (!stopped) {
                 var item = next() ?: break
+                current = item; saveLeft()
                 if (prev != null) prepare(prev, item, prevOk)
                 if (stopped) { add(listOf(item)); break }
                 // ख़तरे वाला काम और बात साफ़ नहीं - सिर्फ़ एक छोटा सवाल
@@ -569,6 +574,7 @@ class TaskRunQueue(
                 }
                 if (stopped && !o.ok) break
                 results += TaskQueue.Result(item, o.ok, o.why, o.detail)
+                current = null; saveLeft()
                 prev = item; prevOk = o.ok
                 delay(150)
             }

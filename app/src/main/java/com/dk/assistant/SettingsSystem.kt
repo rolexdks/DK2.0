@@ -492,6 +492,8 @@ internal fun SettingsActivity.refreshAccess() {
         else -> "✗ बंद है — नीचे बटन दबाकर Installed/Downloaded apps में ${Prefs.assistantName(this)} ON करें"
     }
     batStatus?.text = if (Setup.batteryExempt(this)) "✓ बैटरी रोक हटी हुई है" else "✗ Android DK को बैटरी बचाने के लिए बंद कर सकता है"
+    // 7 दिसंबर 2026 (चरण 6b): कमी हो तो बैटरी वाली लाइन के नीचे साफ़ चेतावनी (Stop के बाद A11yWatch तभी तुरंत ठीक कर पाता है)
+    Setup.keepAliveWarning(Setup.batteryExempt(this), Setup.canWriteSecure(this))?.let { w -> batStatus?.text = (batStatus?.text ?: "").toString() + "\n\n" + w }
     secStatus?.text = if (Setup.canWriteSecure(this)) "✓ चालू — DK अपनी Accessibility खुद ON रखेगा" else "अभी नहीं दिया गया (ज़रूरी नहीं, पर सबसे पक्का)"
 }
 
