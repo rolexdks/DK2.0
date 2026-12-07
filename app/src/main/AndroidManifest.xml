@@ -351,6 +351,21 @@
             android:exported="false"
             android:label="DK नोटबुक" />
 
+        <!-- 7 दिसंबर 2026: एक बार का सेटअप (WRITE_SECURE_SETTINGS बिना PC, Shizuku से) -->
+        <activity
+            android:name=".SecureSetupActivity"
+            android:exported="false"
+            android:label="DK एक बार का सेटअप" />
+
+        <!-- Shizuku अपनी ताक़त (binder) इसी से DK को देता है -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- नवंबर 2026: फ़ोन कंट्रोल (Accessibility) रुका तो ठीक करना / बताना - Active apps के Stop के बाद भी चलता है -->
         <service
             android:name=".A11yWatchJob"

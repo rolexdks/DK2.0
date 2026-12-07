@@ -31,3 +31,6 @@
 -keep class com.dk.assistant.voice.engine.LiveNativeEngine { *; }
 
 
+
+# 7 दिसंबर 2026: SecureGrant Shizuku.newProcess को reflection से बुलाता है
+-keep class rikka.shizuku.** { *; }
