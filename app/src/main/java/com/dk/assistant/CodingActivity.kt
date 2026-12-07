@@ -64,6 +64,7 @@ object CoderSession {
         if (role == "s") TaskStatus.step(TaskStatus.CODER, t)      // असली कदम (live status)
         if (role == "s" && busy) { CoderLive.step(t); appCtx?.let { CoderWorkService.step(it, t) } }   // 2 दिसंबर 2026: लाइव दृश्य + सूचना
         CoderHistory.onLine(role, t)                                // इतिहास: फ़ोन में (ऐप बंद होकर खुले तो वही बातचीत)
+        CoderTasks.onLine(role, t)                                  // 7 दिसंबर 2026: इस काम के रिकॉर्ड में भी (फ़ोन का SQLite)
     }
 
     /** 2 दिसंबर 2026: [guard] - काम की न पकड़ी गलती = लॉग + चैट में संदेश (ऐप बंद नहीं) */
@@ -131,6 +132,7 @@ object CoderSession {
         if (busy || SevenRunner.pending != null) return
         val t = queue.removeFirstOrNull() ?: return
         add("s", "▶ कतार का अगला काम शुरू: ${t.lineSequence().first().take(120)}")
+        SevenRunner.freshNext = true   // 7 दिसंबर 2026: कतार का काम = साफ़ नया काम (पुराने से जोड़ने का सवाल नहीं)
         val s = starter
         if (s != null) s(t)
         else SevenRunner.start(c, t)?.let { add("e", it) }

@@ -20,6 +20,12 @@ object SevenRunner {
 
     /** null = कोई समझ इंतज़ार में नहीं */
     @Volatile var pending: Pending? = null
+    /** 7 दिसंबर 2026: फ़ोन में कई अधूरे काम - सूची दिखाकर "कौन सा?" पूछा (अगला जवाब उनमें से चुनाव) */
+    @Volatile private var choosing: List<CoderTaskRules.Rec>? = null
+    /** 7 दिसंबर 2026: "पिछले काम से जुड़ी या नया काम?" पूछा - (रिकॉर्ड id, मालिक की बात) */
+    @Volatile private var linkAsk: Pair<String, String>? = null
+    /** कतार का अगला काम = साफ़ नया काम (जोड़ने का सवाल नहीं) */
+    @Volatile var freshNext = false
 
     /**
      * user का नया संदेश + इंतज़ार वाली समझ -> (असली काम, मंज़ूर समझ या null, नॉर्मल?), या null = रद्द.
@@ -344,8 +350,46 @@ object SevenRunner {
         // नवंबर 2026 (मालिक): काम चलते समय नई बात (आवाज़ से भी) - उसी काम की = साथ में, अलग = यह पूरा होते ही
         if (CoderSession.busy) { CoderSession.followUp(c, input, (if (fromVoice) "🎤 " else "") + input); return null }
         CoderSession.offerNormal = null
+        val fresh = freshNext; freshNext = false
+        val shownIn = (if (fromVoice) "🎤 " else "") + input
+        // 7 दिसंबर 2026 (मालिक: "आगे करो पर पहले फ़ोन का रिकॉर्ड देखो, याद पर भरोसा मत करो"):
+        // ऐप बंद/restart के बाद "चल रहा" दिख रहे काम = रुका (कारण के साथ)
+        CoderTasks.fixAfterRestart(c)
+        // कई अधूरे कामों की सूची दिखाई थी - यह जवाब उनमें से चुनाव
+        choosing?.let { list ->
+            choosing = null
+            CoderTaskRules.pick(list, input)?.let { r -> say("u", shownIn); return resumeRec(c, r, null, fromVoice) }
+        }
+        // "पिछले काम से जुड़ी या नया काम?" का जवाब
+        linkAsk?.let { (id, saved) ->
+            linkAsk = null
+            when (CoderTaskRules.linkAnswer(input)) {
+                true -> { say("u", shownIn); CoderTasks.get(c, id)?.let { r -> return resumeRec(c, r, saved, fromVoice) } }
+                false -> { say("u", shownIn); CoderTasks.clearActive(c); freshNext = true; return start(c, saved, fromVoice, forceNormal, media) }
+                null -> Unit
+            }
+        }
+        if (pending == null && CoderTaskRules.isContinue(input)) {
+            when (val n = CoderTaskRules.decide(CoderTasks.all(c))) {
+                is CoderTaskRules.Next.Many -> {
+                    say("u", shownIn)
+                    choosing = n.list
+                    say("d", CoderTaskRules.listText(n.list))
+                    CoderSession.listener?.invoke(); return null
+                }
+                is CoderTaskRules.Next.One -> { say("u", shownIn); return resumeRec(c, n.r, null, fromVoice) }
+                CoderTaskRules.Next.None -> Unit   // फ़ोन में कुछ नहीं - पुराने रास्ते (चौकी / इसी सत्र का PR)
+            }
+        }
         // रुका काम है और user ने "आगे बढ़ो / continue" लिखा = वहीं से आगे (नया काम नहीं)
         val ck = CoderHistory.checkpoint(c)
+        if (pending == null && ck != null && ck.stage == "pending" && CoderHistory.Logic.isContinue(input)) {
+            // समझ "हाँ" के इंतज़ार में थी (ऐप बंद होकर खुली) = वही समझ फिर से, "आगे करो" को नया काम नहीं मानना
+            say("u", shownIn)
+            pending = Pending(ck.task, ck.u, ck.normal)
+            say("d", ck.u.hindi())
+            CoderSession.listener?.invoke(); return null
+        }
         if (pending == null && ck != null && ck.stage != "pending" && CoderHistory.Logic.isContinue(input)) {
             say("u", (if (fromVoice) "🎤 " else "") + input)
             return resume(c, auto = false)
@@ -364,7 +408,7 @@ object SevenRunner {
         // "आगे करो" पर रुका काम ही नहीं - इसे नया काम मानकर शुरू से न समझने बैठो
         if (pending == null && ck == null && CoderHistory.Logic.isContinue(input)) {
             say("u", (if (fromVoice) "🎤 " else "") + input)
-            say("s", "कोई रुका हुआ काम नहीं मिला — पिछला काम पूरा हो चुका है। नया काम बताइए।")
+            say("s", CoderTaskRules.NONE_TEXT)   // सिर्फ़ तब, जब फ़ोन के रिकॉर्ड में सच में कोई अधूरा काम नहीं
             CoderSession.listener?.invoke(); return null
         }
         // PR तैयार है और user ने "हाँ" / "merge करो" कहा = डिप्लॉयमेंट (दोबारा जाँच → merge → APK release)
@@ -376,7 +420,23 @@ object SevenRunner {
                 return CoderTeam.merge(c, fromVoice)
             }
         }
+        // 7 दिसंबर 2026 (मालिक: "एक काम, एक बातचीत"): पिछला काम अधूरा है और यह साफ़ "नया काम" नहीं = एक छोटा सवाल
+        if (pending == null && !fresh) {
+            val act = CoderTasks.activeOpen(c)
+            if (act != null && act.status == CoderTaskRules.St.PR_READY && act.prNum > 0 && (SafePr.mergeIntent(input) == true || SevenPlus.reply(input) == SevenPlus.Reply.YES)) {
+                say("u", shownIn)   // ऐप बंद होकर खुली, PR की याद सिर्फ़ फ़ोन के रिकॉर्ड में - वही PR जाँचकर merge
+                return RepoDoctorRunner.scan(c, focus = act.prNum, mergeNow = true)
+            }
+            if (act != null && !CoderTaskRules.isNewTask(input) && media.isEmpty()) {
+                say("u", shownIn)
+                linkAsk = act.id to input
+                say("d", "पिछला अधूरा काम: \"${act.title}\" (${act.status.hi}, ${act.done}/${act.total} चरण)।\n" + CoderTaskRules.ASK_LINK)
+                CoderSession.listener?.invoke(); return null
+            }
+        }
         say("u", (if (fromVoice) "🎤 " else "") + input + CoderMedia.chip(media).let { if (it.isEmpty()) "" else "\n$it" })
+        // काम दिया = कुछ भी शुरू करने से पहले फ़ोन में रिकॉर्ड (मूल निर्देश शब्दशः). समझ का जवाब/सुधार = उसी रिकॉर्ड में (बातचीत onLine से)
+        if (pending == null) CoderTasks.create(c, input)
         // फ़ोटो/वीडियो: पिछली समझ के साथ आई थीं तो वे भी (सुधार/हाँ के बाद भी टीम उन्हें देखे)
         val allMedia = (pending?.media.orEmpty() + media).take(CoderMedia.MAX_ITEMS)
         // पहले समझ → user की "हाँ" → तभी काम. जवाब/सुधार आया तो दोबारा समझो
@@ -385,6 +445,7 @@ object SevenRunner {
         if (r == null) {
             say("s", "ठीक है — यह काम रद्द। कुछ भी नहीं बदला।")
             CoderHistory.clearCheckpoint(c); CoderHistory.setStatus(c, "chat")
+            CoderTasks.cancel(c)   // रद्द = रिकॉर्ड हटाओ
             CoderSession.listener?.invoke(); CoderSession.runNext(c); return null
         }
         val (task, approved, normal) = r
@@ -415,7 +476,9 @@ object SevenRunner {
         // चौकी: मंज़ूर काम शुरू = "run" (ऐप बीच में बंद हो तो अगली बार वहीं से)
         if (approved != null && resume == null) CoderHistory.saveCheckpoint(c, CoderHistory.Checkpoint(CoderHistory.current, task, approved, "run", normal,
             Prefs.ghRepo(c), Prefs.ghBranch(c)))
-        val workTask = if (resume != null) task + CoderHistory.Logic.resumeNote(resume) else task
+        // 7 दिसंबर 2026: आगे बढ़ाते समय फ़ोन के रिकॉर्ड की उसी काम की पुरानी बातचीत भी AI को
+        val workTask = if (resume != null) task + CoderHistory.Logic.resumeNote(resume) +
+            (CoderTasks.get(c, resume.rec.ifBlank { CoderTasks.activeId(c) })?.let { CoderTaskRules.chatNote(it) }.orEmpty()) else task
         if (AnswerCache.dir == null) AnswerCache.dir = c.applicationContext.filesDir   // 2 दिसंबर 2026: एक जैसे सवाल का सेव जवाब (फ़ोन में)
         CoderSession.launch(c, task) {
             /** मंज़ूर समझ: user की "हाँ" से, या एक-दिमाग मोड में साफ़ काम पर अपने-आप ([SoloStart]) */
@@ -423,6 +486,8 @@ object SevenRunner {
             var agent: CodingAgent? = null
             var hands: Git? = null
             var finished = false
+            /** 7 दिसंबर 2026: रुकने की असली वजह और गलती का संदेश (फ़ोन के रिकॉर्ड में) */
+            var stopWhy = ""; var stopErr = ""
             try {
                 // 2 दिसंबर 2026 (मालिक: "कोडिंग एजेंट चलते समय ऐप बार-बार क्रैश होकर फिर खुलता है" - जड़): पूरी टीम
                 // CoderSession.scope (Dispatchers.Main) पर चलती थी - पूरे रिपो की नाम-जाँच (SevenSymbols), PR जाँच, नक्शे सब
@@ -548,6 +613,11 @@ object SevenRunner {
                     val out = team.run(runTask, approvedNow)
                     // काम पूरा (या सिर्फ़ जवाब) = चौकी साफ़. नहीं हुआ = चौकी बची रहे, ताकि "आगे करो" वहीं से चले
                     finished = out.testOk == true || out.answerOnly
+                    if (!finished) {
+                        stopWhy = out.short.lines().firstOrNull { it.startsWith("वजह:") }?.removePrefix("वजह:")?.trim().orEmpty()
+                            .ifBlank { "जाँच (build/tests) पास नहीं हुई" }
+                        stopErr = TeamProgress.parse(CoderHistory.checkpoint(c)?.team)?.failLog?.lines()?.firstOrNull { it.contains("e: ") || it.contains("FAILED") || it.contains("Error") }?.take(400).orEmpty()
+                    } else if (out.testOk == true && out.mode == Seven.Mode.GITHUB && agent?.pr != null) agent?.pr?.let { CoderTasks.prReady(c, it.number, it.url) }
                     if (out.answerOnly && out.report == SevenTeam.STATUS_ASK) { inspect(c, task); return@work }
                     if (out.answerOnly) { say("d", out.report); return@work }
                     // यूज़र को सिर्फ़ छोटी रिपोर्ट (हुआ/नहीं, API, वजह, हल). पूरी तकनीकी रिपोर्ट डिबग लॉग में
@@ -568,19 +638,25 @@ object SevenRunner {
                         kind = if (ok) CoderSound.DONE else CoderSound.WAIT)
                 } }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                stopWhy = "एक अंदर का कदम तय समय में पूरा नहीं हुआ"; stopErr = e.message.orEmpty().ifBlank { "Timeout" }
                 say("e", ShortReport.text(null, "एक अंदर का कदम तय समय में पूरा नहीं हुआ"))
             } catch (e: kotlinx.coroutines.CancellationException) {
+                stopWhy = "काम रोक दिया गया (आपने रोका या ऐप/फ़ोन ने बंद किया)"
                 say("e", ShortReport.text(null, "काम रोक दिया"))
             } catch (e: Exception) {
                 val raw = e.message ?: e.javaClass.simpleName
+                stopErr = "${e.javaClass.simpleName}: $raw".take(600)
+                stopWhy = if (raw.contains("limit", true) || raw.contains("quota", true) || raw.contains("429")) "AI की API सीमा खत्म हुई" else "गलती आई"
                 DKLog.d("कोडिंग टीम रुकी: ${e.javaClass.simpleName}: $raw\n" + android.util.Log.getStackTraceString(e).take(3000))
                 say("e", ShortReport.text(false, raw))
             } catch (e: OutOfMemoryError) {
                 // 2 दिसंबर 2026: पहले यह Error किसी catch में नहीं आती थी → main thread पर uncaught → ऐप बंद होकर फिर खुलता था
                 SevenSymbols.clearCache()
                 DKLog.d("कोडिंग टीम: memory खत्म (OutOfMemoryError) - काम रोका, ऐप चालू")
+                stopWhy = "फ़ोन की memory कम पड़ गई"; stopErr = "OutOfMemoryError"
                 say("e", ShortReport.text(false, "फ़ोन की memory कम पड़ गई (रिपो बहुत बड़ा) — काम रोका, ऐप बंद नहीं हुआ। \"वहीं से आगे\" दबाएँ।"))
             } catch (e: Throwable) {
+                stopWhy = "अनचाही गलती"; stopErr = "${e.javaClass.simpleName}: ${e.message.orEmpty().take(400)}"
                 DKLog.d("कोडिंग टीम में अनचाही गलती: ${e.javaClass.simpleName}: ${e.message}\n" + android.util.Log.getStackTraceString(e).take(3000))
                 say("e", ShortReport.text(false, "${e.javaClass.simpleName}: ${e.message.orEmpty().take(200)}"))
             } finally {
@@ -588,12 +664,30 @@ object SevenRunner {
                 // पूरा हुआ (पास/फ़ेल की रिपोर्ट) = चौकी साफ़. बीच में रुका = "pause" (बटन से आगे). मंज़ूरी का इंतज़ार = वही रहे
                 withContext(NonCancellable) {
                     val k = if (approvedNow != null) CoderHistory.checkpoint(c) else null
+                    // 7 दिसंबर 2026: फ़ोन का रिकॉर्ड - रुकने का कारण (कहाँ, क्यों, असली गलती) और अगला कदम उसी पल
+                    val lastOut = CoderSession.lines.lastOrNull { it.role == "d" || it.role == "e" }
+                    val recStop = {
+                        val step = CoderTasks.active(c)?.step.orEmpty()
+                        val left = TeamProgress.parse(CoderHistory.checkpoint(c)?.team)?.hindi().orEmpty()
+                        CoderTasks.stopped(c, step, stopWhy.ifBlank { lastOut?.text.orEmpty().lines().firstOrNull { it.isNotBlank() }.orEmpty().take(200).ifBlank { "काम बीच में रुका" } },
+                            stopErr.ifBlank { if (lastOut?.role == "e") lastOut.text.take(400) else "" },
+                            if (left.isNotBlank() && left != "शुरुआत से") "\"आगे करो\" बोलें — $left" else "")
+                    }
+                    when {
+                        finished && CoderTasks.active(c)?.status == CoderTaskRules.St.PR_READY -> Unit   // PR मंज़ूरी का इंतज़ार: merge पर हटेगा
+                        finished -> CoderTasks.finished(c)
+                        approvedNow == null && pending != null -> Unit                                    // समझ "हाँ" के इंतज़ार में (चौकी से लिखा)
+                        approvedNow == null && stopWhy.isBlank() && stopErr.isBlank() && lastOut?.role != "e" -> CoderTasks.finished(c)   // सिर्फ़ जवाब/जाँच
+                        approvedNow == null || k == null || k.stage == "pending" -> recStop()
+                        else -> Unit
+                    }
                     if (k != null && k.stage != "pending") {
                         if (finished) CoderHistory.clearCheckpoint(c)
                         else {
                             // टीम की याद (team) वाले बाकी बदलाव पहले लिखे जा चुके हों, उसके बाद ही "pause" (क्रम से, पुरानी चौकी से न ढके)
                             val last = CoderSession.lines.lastOrNull { it.role == "s" }?.text.orEmpty().take(300)
-                            CoderHistory.updateCheckpoint(c) { if (it.stage == "pending") it else it.copy(stage = "pause", last = last) }
+                            // चौकी "pause" लिखने के बाद ही रिकॉर्ड में असली वजह (वरना चौकी वाली छोटी लाइन उसे ढक दे)
+                            CoderHistory.updateCheckpoint(c, after = recStop) { if (it.stage == "pending") it else it.copy(stage = "pause", last = last) }
                         }
                     }
                 }
@@ -616,6 +710,7 @@ object SevenRunner {
         CoderHistory.init(c)
         val k = CoderHistory.checkpoint(c) ?: return "कोई रुका हुआ काम नहीं"
         if (CoderSession.busy) return "अभी एक काम चल रहा है"
+        if (k.rec.isNotBlank()) CoderTasks.setActive(c, k.rec)   // 7 दिसंबर 2026: बातें उसी काम के रिकॉर्ड में
         if (!Prefs.coderOn(c)) return "कोडिंग एजेंट बंद है — Settings में चालू करें"
         val ai = CoderAi.fromPrefs(c) ?: return "कोडिंग एजेंट की AI key नहीं — Settings → AI दिमाग → कोडिंग एजेंट में डालें"
         if (k.stage == "pending") {
@@ -662,7 +757,43 @@ object SevenRunner {
 
     fun dropResume(ctx: Context) {
         CoderHistory.clearCheckpoint(ctx.applicationContext)
+        CoderTasks.cancel(ctx.applicationContext)   // 7 दिसंबर 2026: छोड़ा = रद्द = रिकॉर्ड हटाओ
         pending = null
+    }
+
+    /**
+     * 7 दिसंबर 2026 (मालिक: "आगे करो पर बताओ काम क्या था, कितना हुआ, कहाँ और क्यों रुका, अब क्या करोगे - फिर उसी चरण से").
+     * फ़ोन के रिकॉर्ड वाला काम: उसकी अपनी चौकी वापस (कोई दूसरा काम उसे मिटा चुका हो तब भी) → [resume]. [extra] = मालिक की नई बात (इसी काम में).
+     */
+    private fun resumeRec(c: Context, r0: CoderTaskRules.Rec, extra: String?, fromVoice: Boolean): String? {
+        val r = CoderTasks.get(c, r0.id) ?: r0
+        CoderTasks.setActive(c, r.id); CoderTasks.touch(c, r.id)
+        say("s", CoderTaskRules.summary(r))
+        val k = CoderHistory.Logic.ck(r.ck)?.copy(rec = r.id)
+        val phase = TeamProgress.parse(k?.team)?.phase ?: TeamProgress.NONE
+        // PR तैयार (मंज़ूरी का इंतज़ार) और कोई नई बात नहीं = उसी PR की जाँच, सब पास तो merge के लिए पूछना
+        if (extra == null && r.status == CoderTaskRules.St.PR_READY && r.prNum > 0 && (k == null || phase >= TeamProgress.PASSED))
+            return RepoDoctorRunner.scan(c, focus = r.prNum, mergeNow = false)
+        if (k != null) {
+            val k2 = if (extra != null) k.copy(task = CoderHistory.Logic.withoutResumeNote(k.task) + "\n\n" + FollowUp.forAi(listOf(extra))) else k
+            if (k2.stage == "pending") {
+                // समझ "हाँ" के इंतज़ार में रुकी थी: वही समझ वापस (नई बात हो तो उसे सुधार मानकर दोबारा समझो)
+                pending = Pending(k.task, k.u, k.normal)
+                CoderHistory.saveCheckpoint(c, k)
+                if (extra != null) { freshNext = true; return start(c, extra, fromVoice) }
+                say("d", k.u.hindi()); CoderSession.listener?.invoke(); return null
+            }
+            CoderHistory.saveCheckpoint(c, k2.copy(stage = "pause"))
+            return resume(c, auto = false)
+        }
+        // चौकी नहीं (समझ बनने से पहले ही रुका): उसी रिकॉर्ड में, उसी मूल निर्देश से (पुरानी बातचीत साथ)
+        if (!Prefs.coderOn(c)) return "कोडिंग एजेंट बंद है — Settings में चालू करें"
+        val ai = CoderAi.fromPrefs(c) ?: return "कोडिंग एजेंट की AI key नहीं — Settings → AI दिमाग → कोडिंग एजेंट में डालें"
+        pending = null
+        val task = r.instruction + (extra?.let { "\n\n" + FollowUp.forAi(listOf(it)) }.orEmpty()) + CoderTaskRules.chatNote(r)
+        launchTeam(c, ai, task, null, false, emptyList(), null)
+        CoderSession.listener?.invoke()
+        return null
     }
 
 }
