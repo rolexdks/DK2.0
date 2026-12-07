@@ -63,7 +63,7 @@ class CoderTaskMemoryDec07Test {
         CoderTasks.fixAfterRestart(c)
         val back = CoderTaskDb.get(c, r.id)!!
         assertEquals(ins, back.instruction)
-        assertEquals(R.St.PAUSE, back.status)
+        assertEquals(CoderTaskRules.St.PAUSE, back.status)
         assertEquals(2, back.done)
         assertTrue(back.step, back.step.contains("प्लान के 2 में से 1"))
         assertEquals("feature/dk-fix-btn", back.branch)
@@ -75,7 +75,7 @@ class CoderTaskMemoryDec07Test {
         assertEquals("feature/dk-fix-btn", ck.branch)
         assertEquals(1, TeamProgress.parse(ck.team)!!.stepsDone)
         val n = R.decide(CoderTaskDb.all(c))
-        assertTrue(n is R.Next.One)
+        assertTrue(n is CoderTaskRules.Next.One)
         val sum = R.summary(back)
         assertTrue(sum.contains("Settings का बटन") && sum.contains("2/6") && sum.contains("शुरू से नहीं"))
     }
@@ -87,33 +87,33 @@ class CoderTaskMemoryDec07Test {
         CoderTasks.stopped(c, "कोड बदलना", "AI की API सीमा खत्म हुई", "429 quota exceeded")
         val all = CoderTaskDb.all(c)
         val n = R.decide(all)
-        assertTrue(n is R.Next.Many)
-        val list = (n as R.Next.Many).list
+        assertTrue(n is CoderTaskRules.Next.Many)
+        val list = (n as CoderTaskRules.Next.Many).list
         assertEquals(listOf(b.id, a.id), list.map { it.id })
         val text = R.listText(list)
         assertTrue(text.contains("1.") && text.contains("2.") && text.contains("login"))
         assertEquals(a.id, R.pick(list, "2")?.id)
         assertEquals(b.id, R.pick(list, "पहला वाला")?.id)
         val err = CoderTaskDb.get(c, b.id)!!
-        assertEquals(R.St.ERROR, err.status)
+        assertEquals(CoderTaskRules.St.ERROR, err.status)
         assertTrue(err.error.contains("429"))
         assertTrue(err.stopWhy.contains("कोड बदलना") && err.stopWhy.contains("API सीमा"))
     }
 
     @Test fun noTaskText_onlyWhenNothingUnfinished() {
-        assertTrue(R.decide(emptyList()) is R.Next.None)
+        assertTrue(R.decide(emptyList()) is CoderTaskRules.Next.None)
         CoderTasks.create(c, "कुछ करो")
         CoderTasks.finished(c)
-        assertTrue(R.decide(CoderTaskDb.all(c)) is R.Next.None)   // पूरा = अधूरा नहीं
+        assertTrue(R.decide(CoderTaskDb.all(c)) is CoderTaskRules.Next.None)   // पूरा = अधूरा नहीं
         CoderTasks.create(c, "अधूरा काम")
-        assertFalse(R.decide(CoderTaskDb.all(c)) is R.Next.None)
+        assertFalse(R.decide(CoderTaskDb.all(c)) is CoderTaskRules.Next.None)
     }
 
     @Test fun prMerged_deletesRecord_cancelDeletes() {
         val r = CoderTasks.create(c, "PR वाला काम")
         CoderTasks.prReady(c, 777, "https://github.com/x/y/pull/777")
-        assertEquals(R.St.PR_READY, CoderTaskDb.get(c, r.id)!!.status)
-        assertTrue(R.decide(CoderTaskDb.all(c)) is R.Next.One)   // मंज़ूरी का इंतज़ार = अधूरा
+        assertEquals(CoderTaskRules.St.PR_READY, CoderTaskDb.get(c, r.id)!!.status)
+        assertTrue(R.decide(CoderTaskDb.all(c)) is CoderTaskRules.Next.One)   // मंज़ूरी का इंतज़ार = अधूरा
         CoderTasks.onMerged(c, "", 777)
         assertNull(CoderTaskDb.get(c, r.id))
         assertEquals("", CoderTasks.activeId(c))
@@ -168,9 +168,9 @@ class CoderTaskMemoryDec07Test {
         val r = CoderTasks.create(c, "नया फ़ीचर")
         CoderTasks.onCheckpoint(c, CoderHistory.Checkpoint("t", "नया फ़ीचर", u(), "pending", rec = r.id))
         val back = CoderTaskDb.get(c, r.id)!!
-        assertEquals(R.St.PAUSE, back.status)
+        assertEquals(CoderTaskRules.St.PAUSE, back.status)
         assertTrue(back.stopWhy.contains("मंज़ूरी"))
         assertEquals("pending", CoderHistory.Logic.ck(back.ck)!!.stage)
-        assertNotNull(R.decide(CoderTaskDb.all(c)) as? R.Next.One)
+        assertNotNull(R.decide(CoderTaskDb.all(c)) as? CoderTaskRules.Next.One)
     }
 }
