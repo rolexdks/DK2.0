@@ -194,6 +194,33 @@ export class Db {
     );
   }
 
+  // ---------- 7 दिसंबर 2026 (मालिक, निजता): "मेरा डेटा" देखो / मिटाओ ----------
+  /** इस uid का server पर रखा सब (DPDP / GDPR: डेटा देखने का हक़). key_hash / दूसरों का डेटा कभी नहीं */
+  myData(uid) {
+    return run(async () => {
+      const all = async (sql) => (await this.d1.prepare(sql).bind(uid).all()).results ?? [];
+      return {
+        usage: await all("SELECT day, voice_seconds, chat_count FROM usage WHERE uid = ? ORDER BY day DESC"),
+        licenses: await all("SELECT key_id, activated_at FROM license_uses WHERE uid = ? ORDER BY activated_at"),
+        live_grants: await all("SELECT until_ms FROM live_grants WHERE uid = ?"),
+        tasks: (await all("SELECT * FROM tasks WHERE owner = ? ORDER BY updated_at DESC")).map(taskRow),
+      };
+    });
+  }
+
+  /** इस uid का server पर रखा सब मिटाओ (DPDP / GDPR: मिटाने का हक़). लौटाता है हर table में कितनी rows गईं */
+  forgetUser(uid) {
+    return run(async () => {
+      const del = async (sql) => (await this.d1.prepare(sql).bind(uid).run())?.meta?.changes ?? 0;
+      return {
+        usage: await del("DELETE FROM usage WHERE uid = ?"),
+        licenses: await del("DELETE FROM license_uses WHERE uid = ?"),
+        live_grants: await del("DELETE FROM live_grants WHERE uid = ?"),
+        tasks: await del("DELETE FROM tasks WHERE owner = ?"),
+      };
+    });
+  }
+
   listTasks(owner, limit = 50) {
     return run(async () => {
       const r = await this.d1.prepare("SELECT * FROM tasks WHERE owner = ? ORDER BY updated_at DESC LIMIT ?").bind(owner, limit).all();

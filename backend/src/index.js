@@ -7,7 +7,7 @@ import { CHAT_CHAIN, CHAT_FALLBACK, DK_LLM, KEEP_DAYS, PAID_PROVIDERS, SEARCH_CH
 import { countUse, health as speedHealth, load as speedLoad, persist, settings as speedSettings, stat as speedState, utcDay } from "./speed.js";
 import { Db } from "./db.js";
 import {
-  activate, chatUnlimited, createLicense, levelFor, quota, requireChatLeft, requireLevel, requireServerAi, requireVoiceLeft, serverAiOn, taskLevel, today, useVoiceTicket, voiceTicket,
+  activate, chatUnlimited, createLicense, forgetLevel, levelFor, quota, requireChatLeft, requireLevel, requireServerAi, requireVoiceLeft, serverAiOn, taskLevel, today, useVoiceTicket, voiceTicket,
 } from "./license.js";
 import { onImage, onImageStatus } from "./image.js";
 import { onLiveToken } from "./live.js";
@@ -438,6 +438,15 @@ export async function handle(req, env, ctx, opts = {}) {
     if (ident.owner) return json({ ok: true, level: "owner", expires_at: null });
     const r = await activate(new Db(env.DB), ident.uid, b.key, opts.now?.() ?? Date.now());
     return json({ ok: true, ...r });
+  }
+  // 7 दिसंबर 2026 (मालिक, निजता): अपना server वाला डेटा देखो / मिटाओ (सिर्फ़ अपना - uid token से)
+  if (path === "/me/data" && M === "GET") return json({ ok: true, uid: ident.uid, data: await new Db(env.DB).myData(ident.uid) });
+  if (path === "/me/delete" && M === "POST") {
+    const b = await readJson(req, 2_000);
+    if (b?.confirm !== "DELETE") throw new HttpError(400, CODES.BAD_REQUEST, "पक्का करने के लिए confirm: DELETE भेजें");
+    const deleted = await new Db(env.DB).forgetUser(ident.uid);
+    forgetLevel(ident.uid);
+    return json({ ok: true, deleted });
   }
   if (path === "/tasks" || path.startsWith("/tasks/")) return onTasks(req, env, ident, path, opts);
   if (path.startsWith("/admin/licenses")) return onAdmin(req, env, ident, path, opts);

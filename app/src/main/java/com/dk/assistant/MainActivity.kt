@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
         dkaiAttach()                                            // नवंबर 2026: DKAI होम (पुराना होम नीचे वैसा ही - मेन्यू से क्लासिक)
         if (savedInstanceState == null) DKSplash.show(this)     // ऐप खुलते ही DK logo (overlay, ~1.2s)
         if (savedInstanceState == null) com.dk.assistant.onboard.OnboardingActivity.maybeShow(this)   // v3.58: सिर्फ़ नए install पर परिचय
+        if (savedInstanceState == null) AgeGate.ensure(this)   // 7 दिसंबर 2026 (निजता): एक बार उम्र की पुष्टि
 
         txtHello = findViewById(R.id.txtHello)
         txtName = findViewById(R.id.txtName)

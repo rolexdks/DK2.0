@@ -29,6 +29,7 @@ object SetSrc {
         "SettingsNew.kt",
         "SettingsAppLock.kt",
         "SettingsLiveWall.kt",
+        "SettingsMyData.kt",
         "SettingsCustomApi.kt",
     )
 
