@@ -69,6 +69,25 @@ object CustomApi {
     /** [Providers.all] में नहीं (वह सूची वैसी ही) - सिर्फ़ chain / health के लिए */
     fun provider(s: Setup) = Provider(ID, label(s), false, "अपनी API (कोई भी कंपनी)", s.base, s.model, false, "")
 
+    /**
+     * 7 दिसंबर 2026 (मालिक: "कहीं भी डाली कस्टम API का मॉडल, मॉडल चुनने की सूची में दिखे"): इस मोड में भरी सारी
+     * कस्टम API (उसी हिस्से की पहले), एक मॉडल एक बार. चैट की चिप और कोडिंग एजेंट की कंपनी/मॉडल सूची यही दिखाती हैं.
+     */
+    fun listed(scope: String, get: (String) -> String, oneKey: Boolean?): List<Setup> =
+        order(scope, oneKey).mapNotNull { setup(it, get) }.distinctBy { it.model.lowercase() }
+
+    /** चुना मॉडल किस कस्टम API का (null = अब कहीं नहीं भरा) */
+    fun byModel(list: List<Setup>, model: String): Setup? = list.firstOrNull { it.model.equals(model.trim(), ignoreCase = true) }
+
+    /** पते का छोटा रूप: "https://api.x.com/v1" → "api.x.com" */
+    fun host(base: String): String = base.substringAfter("://").substringBefore('/')
+
+    /** चैट की मॉडल सूची का हिस्सा (null = कोई कस्टम API नहीं भरी) */
+    fun group(list: List<Setup>): com.dk.assistant.dkai.ModelCatalog.Group? =
+        if (list.isEmpty()) null else com.dk.assistant.dkai.ModelCatalog.Group(ID, "$TITLE (अपनी API)", list.map { s ->
+            com.dk.assistant.dkai.ModelCatalog.Entry(ID, s.model, s.model, label(s) + " • " + host(s.base), false, false)
+        })
+
     /** कहीं भी कोई कस्टम API भरी है? */
     fun any(get: (String) -> String): Boolean = SLOTS.any { setup(it, get) != null }
 
@@ -84,6 +103,9 @@ object CustomApi {
     fun client(c: Context, task: String): AiClient? = pick(task, { Prefs.raw(c, it) }, Prefs.oneKeyOn(c))?.let { s ->
         OpenAiCompatClient(label(s), s.base, s.key, s.model).apply { fast = true }
     }
+
+    /** इस फ़ोन पर इस हिस्से के लिए भरी कस्टम API ([listed]) */
+    fun setups(c: Context, scope: String): List<Setup> = listed(scope, { Prefs.raw(c, it) }, Prefs.oneKeyOn(c))
 
     fun ready(c: Context): Boolean = order(ApiScopes.CHAT, Prefs.oneKeyOn(c)).let { o -> o.any { setup(it) { k -> Prefs.raw(c, k) } != null } }
 }

@@ -541,7 +541,7 @@ object DkaiKit {
         return out
     }
 
-    fun providerName(id: String) = when (id) { "gemini" -> "Google Gemini"; "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "zai" -> "Z.ai (GLM)"; "nvidia" -> "NVIDIA NIM"; else -> id }
+    fun providerName(id: String) = when (id) { "gemini" -> "Google Gemini"; "groq" -> "Groq"; "openrouter" -> "OpenRouter"; "zai" -> "Z.ai (GLM)"; "nvidia" -> "NVIDIA NIM"; com.dk.assistant.CustomApi.ID -> com.dk.assistant.CustomApi.TITLE; else -> id }
 
     /** long-press वाली सूची भी: फ्री वाले ही (Gemini paid key बताई हो तो Gemini के सब) */
     fun pickable(provider: String, models: List<String>, geminiPaid: Boolean): List<String> =

@@ -1327,7 +1327,9 @@ class CodingActivity : AppCompatActivity() {
         val raw = CoderPick.geminiRaw(this)
         val nos = CoderPick.keyNumbers(raw)
         val cur = CoderPick.company(this); val curKey = CoderPick.keyNo(this)
-        val rows = (listOf(CoderPick.NONE) + CoderPick.COMPANIES).flatMap { id ->
+        // 7 दिसंबर 2026 (मालिक): "कस्टम API" तभी दिखे जब कहीं भरी हो (या अभी चुनी हो)
+        val showCustom = cur == CoderPick.CUSTOM || CoderPick.customReady(this)
+        val rows = (listOf(CoderPick.NONE) + CoderPick.ALL_COMPANIES.filter { it != CoderPick.CUSTOM || showCustom }).flatMap { id ->
             if (id == "gemini" && nos.size > 1) nos.map { id to it } else listOf(id to 0)
         }
         val labels = rows.map { (id, n) ->
@@ -1342,7 +1344,7 @@ class CodingActivity : AppCompatActivity() {
             refreshPickButtons()
             CoderSession.add("s", if (id.isBlank()) "⚙ कंपनी: कोई नहीं — पहले जैसा" else CoderPick.startText(id, CoderPick.model(this)))
             if (id.isNotBlank()) {
-                toast("${CoderPick.label(id)} के फ्री मॉडल ला रहा हूँ…")
+                toast(if (id == CoderPick.CUSTOM) "कस्टम API के मॉडल…" else "${CoderPick.label(id)} के फ्री मॉडल ला रहा हूँ…")
                 CoderPick.refresh(this, id) { if (!isFinishing && !isDestroyed) { refreshPickButtons(); pickModel() } }
             }
         }.setNegativeButton("बंद करें", null).show()
@@ -1354,9 +1356,10 @@ class CodingActivity : AppCompatActivity() {
         if (id.isBlank()) { toast("पहले कंपनी चुनें"); return }
         val list = CoderPick.models(this, id)
         val chosen = CoderPick.model(this)
-        val labels = if (list.isEmpty()) arrayOf("कोई फ्री मॉडल नहीं — ↻ सूची ताज़ा करें")
+        val custom = id == CoderPick.CUSTOM
+        val labels = if (list.isEmpty()) arrayOf(if (custom) "कोई कस्टम API नहीं भरी — Settings → AI दिमाग में डालें" else "कोई फ्री मॉडल नहीं — ↻ सूची ताज़ा करें")
         else list.map { (if (it == chosen) "✓ " else "") + it }.toTypedArray()
-        val d = UiDialog(this, Glass.DIALOG).setTitle("${CoderPick.label(id)} — फ्री मॉडल").setItems(labels) { _, i ->
+        val d = UiDialog(this, Glass.DIALOG).setTitle("${CoderPick.label(id)} — " + if (custom) "मॉडल" else "फ्री मॉडल").setItems(labels) { _, i ->
             if (list.isEmpty()) { refreshModelList(id); return@setItems }
             val m = list.getOrNull(i) ?: return@setItems
             CoderPick.setModel(this, m); refreshPickButtons()

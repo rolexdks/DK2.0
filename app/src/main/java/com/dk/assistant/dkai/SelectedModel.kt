@@ -209,6 +209,11 @@ object SelectedModel {
             if (!p.isGemini && base.isBlank()) return null
             return Resolved(p, key, ch.model, base, ch)
         }
+        // 7 दिसंबर 2026 (मालिक): चिप में अपनी कस्टम API का मॉडल = उसी के पते + key से (key खाली भी चलेगी)
+        if (ch.provider == com.dk.assistant.CustomApi.ID) {
+            val s = com.dk.assistant.CustomApi.byModel(com.dk.assistant.CustomApi.setups(c, com.dk.assistant.ApiScopes.CHAT), ch.model) ?: return null
+            return Resolved(com.dk.assistant.CustomApi.provider(s), s.key, s.model, s.base, ch)
+        }
         // 28 नवंबर 2026: चिप में One AI का मॉडल (AI दिमाग का "सिर्फ़ One AI मॉडल" बटन)
         if (ch.provider == com.dk.assistant.OneAi.ID) {
             val k = com.dk.assistant.OneAi.keys(c, com.dk.assistant.ApiScopes.CHAT).firstOrNull() ?: return null

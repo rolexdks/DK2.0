@@ -31,7 +31,9 @@ object DkaiSheets {
             // 28 नवंबर 2026 (मालिक): AI दिमाग का "सिर्फ़ One AI मॉडल" बटन चालू = सूची में सिर्फ़ One AI के मॉडल (अलग "मुफ़्त" बैज)
             // 28 नवंबर 2026 (मालिक): One AI की key डली = उसके मॉडल हमेशा सूची में (पहले सिर्फ़ ऊपर वाला बटन चालू होने पर).
             // ऑल-राउंडर key = DK सर्वर के सारे मॉडल भी, "DK AI ..." नाम से, सबसे ताकतवर ऊपर ([DkAiModels])
-            val groups = if (com.dk.assistant.OneAi.onlyOn(c)) listOfNotNull(com.dk.assistant.OneAi.group(c))
+            // 7 दिसंबर 2026 (मालिक): कहीं भी भरी कस्टम API का मॉडल भी सूची में (सबसे ऊपर, अपना अलग हिस्सा)
+            val custom = listOfNotNull(com.dk.assistant.CustomApi.group(com.dk.assistant.CustomApi.setups(c, com.dk.assistant.ApiScopes.CHAT)))
+            val groups = custom + if (com.dk.assistant.OneAi.onlyOn(c)) listOfNotNull(com.dk.assistant.OneAi.group(c))
                 else listOfNotNull(DkAiModels.group(c)) + DkaiModelList.groups(c).filter { it.provider != com.dk.assistant.OneAi.ID } +
                     listOfNotNull(com.dk.assistant.OneAi.group(c))
             val cur = SelectedModel.get(c)
