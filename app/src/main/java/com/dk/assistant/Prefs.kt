@@ -410,6 +410,26 @@ object Prefs {
     /** v3.71: ORB की जगह क्या दिखे - "orb" (डिफ़ॉल्ट) या "girl" (लड़की अवतार) */
     /** v3.57: DK सुन/बोल रहा हो तो स्क्रीन के किनारों पर चमक */
     fun edgeGlow(c: Context) = sp(c).getBoolean("edge_glow", true)
+    /** 7 दिसंबर 2026: नया notification / आती कॉल = किनारों पर झलक (Edge Glow भी चालू हो तभी) */
+    fun edgeGlowNotif(c: Context) = sp(c).getBoolean(EDGE_GLOW_NOTIF, true)
+    fun edgeGlowSpeed(c: Context) = sp(c).getInt(EDGE_GLOW_SPEED, com.dk.assistant.fx.EdgeGlowRules.SPEED_DEF)
+        .coerceIn(com.dk.assistant.fx.EdgeGlowRules.SPEED_MIN, com.dk.assistant.fx.EdgeGlowRules.SPEED_MAX)
+    fun edgeGlowIntensity(c: Context) = sp(c).getInt(EDGE_GLOW_INTENSITY, com.dk.assistant.fx.EdgeGlowRules.INTENSITY_DEF)
+        .coerceIn(com.dk.assistant.fx.EdgeGlowRules.INTENSITY_MIN, com.dk.assistant.fx.EdgeGlowRules.INTENSITY_MAX)
+    fun edgeGlowStyle(c: Context) = com.dk.assistant.fx.EdgeGlowRules.validStyle(sp(c).getString(EDGE_GLOW_STYLE, null))
+    const val EDGE_GLOW_NOTIF = "edge_glow_notif"
+    const val EDGE_GLOW_SPEED = "edge_glow_speed"
+    const val EDGE_GLOW_INTENSITY = "edge_glow_intensity"
+    const val EDGE_GLOW_STYLE = "edge_glow_style"
+    /**
+     * 7 दिसंबर 2026 (मालिक: "अपडेट के बाद Edge Glow + Notification Glow चालू"): सिर्फ़ एक बार दोनों ON.
+     * उसके बाद मालिक जो चुने वही रहता है (फिर कभी ज़बरदस्ती चालू नहीं).
+     */
+    fun migrateEdgeGlowV2(c: Context) {
+        val p = sp(c)
+        if (p.getBoolean("edge_glow_v2", false)) return
+        p.edit().putBoolean("edge_glow", true).putBoolean(EDGE_GLOW_NOTIF, true).putBoolean("edge_glow_v2", true).apply()
+    }
     /** v3.58: पहली बार का परिचय पूरा/छोड़ा (पुराने उपयोगकर्ता पर अपने-आप true) */
     fun onboarded(c: Context) = sp(c).getBoolean("onboarded", false)
     /** v3.59: यूज़र ने खुद माइक/लाइव बंद किया - जब तक वह खुद चालू न करे, माइक अपने-आप नहीं खुलेगा (wake word भी नहीं) */

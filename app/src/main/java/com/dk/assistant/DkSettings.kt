@@ -62,6 +62,9 @@ object DkSettings {
             listOf("हल्के tools", "हल्के टूल", "slim tools", "लाइट टूल")),
         Item("glow", "सुनते/बोलते समय किनारे की चमक", "orb", "edge_glow", true,
             listOf("चमक", "glow", "ग्लो", "किनारे की चमक", "edge")),
+        // 7 दिसंबर 2026: नया notification / आती कॉल = किनारों पर झलक
+        Item("glow_notif", "नया notification / कॉल आने पर किनारे की चमक", "orb", "edge_glow_notif", true,
+            listOf("notification glow", "नोटिफिकेशन ग्लो", "नोटिफिकेशन की चमक", "कॉल की चमक", "notification चमक")),
         Item("memory", "लोकल याददाश्त", "profile", "local_memory_on", true,
             listOf("याददाश्त", "मेमोरी", "memory", "याद रखना")),
         Item("computer", "DK कंप्यूटर", "computer", "pc_on", true,

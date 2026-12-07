@@ -213,11 +213,7 @@ internal fun SettingsActivity.secOrb() {
         }
         hint(box, "यहाँ चुनते ही होम पर वही ORB दिखता है। सबसे ऊपर के 7 \"Core\" ORB DK Core जैसे हैं — हज़ारों छोटे चमकते कण, nucleus और छल्ले, और हल्के (फ़ोन पर बोझ नहीं)।")
     }
-    card("किनारों की चमक", "DK सुन या बोल रहा हो तो स्क्रीन के किनारे चमकें") { box ->
-        switch(box, "रंग-बिरंगी चमक — रंग एक के बाद एक, स्क्रीन के चारों किनारों और कोनों पर घूमते हैं", Prefs.edgeGlow(this))
-            .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean("edge_glow", on) } }
-        hint(box, "चमक छूने पर कुछ नहीं करती — नीचे का ऐप वैसे ही चलता है। फ़ोन में animation बंद हों तो चमक स्थिर रहती है।")
-    }
+    card("किनारों की चमक", "DK सुन या बोल रहा हो तो स्क्रीन के किनारे चमकें") { box -> edgeGlowCard(box) }
     card("DK का चेहरा", "\"अपना चेहरा दिखाओ\" बोलने पर डॉट निकलकर चेहरा बनता है — आवाज़ महिला हो तो महिला चेहरा, पुरुष हो तो पुरुष") { box ->
         row(box,
             button("चेहरा दिखाओ") { playFace(preview, chosen) },
@@ -535,3 +531,53 @@ internal fun SettingsActivity.energyThumb(size: Int): android.graphics.Bitmap? =
     cv.drawText("DK", cx, cy + r * 0.32f, p)
     b
 } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
+
+
+/**
+ * 7 दिसंबर 2026 (मालिक): वही पुराना "किनारों की चमक" कार्ड - अब 7 रंगों की चलती लकीर (Start Point आगे, End Point पीछे),
+ * Notification Glow, चाल, तेज़ी और रंग-तरीका. कोई अलग पन्ना नहीं. हर बदलाव तुरंत सेव ([com.dk.assistant.fx.EdgeGlowView] ~1.5 s में ले लेता है).
+ */
+internal fun SettingsActivity.edgeGlowCard(box: LinearLayout) {
+    Prefs.migrateEdgeGlowV2(this)
+    val R0 = com.dk.assistant.fx.EdgeGlowRules
+    switch(box, "Edge Glow — 7 रंगों की चलती चमक, स्क्रीन के चारों किनारों और कोनों पर घड़ी की दिशा में", Prefs.edgeGlow(this))
+        .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean("edge_glow", on) }; DKState.refresh() }
+    switch(box, "Notification Glow — नया notification या आती कॉल आए तो पूरे किनारे पर एक झलक", Prefs.edgeGlowNotif(this))
+        .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(Prefs.EDGE_GLOW_NOTIF, on) } }
+    if (!DKNotifListener.enabled(this)) {
+        hint(box, "Notification Glow के लिए DK को \"Notification access\" चाहिए (कॉल की झलक फ़ोन की इजाज़त से भी चलती है)।")
+        row(box, button("Notification access खोलें") { DKNotifListener.openSettings(this) })
+    }
+    fun bar(title: String, min: Int, max: Int, value: Int, fmt: (Int) -> String, save: (Int) -> Unit) {
+        val lab = android.widget.TextView(this).apply {
+            textSize = 13f; setTextColor(com.dk.assistant.ui.ClayTheme.t.sub)
+            setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (2 * dp).toInt())
+        }
+        fun show(v: Int) { lab.text = UiLang.s(title) + ": " + fmt(v) }
+        show(value); box.addView(lab)
+        box.addView(SeekBar(this).apply {
+            this.max = max - min; progress = (value - min).coerceIn(0, max - min); minimumHeight = (44 * dp).toInt()
+            contentDescription = UiLang.s(title)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) { show(p + min) }
+                override fun onStartTrackingTouch(b: SeekBar?) {}
+                override fun onStopTrackingTouch(b: SeekBar?) { save(progress + min) }
+            })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+    bar("चमक की चाल", R0.SPEED_MIN, R0.SPEED_MAX, Prefs.edgeGlowSpeed(this), { String.format(java.util.Locale.US, "%.1fx", it / 100f) }) {
+        v -> Prefs.edit(this) { putInt(Prefs.EDGE_GLOW_SPEED, v) } }
+    bar("चमक की तेज़ी", R0.INTENSITY_MIN, R0.INTENSITY_MAX, Prefs.edgeGlowIntensity(this), { "$it%" }) {
+        v -> Prefs.edit(this) { putInt(Prefs.EDGE_GLOW_INTENSITY, v) } }
+    label(box, "रंग-तरीका")
+    val g = radios(box, R0.STYLES, Prefs.edgeGlowStyle(this), 2480)
+    g.setOnCheckedChangeListener { _, id ->
+        val v = R0.STYLES.getOrNull(id - 2480)?.first ?: R0.STYLE_RAINBOW
+        Prefs.edit(this) { putString(Prefs.EDGE_GLOW_STYLE, v) }
+    }
+    row(box, button("झलक देखें (notification जैसी)") {
+        com.dk.assistant.fx.EdgeGlowPulse.notification(this)
+        if (DKAccessibilityService.instance == null) android.widget.Toast.makeText(this, UiLang.s("चमक के लिए DK की Accessibility सेवा चालू होनी चाहिए"), android.widget.Toast.LENGTH_SHORT).show()
+    })
+    hint(box, "DK बंद = कोई चमक नहीं। तैयार = धीमी हल्की चमक, सुन रहा = नीली/सियान, सोच रहा = इंद्रधनुष, बोल रहा = आवाज़ के साथ, काम कर रहा = लगातार इंद्रधनुष, गड़बड़ = छोटी लाल झलक। चमक छूने पर कुछ नहीं करती — नीचे का ऐप वैसे ही चलता है। फ़ोन में animation बंद हों तो चमक स्थिर रहती है; बैटरी सेवर में हल्की।")
+}
