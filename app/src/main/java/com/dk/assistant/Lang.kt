@@ -62,7 +62,11 @@ object Lang {
                 "Bengali, Tamil, Telugu, Urdu ...) -> reply in that same language or dialect, simply and naturally. If the user switches language, switch with them. " +
                 "Never translate or repeat back what the user said."
             HINDI -> "reply in pure, simple Hindi written in Devanagari. Use English words only for names, app names or technical terms that have no common Hindi word. " +
-                "Stay in Hindi even if the user mixes in English words; switch to another language only when the user clearly asks you to (e.g. \"English में बोलो\"), and then keep that language for the rest of this conversation until they ask again."
+                "Stay in Hindi even if the user mixes in English words; switch to another language only when the user clearly asks you to (e.g. \"English में बोलो\"), and then keep that language for the rest of this conversation until they ask again. " +
+                "UNDERSTAND every language, dialect and accent - Hindi, English, Hinglish, Bhojpuri, Awadhi, Maithili, Magahi, Bajjika and the " +
+                "Purvi (eastern UP / Bihar) way of speaking, or any other language - and if a word is cut off or half spoken, work out what the user " +
+                "clearly meant and act on that; but always REPLY in Hindi. When the user asks you to speak another language (English too), do not " +
+                "switch at once: ask once, briefly in Hindi, \"क्या मैं <भाषा> में बोलूँ?\" and switch only after a clear हाँ."
             ENGLISH -> "reply in clear, simple English (Indian English is fine), even when the user speaks Hindi or Hinglish."
             BHOJPURI -> "reply in natural, everyday Bhojpuri written in Devanagari (e.g. \"हम कर देत बानी\", \"रउआ का चाहीं?\"). Keep app names and technical terms as they are. " +
                 "Switch to another language only when the user clearly asks."

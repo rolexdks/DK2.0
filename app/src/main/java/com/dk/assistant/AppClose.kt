@@ -7,7 +7,8 @@ package com.dk.assistant
  */
 object AppClose {
     private val BG = listOf("बैकग्राउंड", "बैक ग्राउंड", "background", "रीसेंट", "रिसेंट", "recent", "पीछे के ऐप", "पीछे चल रहे", "पीछे खुले")
-    private val CLEAR = listOf("हटा", "साफ", "साफ़", "क्लियर", "क्लीयर", "clear", "बंद", "close", "क्लोज", "खाली", "kill", "मिटा", "remove")
+    private val CLEAR = listOf("हटा", "साफ", "साफ़", "क्लियर", "क्लीयर", "clear", "बंद", "close", "क्लोज", "खाली", "kill", "मिटा", "remove",
+        "hata", "saaf", "saf kar", "band", "khali", "clean", "क्लीन")   // 7 दिसंबर 2026: रोमन में आई बात ("background apps hata do")
 
     /** "बैकग्राउंड हटा दो" / "रीसेंट ऐप क्लियर करो" / "close all background apps" = सारे ऐप हटाओ */
     fun clearAll(t: String): Boolean = BG.any { t.contains(it) } && CLEAR.any { t.contains(it) }
