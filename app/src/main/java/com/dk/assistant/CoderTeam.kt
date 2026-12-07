@@ -75,6 +75,7 @@ object CoderTeam {
             return false
         }
         say("d", res)
+        CoderTasks.onMerged(c, repo, p.number)   // 7 दिसंबर 2026: PR merge = इस काम का फ़ोन वाला रिकॉर्ड अपने-आप हटाओ
         if (background) {
             // merge हो गया: यह काम (और "काम चल रहा है") यहीं ख़त्म, अगला काम तुरंत; release की खबर आते ही चैट + आवाज़ में
             say("s", MergeBg.note(base))

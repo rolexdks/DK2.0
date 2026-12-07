@@ -55,7 +55,9 @@ object CoderHistory {
         /** अपने-आप कितनी बार आगे बढ़ाया (बार-बार crash हो तो रुको) */
         val tries: Int = 0,
         /** टीम कहाँ तक पहुँची (TeamProgress का JSON) - "आगे करो" पर पूरे हुए हिस्से दोबारा नहीं */
-        val team: String = ""
+        val team: String = "",
+        /** 7 दिसंबर 2026: फ़ोन के रिकॉर्ड ([CoderTasks]) में इस काम की id - कई अधूरे काम हों तो भी चौकी अपने काम में लिखी जाए */
+        val rec: String = ""
     )
 
     const val MAX_THREADS = 100
@@ -124,7 +126,7 @@ object CoderHistory {
             .put("stage", k.stage).put("normal", k.normal).put("repo", k.repo).put("base", k.base).put("branch", k.branch)
             .put("backup", k.backup).put("prNum", k.prNum).put("prUrl", k.prUrl)
             .put("staged", JSONObject().apply { k.staged.forEach { (p, c) -> put(p, c ?: JSONObject.NULL) } })
-            .put("last", k.last).put("at", k.at).put("tries", k.tries).put("team", k.team).toString()
+            .put("last", k.last).put("at", k.at).put("tries", k.tries).put("team", k.team).put("rec", k.rec).toString()
 
         fun ck(s: String?): Checkpoint? = if (s.isNullOrBlank()) null else try {
             val o = JSONObject(s)
@@ -133,7 +135,7 @@ object CoderHistory {
             st.keys().forEach { p -> staged[p] = if (st.isNull(p)) null else st.optString(p) }
             Checkpoint(o.optString("thread"), o.optString("task"), u(o.getJSONObject("u")), o.optString("stage"), o.optBoolean("normal"),
                 o.optString("repo"), o.optString("base"), o.optString("branch"), o.optString("backup"), o.optInt("prNum"),
-                o.optString("prUrl"), staged, o.optString("last"), o.optLong("at"), o.optInt("tries"), o.optString("team"))
+                o.optString("prUrl"), staged, o.optString("last"), o.optLong("at"), o.optInt("tries"), o.optString("team"), o.optString("rec"))
         } catch (_: Exception) { null }
 
         /** काम का नतीजा (आख़िरी संदेश) -> धागे का हाल */
@@ -170,12 +172,8 @@ object CoderHistory {
         }
 
         /** "आगे बढ़ो", "continue", "वहीं से शुरू करो" जैसा छोटा संदेश = रुका काम आगे (नया काम नहीं) */
-        fun isContinue(input: String): Boolean {
-            val t = input.removePrefix("🎤").trim().lowercase().trimEnd('.', '।', '!', '?')
-            if (t.isEmpty() || t.length > 40) return false
-            val words = listOf("आगे बढ़ो", "आगे बढ़ाओ", "आगे करो", "आगे चलो", "जारी रखो", "जारी करो", "वहीं से", "वहाँ से", "continue", "resume", "aage badho", "jari rakho")
-            return words.any { t.contains(it) }
-        }
+        // 7 दिसंबर 2026: अब "फिर से करो", "रुका हुआ काम पूरा करो" भी ([CoderTaskRules.isContinue]) - पुराने सारे वाक्य वैसे ही
+        fun isContinue(input: String): Boolean = CoderTaskRules.isContinue(input)
 
         /**
          * branch/backup का नाम user के काम से - "आगे करो" वाली अंदर की RESUME टिप्पणी से कभी नहीं
@@ -290,9 +288,9 @@ object CoderHistory {
     /** ऐप crash हो रही है (DKApp का uncaught handler) - अभी, इसी धागे पर लिखो (process कुछ ही पल में बंद होगा) */
     fun onCrash(c: Context, e: Throwable) {
         try {
-            val k = Logic.afterCrash(checkpoint(c), e) ?: return
-            saveCheckpoint(c, k)
-            setStatus(c, "stop")
+            val k = Logic.afterCrash(checkpoint(c), e)
+            if (k != null) { saveCheckpoint(c, k); setStatus(c, "stop") }
+            CoderTasks.onCrash(c, e)   // 7 दिसंबर 2026: फ़ोन के रिकॉर्ड में भी असली गलती
         } catch (x: Throwable) { Quiet.note(x) }
     }
 
@@ -336,16 +334,25 @@ object CoderHistory {
         }
     }
 
-    fun saveCheckpoint(c: Context, k: Checkpoint) = synchronized(lock) {
-        val f = ckFile(c)
-        val json = Logic.ckJson(k.copy(at = System.currentTimeMillis()))
-        ckMem = Logic.ck(json); ckPath = f.path
-        try { SafeFile.write(f, json) } catch (e: Exception) { Quiet.note(e) }
+    fun saveCheckpoint(c: Context, k: Checkpoint) {
+        val k2 = synchronized(lock) {
+            val f = ckFile(c)
+            // 7 दिसंबर 2026: चौकी किस काम की है (फ़ोन के रिकॉर्ड की id) - पहली बार अभी वाला काम
+            val json = Logic.ckJson(k.copy(at = System.currentTimeMillis(), rec = k.rec.ifBlank { try { CoderTasks.activeId(c) } catch (e: Exception) { Quiet.note(e); "" } }))
+            ckMem = Logic.ck(json); ckPath = f.path
+            try { SafeFile.write(f, json) } catch (e: Exception) { Quiet.note(e) }
+            ckMem
+        }
+        // हर चरण के बाद फ़ोन का रिकॉर्ड भी ([CoderTasks]) - कई काम हों तो हर एक की अपनी चौकी वहीं बची रहे
+        k2?.let { CoderTasks.onCheckpoint(c, it) }
     }
 
-    /** चौकी में बदलाव (staged, branch, आख़िरी कदम) - background में */
-    fun updateCheckpoint(c: Context, f: (Checkpoint) -> Checkpoint) {
-        io.execute { checkpoint(c)?.let { saveCheckpoint(c, f(it)) } }
+    /** चौकी में बदलाव (staged, branch, आख़िरी कदम) - background में. [after] = लिखने के बाद (उसी क्रम में) */
+    fun updateCheckpoint(c: Context, after: (() -> Unit)? = null, f: (Checkpoint) -> Checkpoint) {
+        io.execute {
+            try { checkpoint(c)?.let { saveCheckpoint(c, f(it)) } } catch (e: Exception) { Quiet.note(e) }
+            try { after?.invoke() } catch (e: Exception) { Quiet.note(e) }
+        }
     }
 
     fun clearCheckpoint(c: Context) = synchronized(lock) { val f = ckFile(c); SafeFile.delete(f); ckMem = null; ckPath = f.path; Unit }

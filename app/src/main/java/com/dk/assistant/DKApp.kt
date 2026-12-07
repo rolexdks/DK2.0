@@ -63,6 +63,7 @@ class DKApp : Application() {
         OfflineQueue.install(this)
         AiRouter.install(this)          // 17 नवंबर 2026: DK सर्वर (keys के बाद) - ऐप का context
         TaskSync.install(this)          // 17 नवंबर 2026: कोडिंग/कंप्यूटर के काम सर्वर पर (premium/मालिक) - History में, बाद में वहीं से
+        CoderTasks.install(this)        // 7 दिसंबर 2026: कोडिंग के कामों का रिकॉर्ड (सिर्फ़ फ़ोन का SQLite) + ऐप खुलते ही सफ़ाई
         TaskHistory.install(this)       // v3.88: हर काम और उसकी हालत का इतिहास (फ़ोन में)      // v3.88: नेटवर्क टूटे तो काम कतार में, आते ही आगे
         removeLegacyAntiTheftState()
         // कोडिंग एजेंट: फ़ोन/Android ने ऐप बीच काम में बंद कर दी थी = थोड़ी देर बाद वहीं से अपने-आप आगे (बार-बार crash हो तो 3 बार बाद रुकता है)

@@ -576,6 +576,8 @@ class LocalMemoryReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val p = goAsync()
         LocalMemory.maintain(c, "रोज़")
+        // 7 दिसंबर 2026: दिन में एक बार कोडिंग के कामों के रिकॉर्ड की सफ़ाई (30 दिन / merge / बंद PR) + हटने से पहले सूचना
+        Thread({ try { CoderTasks.sweep(c.applicationContext) } catch (e: Exception) { Quiet.note(e) } }, "dk-coder-sweep").start()
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { p.finish() } catch (e: Exception) { Quiet.note(e) } }, 4000)
     }
 }

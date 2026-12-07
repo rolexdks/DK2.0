@@ -91,10 +91,18 @@ object TaskStatus {
     }
 
     /** DK लाइव के task_status tool का जवाब - सिर्फ़ दर्ज सच */
+    /**
+     * 7 दिसंबर 2026 (मालिक: ""आगे करो" पर "कोई काम नहीं चल रहा" कहता है"): जड़ - यह सूची सिर्फ़ RAM की (पिछला 1 घंटा);
+     * ऐप बंद होकर खुले तो खाली = "nothing is running". अब फ़ोन के रिकॉर्ड ([CoderTasks]) के अधूरे काम भी (DKApp भरता है).
+     */
+    @Volatile var saved: () -> String = { "" }
+
     fun summary(now: Long = clock()): String {
         val list = all().filter { it.active || now - it.ended < 60 * 60_000L }
+        val kept = try { saved() } catch (e: Exception) { Quiet.note(e); "" }
+        if (list.isEmpty() && kept.isNotBlank()) return "Nothing is running in the background this moment. $kept"
         if (list.isEmpty()) return "No background task (DK Computer / coding team / App Studio) and no on-screen task (social media review) has been started recently. Tell the user honestly that nothing is running."
-        return list.joinToString("\n") { j ->
+        return (if (kept.isNotBlank()) "$kept\n" else "") + list.joinToString("\n") { j ->
             // हालत सबसे पहले; काम का text साफ़ "निर्देश" (हालत नहीं) - v3.39: model निर्देश को ही नतीजा समझ लेता था
             val head = "STATE: ${j.state.en} - ${j.whoEn}" + (if (j.active) " (NOT DONE YET)" else "") +
                 (if (onScreen(j) && j.active) " - it runs ON THE PHONE SCREEN in front of the user (never call it background)" else "") +
