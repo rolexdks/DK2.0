@@ -36,29 +36,14 @@ object PhoneActions {
      * 7 दिसंबर 2026 (मालिक: स्पीड, चरण 1d): कॉन्टैक्ट याददाश्त में (cache) - हर कॉल / मैसेज पर पूरी लिस्ट दोबारा नहीं पढ़ते.
      * कॉन्टैक्ट बदले (जोड़ा / हटाया / नाम बदला) = ContentObserver cache मिटा देता है, अगली बार ताज़ा पढ़ाई.
      */
-    @Volatile private var cached: List<Person>? = null
-    @Volatile private var watching = false
-
-    private fun watch(ctx: Context) {
-        if (watching) return
-        synchronized(this) {
-            if (watching) return
-            try {
-                ctx.applicationContext.contentResolver.registerContentObserver(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, true,
-                    object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
-                        override fun onChange(selfChange: Boolean) { cached = null }
-                    })
-                watching = true
-            } catch (e: Exception) { Quiet.note(e) }
-        }
-    }
+    @Volatile internal var cached: List<Person>? = null
 
     /** फ़ोन के कॉन्टैक्ट (नाम + एक नंबर) - IO thread. पहली बार पढ़ाई, फिर cache (बदलाव पर अपने-आप ताज़ा) */
     internal fun contacts(ctx: Context): List<Person> {
-        cached?.let { if (watching) return it }
+        cached?.let { if (ContactsWatch.on) return it }
         val fresh = readContacts(ctx)
-        watch(ctx)
-        if (watching) cached = fresh
+        ContactsWatch.start(ctx)
+        if (ContactsWatch.on) cached = fresh
         return fresh
     }
 

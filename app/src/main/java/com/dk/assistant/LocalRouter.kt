@@ -410,7 +410,8 @@ object LocalRouter {
     private fun music(t: String): QuickCommands.Quick? {
         val app = MusicApps.pick(t) ?: return null
         val play = hasAny(t, PLAY)
-        if (!play && !hasAny(t, SEARCH)) return null
+        // सिर्फ़ "सर्च करो" (बिना चलाओ) = पुराना app_search रास्ता (वह भी बिना AI) - यहाँ सिर्फ़ चलाना
+        if (!play) return null
         val q = SearchFocus.core(clean(t.lowercase(), PLAY + SEARCH + app.words + listOf("app", "ऐप", "एप", "open", "खोलो", "kholo")))
         if (q.length < 2) return QuickCommands.Quick(a("open_app", "name" to app.label), "")
         return QuickCommands.Quick(a("music_play", "app" to app.key, "query" to q, "play" to play), "")
