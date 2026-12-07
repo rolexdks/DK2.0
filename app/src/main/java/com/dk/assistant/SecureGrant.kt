@@ -132,7 +132,10 @@ object SecureGrant {
 
     /** ऐप खुला: Shizuku पहले से तैयार है और इजाज़त नहीं = चुपचाप खुद दे दो (मालिक कुछ न दबाए) */
     fun autoGrant(c: Context) {
-        if (Setup.canWriteSecure(c)) { if (!sp(c).getBoolean(K_DONE, false)) markDone(c); return }
+        if (Setup.canWriteSecure(c)) {
+            if (!sp(c).getBoolean(K_DONE, false)) markDone(c)
+            return
+        }
         val ctx = c.applicationContext
         Thread { try { if (state(ctx) == SecureGrantRules.Shz.READY) grantNow(ctx) } catch (e: Throwable) { Quiet.note(e) } }
             .apply { isDaemon = true }.start()
