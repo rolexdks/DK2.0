@@ -60,7 +60,7 @@ class LiveHindiListenDec07Test {
         assertEquals("यूट्यूब खोलो", HindiLine.clean("\"यूट्यूब खोलो\"", "open youtube"))
         assertNull(HindiLine.clean("Open YouTube", "open youtube"))
         val t = src("GeminiLiveTurn.kt")
-        assertTrue(t.contains("hindiShow(u)") && t.contains("brain.quickText(HindiLine.SYS, u)") && t.contains("DKState.fixLastUser(line)"))
+        assertTrue(t.contains("hindiShow(u)") && t.contains("BrainManager(svc).quickText(HindiLine.SYS, u)") && t.contains("DKState.fixLastUser(line)"))
         assertTrue(src("GeminiLiveCaption.kt").contains("DKState.fixLastUser(t); hindiShow(t)"))
     }
 

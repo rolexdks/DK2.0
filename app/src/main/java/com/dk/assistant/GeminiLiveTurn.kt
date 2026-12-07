@@ -243,7 +243,7 @@ internal fun GeminiLive.carryToServer() {
 internal fun GeminiLive.hindiShow(u: String) {
     if (Lang.norm(Lang.current) != Lang.HINDI || !HindiLine.need(u)) return
     svc.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val h = try { kotlinx.coroutines.withTimeoutOrNull(HindiLine.WAIT_MS) { brain.quickText(HindiLine.SYS, u) } }
+        val h = try { kotlinx.coroutines.withTimeoutOrNull(HindiLine.WAIT_MS) { BrainManager(svc).quickText(HindiLine.SYS, u) } }
             catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); null }
         val line = HindiLine.clean(h, u) ?: return@launch
         if (DKState.lastUser == u) { DKState.fixLastUser(line); log("आप-लाइन हिंदी में: \"${u.take(30)}\" -> \"${line.take(30)}\"") }
