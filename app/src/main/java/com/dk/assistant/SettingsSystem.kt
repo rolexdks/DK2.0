@@ -366,6 +366,8 @@ internal fun SettingsActivity.secAccess() {
         row(box, button("बैटरी रोक हटाएँ") { Setup.requestBatteryExempt(this) })
         hint(box, "Xiaomi/Redmi/Poco: App info → Autostart ON, Battery saver → No restrictions। Vivo/Oppo/Realme: Battery → Allow background activity। Recent apps में DK पर लॉक लगाएँ।")
         label(box, "हमेशा ON (सबसे पक्का तरीका — एक बार इजाज़त, PC हो या न हो)")
+        // 7 दिसंबर 2026 (मालिक): एडवांस्ड - फ़ोन पर ही एक बार का सेटअप (Shizuku से DK खुद इजाज़त ले)
+        row(box, button("एडवांस्ड: एक बार का सेटअप (बिना PC)") { SecureGrant.open(this) })
         secStatus = TextView(this).apply { textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), 0, 0, 0) }
         box.addView(secStatus)
         val cmd = "adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS"

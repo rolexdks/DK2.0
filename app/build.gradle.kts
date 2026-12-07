@@ -123,6 +123,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-auth:21.2.0")
     // 14 नवंबर 2026: DKAI Terminal की `apk` कमांड - फ़ोन पर ही बने ऐप को sign करना (Google की अपनी apksig, pure Java)
     implementation("com.android.tools.build:apksig:8.5.2")
+    // 7 दिसंबर 2026 (मालिक: WRITE_SECURE_SETTINGS बिना PC): Shizuku API (~60KB, mavenCentral) - DK खुद `pm grant` चलाए
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     // 21 नवंबर 2026 (मालिक: "ऐप का MB घटाओ"): k2-fsa का AAR (9.5 MB, अपना अलग onnxruntime) हटा - बोली लिखना अब
     // ऊपर वाले onnxruntime-android से ही (IndicConformer). मॉडल APK में नहीं - ModelManager Wi-Fi पर उतारता है.
     testImplementation("junit:junit:4.13.2")

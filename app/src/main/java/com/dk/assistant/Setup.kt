@@ -81,16 +81,24 @@ object Setup {
 
     @Volatile private var warnedThisRun = false
 
-    /** MainActivity.onResume: ऐप चलने में एक बार साफ़ चेतावनी (कमी हो तभी) */
+    /**
+     * MainActivity.onResume: कमी हो तब भी हर बार नहीं - सिर्फ़ पहली बार, या कोई इजाज़त सच में हटी हो, या "बाद में"
+     * के 7 दिन पूरे ([SecureGrantRules.shouldPopup]). इजाज़त मिल गई = हमेशा के लिए बंद.
+     * 7 दिसंबर 2026 (शाम): "सेटअप शुरू करो" = एक बार का सेटअप (Shizuku, बिना PC).
+     */
     fun maybeWarnKeepAlive(a: android.app.Activity) {
         if (warnedThisRun) return
+        SecureGrant.autoGrant(a)
         val w = keepAliveWarning(batteryExempt(a), canWriteSecure(a)) ?: return
+        if (!SecureGrant.popupNow(a)) return
         warnedThisRun = true
         try {
-            android.app.AlertDialog.Builder(a).setTitle("DK को चालू रखने की इजाज़त अधूरी").setMessage(w)
-                .setPositiveButton("बैटरी रोक हटाएँ") { _, _ -> requestBatteryExempt(a) }
-                .setNeutralButton("सेटिंग्स खोलें") { _, _ -> try { a.startActivity(Intent(a, SettingsActivity::class.java)) } catch (e: Exception) { Quiet.note(e) } }
-                .setNegativeButton("बाद में", null).show()
+            val d = android.app.AlertDialog.Builder(a).setTitle("DK को चालू रखने की इजाज़त अधूरी").setMessage(w)
+                .setPositiveButton("सेटअप शुरू करो") { _, _ -> SecureGrant.open(a) }
+                .setNegativeButton("बाद में") { _, _ -> SecureGrant.snooze(a) }
+                .setOnCancelListener { SecureGrant.snooze(a) }
+            if (!batteryExempt(a)) d.setNeutralButton("बैटरी रोक हटाएँ") { _, _ -> requestBatteryExempt(a) }
+            d.show()
         } catch (e: Exception) { Quiet.note(e) }
     }
 
