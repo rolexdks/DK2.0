@@ -326,6 +326,7 @@ internal fun SettingsActivity.secAbout() {
             startActivity(android.content.Intent(this, SettingsActivity::class.java).putExtra("section", "privacy"))
         })
     }
+    myDataCard()   // 7 दिसंबर 2026 (निजता): डेटा देखो / मिटाओ
     card("और विकल्प", null) { box ->
         row(box,
             button("परिचय दोबारा देखें") { startActivity(android.content.Intent(this, com.dk.assistant.onboard.OnboardingActivity::class.java)) },

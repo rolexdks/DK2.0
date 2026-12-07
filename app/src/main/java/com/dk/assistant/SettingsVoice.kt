@@ -271,6 +271,8 @@ internal fun SettingsActivity.romanticSwitch(box: LinearLayout) {
     sw.setOnCheckedChangeListener { _, on ->
         if (busy) return@setOnCheckedChangeListener
         if (!on) { RomanticPersona.disable(this); toast("रोमांटिक मोड बंद"); return@setOnCheckedChangeListener }
+        // 7 दिसंबर 2026 (निजता): उम्र में "18 से कम" बताया = यह मोड कभी नहीं
+        if (AgeGate.minor(this)) { toast("18 साल से कम उम्र में यह मोड नहीं"); busy = true; sw.isChecked = false; busy = false; return@setOnCheckedChangeListener }
         if (RomanticPersona.consented(this)) { RomanticPersona.enable(this); toast("रोमांटिक मोड चालू"); return@setOnCheckedChangeListener }
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle(UiLang.s("रोमांटिक (18+) — सहमति"))
             .setMessage(UiLang.s("यह मोड सिर्फ़ 18 साल या उससे ज़्यादा उम्र वालों के लिए है. DK प्यार और परवाह से, हल्की flirty बात करेगी — अश्लील या explicit कुछ नहीं. उम्र 18 से कम होने का कोई भी इशारा मिला तो यह अपने-आप बंद हो जाएगा. \"रुको\" / \"बंद करो\" बोलते ही भी बंद. आपकी सहमति सिर्फ़ इसी फ़ोन में रहती है."))

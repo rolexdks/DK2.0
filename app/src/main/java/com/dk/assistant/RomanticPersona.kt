@@ -27,7 +27,7 @@ object RomanticPersona {
     fun consented(c: Context) = Prefs.bool(c, CONSENT, false)
 
     fun on(c: Context): Boolean = try {
-        (FeatureFlags.on(c, FeatureFlags.ADULT_STYLE) && consented(c)).also { live = it }
+        (FeatureFlags.on(c, FeatureFlags.ADULT_STYLE) && consented(c) && !AgeGate.minor(c)).also { live = it }
     } catch (_: Exception) { false }
 
     /**

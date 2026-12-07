@@ -150,4 +150,8 @@ object BackendApi {
     fun taskPut(c: Context, o: JSONObject) { postJson(c, "/tasks", o) }
     fun taskPatch(c: Context, id: String, o: JSONObject) { send(c, "/tasks/$id", "PATCH", o.toString().toRequestBody(JSON)) }
     fun tasks(c: Context) = BackendWire.tasks(getJson(c, "/tasks"))
+
+    // 7 दिसंबर 2026 (निजता): सर्वर पर रखा अपना डेटा देखो / मिटाओ
+    fun myData(c: Context): JSONObject = JSONObject(getJson(c, "/me/data"))
+    fun deleteMe(c: Context): JSONObject = JSONObject(postJson(c, "/me/delete", JSONObject().put("confirm", "DELETE")))
 }
