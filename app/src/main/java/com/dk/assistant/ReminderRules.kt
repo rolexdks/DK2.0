@@ -221,6 +221,39 @@ object ReminderRules {
             s.split(' ').filter { it.length > 2 }.let { w -> w.isNotEmpty() && w.all { r.text.lowercase(Locale.ROOT).contains(it) } } }
     }
 
+    // ------------------------------------------------------------------ 7 दिसंबर 2026 (शाम): कौन बोले + बाद में पूछना
+
+    /**
+     * मालिक: "DK ऑन रहे तो DK ही बोले, ऑफ़लाइन TTS नहीं; DK ऑन नहीं था तो ऑफ़लाइन आवाज़ बताए, और 1-2 घंटे बाद भी
+     * DK ऑन हो तो एक बार पूछ ले कि वो काम किया या नहीं".
+     * LIVE = DK लाइव बात कर रहा है; DK_VOICE = DK सेवा चालू -> DK की अपनी आवाज़; OFFLINE = DK बंद -> ऑफ़लाइन आवाज़.
+     */
+    enum class Voice { LIVE, DK_VOICE, OFFLINE }
+
+    fun voice(dkOn: Boolean, liveTalking: Boolean): Voice = when {
+        dkOn && liveTalking -> Voice.LIVE
+        dkOn -> Voice.DK_VOICE
+        else -> Voice.OFFLINE
+    }
+
+    /** बजने के बाद इतनी देर के अंदर DK चालू हो तो पूछो; उससे पुराना = छोड़ दो */
+    const val ASK_WINDOW = 24L * 3_600_000L
+
+    /** DK बंद था तब बजा (याद दिलाने वाला; जन्मदिन नहीं) = बाद में पूछना है */
+    fun askLater(r: Rem, dkOn: Boolean): Boolean = !dkOn && r.kind == Kind.REMIND
+
+    fun needsAsk(r: Rem, now: Long): Boolean = r.ask && r.kind == Kind.REMIND && r.fired > 0 && now - r.fired in 0..ASK_WINDOW
+
+    /** "सर, जब DK बंद था, तब मुझे आपको याद दिलाना था: 4:00 pm पर "दवा खानी है"। क्या आपने वो काम कर लिया?" */
+    fun askText(list: List<Rem>, owner: String): String {
+        val who = owner.trim().takeIf { it.isNotBlank() }?.let { "$it जी" } ?: "सर"
+        val fmt = SimpleDateFormat("h:mm a", Locale("hi", "IN"))
+        val items = list.joinToString("; ") { "${fmt.format(Date(it.fired))} पर \"${it.text.take(80)}\"" }
+        return "$who, जब DK बंद था, तब मुझे आपको याद दिलाना था: $items। " +
+            (if (list.size == 1) "क्या आपने वो काम कर लिया?" else "क्या आपने ये काम कर लिए?") +
+            " न किया हो तो बोलिए, मैं फिर से याद दिला दूँगा।"
+    }
+
     /**
      * DK खुला (मालिक ने "ऑन" किया): आज जन्मदिन है और आज अभी तक खोलने पर बधाई नहीं दी = हाँ.
      * आज की तारीख़ = रिमाइंडर आज का है, या आज बज चुका (हर साल वाला अगले साल पर चला गया).
