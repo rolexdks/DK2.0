@@ -175,6 +175,7 @@ object SettingsSearch {
         E("ui", "DKAI का orb", "Fluid • Aurora • Sunset • Arc Reactor • Solar • Crystal • Particle Swarm • पुराना DK orb • orb बदलें"),
         E("ui", "ORB का साइज़ और रंग", "orb size • साइज़ छोटा बड़ा • कैरेक्टर बड़ा • orb color • रंग • मल्टी कलर • इंद्रधनुष • अपना रंग"),
         E("ui", "होम कैरेक्टर", "होम का कैरेक्टर • अवतार • avatar • character • तितली ऑर्ब • DK वेव ऑर्ब • होम की तस्वीर बदलें"),
+        E("ui", "DK Energy Core के रंग", "energy core • एनर्जी कोर • DK core रंग • एक रंग • दो रंग • सात रंग • इंद्रधनुष • rainbow • gradient • 3D गोला"),
         E("ui", "झलक", "बदलाव यहीं तुरंत दिखता है"),
         E("ui", "डार्क / लाइट मोड", "dark light mode डार्क लाइट मोड थीम theme उजला गहरा सफ़ेद काला रंग night day"),
         E("ui", "तैरता ORB", "बोलते-सुनते समय दिखने वाला ORB — उंगली से कहीं भी खिसकाओ, आकार छोटा/बड़ा"),

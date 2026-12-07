@@ -174,7 +174,11 @@ class CoreRenderer {
         /** shader जोड़ो (Core और Energy Core दोनों) - नहीं बना = 0, वजह [err] में */
         fun link(vs: String, fs: String, err: (String) -> Unit): Int {
             val v = compile(GLES30.GL_VERTEX_SHADER, vs, err); val f = compile(GLES30.GL_FRAGMENT_SHADER, fs, err)
-            if (v == 0 || f == 0) { if (v != 0) GLES30.glDeleteShader(v); if (f != 0) GLES30.glDeleteShader(f); return 0 }
+            if (v == 0 || f == 0) {
+                if (v != 0) { GLES30.glDeleteShader(v) }
+                if (f != 0) { GLES30.glDeleteShader(f) }
+                return 0
+            }
             val p = GLES30.glCreateProgram()
             GLES30.glAttachShader(p, v); GLES30.glAttachShader(p, f); GLES30.glLinkProgram(p)
             GLES30.glDeleteShader(v); GLES30.glDeleteShader(f)
