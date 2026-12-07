@@ -792,12 +792,16 @@ class SevenTeam(
         var reviewed = false
         for (turn in 1..turns) {
             compactOld(soloMsgs)
-            val reply = try { aiAsk(Agent.CODER, Solo.SYSTEM, soloMsgs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            // 7 दिसंबर 2026 (मालिक का काम 3 "पहले docs पढ़ो" पर "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - एक-दिमाग
+            // वाले कोडर को खोज का औज़ार ({"web":…}) न prompt में दिखता था, न उसका जवाब पहचाना जाता था; अब बाकी एजेंटों जैसा
+            val reply = try { aiAsk(Agent.CODER, Solo.SYSTEM + webRule(), soloMsgs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
                 lastBlock = "AI से जवाब नहीं मिला: " + (e.message ?: e.javaClass.simpleName).take(200); return false
             }
             soloMsgs.add("model" to reply)
             val acts = Solo.parse(reply)
             if (acts.isEmpty()) {
+                val found = webLookup(Agent.CODER, reply)
+                if (found != null) { formatErrs.clear(); soloMsgs.add("user" to found + "\n" + Solo.AFTER_WEB); continue }
                 formatErrs.add("no-command")
                 if (FixLoop.stuck(formatErrs)) { lastBlock = "AI ने ${FixLoop.TEAM_SAME_LIMIT} बार लगातार काम की कोई कमांड नहीं भेजी"; return false }
                 soloMsgs.add("user" to Solo.NO_ACTION); continue
@@ -1946,7 +1950,8 @@ class SevenTeam(
             tried, pr.substringBefore(" ("), git != null)
         ev(Agent.MANAGER, "काम ख़त्म → ${Seven.Member.EXPLAINER.label} नतीजा बताएगा")
         // नवंबर 2026 (मालिक): "समझाने वाला सिर्फ़ बदली फ़ाइल बताता है" - अब असली diff पढ़कर: क्या/क्यों बदला, कैसे चलेगा, बग कहाँ था, कैसे जाँचें
-        val deep = if (aiResult && (changes.isNotEmpty() || problem.isNotBlank())) explainResult(testOk, problem, lt?.note.orEmpty()) else null
+        // 7 दिसंबर 2026: 0 फ़ाइल बदली हो तो AI-समझाना नहीं - वह बिना diff के "यह कैसे काम करेगा" की मनगढ़ंत योजना लिखता था
+        val deep = if (aiResult && changes.isNotEmpty()) explainResult(testOk, problem, lt?.note.orEmpty()) else null
         val shown = if (deep != null) "${Seven.Member.EXPLAINER.icon} ${Seven.Member.EXPLAINER.hi} — क्या हुआ, कैसे हुआ, आसान भाषा में:\n$deep\n\n$told" else told
         ev(Agent.EXPLAINER, shown)
         rep += "\n\n" + shown

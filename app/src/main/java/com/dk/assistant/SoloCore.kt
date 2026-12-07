@@ -369,7 +369,9 @@ object Solo {
     const val REVIEW_HINT = "Before DONE: review this diff yourself (every task point wired end to end, every '- ' line intended, no old feature broken). Fix anything wrong, otherwise DONE."
 
     /** AI ने कोई कमांड नहीं भेजी */
-    const val NO_ACTION = "Your reply had no command. Reply ONLY with commands (READ / GREP / LIST / FILE + <<<FIND/<<<REPLACE or <<<FILE / DELETE / CHECK / DONE / ASK)."
+    const val NO_ACTION = "Your reply had no command. Reply ONLY with commands (READ / GREP / LIST / FILE + <<<FIND/<<<REPLACE or <<<FILE / DELETE / CHECK / DONE / ASK). Do NOT write a plan or explanation. If you cannot open a website or doc, use what you already know and start now with GREP or READ."
+    /** इंटरनेट खोज का नतीजा मिलने के बाद कोडर को अगला कदम */
+    const val AFTER_WEB = "Now continue with commands (READ / GREP / LIST / FILE + <<<FIND/<<<REPLACE or <<<FILE / CHECK / DONE)."
 
     fun turnsLeft(left: Int) = "\n(REPLIES LEFT IN THIS ROUND: $left - finish the change now, then CHECK and DONE.)"
 
