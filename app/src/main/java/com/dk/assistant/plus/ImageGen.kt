@@ -111,8 +111,8 @@ object ImageGen {
     suspend fun generate(c: Context, prompt: String): Out = withContext(Dispatchers.IO) {
         if (prompt.isBlank()) return@withContext Out(null, null, "क्या बनाना है, बताइए")
         try {
-            val m = com.dk.assistant.FluxImage.make(c, com.dk.assistant.FluxImage.english(c, prompt))
-            save(c, m.bytes).copy(via = "Cloudflare FLUX")
+            val m = com.dk.assistant.FluxImage.make(c, com.dk.assistant.FluxImage.english(c, prompt), prompt)
+            save(c, m.bytes).copy(via = "DK")
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) { Out(null, null, com.dk.assistant.FluxImage.errorHi(e)) }
     }

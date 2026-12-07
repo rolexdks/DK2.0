@@ -589,14 +589,14 @@ class ComputerAgent(private val c: Context) {
                 val raw = a.optString("prompt").trim().ifBlank { return "ERROR: prompt (detailed English description) दें" }
                 val made = try {
                     val p = if (FluxImage.hasHindi(raw) || raw.length < 40) FluxImage.english(c, raw) else FluxImage.cleanPrompt(raw)
-                    withContext(Dispatchers.IO) { FluxImage.make(c, p) }
+                    withContext(Dispatchers.IO) { FluxImage.make(c, p, raw) }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e
                 } catch (e: Exception) { return "ERROR: ${FluxImage.errorHi(e)} (कोई दूसरी सेवा मत आज़माओ)" }
                 val ext = "." + made.file.extension.ifBlank { "jpg" }
                 val base = a.optString("name").ifBlank { "image" }.substringBeforeLast('.')
                 val f = withContext(Dispatchers.IO) { ComputerTools.writeBytes(c, base, ext, made.bytes) }
                 if (f.name !in files) files.add(f.name)
-                step("🖼 इमेज बनाई (Cloudflare FLUX): ${f.name}"); "saved ${f.name}" + FluxImage.leftNow().let { if (it >= 0) " (about $it images left today)" else "" }
+                step("🖼 इमेज बनाई: ${f.name}"); "saved ${f.name}" + FluxImage.leftNow().let { if (it >= 0) " (about $it images left today)" else "" }
             }
             "sub_agents" -> {
                 val arr = a.optJSONArray("tasks") ?: return "ERROR: tasks [\"...\"] दें"

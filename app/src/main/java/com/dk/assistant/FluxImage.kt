@@ -18,8 +18,9 @@ import java.io.File
 import java.io.IOException
 
 /**
- * 20 नवंबर 2026 (मालिक): DKAI में इमेज बनाना - सिर्फ़ DK सर्वर (Cloudflare Worker) का `/image`,
- * जो Cloudflare Workers AI का `@cf/black-forest-labs/flux-1-schnell` चलाता है. कोई दूसरी कंपनी, कोई fallback, कोई key ऐप में नहीं.
+ * 20 नवंबर 2026 (मालिक): DKAI में इमेज बनाना - सिर्फ़ DK सर्वर (Cloudflare Worker) का `/image`.
+ * 7 दिसंबर 2026: सर्वर खुद सस्ते Cloudflare मॉडल चुनता है (schnell / FLUX.2 klein-4b), बजट और अगला मॉडल वहीं; यहाँ मॉडल का नाम नहीं दिखता.
+ * (पहले सिर्फ़ `@cf/black-forest-labs/flux-1-schnell`.) कोई दूसरी कंपनी / बाहरी स्रोत, कोई key ऐप में नहीं.
  * सर्वर Firebase login से सिर्फ़ मालिक का Google अकाउंट मानता है.
  *
  * तीन जगह एक ही रास्ता: चैट ([chat]), DK लाइव का `generate_image` ([liveTool]), DK कंप्यूटर का `make_image` ([make]).
@@ -28,17 +29,18 @@ import java.io.IOException
  */
 object FluxImage {
     /** मालिक के शब्द, बिल्कुल वही */
-    const val LIMIT_MSG = "आज की इमेज लिमिट पूरी हो गई, कल सुबह 5:30 बजे के बाद फिर बनेगी।"
+    // 7 दिसंबर 2026: मालिक के नए शब्द (सर्वर backend/src/image.js IMAGE_LIMIT_MSG जैसा ही)
+    const val LIMIT_MSG = "आज की मुफ़्त इमेज सीमा पूरी हो गई है, सुबह लगभग 5:30 बजे फिर चलेगा।"
     const val LIVE_DONE = "इमेज बन गई है, चैट खोलकर देख लीजिए।"
-    const val TEXT_WARN = "ध्यान दें: इमेज बनाने वाला मॉडल (FLUX) तस्वीर के अंदर हिंदी या लंबा लिखा टेक्स्ट ठीक से नहीं लिख पाता — " +
-        "अंग्रेज़ी के 1-3 छोटे शब्द ही साफ़ आते हैं। बाकी तस्वीर बना रहा हूँ।"
+    const val TEXT_WARN = "ध्यान दें: तस्वीर के अंदर हिंदी या लंबा टेक्स्ट अपने-आप साफ़ नहीं बनता — " +
+        "इसलिए तस्वीर बिना अक्षर बनेगी और DK आपका टेक्स्ट ऊपर से साफ़ लिख देगा।"
     const val NO_ENGLISH = "आपकी बात को अंग्रेज़ी वर्णन में नहीं बदल पाया (AI से जुड़ाव नहीं हुआ)। थोड़ी देर बाद फिर माँगिए, या अंग्रेज़ी में लिखकर माँगिए।"
     const val LIMIT_CODE = "IMAGE_LIMIT"
     const val DIR = "dk_images"
     const val TAG = "[dkimg:"
     const val PROMPT_MAX = 2048
-    /** Cloudflare: 1024x1024, 4 steps ≈ 172.8 Neurons; रोज़ 10,000 => लगभग 57 (Whisper भी इसी में से) */
-    const val PER_DAY = 57
+    /** 7 दिसंबर 2026: रोज़मर्रा वाली 1024 इमेज ≈ 104 Neurons; रोज़ 10,000 => लगभग 95 (सर्वर per_day_approx भी यही) */
+    const val PER_DAY = 95
 
     /** आज की लगभग बची इमेज (-1 = अभी पता नहीं). सर्वर के हर जवाब से ताज़ा */
     @Volatile var leftApprox = -1
@@ -127,11 +129,13 @@ object FluxImage {
         else -> "इमेज नहीं बन पाई — थोड़ी देर बाद फिर कोशिश करें।"
     }
 
-    const val PROMPT_SYS = "You write prompts for the FLUX.1-schnell image model. Turn the user's picture request (it may be Hindi, Hinglish or English) " +
-        "into ONE detailed ENGLISH image description: the main subject with every detail the user gave (people, animals, objects, colours, numbers, clothes, expressions), " +
-        "setting / background, art style or photo style, composition and camera angle, lighting, colour palette, mood, quality words. 50-110 words. " +
+    /** 7 दिसंबर 2026 (मालिक): DK का अपना चैट मॉडल ही prompt निखारता है (Cloudflare का LLM नहीं - Neurons बचें) */
+    const val PROMPT_SYS = "You write prompts for a fast text-to-image model. Turn the user's picture request (it may be Hindi, Hinglish or English) " +
+        "into ONE detailed, professional ENGLISH image prompt. Cover: the main subject with every detail the user gave (people, animals, objects, colours, numbers, clothes, expressions), " +
+        "art style or photo style, colour palette, lighting, camera angle and composition, background / setting, mood, and quality words (highly detailed, sharp focus, high quality). 50-110 words. " +
         "Never add subjects the user did not ask for. Ignore request words like 'बनाओ / make / please'. " +
-        "If the user wants words written in the picture, keep them in double quotes exactly as given. " +
+        "Do NOT put any words, letters, captions or signs inside the picture: end with 'no text, no letters, no words, no watermark' and leave clean empty space where a caption could go " +
+        "(DK writes the user's text on top later). Only if the user asked for a very short English word (1-3 words) written in the picture, keep exactly that word in double quotes. " +
         "Reply with ONLY the prompt text - no heading, no quotes around it, no explanation."
 
     // ------------------------------------------------------------------ काम
@@ -165,26 +169,53 @@ object FluxImage {
         throw IOException(NO_ENGLISH)
     }
 
-    class Made(val file: File, val bytes: ByteArray, val left: Int)
+    /** [note] = सर्वर की चेतावनी (जैसे "अक्षर बिगड़ सकते हैं"), नहीं = "" */
+    class Made(val file: File, val bytes: ByteArray, val left: Int, val note: String = "")
 
-    /** IO thread पर: सर्वर का /image -> filesDir/dk_images में सेव. कोई दूसरा रास्ता नहीं */
-    fun make(c: Context, prompt: String): Made {
+    /**
+     * IO thread पर: सर्वर का /image -> filesDir/dk_images में सेव. कोई दूसरा रास्ता नहीं.
+     * 7 दिसंबर 2026: [words] = यूज़र के अपने शब्द - सर्वर इन्हीं से मॉडल/साइज़ चुनता है. सर्वर overlay_text दे = वह टेक्स्ट DK ऊपर से लिखता है.
+     */
+    fun make(c: Context, prompt: String, words: String = ""): Made {
         if (!BackendConfig.ready()) throw IOException("DK सर्वर जुड़ा नहीं")
         try {
-            val o = BackendApi.image(c, cleanPrompt(prompt))
+            val o = BackendApi.image(c, cleanPrompt(prompt), words.trim().take(1500))
             val b64 = o.optString("image")
-            val bytes = if (b64.isBlank()) ByteArray(0) else Base64.decode(b64, Base64.DEFAULT)
+            var bytes = if (b64.isBlank()) ByteArray(0) else Base64.decode(b64, Base64.DEFAULT)
             if (bytes.size < 200) throw IOException("इमेज नहीं बनी - खाली जवाब")
             noteLeft(o)
+            o.optString("overlay_text").trim().takeIf { it.isNotEmpty() }?.let { t -> overlay(bytes, t)?.let { bytes = it } }
             val ext = com.dk.assistant.plus.ImageGen.kind(bytes).first
             val f = File(dir(c), "dk_img_${System.currentTimeMillis()}.$ext")
             f.writeBytes(bytes)
-            return Made(f, bytes, leftApprox)
+            return Made(f, bytes, leftApprox, o.optString("text_note"))
         } catch (e: BackendException) {
             if (isLimit(e)) setLeft(0)
             throw e
         }
     }
+
+    /** इमेज के ऊपर साफ़ टेक्स्ट (हिंदी भी) - ऊपर की ख़ाली जगह में, हल्की परछाईं के साथ. न बने = null (इमेज वैसी ही) */
+    private fun overlay(bytes: ByteArray, text: String): ByteArray? = try {
+        val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("decode")
+        val bmp = src.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+        val cv = android.graphics.Canvas(bmp)
+        val w = bmp.width
+        val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE; typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = w * (if (text.length > 30) 0.055f else 0.08f)
+            setShadowLayer(w * 0.012f, 0f, w * 0.004f, android.graphics.Color.argb(200, 0, 0, 0))
+        }
+        val lay = android.text.StaticLayout.Builder.obtain(text, 0, text.length, paint, (w * 0.86f).toInt())
+            .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build()
+        val top = w * 0.06f
+        val band = android.graphics.Paint().apply { color = android.graphics.Color.argb(90, 0, 0, 0) }
+        cv.drawRect(0f, top - w * 0.025f, w.toFloat(), top + lay.height + w * 0.025f, band)
+        cv.save(); cv.translate(w * 0.07f, top); lay.draw(cv); cv.restore()
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out)
+        out.toByteArray()
+    } catch (e: Exception) { Quiet.note(e); null }
 
     private fun setLeft(n: Int) { leftApprox = n; leftDay = utcDay(System.currentTimeMillis()) }
     private fun noteLeft(o: JSONObject) { if (o.has("left_approx") && !o.isNull("left_approx")) setLeft(o.optInt("left_approx", -1)) }
@@ -212,10 +243,11 @@ object FluxImage {
     suspend fun chat(c: Context, words: String) {
         try {
             textWarning(words)?.let { DKState.addQuiet(it) }
-            DKState.hint("इमेज बना रहा हूँ (Cloudflare FLUX)…")
+            DKState.hint("इमेज बना रहा हूँ…")
             val p = english(c, words)
             DKLog.d("इमेज (चैट): ${p.take(80)}")
-            val m = withContext(Dispatchers.IO) { make(c, p) }
+            val m = withContext(Dispatchers.IO) { make(c, p, words) }
+            if (m.note.isNotBlank()) DKState.addQuiet(m.note)
             DKState.addQuiet(tag(m.file.name, words))
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
@@ -236,7 +268,7 @@ object FluxImage {
             val note = try {
                 val p = if (hasHindi(prompt) || prompt.length < 40) english(app, prompt) else cleanPrompt(prompt)
                 DKLog.d("इमेज (लाइव): ${p.take(80)}")
-                val m = make(app, p)
+                val m = make(app, p, words)
                 DKState.addQuiet(tag(m.file.name, words))
                 "SYSTEM NOTE: The picture the user asked for is ready and saved in the DK chat section. Say exactly this once, in Hindi: \"$LIVE_DONE\" " +
                     "Then continue the conversation normally."
