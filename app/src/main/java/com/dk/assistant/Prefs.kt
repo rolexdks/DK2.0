@@ -541,7 +541,9 @@ object Prefs {
     fun coderLiteSide(c: Context) = sp(c).getBoolean(CODER_LITE_SIDE, true)
     /** नवंबर 2026: कोडर/डिबगर/प्लानर का मज़बूत (paid) मॉडल - [StrongAi]. key खाली = बंद */
     fun coderStrongProvider(c: Context) = sp(c).getString(StrongAi.PREF_PROVIDER, "anthropic") ?: "anthropic"
-    fun coderStrongKey(c: Context) = (sp(c).getString(StrongAi.PREF_KEY, "") ?: "").trim()
+    // 7 दिसंबर 2026 (मालिक): कोडिंग एजेंट से "मज़बूत मॉडल" की सेटिंग हटी - पहले से सेव key भी अब नहीं चलती (खाली = फ़ीचर बंद)
+    @Suppress("UNUSED_PARAMETER")
+    fun coderStrongKey(c: Context) = ""
     fun coderStrongModel(c: Context) = (sp(c).getString(StrongAi.PREF_MODEL, "") ?: "").trim()
     /** मज़बूत मॉडल किन एजेंट को - default "gates" (कोडर/डिबगर/प्लानर + रिव्यूअर/QA/मैनेजर) */
     fun coderStrongScope(c: Context) = StrongAi.scope(sp(c).getString(StrongAi.PREF_SCOPE, StrongAi.SCOPE_GATES))

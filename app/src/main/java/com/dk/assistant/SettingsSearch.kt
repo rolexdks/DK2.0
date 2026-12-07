@@ -125,6 +125,12 @@ object SettingsSearch {
             "number नंबर mobile मोबाइल phone फ़ोन song गाना गाने music instagram इंस्टाग्राम facebook फेसबुक youtube यूट्यूब handle हैंडल id आईडी link लिंक details जानकारी"),
         E("lang", "ऐप की भाषा (स्क्रीन)", "पूरे ऐप के बटन, Settings, संदेश — English या हिंदी"),
         E("lang", "DK किस भाषा में जवाब दे", "DK लाइव, DK चैट, बिना-Live आवाज़, DK कंप्यूटर और कोडिंग एजेंट — सब पर एक साथ"),
+        // 7 दिसंबर 2026 (मालिक): हर API वाली जगह कस्टम API
+        E("brain", "कस्टम API — ऑल-राउंडर (सारे काम)", "किसी भी कंपनी की API: पता (Base URL), मॉडल का नाम और key", "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url openai compatible mistral together deepinfra"),
+        E("brain_live", "कस्टम API — DK लाइव (सोच / टेक्स्ट)", "किसी भी कंपनी की API: पता (Base URL), मॉडल का नाम और key", "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url openai compatible mistral together deepinfra"),
+        E("brain_chat", "कस्टम API — DK चैट", "किसी भी कंपनी की API: पता (Base URL), मॉडल का नाम और key", "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url openai compatible mistral together deepinfra"),
+        E("brain_coder", "कस्टम API — कोडिंग एजेंट", "किसी भी कंपनी की API: पता (Base URL), मॉडल का नाम और key", "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url openai compatible mistral together deepinfra"),
+        E("brain_pc", "कस्टम API — DK कंप्यूटर", "किसी भी कंपनी की API: पता (Base URL), मॉडल का नाम और key", "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url openai compatible mistral together deepinfra"),
         E("brain", "एक key से सब (ऑल-राउंडर)", "सिर्फ़ एक Gemini key — DK लाइव में बात, चैट, सुनना-लिखना, Google खोज और फ़ोन के काम। कोडिंग एजेंट, स्टोरी मोड, DK कंप्यूटर, वेबसाइट के लिए इसे बंद करके अलग-अलग keys डालें"),
         E("persona", "रोमांटिक (18+)", "DK का स्वभाव में: सहमति के बाद प्यार भरी, सभ्य बात; रुको / बंद करो = तुरंत बंद", "romantic 18+ adult रोमांटिक गर्लफ्रेंड"),
         E("voice", "आवाज़ें (फ़ोन पर बनने वाली नई आवाज़)", "महिला आवाज़ें 1-5 • डाउनलोड • टेस्ट वाक्य", "offline ऑफ़लाइन नई आवाज़ voices tts"),

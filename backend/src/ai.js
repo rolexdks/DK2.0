@@ -100,7 +100,25 @@ export function dkSystem(system, now = Date.now()) {
 /** यह कंपनी चल सकती है? Cloudflare = `AI` binding, बाकी = Worker secret में key */
 export function available(env, c) {
   if (c.kind === "oneai") return oneaiKeys(env).length > 0;
-  return c.kind === "workers" ? !!env?.AI : !!env?.[c.secret];
+  return c.kind === "workers" ? !!env?.AI : !!env?.[c.secret] || !!(c.altSecret && env?.[c.altSecret]);
+}
+
+/**
+ * 7 दिसंबर 2026 (मालिक): कड़ी की दूसरी key (altSecret, जैसे OPENROUTER_API_KEY_1). पहली key नहीं / उसने
+ * 401/403/429/5xx दिया = उसी जगह दूसरी key से एक बार. दूसरी key नहीं = पहले जैसा. run(key) = fetch का Promise.
+ */
+export async function withAltKey(c, env, run) {
+  const main = env?.[c.secret];
+  const alt = c.altSecret ? env?.[c.altSecret] : "";
+  if (!main) return run(alt);
+  const r = await run(main);
+  if (r.ok || !alt || alt === main || !(r.status === 401 || r.status === 403 || r.status === 429 || r.status >= 500)) return r;
+  try {
+    await r.body?.cancel();
+  } catch {
+    /* body पहले ही बंद */
+  }
+  return run(alt);
 }
 
 /**
@@ -170,6 +188,7 @@ function sendTo(c, env, sys, msgs, signal) {
     return oneaiRequest(env, { model: c.model, system, messages: m, signal });
   }
   const req = c.kind === "gemini" ? geminiRequest : openaiRequest;
+  if (c.altSecret) return withAltKey(c, env, (key) => req(c, key, sys, m, signal));
   return req(c, env[c.secret], sys, m, signal);
 }
 
