@@ -38,4 +38,11 @@ object SeeTap {
      */
     fun shotNow(asked: Boolean, elements: Int, pkg: String, ownPkg: String): Boolean =
         asked || elements < 4 || (pkg.isNotBlank() && pkg != ownPkg && pkg != "unknown")
+
+    /**
+     * 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3a): हल्का तरीका - screenshot तभी जब AI ने need_screen माँगा या स्क्रीन पर 4 से कम चीज़ें
+     * (सिर्फ़ "दूसरे ऐप में हूँ" से नहीं). [lean] = false पर ऊपर वाला पुराना नियम.
+     */
+    fun shotNow(asked: Boolean, elements: Int, pkg: String, ownPkg: String, lean: Boolean): Boolean =
+        if (lean) asked || elements < 4 else shotNow(asked, elements, pkg, ownPkg)
 }

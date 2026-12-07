@@ -141,7 +141,18 @@ object AppAgent {
         "say which product, its price, and what you added. " +
         "Set done=true ONLY when the screen shows proof (item in cart, Play Store shows Open/खोलें, the sent message in the chat) and put " +
         "that exact visible text in \"proof\". If stuck, say plainly what is missing ('यह बटन नहीं मिल रहा', 'ऐप ने लॉगिन माँगा'). " +
-        "Never do more than the user asked."
+        "Never do more than the user asked. " +
+        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3d): एक जवाब में 2-4 कदम - जो नई स्क्रीन के id पर नहीं टिके
+        "To save time you MAY put 1-3 more actions after it in the same reply when they need no element id from the new screen " +
+        "(type with no id into the focused box, enter, scroll, back, wait) - e.g. click the search box, type the words, enter = one reply."
+
+    /** 7 दिसंबर 2026 (स्पीड, चरण 3d): स्क्रीन बदलने के बाद भी उसी जवाब में चल सकने वाला कदम (नई स्क्रीन का id नहीं चाहिए). pure */
+    fun chainSafe(a: JSONObject): Boolean = when (a.optString("type")) {
+        "enter", "scroll", "back", "wait" -> true
+        "type" -> !a.has("id") && a.optString("text").isNotEmpty()
+        else -> false
+    }
+    const val CHAIN_MAX = 4
 
     const val PROOF_NOTE = "NOTE: you set done=true but the current screen does not show your proof text. Look at the screen again: " +
         "finish the task, or put the exact visible proof text in \"proof\", or tell the user honestly it is not done."

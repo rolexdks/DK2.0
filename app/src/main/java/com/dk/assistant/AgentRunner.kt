@@ -645,6 +645,19 @@ class AgentRunner(
                 }
                 feedback += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
                 searchTerm = intent.query
+                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3e): "<ऐप> में X खोजो (और पहला खोलो)" = तय नुस्खा, AI नहीं. अटके = नीचे पहले जैसा AI एजेंट
+                com.dk.assistant.agent.core.AppRecipe.plan(goal, intent.app, intent.query)?.let { rcp ->
+                    DKState.set(Mode.WORKING)
+                    val r1 = svc.perform(JSONObject().put("type", "app_search").put("app", rcp.app).put("query", rcp.query))
+                    trace("नुस्खा", "खोज -> ${r1.take(60)}")
+                    if (r1.startsWith("SEARCHED:")) {
+                        if (!rcp.openFirst) { SpeedReport.path("नुस्खा: ऐप में खोज"); say(LocalRouter.userText(r1) ?: "खोज दिया।"); return }
+                        val r2 = svc.perform(JSONObject().put("type", "open_first").put("kind", if (rcp.video) "video" else "any"))
+                        trace("नुस्खा", "पहला नतीजा -> ${r2.take(60)}")
+                        if (r2.startsWith("OPENED_FIRST:")) { SpeedReport.path("नुस्खा: खोज + पहला नतीजा"); say(LocalRouter.userText(r2) ?: "पहला नतीजा खोल दिया।"); return }
+                        feedback += "\nRECIPE DONE: searched \"${rcp.query}\" in ${rcp.app}; opening the first result did not work ($r2). Continue from the current screen."
+                    } else feedback += "\nRECIPE TRIED: app_search -> ${r1.take(120)}. Continue from the current screen."
+                }
             }
         }
         var step = 0
@@ -740,7 +753,7 @@ class AgentRunner(
                     DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
                 }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
-                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName) &&
+                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = true) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
                     !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 wantShot = false
                 prompt = buildString {
@@ -830,6 +843,11 @@ class AgentRunner(
                 for (i in 0 until actions!!.length()) {
                     coroutineContext.ensureActive()
                     val a = actions.optJSONObject(i) ?: continue
+                    // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3d): खरीदारी के बाहर, नई स्क्रीन के id पर न टिकने वाला कदम (लिखो / Enter / स्क्रॉल / वापस / रुको)
+                    // उसी जवाब में चलता है (ज़्यादा से ज़्यादा 4) - हर बार AI से नया जवाब नहीं. id वाला क्लिक पहले जैसा रुकता है.
+                    if (moved && inApp && !shopGoal && i < com.dk.assistant.agent.core.AppAgent.CHAIN_MAX && com.dk.assistant.agent.core.AppAgent.chainSafe(a)) {
+                        svc.waitSettle(svc.currentPackage(), false, 1500); moved = false
+                    }
                     if (inApp && !shopGoal && moved) {   // 4 दिसंबर 2026: हर ऐप में एक बार में एक कदम
                         results.append(com.dk.assistant.agent.core.ShopQuery.SKIP_NOTE + "\n")
                         done = false
