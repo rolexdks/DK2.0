@@ -69,6 +69,8 @@ internal suspend fun DKAccessibilityService.verifyYoutube(r: String): String {
     val t0 = System.currentTimeMillis()
     val am = getSystemService(android.media.AudioManager::class.java)
     var front = false
+    // 7 दिसंबर 2026 (स्पीड, चरण 2b): YouTube सामने आते ही (window event) अगली जाँच - तय 200ms की गिनती नहीं
+    if (!waitForeground(1500) { it == LocalRouter.YT_PKG }) DKLog.d("जाँच: YouTube 1.5s में सामने नहीं - पुराने तरीके से देखते रहेंगे")
     while (System.currentTimeMillis() - t0 < 5000) {
         if (currentPackage() == LocalRouter.YT_PKG) front = true
         if (front && am?.isMusicActive == true && !selfAudio()) {

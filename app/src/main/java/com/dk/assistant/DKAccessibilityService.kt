@@ -170,6 +170,8 @@ class DKAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
+        if (event != null && try { UiPulse.onEvent(event.eventType) } catch (_: Exception) { false }) return
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)
         if (event != null) try { PayGuard.onEvent(this, event) } catch (e: Exception) { DKLog.d("PayGuard: ${e.message}") }
         if (event != null) try { Guard.onEvent(this, event) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // नवंबर 2026: लॉक में पावर मेनू / PIN खाना
@@ -1155,14 +1157,17 @@ class DKAccessibilityService : AccessibilityService() {
     fun currentPackage(): String = try { rootInActiveWindow?.packageName?.toString() ?: "" } catch (_: Exception) { "" }
 
     /** v3.33: काम हुआ या नहीं की जाँच - [maxMs] तक सामने वाला ऐप देखो (main thread नहीं रुकता, सिर्फ़ यह coroutine) */
-    suspend fun waitForeground(maxMs: Long, ok: (String) -> Boolean): Boolean {
+    suspend fun waitForeground(maxMs: Long, ok: (String) -> Boolean): Boolean = UiPulse.during(this) {
+        // 7 दिसंबर 2026 (स्पीड, चरण 2b): window बदलते ही जाँच (पहले हर 150ms देखना); event न आए तो भी 150ms पर देखना जारी
         val t0 = System.currentTimeMillis()
+        var hit = false
         while (System.currentTimeMillis() - t0 < maxMs) {
-            if (ok(currentPackage())) { SpeedReport.verify(System.currentTimeMillis() - t0); return true }
-            delay(150)
+            val s = UiPulse.now()
+            if (ok(currentPackage())) { hit = true; break }
+            UiPulse.await(s, 150)
         }
         SpeedReport.verify(System.currentTimeMillis() - t0)
-        return false
+        hit
     }
 
     /**
@@ -1170,17 +1175,22 @@ class DKAccessibilityService : AccessibilityService() {
      * AI ko purani screen dikhti thi aur woh app dobara kholta tha = 10-20 sec bekaar).
      * newApp=true: jab tak naya app saamne na aaye; phir jab tak screen ke elements badalna band na ho.
      */
-    suspend fun waitSettle(prevPkg: String, newApp: Boolean, maxMs: Long = 4000L) {
+    suspend fun waitSettle(prevPkg: String, newApp: Boolean, maxMs: Long = 4000L) = UiPulse.during(this) {
         val t0 = System.currentTimeMillis()
-        delay(if (newApp) 450 else 300)
+        // 7 दिसंबर 2026 (स्पीड, चरण 2a): तय 300/450ms नहीं - स्क्रीन बदली (event) तो तुरंत आगे; न बदली तो पहले जितना ही
+        UiPulse.await(UiPulse.now(), if (newApp) 450 else 300)
         var last = Int.MIN_VALUE
         while (System.currentTimeMillis() - t0 < maxMs) {
+            val s = UiPulse.now()
             val pkg = currentPackage()
-            if (newApp && (pkg.isBlank() || pkg == prevPkg || pkg == packageName)) { delay(200); continue }
+            if (newApp && (pkg.isBlank() || pkg == prevPkg || pkg == packageName)) { UiPulse.await(s, 200); continue }
             val sig = try { readScreen().text.hashCode() } catch (_: Exception) { 0 }
             if (sig == last) break
             last = sig
-            delay(250)
+            // events आ रहे हैं: 200ms चुप्पी (कोई बदलाव नहीं) = स्क्रीन थमी. बदलाव आया = थोड़ा रुककर दोबारा पढ़ो. events नहीं आते = पुराना 250ms
+            if (!UiPulse.seen) { delay(250); continue }
+            if (!UiPulse.await(s, 200)) break
+            delay(80)
         }
         SpeedReport.settle(System.currentTimeMillis() - t0)
         DKLog.d("Screen thami ${System.currentTimeMillis() - t0} ms (${currentPackage()})")

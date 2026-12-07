@@ -531,8 +531,12 @@ object Guard {
     }
 
     /** पहरे में ही लॉक स्क्रीन की लिखावट के बदलाव माँगो (बाकी समय नहीं - बैटरी और DK की रफ़्तार) */
+    /** 7 दिसंबर 2026: पहरे को लिखावट के बदलाव चाहिए? ([UiPulse] इन्हें तब नहीं रोकता / बंद नहीं करता) */
+    @Volatile var contentOn = false; private set
+
     private fun watchContent(svc: DKAccessibilityService?, on: Boolean) {
         if (svc == null) return
+        contentOn = on
         try {
             val info = svc.serviceInfo ?: return
             val extra = AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or AccessibilityEvent.TYPE_ANNOUNCEMENT

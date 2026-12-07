@@ -609,14 +609,21 @@ class AgentRunner(
         if (inApp) {
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
             if (autoS == null) {
-                val raw = kotlinx.coroutines.withTimeoutOrNull(6000) {
+                val AA = com.dk.assistant.agent.core.AppAgent
+                val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
+                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
+                // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
+                val local0 = AA.localIntent(goal)
+                val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
+                    goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ")   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
+                val tAi = System.currentTimeMillis()
+                val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
                     try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 }
+                if (!clear) SpeedReport.ai(System.currentTimeMillis() - tAi) else SpeedReport.path("मतलब फ़ोन पर (AI नहीं)")
                 // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
-                val AA = com.dk.assistant.agent.core.AppAgent
                 val fromAi = AA.parseIntent(raw)
-                val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
                 var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
                     ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
                 if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
@@ -979,7 +986,8 @@ class AgentRunner(
                             sayFailed(m); return
                         }
                     }
-                    delay(250)
+                    // 7 दिसंबर 2026 (स्पीड, चरण 2a): स्क्रीन बदली (event) तो तुरंत अगला कदम; नहीं तो पहले जितना ही (250ms)
+                    UiPulse.during(svc) { UiPulse.await(UiPulse.now(), 250) }
                 }
             }
 
