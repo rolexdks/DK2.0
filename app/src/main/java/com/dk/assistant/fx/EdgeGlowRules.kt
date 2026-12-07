@@ -248,14 +248,22 @@ object EdgeGlowRules {
         val cx = (l + r) / 2
         // ऊपर बीच -> ऊपर-दायाँ कोना
         val half = sx / 2
-        if (d <= half) { out[0] = cx + d; out[1] = t; return }; d -= half
-        if (d <= arc) { corner(r - cr, t + cr, cr, -90f, d / arc, out); return }; d -= arc
-        if (d <= sy) { out[0] = r; out[1] = t + cr + d; return }; d -= sy
-        if (d <= arc) { corner(r - cr, b - cr, cr, 0f, d / arc, out); return }; d -= arc
-        if (d <= sx) { out[0] = r - cr - d; out[1] = b; return }; d -= sx
-        if (d <= arc) { corner(l + cr, b - cr, cr, 90f, d / arc, out); return }; d -= arc
-        if (d <= sy) { out[0] = l; out[1] = b - cr - d; return }; d -= sy
-        if (d <= arc) { corner(l + cr, t + cr, cr, 180f, d / arc, out); return }; d -= arc
+        if (d <= half) { out[0] = cx + d; out[1] = t; return }
+        d -= half
+        if (d <= arc) { corner(r - cr, t + cr, cr, -90f, d / arc, out); return }
+        d -= arc
+        if (d <= sy) { out[0] = r; out[1] = t + cr + d; return }
+        d -= sy
+        if (d <= arc) { corner(r - cr, b - cr, cr, 0f, d / arc, out); return }
+        d -= arc
+        if (d <= sx) { out[0] = r - cr - d; out[1] = b; return }
+        d -= sx
+        if (d <= arc) { corner(l + cr, b - cr, cr, 90f, d / arc, out); return }
+        d -= arc
+        if (d <= sy) { out[0] = l; out[1] = b - cr - d; return }
+        d -= sy
+        if (d <= arc) { corner(l + cr, t + cr, cr, 180f, d / arc, out); return }
+        d -= arc
         out[0] = l + cr + d.coerceAtMost(half); out[1] = t
     }
     private fun corner(cx: Float, cy: Float, r: Float, start: Float, f: Float, out: FloatArray) {
