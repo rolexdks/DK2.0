@@ -463,6 +463,9 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: (if (name == "local_info" && args.optBoolean("go")) localGoTool(args.optString("find")) else null)
                 // 15 नवंबर 2026: बहुत tools हों तो router की खोज ([LiveToolSlim.SEARCH]) + DK AI Plus plug-in tools (हमारा नहीं = null, पुराना रास्ता)
                 ?: (if (name == LiveToolSlim.SEARCH) LiveToolSlim.search(args.optString("query")) else null)
+                // 7 दिसंबर 2026 (मालिक: "जो वॉइस मैसेज भेजा उसे प्ले करके सुनाओ" पर DK कुछ नहीं करता था): अपना tool, या मॉडल ने
+                // phone_task / whatsapp_task / show_page चुना पर बात वॉइस मैसेज सुनाने की = सीधे सुनाओ (DoneTasks की "चैट दिखाओ" से पहले)
+                ?: voicePlayIntercept(name, args)
                 // 6 दिसंबर 2026 (मालिक): "मैंने क्या-क्या बोला" = सूची; "जो काम बोला था दिखाओ" / "तीसरा वाला" = वही ऐप + वही सर्च दोबारा
                 ?: DoneTasks.liveIntercept(svc, name, args, turnUser.trim().ifBlank { lastUserLine.trim() }.ifBlank { DKState.lastUser.trimEnd('…').trim() })   // अभी बोली बात ही, आइलैंड वाली पुरानी नहीं
                 // 25 नवंबर 2026 (मालिक): "पेज दिखाओ" DK कंप्यूटर / फ़ोन एजेंट को नया काम नहीं - वही आख़िरी पेज सामने
@@ -781,4 +784,30 @@ internal fun GeminiLive.stopAllWork(keep: Job?): Int {
     setMode(if (DKState.live) Mode.LISTENING else Mode.IDLE)
     DKState.refresh()
     return n
+}
+
+/** play_last_voice_message (या उसी बात पर दूसरा tool) -> भेजा हुआ वॉइस मैसेज स्पीकर पर; null = यह वह बात नहीं */
+internal suspend fun GeminiLive.voicePlayIntercept(name: String, args: JSONObject): String? {
+    val rules = com.dk.assistant.agent.social.WaVoicePlayRules
+    val act = args.optString("action").trim().lowercase()
+    val heard = turnUser.trim().ifBlank { lastUserLine.trim() }
+    val direct = name == rules.ACTION || (name == "whatsapp_task" && act in rules.ACTIONS)
+    if (!direct) {
+        val maybe = name == "phone_task" || name == "show_page" ||
+            (name == "whatsapp_task" && act in setOf("", "open_chat", "read_chat", "read_chat_screen", "play", "listen"))
+        if (!maybe) return null
+        val recent = System.currentTimeMillis() - WaVoiceNote.lastSentAt(svc) < rules.RECENT_MS
+        val said = args.optString("request").ifBlank { args.optString("which") }
+        if (!rules.wants(heard, recent) && !(heard.isBlank() && rules.wants(said, recent))) return null
+    }
+    val contact = args.optString("contact_name").ifBlank { args.optString("contact") }.trim()
+        .ifBlank { rules.contactIn(heard) }.ifBlank { rules.contactIn(args.optString("request")) }
+    log("वॉइस मैसेज सुनाना ($name): ${contact.ifBlank { "सबसे आख़िरी" }}")
+    DKState.set(Mode.WORKING)
+    return WaVoiceNote.playLast(svc, contact, hold = { on -> muteMic(on) }, beforeStart = {
+        // DK पहले "ठीक है, सुनाता हूँ" बोल ले (ज़्यादा से ज़्यादा ~6 s), फिर मैसेज - दोनों आवाज़ें न टकराएँ
+        withTimeoutOrNull(2_500) { while (!isPlaying()) delay(80) }
+        withTimeoutOrNull(4_000) { while (isPlaying()) delay(80) }
+        delay(150)
+    })
 }

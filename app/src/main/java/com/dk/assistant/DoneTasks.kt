@@ -77,8 +77,11 @@ object DoneTasks {
             name == "whatsapp_task" && act in setOf("voice_call", "video_call", "call", "audio_call") -> DoneRules.Kind.CALL
             else -> return
         }
+        // 7 दिसंबर 2026 (मालिक: "भेजा हुआ वॉइस मैसेज सुनाओ"): वॉइस मैसेज की फ़ाइल का पूरा path भी task history में
+        val voice = if (kind == DoneRules.Kind.VOICE_MSG && ok) WaVoiceNote.sent(svc).lastOrNull()?.takeIf { System.currentTimeMillis() - it.at < 10 * 60_000L } else null
+        val act = voice?.let { JSONObject().put("type", "voice_note").put("file", it.path).put("contact", it.contact).put("script", it.text.take(300)).toString() }.orEmpty()
         record(svc) { n ->
-            DoneRules.Task(n, said.trim().take(200), "com.whatsapp", "WhatsApp", kind, contact = contact.take(60), text = args.optString("message").take(200), at = System.currentTimeMillis(), ok = ok)
+            DoneRules.Task(n, said.trim().take(200), "com.whatsapp", "WhatsApp", kind, contact = contact.take(60), text = args.optString("message").take(200), action = act, at = voice?.at ?: System.currentTimeMillis(), ok = ok)
         }
     }
 

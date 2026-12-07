@@ -3,10 +3,12 @@ package com.dk.assistant
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.dk.assistant.agent.social.WaVoicePlayRules
 import com.dk.assistant.agent.social.WaVoiceRules
 import com.dk.assistant.dkai.DkaiCastTts
 import com.dk.assistant.dkai.DkaiKit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,7 +37,9 @@ object WaVoiceNote {
     /** IO thread: आवाज़ की फ़ाइल (M4A; न बने तो WAV) या null */
     suspend fun make(c: Context, script: String): File? {
         val d = dir(c).apply { mkdirs() }
-        d.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 24 * 3600_000L }?.forEach { it.delete() }
+        // 7 दिसंबर 2026 (मालिक: "भेजा हुआ वॉइस मैसेज प्ले करके सुनाओ"): भेजे गए आख़िरी [WaVoicePlayRules.KEEP] की फ़ाइल कभी नहीं मिटती;
+        // सिर्फ़ बिना भेजी (अधूरी) 24 घंटे पुरानी फ़ाइलें
+        prune(c)
         val stamp = System.currentTimeMillis()
         val wav = File(d, "dk_voice_$stamp.wav")
         // 6 दिसंबर 2026 (मालिक: "वॉइस मैसेज फ़ोन की ऑफलाइन आवाज़ में गया - Gemini TTS की आवाज़ जानी चाहिए"): जड़ - Gemini का
@@ -106,6 +110,59 @@ object WaVoiceNote {
         DKLog.d("वॉइस मैसेज: \"${script.take(60)}\" -> ${f.name} (${f.length() / 1024} KB), $contact को WhatsApp पर")
         val a = JSONObject().put("action", "send_file").put("contact", contact).put("file", FILE_PREFIX + f.absolutePath)
         val r = com.dk.assistant.agent.android.SocialAgent.start(svc, a, com.dk.assistant.agent.social.Platform.WHATSAPP, ownerAsked = true)
-        return if (r.contains("\"error\"") || r.startsWith("FAILED") || r.startsWith("ERROR")) r else r + "\n" + WaVoiceRules.sentNote(contact)
+        if (r.contains("\"error\"") || r.startsWith("FAILED") || r.startsWith("ERROR")) return r
+        remember(svc, WaVoicePlayRules.Note(f.absolutePath, contact, System.currentTimeMillis(), script))
+        return r + "\n" + WaVoiceRules.sentNote(contact)
+    }
+
+    // ------------------------------------------------------------------ 7 दिसंबर 2026: भेजे गए वॉइस मैसेज याद + सुनाना
+
+    private const val SENT_KEY = "wa_voice_sent_v1"
+    private fun sp(c: Context) = c.getSharedPreferences("dk_prefs", Context.MODE_PRIVATE)
+
+    /** भेजे गए वॉइस मैसेज (पुराने से नए) - ऐप बंद / फ़ोन restart के बाद भी (SharedPreferences) */
+    fun sent(c: Context): List<WaVoicePlayRules.Note> = WaVoicePlayRules.decode(sp(c).getString(SENT_KEY, ""))
+
+    /** सबसे नया कब भेजा (0 = कभी नहीं) - "play it" जैसे छोटे वाक्य पहचानने के लिए */
+    fun lastSentAt(c: Context): Long = (try { sent(c).lastOrNull()?.at ?: 0L } catch (e: Exception) { Quiet.note(e); 0L }).also { WaVoicePlayRules.lastSentAt = maxOf(WaVoicePlayRules.lastSentAt, it) }
+
+    @Synchronized fun remember(c: Context, n: WaVoicePlayRules.Note) {
+        val before = sent(c)
+        val after = WaVoicePlayRules.push(before, n)
+        sp(c).edit().putString(SENT_KEY, WaVoicePlayRules.encode(after)).apply()
+        WaVoicePlayRules.lastSentAt = n.at
+        WaVoicePlayRules.dropped(before, after).forEach { o -> try { File(o.path).delete() } catch (e: Exception) { Quiet.note(e) } }
+        DKLog.d("वॉइस मैसेज याद: ${n.contact} - ${File(n.path).name} (${after.size} याद)")
+    }
+
+    /** cache/voice_notes की सफ़ाई: सूची वाली फ़ाइलें रखो, बाकी (भेजी नहीं गईं) 24 घंटे बाद */
+    private fun prune(c: Context) = try {
+        val d = dir(c)
+        val files = d.listFiles()?.map { it.name to it.lastModified() }.orEmpty()
+        WaVoicePlayRules.toDelete(files, sent(c), System.currentTimeMillis()).forEach { File(d, it).delete() }
+    } catch (e: Exception) { Quiet.note(e) }
+
+    /**
+     * Live tool play_last_voice_message (और whatsapp_task action): सेव की फ़ाइल फ़ोन के स्पीकर पर; फ़ाइल नहीं = WhatsApp की उसी चैट में
+     * आख़िरी वॉइस मैसेज के play पर tap. [hold] = Live की माइक रोको (true) / फिर सुनो (false).
+     */
+    suspend fun playLast(svc: DKAccessibilityService, contactRaw: String, hold: (Boolean) -> Unit, beforeStart: suspend () -> Unit = {}): String {
+        val contact = contactRaw.trim()
+        val list = sent(svc)
+        val n = WaVoicePlayRules.pick(list, contact) ?: return WaVoicePlayRules.noneNote(contact).also { DKLog.d("वॉइस मैसेज सुनाना: कोई भेजा नहीं (${contact.ifBlank { "कोई भी" }})") }
+        val f = File(n.path)
+        if (f.isFile && f.length() > 0) {
+            val ok = WaVoicePlayer.play(svc, f, hold, beforeStart)
+            DKLog.d("वॉइस मैसेज सुनाना: ${n.contact} - ${f.name} -> ${if (ok) "चल रहा" else "नहीं चला"}")
+            if (ok) return WaVoicePlayRules.playingNote(n)
+        } else DKLog.d("वॉइस मैसेज सुनाना: फ़ाइल नहीं मिली (${f.name}) - WhatsApp में ${n.contact} की चैट")
+        if (n.contact.isBlank()) return WaVoicePlayRules.failNote("the saved file is missing and the contact is unknown")
+        val r = com.dk.assistant.agent.android.WaLook.playLastVoice(svc, n.contact)
+        if (r != null) return WaVoicePlayRules.failNote(r)
+        // WhatsApp ख़ुद चला रहा है (कितनी देर पता नहीं) - बोली बात की लंबाई जितना माइक रोको, फिर सुनो
+        val ms = WaVoicePlayRules.holdMs(n.text)
+        hold(true)
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { kotlinx.coroutines.delay(ms); hold(false) }
+        return WaVoicePlayRules.fallbackNote(n.contact)
     }
 }
