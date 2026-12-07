@@ -246,6 +246,44 @@ object AppLauncher {
         return candidates.firstNotNullOfOrNull { c -> apps.firstOrNull { it.first.lowercase().contains(c) || (it.first.length > 2 && c.contains(it.first.lowercase())) } }
     }
 
+    /**
+     * 7 दिसंबर 2026 (मालिक: स्पीड): म्यूज़िक ऐप में सीधे ([MusicApps]). चलाओ = Android का "खोजकर चलाओ" Intent
+     * (Spotify / YT Music इसे मानते हैं); न माने / सिर्फ़ खोज = उसी ऐप में खोज का पन्ना. ऐप नहीं = साफ़ बताओ.
+     * नतीजा: "MUSIC_PLAY:" (चलाने को कहा) / "MUSIC_SEARCH:" (खोज खुली) - सच्ची जाँच [verifyMusic] में.
+     */
+    fun musicPlay(ctx: Context, key: String, q0: String, play: Boolean): String {
+        val app = MusicApps.byKey(key) ?: return "ERROR: म्यूज़िक ऐप पहचान में नहीं आया ($key)"
+        val label = installedLabel(ctx.packageManager, app.pkg) ?: return "ERROR_NOT_INSTALLED: ${app.label} फ़ोन में नहीं है।"
+        val q = SearchFocus.core(q0)
+        if (q.length < 2) return launchMatch(ctx, label, app.pkg)
+        if (play) try {
+            val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).setPackage(app.pkg)
+                .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                .putExtra(SearchManager.QUERY, q).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+            lastPkg = app.pkg
+            return "MUSIC_PLAY: ${app.label} में \"$q\" चलाने को कहा"
+        } catch (e: Exception) { Quiet.note(e) }
+        return try {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(app.searchUrl(q))).setPackage(app.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            lastPkg = app.pkg
+            "MUSIC_SEARCH: ${app.label} में \"$q\" खोज दिया"
+        } catch (e: Exception) {
+            Quiet.note(e)
+            launchMatch(ctx, label, app.pkg)
+        }
+    }
+
+    /** 7 दिसंबर 2026 (मालिक: स्पीड): "X ऐप की सेटिंग खोलो" = उसी ऐप का Android App info पेज (बिना AI) */
+    fun appSettings(ctx: Context, name: String): String {
+        val (label, pkg) = findPkg(ctx, name) ?: return "ERROR_NOT_INSTALLED: \"$name\" नाम का ऐप फ़ोन में नहीं मिला।"
+        return try {
+            ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            lastPkg = "com.android.settings"
+            "APP_SETTINGS: $label की ऐप सेटिंग (App info) खोल दी।"
+        } catch (e: Exception) { "ERROR_LAUNCH: $label की सेटिंग नहीं खुली।" }
+    }
+
     fun youtubeSearch(ctx: Context, q0: String): String {
         val q = SearchFocus.core(q0)      // 14 नवंबर 2026: बोली की भरती ("जो नया वाला … आया है उसे") खोज में नहीं
         return try {

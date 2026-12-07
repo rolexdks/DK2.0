@@ -208,6 +208,27 @@ internal suspend fun GeminiLive.queueAsk(question: String): String? {
     return ans?.trim()?.takeIf { it.isNotBlank() && !TaskQueue.isStop(it) }
 }
 
+/**
+ * 7 दिसंबर 2026 (मालिक: "WaRoute.redirect का अतिरिक्त Gemini चक्कर हटाओ"): phone_task में WhatsApp संदेश, नाम और संदेश
+ * दोनों साफ़ = whatsapp_task (send_message) वाला ही रास्ता यहीं - वही पूछना (waCardDenied), वही बातचीत से भरना (MsgDraft),
+ * वही SocialAgent. फ़ाइल भेजना / नाम या संदेश अधूरा = null (पहले जैसा redirect, Gemini पूछे).
+ */
+internal suspend fun GeminiLive.waDirect(req: String): String? {
+    if (com.dk.assistant.agent.social.WaRoute.isFileSend(req)) return null
+    val (c, m) = TaskQueue.parseWa(req)
+    if (c.isBlank() || m.isBlank()) return null
+    val args = JSONObject().put("action", "send_message").put("contact", c).put("message", m)
+    return com.dk.assistant.agent.android.LockedWork.wa(svc, "send_message") {
+        waCardDenied("send_message", args) ?: run {
+            val f = MsgDraft.applyTo(args, MsgDraft.turnsFromState(), System.currentTimeMillis())
+            MsgDraft.missingNote(f) ?: run {
+                waHinglish(args)
+                com.dk.assistant.agent.android.SocialAgent.start(svc, args, com.dk.assistant.agent.social.Platform.WHATSAPP)
+            }
+        }
+    }
+}
+
 internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = false): String {
     // नवंबर 2026: "WhatsApp पर गलती से गया मैसेज डिलीट करो" = सीधे सबके लिए डिलीट (पहले यह "भेजो" बन जाता था)
     if (com.dk.assistant.agent.social.WaDelete.isDelete(req, com.dk.assistant.agent.social.WaDelete.recent() != null)) {
@@ -217,6 +238,8 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     }
     // v3.59: WhatsApp मैसेज = whatsapp_task (पक्का भेजना + जाँच), phone_task नहीं
     if (com.dk.assistant.agent.social.WaRoute.isWhatsAppSend(req)) {
+        // 7 दिसंबर 2026 (मालिक: स्पीड): नाम + संदेश साफ़ = सीधे वही whatsapp_task वाला रास्ता (Gemini का अतिरिक्त चक्कर नहीं)
+        waDirect(req)?.let { log("रूटर: WhatsApp मैसेज -> सीधे SocialAgent (Gemini का दूसरा चक्कर नहीं)"); return it }
         log("रूटर: WhatsApp मैसेज -> whatsapp_task")
         return com.dk.assistant.agent.social.WaRoute.redirect(req)
     }

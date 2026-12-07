@@ -1302,6 +1302,8 @@ class DKAccessibilityService : AccessibilityService() {
                 }
                 "open_app" -> verifyOpen(AppLauncher.open(this, a.optString("name")))
                 "youtube_search" -> AppLauncher.youtubeSearch(this, a.optString("query"))
+                // 7 दिसंबर 2026 (मालिक: स्पीड): Spotify / YT Music / JioSaavn / Gaana में सीधे खोज / चलाना (AI नहीं)
+                "music_play" -> verifyMusic(AppLauncher.musicPlay(this, a.optString("app"), a.optString("query"), a.optBoolean("play", true)))
                 "youtube_play" -> {
                     // 21 नवंबर 2026: "… और फुल स्क्रीन कर देना / ऐड स्किप करना" - खोज से वे शब्द हटाओ, चलने के बाद वह काम भी
                     val raw = a.optString("query")
@@ -1324,6 +1326,9 @@ class DKAccessibilityService : AccessibilityService() {
                 "yt_skip_ad" -> ytSkipNow()
                 // v3.33: फ़ोन के सीधे काम (बिना AI)
                 "call_contact" -> PhoneActions.callContact(this, a.optString("name"))
+                "call_last" -> PhoneActions.callLast(this)   // 7 दिसंबर 2026: "आखिरी नंबर पर कॉल" (कॉल लिस्ट से, बिना AI)
+                "app_settings" -> AppLauncher.appSettings(this, a.optString("name"))   // 7 दिसंबर 2026: "X ऐप की सेटिंग खोलो"
+                "open_first" -> openFirst(a.optString("kind") == "video")   // 7 दिसंबर 2026: "पहला वीडियो / नतीजा खोलो"
                 "wa_call" -> WaCall.call(this, a.optString("name"), a.optBoolean("video", false))
                 "call_log" -> PhoneActions.callLog(this)
                 "open_dialer" -> PhoneActions.openDialer(this)

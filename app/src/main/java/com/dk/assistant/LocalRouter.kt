@@ -219,6 +219,8 @@ object LocalRouter {
 
     fun single(t: String, wakeWords: List<String>, fg: String = ""): QuickCommands.Quick? {
         if (t.length < 2 || negated(t)) return null
+        // 7 दिसंबर 2026 (मालिक: स्पीड): "X ऐप की सेटिंग खोलो", "आखिरी नंबर पर कॉल", "पहला वीडियो खोलो" = बिना AI
+        FastCmds.parse(t)?.let { return it }
         // 0) v4.1: बिना API वाले नए काम (अलार्म, टाइमर, कैमरा, समय/बैटरी, "X पर टैप", एयरप्लेन, "X सेटिंग")
         OfflineCommands.parse(t)?.let { return it }
         // 0.5) नवंबर 2026: ब्राइटनेस / ऑटो रोटेट / DND / "डिस्प्ले खोलो" जैसे सेटिंग पेज (NativeCommands, बिना API)
@@ -234,6 +236,7 @@ object LocalRouter {
         latestPhoto(t)?.let { return it }
         browserSearch(t)?.let { return it }
         shopSearch(t)?.let { return it }
+        music(t)?.let { return it }   // 7 दिसंबर 2026: Spotify / YT Music / JioSaavn / Gaana = सीधे उसी ऐप में (AI नहीं)
         youtube(t, fg)?.let { return it }
         inAppSearch(t)?.let { return it }
         return null
@@ -400,6 +403,19 @@ object LocalRouter {
         return QuickCommands.Quick(a("shop_search", "app" to shop, "query" to q), "")
     }
 
+    /**
+     * 7 दिसंबर 2026 (मालिक: स्पीड): "Spotify पर अरिजीत के गाने चलाओ" / "JioSaavn में भजन सर्च करो" = सीधे उसी ऐप में
+     * ([MusicApps], [AppLauncher.musicPlay]). सिर्फ़ ऐप का नाम + "चलाओ/खोजो" (खाली खोज = ऐप खोलो).
+     */
+    private fun music(t: String): QuickCommands.Quick? {
+        val app = MusicApps.pick(t) ?: return null
+        val play = hasAny(t, PLAY)
+        if (!play && !hasAny(t, SEARCH)) return null
+        val q = SearchFocus.core(clean(t.lowercase(), PLAY + SEARCH + app.words + listOf("app", "ऐप", "एप", "open", "खोलो", "kholo")))
+        if (q.length < 2) return QuickCommands.Quick(a("open_app", "name" to app.label), "")
+        return QuickCommands.Quick(a("music_play", "app" to app.key, "query" to q, "play" to play), "")
+    }
+
     private fun youtube(t: String, fg: String): QuickCommands.Quick? {
         val yt = hasAny(t, YT)
         val search = hasAny(t, SEARCH)
@@ -507,7 +523,7 @@ object LocalRouter {
         }
         if (steps.isEmpty()) return null
         // कॉल जैसा (वापस न होने वाला) काम हो और बाकी बात AI को जानी हो -> आधा काम नहीं, पूरा AI को
-        if (leftover && steps.any { it.action.optString("type") == "call_contact" }) return null
+        if (leftover && steps.any { it.action.optString("type") == "call_contact" || it.action.optString("type") == "call_last" }) return null
         val local = if (steps.size == 1) steps[0] else {
             val arr = JSONArray(); steps.forEach { arr.put(it.action) }
             QuickCommands.Quick(a("steps", "steps" to arr), steps.map { it.ack }.filter { it.isNotBlank() }.joinToString(", "))
@@ -520,7 +536,8 @@ object LocalRouter {
     /** इन prefix वाले नतीजे में ":" के बाद user को बोलने वाली साफ़ हिंदी बात होती है */
     private val SAY_PREFIX = listOf("ASK:", "ERROR_NOT_INSTALLED:", "ERROR_LAUNCH:", "ERROR_NO_CONTACT:", "ERROR_PERM:", "ERROR_NO_PHOTO:",
         "CALLING:", "CALL_UNVERIFIED:", "DIALER:", "PHOTO_OPENED:", "GALLERY_OPENED:", "VIDEO_OPENED:", "STEPS_DONE:", "STEP_FAILED:",
-        "DELETED:", "DELETE_UNVERIFIED:", "ERROR_DENIED:", "ERROR_POPUP_BLOCKED:", "ERROR_OLD_ANDROID:", "SEARCHED:", "SEARCH_UNVERIFIED:", "SAID:", "CLOSED:", "CLEARED:", PhoneLockVoice.UNLOCK_FAIL)
+        "DELETED:", "DELETE_UNVERIFIED:", "ERROR_DENIED:", "ERROR_POPUP_BLOCKED:", "ERROR_OLD_ANDROID:", "SEARCHED:", "SEARCH_UNVERIFIED:", "SAID:", "CLOSED:", "CLEARED:", PhoneLockVoice.UNLOCK_FAIL,
+        "MUSIC_SEARCH:", "MUSIC_OPENED:", "OPENED_FIRST:", "APP_SETTINGS:", "ERROR_NO_RESULT:", "ERROR_NO_CALL:")
 
     /** फ़ोन ने जो किया उसका साफ़ हिंदी वाक्य (null = यह नतीजा ऐसा नहीं) */
     fun userText(r: String): String? {

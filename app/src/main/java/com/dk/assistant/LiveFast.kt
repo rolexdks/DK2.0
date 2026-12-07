@@ -21,7 +21,7 @@ object LiveFast {
      * v3.33: बात खत्म होते ही caption से (Gemini से पहले) ये नहीं करते - वापस न होने वाले काम.
      * caption में एक शब्द गलत सुना = गलत आदमी को कॉल. ये Gemini के phone_task से (उसने पूरी आवाज़ सुनी) - फिर भी फ़ोन पर, बिना AgentRunner.
      */
-    private val NOT_SPECULATIVE = setOf("call_contact", "wa_call", "sms_send", "sms_confirm", com.dk.assistant.plus.PlusCommands.SOS)   // v4.1: SMS = पक्का सुनकर ही
+    private val NOT_SPECULATIVE = setOf("call_contact", "call_last", "wa_call", "sms_send", "sms_confirm", com.dk.assistant.plus.PlusCommands.SOS)   // v4.1: SMS = पक्का सुनकर ही
 
     /**
      * बात का पक्का text -> तुरंत करने लायक सीधा काम (या null).
@@ -91,10 +91,14 @@ object LiveFast {
         "torch" -> if (a.optBoolean("on", true)) "torch on" else "torch off"
         "volume" -> "volume ${a.optString("direction")}" + if (a.has("level")) " ${a.optInt("level")}%" else ""
         "youtube_search" -> "searched \"${a.optString("query")}\" on YouTube"
+        "music_play" -> "\"${a.optString("query")}\" in ${MusicApps.byKey(a.optString("app"))?.label ?: a.optString("app")}"
         "browser_search" -> "opened \"${a.optString("query")}\" in ${a.optString("browser", "chrome")}"
         "app_search" -> "searched \"${a.optString("query")}\" in ${a.optString("app")}"
         "shop_search" -> "searched \"${a.optString("query")}\" in ${a.optString("app")}"
         "call_contact" -> "call ${a.optString("name")}"
+        "call_last" -> "call the last number"
+        "app_settings" -> "opened app info of ${a.optString("name")}"
+        "open_first" -> "opened the first result on screen"
         "wa_call" -> (if (a.optBoolean("video")) "WhatsApp video call " else "WhatsApp call ") + a.optString("name")
         "call_log" -> "opened recent calls"
         "close_app" -> "closed " + a.optString("name").ifBlank { "the current app" }

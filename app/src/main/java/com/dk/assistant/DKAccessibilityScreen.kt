@@ -84,6 +84,53 @@ internal suspend fun DKAccessibilityService.verifyYoutube(r: String): String {
     else "VIDEO_OPENED: वीडियो खोलने को कह दिया, पर YouTube सामने खुला नहीं दिखा।"
 }
 
+/**
+ * 7 दिसंबर 2026: म्यूज़िक ऐप ([AppLauncher.musicPlay]) सच में सामने आया? "चलाओ" पर गाना भी बजा? (YouTube वाली जाँच जैसा)
+ * ऐप सामने नहीं = ERROR (तेज़ रास्ता नाकाम -> पहले जैसा AI एजेंट). बजना पक्का नहीं = साफ़ "खोल दिया, बजना पक्का नहीं".
+ */
+internal suspend fun DKAccessibilityService.verifyMusic(r: String): String {
+    val play = r.startsWith("MUSIC_PLAY:")
+    if (!play && !r.startsWith("MUSIC_SEARCH:")) return r
+    val pkg = AppLauncher.lastPkg
+    if (pkg.isBlank()) return r
+    if (!waitForeground(3000) { it == pkg }) {
+        DKLog.d("जाँच: म्यूज़िक ऐप सामने नहीं दिखा ($pkg)")
+        return "ERROR_NOT_OPENED: " + r.substringAfter(':').trim() + " - पर ऐप सामने नहीं दिखा"
+    }
+    if (!play) return r
+    val am = getSystemService(android.media.AudioManager::class.java)
+    val t0 = System.currentTimeMillis()
+    while (System.currentTimeMillis() - t0 < 4000) {
+        if (am?.isMusicActive == true && !selfAudio()) { SpeedReport.verify(System.currentTimeMillis() - t0); return "PLAYING: " + r.removePrefix("MUSIC_PLAY:").trim() + " (verified: playing)" }
+        delay(200)
+    }
+    SpeedReport.verify(System.currentTimeMillis() - t0)
+    return "MUSIC_OPENED: " + r.removePrefix("MUSIC_PLAY:").trim() + " - ऐप खुल गया, पर गाना बजना पक्का नहीं दिखा"
+}
+
+/**
+ * 7 दिसंबर 2026 (मालिक: स्पीड): "पहला वीडियो / नतीजा खोलो" = स्क्रीन पर सबसे ऊपर वाला नतीजा ([FirstPick]) दबाओ, बिना AI.
+ * न मिले / दबाने पर स्क्रीन न बदले = ERROR (तेज़ रास्ता नाकाम -> पहले जैसा AI एजेंट). झूठा "खोल दिया" नहीं.
+ */
+internal suspend fun DKAccessibilityService.openFirst(video: Boolean): String {
+    val sc = readScreen()
+    val items = elements.map { e ->
+        FirstPick.Item(e.id, e.node.className?.toString().orEmpty(),
+            (e.node.text?.toString() ?: e.node.contentDescription?.toString()).orEmpty(),
+            e.node.isClickable || e.node.parent?.isClickable == true, e.node.isEditable,
+            e.bounds.left, e.bounds.top, e.bounds.right, e.bounds.bottom)
+    }
+    val p = FirstPick.pick(items, sc.width, sc.height, video) ?: return "ERROR_NO_RESULT: स्क्रीन पर पहला नतीजा नहीं दिखा।"
+    val before = sc.text.hashCode()
+    val prevPkg = currentPackage()
+    val r = click(p.id)
+    if (r.startsWith("ERROR")) return "ERROR_NO_RESULT: पहला नतीजा दबा नहीं पाया।"
+    waitSettle(prevPkg, false, 2500)
+    val after = try { readScreen().text.hashCode() } catch (_: Exception) { before }
+    if (after == before) return "ERROR_NO_RESULT: पहला नतीजा दबाया, पर स्क्रीन नहीं बदली।"
+    return "OPENED_FIRST: पहला नतीजा खोल दिया" + (p.text.take(40).takeIf { it.isNotBlank() }?.let { " (\"$it\")" } ?: "") + "।"
+}
+
 /** v3.75: ब्राउज़र खोज - ब्राउज़र सच में सामने आया? */
 internal suspend fun DKAccessibilityService.verifySearch(r: String): String {
     if (!r.startsWith("SEARCHED:")) return r
