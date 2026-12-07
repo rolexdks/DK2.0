@@ -1335,7 +1335,10 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             HomeAvatars.fetchLand(c, av) { ok -> if (ok && !activity.isDestroyed) { centerSig = ""; renderCenter() } }
         }
         val core = DkaiOrbs.get(c) == DkaiOrbs.CORE && !coreFailed
-        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core"
+        // 7 दिसंबर 2026: Energy Core = वही GPU Core view, साथ में DK अक्षर / platform / धाराएँ (रंग Settings से)
+        val energy = DkaiOrbs.get(c) == DkaiOrbs.ENERGY && !coreFailed
+        val energyLook = if (energy) com.dk.assistant.dkai.core.EnergyPrefs.sig(c) else ""
+        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core|$energyLook"
         val look = OrbLook.sig(c)                              // Settings › ORB / कैरेक्टर का साइज़ और रंग
         if (sig == centerSig && look == centerLook) return
         centerSig = sig; centerLook = look
@@ -1398,7 +1401,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         renderBack()
         // 29 नवंबर 2026 (मालिक: 3D Particle Core): Core चुना = उसी ORB वाली जगह, उसी साइज़ में (बीच में, खिंचा नहीं).
         // Core के अंदर कोई लिखावट / लोगो / बटन नहीं - इसलिए DK लोगो छुपा (बीच का चमकता nucleus ही Core का दिल)
-        val showCore = !showAv && core && !classic && !showSpirit && !full
+        val showCore = !showAv && (core || energy) && !classic && !showSpirit && !full
         if (showCore && centerCore == null) {
             centerCore = com.dk.assistant.dkai.core.DKCoreView(c).apply {
                 mic = com.dk.assistant.dkai.core.DKCoreView.Level { coreMic() }
@@ -1411,7 +1414,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // तुरंत छूटे; वापस चुना तो नया बनता है
         if (!showCore) centerCore?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerCore = null }
         centerCore?.let { v ->
-            v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
+            // Energy Core में नीचे platform भी = थोड़ा बड़ा डिब्बा (गोला उसका ~74%), बीच वाली जगह से बड़ा नहीं
+            val px = if (energy) minOf(d(250f * k), (c.resources.displayMetrics.widthPixels * 0.86f).toInt()) else orbPx
+            v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = px; height = px }
+            v.energy = energy
+            if (energy) { v.energyMode = com.dk.assistant.dkai.core.EnergyPrefs.mode(c); v.energyColors = com.dk.assistant.dkai.core.EnergyPrefs.colors(c) }
             v.visibility = View.VISIBLE
         }
         centerOrb.visibility = if (!showAv && !classic && !showSpirit && !full) View.VISIBLE else View.GONE

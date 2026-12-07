@@ -128,7 +128,7 @@ class FluidOrbView(c: Context) : DkaiAnimView(c) {
             DkaiOrbs.REACTOR -> { reactor(canvas, cx, cy, R, t, on, w, h); again(); return }
             DkaiOrbs.SOLAR -> { solar(canvas, cx, cy, R, t, on, w, h); again(); return }
             DkaiOrbs.CRYSTAL -> { crystal(canvas, cx, cy, R, t, on, w, h); again(); return }
-            DkaiOrbs.SWARM, DkaiOrbs.CORE -> { swarm(canvas, cx, cy, R, t, on, w, h); again(); return }   // CORE: 2D जगहों पर कणों वाला
+            DkaiOrbs.SWARM, DkaiOrbs.CORE, DkaiOrbs.ENERGY -> { swarm(canvas, cx, cy, R, t, on, w, h); again(); return }   // CORE: 2D जगहों पर कणों वाला
         }
 
         // बाहर की चमक

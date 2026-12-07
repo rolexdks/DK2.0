@@ -111,6 +111,8 @@ class CoreRenderer {
         var t = 0f; var spin = 0f; var tilt = 0f; var ringT = 0f; var audio = 0f; var scanY = 0f; var secOk = 0f
         var size = 1f; var glow = 1f; var bright = 1f; var intensity = 1f
         var w = 1; var h = 1
+        /** 7 दिसंबर 2026 (Energy Core): गोला view के इस हिस्से में (px; [vw] = 0 = पूरा view) - नीचे platform की जगह */
+        var vx = 0; var vy = 0; var vw = 0; var vh = 0
         val look = FloatArray(CoreLook.N)
     }
 
@@ -118,8 +120,11 @@ class CoreRenderer {
         GLES30.glViewport(0, 0, f.w, f.h)
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-        val minPx = minOf(f.w, f.h).toFloat()
-        val ax = minPx / f.w; val ay = minPx / f.h        // चौड़ा / लंबा view = गोला गोल ही रहे, खिंचे नहीं
+        val vw = if (f.vw > 0) f.vw else f.w
+        val vh = if (f.vh > 0) f.vh else f.h
+        if (f.vw > 0) GLES30.glViewport(f.vx, f.vy, vw, vh)
+        val minPx = minOf(vw, vh).toFloat()
+        val ax = minPx / vw; val ay = minPx / vh        // चौड़ा / लंबा view = गोला गोल ही रहे, खिंचे नहीं
         // घुमाव: y के चारों ओर (धीमा) + हल्का आगे-पीछे झुकाव (parallax)
         rotY(f.spin, tmpA); rotX(f.tilt, tmpB); mul(tmpB, tmpA, rot)
         for (i in 0 until CoreParticles.RINGS) {
@@ -163,28 +168,35 @@ class CoreRenderer {
         prog = 0; glowProg = 0; count = 0
     }
 
-    private fun link(vs: String, fs: String): Int {
-        val v = compile(GLES30.GL_VERTEX_SHADER, vs); val f = compile(GLES30.GL_FRAGMENT_SHADER, fs)
-        if (v == 0 || f == 0) return 0
-        val p = GLES30.glCreateProgram()
-        GLES30.glAttachShader(p, v); GLES30.glAttachShader(p, f); GLES30.glLinkProgram(p)
-        GLES30.glDeleteShader(v); GLES30.glDeleteShader(f)
-        val ok = IntArray(1)
-        GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0)
-        if (ok[0] == 0) { error = "link: " + GLES30.glGetProgramInfoLog(p); GLES30.glDeleteProgram(p); return 0 }
-        return p
-    }
-
-    private fun compile(type: Int, src: String): Int {
-        val s = GLES30.glCreateShader(type)
-        GLES30.glShaderSource(s, src); GLES30.glCompileShader(s)
-        val ok = IntArray(1)
-        GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0)
-        if (ok[0] == 0) { error = (if (type == GLES30.GL_VERTEX_SHADER) "vs: " else "fs: ") + GLES30.glGetShaderInfoLog(s); GLES30.glDeleteShader(s); return 0 }
-        return s
-    }
+    private fun link(vs: String, fs: String): Int = link(vs, fs) { error = it }
 
     companion object {
+        /** shader जोड़ो (Core और Energy Core दोनों) - नहीं बना = 0, वजह [err] में */
+        fun link(vs: String, fs: String, err: (String) -> Unit): Int {
+            val v = compile(GLES30.GL_VERTEX_SHADER, vs, err); val f = compile(GLES30.GL_FRAGMENT_SHADER, fs, err)
+            if (v == 0 || f == 0) {
+                if (v != 0) { GLES30.glDeleteShader(v) }
+                if (f != 0) { GLES30.glDeleteShader(f) }
+                return 0
+            }
+            val p = GLES30.glCreateProgram()
+            GLES30.glAttachShader(p, v); GLES30.glAttachShader(p, f); GLES30.glLinkProgram(p)
+            GLES30.glDeleteShader(v); GLES30.glDeleteShader(f)
+            val ok = IntArray(1)
+            GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, ok, 0)
+            if (ok[0] == 0) { err("link: " + GLES30.glGetProgramInfoLog(p)); GLES30.glDeleteProgram(p); return 0 }
+            return p
+        }
+
+        private fun compile(type: Int, src: String, err: (String) -> Unit): Int {
+            val s = GLES30.glCreateShader(type)
+            GLES30.glShaderSource(s, src); GLES30.glCompileShader(s)
+            val ok = IntArray(1)
+            GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0)
+            if (ok[0] == 0) { err((if (type == GLES30.GL_VERTEX_SHADER) "vs: " else "fs: ") + GLES30.glGetShaderInfoLog(s)); GLES30.glDeleteShader(s); return 0 }
+            return s
+        }
+
         fun buf(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
 
         /** column-major 3x3 (GL जैसा) */

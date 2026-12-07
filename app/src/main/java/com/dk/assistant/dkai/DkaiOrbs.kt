@@ -25,11 +25,17 @@ object DkaiOrbs {
      * इसकी जगह कणों वाला Particle Swarm (वहाँ GPU Core नहीं).
      */
     const val CORE = "core"
+    /**
+     * 7 दिसंबर 2026 (मालिक: "DKAI Particle-Based 3D Energy Core"): वही GPU Core + बीच में चमकते "DK" अक्षर, नीचे का
+     * platform, ऊपर जाती ऊर्जा की धाराएँ, अपने रंग ([com.dk.assistant.dkai.core.EnergyCore]). होम कैरेक्टर की सूची में भी.
+     */
+    const val ENERGY = "energy"
 
     /** key to नाम (मेनू में यही दिखता) */
     val ORBS: List<Pair<String, String>> = listOf(
         FLUID to "Fluid (नीला-बैंगनी)",
         CORE to "DK Core (3D कण, GPU) — डिफ़ॉल्ट",
+        ENERGY to "DK Energy Core (3D कण, DK अक्षर, platform)",
         AURORA to "Aurora (हरा-फ़िरोज़ी)",
         SUNSET to "Sunset (नारंगी-गुलाबी)",
         REACTOR to "Arc Reactor (घूमते छल्ले)",
@@ -70,6 +76,7 @@ object DkaiOrbs {
         CRYSTAL -> intArrayOf(0xFFA78BFA.toInt(), 0xFF6366F1.toInt(), 0xFF67E8F9.toInt())
         SWARM -> intArrayOf(0xFF22D3EE.toInt(), 0xFF8B5CF6.toInt(), 0xFFF472B6.toInt())
         CORE -> intArrayOf(0xFF22D3EE.toInt(), 0xFF1E3A8A.toInt(), 0xFFE8B54A.toInt())       // Core की IDLE हालत के रंग
+        ENERGY -> intArrayOf(0xFF2563EB.toInt(), 0xFF22D3EE.toInt(), 0xFFA855F7.toInt())     // Energy Core: नीला, फ़िरोज़ी, बैंगनी
         SPIRIT_FEMALE, SPIRIT_MALE -> intArrayOf(0xFF8CE8F5.toInt(), 0xFF38BDF8.toInt(), 0xFFE0FAFF.toInt())   // छोटी पट्टी का orb उन्हीं रंगों में
         else -> intArrayOf(0xFF00E5FF.toInt(), 0xFF3B82F6.toInt(), 0xFFA855F7.toInt())
     }
