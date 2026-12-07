@@ -126,3 +126,12 @@ CREATE TABLE IF NOT EXISTS agent_search_log (
   error TEXT
 );
 CREATE INDEX IF NOT EXISTS agent_search_log_day ON agent_search_log (day);
+
+-- 7 दिसंबर 2026 (मालिक): इमेज के असली Neurons (मॉडल के हिसाब से) - रोज़ के 10,000 के बजट की गिनती. दिन UTC से.
+CREATE TABLE IF NOT EXISTS image_neurons (
+  day TEXT NOT NULL,
+  model TEXT NOT NULL,
+  images INTEGER NOT NULL DEFAULT 0,
+  neurons REAL NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, model)
+);

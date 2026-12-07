@@ -15,7 +15,8 @@ class FluxImageTest {
     private fun res(p: String) = listOf(File("src/main/res/$p"), File("app/src/main/res/$p")).first { it.exists() }.readText()
 
     @Test fun ownerWordsExact() {
-        assertEquals("आज की इमेज लिमिट पूरी हो गई, कल सुबह 5:30 बजे के बाद फिर बनेगी।", FluxImage.LIMIT_MSG)
+        // 7 दिसंबर 2026: मालिक के नए शब्द
+        assertEquals("आज की मुफ़्त इमेज सीमा पूरी हो गई है, सुबह लगभग 5:30 बजे फिर चलेगा।", FluxImage.LIMIT_MSG)
         assertEquals("इमेज बन गई है, चैट खोलकर देख लीजिए।", FluxImage.LIVE_DONE)
         assertEquals(FluxImage.LIMIT_MSG, FluxImage.errorHi(BackendException(429, "IMAGE_LIMIT", "limit")))
         assertTrue(FluxImage.isLimit(BackendException(429, FluxImage.LIMIT_CODE, "x")))
@@ -90,5 +91,18 @@ class FluxImageTest {
         assertTrue(g.contains("FluxImage.make("))
         assertFalse(g.contains("aihorde.net/api"))
         assertFalse(g.contains("OkHttpClient"))
+    }
+
+    /** 7 दिसंबर 2026: यूज़र को मॉडल का नाम नहीं; prompt में बिना अक्षर का नियम; यूज़र के शब्द सर्वर तक; रोज़ लगभग 95 */
+    @Test fun smartImageWiring() {
+        assertTrue(FluxImage.PROMPT_SYS.contains("no text, no letters, no words, no watermark"))
+        for (w in listOf("lighting", "camera angle", "background", "mood", "highly detailed", "sharp focus")) assertTrue(w, FluxImage.PROMPT_SYS.contains(w))
+        assertEquals(95, FluxImage.PER_DAY)
+        val f = src("FluxImage.kt")
+        assertFalse(f.contains("इमेज बना रहा हूँ (Cloudflare FLUX)"))
+        assertTrue(f.contains("make(c, p, words)"))
+        assertTrue(f.contains("overlay_text"))
+        assertFalse(src("ComputerAgent.kt").contains("इमेज बनाई (Cloudflare FLUX)"))
+        assertTrue(src("backend/BackendApi.kt").contains("\"user_words\""))
     }
 }

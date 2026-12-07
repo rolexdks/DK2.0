@@ -78,6 +78,27 @@ export const DAILY_NEURONS = 10_000;
 export const NEURONS_PER_IMAGE = 172.8;
 
 /**
+ * 7 दिसंबर 2026 (मालिक): इमेज का स्मार्ट सिस्टम - सिर्फ़ ये सस्ते Cloudflare मॉडल. भाव Cloudflare के pricing पेज से
+ * (https://developers.cloudflare.com/workers-ai/platform/pricing/), भाव बदले तो सिर्फ़ यहाँ.
+ * - flux-1-schnell: 512x512 के हर टुकड़े पर 4.80 + हर step पर 9.60 Neurons. JSON {prompt, steps<=8} -> {image: base64}.
+ *   width/height नहीं लेता (हमेशा 1024x1024) => 4 टुकड़े x 4.8 + 4 steps x 9.6 = 57.6.
+ * - flux-2-klein-4b: बनी इमेज के हर 512x512 टुकड़े पर 26.05 (इनपुट इमेज भेजें तो 5.37/टुकड़ा - हम नहीं भेजते).
+ *   multipart (FormData: prompt, width, height; steps 4 पर तय) -> {image: base64}. 1024 = 104.2, 512 = 26.05.
+ * छोड़े: stable-diffusion-xl-lightning और xl-base-1.0 (Cloudflare पर Deprecated, 20 नवंबर 2026),
+ * और महँगे phoenix-1.0, lucid-origin, flux-2-dev, flux-2-klein-9b (रोज़ की सीमा 4-5 इमेज में ख़त्म) - इन्हें कभी नहीं.
+ */
+export const IMAGE_MODELS = {
+  schnell: { id: "@cf/black-forest-labs/flux-1-schnell", input: "json", steps: 4, sizable: false, perTile: 4.8, perStep: 9.6 },
+  klein: { id: "@cf/black-forest-labs/flux-2-klein-4b", input: "multipart", steps: 4, sizable: true, perTile: 26.05, perStep: 0 },
+};
+export const IMAGE_BANNED = ["phoenix-1.0", "lucid-origin", "flux-2-dev", "flux-2-klein-9b"];
+export const IMAGE_SIZE = { normal: 1024, small: 512 };
+/** एक मॉडल का इंतज़ार (फिर अगला) */
+export const IMAGE_TIMEOUT_MS = 30_000;
+/** "आज बची इमेज" इसी मॉडल + 1024 के भाव से (रोज़मर्रा वाला) */
+export const IMAGE_COUNT_AS = "klein";
+
+/**
  * /ai/chat का क्रम. हर कंपनी तभी आज़माई जाती है जब उसकी key Worker secret में हो.
  * मालिक का क्रम: Gemini → हल्का Gemini → Mistral, फिर बाकी सारी कंपनियाँ जो ऐप में भी हैं.
  * kind: gemini = Google का अपना format, openai = OpenAI जैसा /chat/completions.

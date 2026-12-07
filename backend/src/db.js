@@ -74,6 +74,26 @@ export class Db {
     );
   }
 
+  // ---------- 7 दिसंबर 2026: इमेज के असली Neurons (मॉडल के हिसाब से, UTC दिन) ----------
+  imageNeurons(day) {
+    return run(async () => {
+      const r = await this.d1.prepare("SELECT COALESCE(SUM(neurons), 0) AS n FROM image_neurons WHERE day = ?").bind(day).first();
+      return Number(r?.n ?? 0);
+    });
+  }
+
+  addImageNeurons(day, model, neurons) {
+    return run(() =>
+      this.d1
+        .prepare(
+          "INSERT INTO image_neurons (day, model, images, neurons) VALUES (?, ?, 1, ?) " +
+            "ON CONFLICT(day, model) DO UPDATE SET images = images + 1, neurons = neurons + excluded.neurons",
+        )
+        .bind(day, model, neurons)
+        .run(),
+    );
+  }
+
   // ---------- DK लाइव के टिकट (मुफ़्त वाले) ----------
   liveUntil(uid) {
     return run(async () => {
@@ -305,6 +325,7 @@ export class Db {
       };
       await go("usage", "DELETE FROM usage WHERE day < ?", istCut);
       await go("image_usage", "DELETE FROM image_usage WHERE day < ?", utcCut);
+      await go("image_neurons", "DELETE FROM image_neurons WHERE day < ?", utcCut);
       await go("provider_daily", "DELETE FROM provider_daily WHERE day < ?", utcCut);
       await go("agent_search_daily", "DELETE FROM agent_search_daily WHERE day < ?", istCut);
       await go("agent_search_log", "DELETE FROM agent_search_log WHERE day < ?", istCut);
