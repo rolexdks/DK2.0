@@ -12,6 +12,9 @@ android {
         abortOnError = true
         warningsAsErrors = false
         checkDependencies = false
+        // 7 दिसंबर 2026: Shizuku जुड़ने के बाद test-code वाला lint (lintAnalyzeDebugUnitTest) CI की 2 GiB memory में OOM - test-code का lint नहीं,
+        // ऐप का असली code पहले जैसा पूरा lint होता है
+        ignoreTestSources = true
     }
     namespace = "com.dk.assistant"
     compileSdk = 34
