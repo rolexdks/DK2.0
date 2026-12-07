@@ -72,11 +72,13 @@ internal suspend fun DKAccessibilityService.verifyYoutube(r: String): String {
     while (System.currentTimeMillis() - t0 < 5000) {
         if (currentPackage() == LocalRouter.YT_PKG) front = true
         if (front && am?.isMusicActive == true && !selfAudio()) {
+            SpeedReport.verify(System.currentTimeMillis() - t0)
             DKLog.d("जाँच: YouTube वीडियो चल रहा है (${System.currentTimeMillis() - t0} ms)")
             return "$r (verified: playing)"
         }
         delay(200)
     }
+    SpeedReport.verify(System.currentTimeMillis() - t0)
     DKLog.d("जाँच: YouTube ${if (front) "सामने खुला, पर आवाज़ नहीं मिली" else "सामने नहीं दिखा"} (${System.currentTimeMillis() - t0} ms)")
     return if (front) "VIDEO_OPENED: YouTube पर वीडियो खोल दिया, पर चलना शुरू हुआ या नहीं - पक्का नहीं दिखा।"
     else "VIDEO_OPENED: वीडियो खोलने को कह दिया, पर YouTube सामने खुला नहीं दिखा।"

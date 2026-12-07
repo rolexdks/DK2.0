@@ -1158,9 +1158,10 @@ class DKAccessibilityService : AccessibilityService() {
     suspend fun waitForeground(maxMs: Long, ok: (String) -> Boolean): Boolean {
         val t0 = System.currentTimeMillis()
         while (System.currentTimeMillis() - t0 < maxMs) {
-            if (ok(currentPackage())) return true
+            if (ok(currentPackage())) { SpeedReport.verify(System.currentTimeMillis() - t0); return true }
             delay(150)
         }
+        SpeedReport.verify(System.currentTimeMillis() - t0)
         return false
     }
 
@@ -1181,6 +1182,7 @@ class DKAccessibilityService : AccessibilityService() {
             last = sig
             delay(250)
         }
+        SpeedReport.settle(System.currentTimeMillis() - t0)
         DKLog.d("Screen thami ${System.currentTimeMillis() - t0} ms (${currentPackage()})")
     }
 
@@ -1250,6 +1252,7 @@ class DKAccessibilityService : AccessibilityService() {
 
     // ---------------------------------------------------------------- actions (haath)
     suspend fun perform(a: JSONObject): String {
+        SpeedReport.action()   // 7 दिसंबर 2026: स्पीड रिपोर्ट - आवाज़ से पहली कार्रवाई
         // 6 दिसंबर 2026 (मालिक): आयरन लॉक लगा = DK भी सिर्फ़ कॉल / अलार्म वाले काम (कोई और ऐप नहीं)
         com.dk.assistant.ironlock.IronLock.deny(this, a.optString("type"))?.let { return it }
         return try {

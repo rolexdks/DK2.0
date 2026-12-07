@@ -63,7 +63,8 @@ class AgentRunner(
         YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(svc, "yt_link_mode", "text"))   // सिर्फ़ लिंक = पूरा टेक्स्ट (समरी तभी जब कहें)
         val yt = YtBrief.request(command)
         val j = scope.launch {
-            try { if (yt != null) ytBrief(yt) else execute(command, note) } finally {
+            // 7 दिसंबर 2026: स्पीड रिपोर्ट - Live के phone_task से आया (speak=false) = उसी काम में जुड़ो
+            try { SpeedReport.track(command, join = !speak) { if (yt != null) ytBrief(yt) else execute(command, note) } } finally {
                 if (job === coroutineContext[Job]) {
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
                     autoS = null; brain.override = null
@@ -774,6 +775,7 @@ class AgentRunner(
                 if (!silent) speaker.speak(msg)
                 return
             }
+            SpeedReport.ai(System.currentTimeMillis() - t0); SpeedReport.path(if (chatMode) "AI बातचीत" else "AI एजेंट")
             DKLog.d("AI ${System.currentTimeMillis() - t0}ms (${brain.lastUsed}): $resp")
             // filler shuru nahi hua to rok do; bol raha ho to poora hone do (beech me na kate)
             if (filler != null) { if (filler.isActive && System.currentTimeMillis() - t0 < 1300) filler.cancel() else filler.join() }

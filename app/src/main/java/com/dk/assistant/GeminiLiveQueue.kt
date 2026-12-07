@@ -44,7 +44,7 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     if (items.size >= 2) return startQueue(TaskQueue.plan(items, req).also { p ->
         if (p != items) log("कतार क्रम बदला: " + p.joinToString(" > ") { it.domain })
     })
-    return phoneTaskOne(req)
+    return SpeedReport.track("Live: $req", trace.speechEndAt) { phoneTaskOne(req) }
 }
 
 /**
@@ -153,7 +153,7 @@ internal suspend fun GeminiLive.runQueued(item: TaskQueue.Item): String {
         if (c.isNotBlank() && m.isNotBlank()) return queueWhatsApp(item.copy(kind = TaskQueue.Kind.WHATSAPP_SEND, contact = c, message = m))
         return "NEEDS USER CHOICE (nothing was done yet): किसे और क्या मैसेज भेजूँ, सर?. Ask the user"
     }
-    return phoneTaskOne(item.text, queued = true)
+    return SpeedReport.track("कतार: ${item.text}") { phoneTaskOne(item.text, queued = true) }
 }
 
 internal suspend fun GeminiLive.queueWhatsApp(item: TaskQueue.Item): String {
