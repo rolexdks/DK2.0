@@ -121,8 +121,9 @@ internal fun SettingsActivity.secBrainMenu() {
         hint(box, "अभी: " + (if (Prefs.oneKey(this).isNotBlank()) "✓ सारे काम (बात, चैट, खोज, फ़ोन, कोडिंग, स्टोरी, DK कंप्यूटर, वेबसाइट) इसी एक key से" else "✗ key नहीं डाली") +
             " • सुनना भी Gemini से (Groq की ज़रूरत नहीं)। एक free key की limit सब कामों में बँटती है — limit जल्दी खत्म हो तो बटन बंद करके अलग-अलग keys डालें।")
         oneAiAllCard(box)   // 28 नवंबर 2026 (मालिक): Gemini कार्ड के नीचे वैसा ही One AI कार्ड
+        // 7 दिसंबर 2026 (मालिक): कस्टम API अलग कार्ड नहीं - "एक key से सब" चालू होने पर इसी कार्ड में Gemini → One AI के नीचे
+        customApiFields(box, CustomApi.ALL)
     }
-    customApiCard(CustomApi.ALL)   // 7 दिसंबर 2026 (मालिक): ऑल-राउंडर में भी कस्टम API (कोई भी कंपनी), दोनों तरीकों में
     toolAgentCard()   // 15 नवंबर 2026 (हिस्सा 1): दोनों तरीकों (एक key / अलग keys) में दिखे
     masterAgentCard()   // 24 नवंबर 2026: DK मास्टर एजेंट
     // 14 नवंबर 2026 (मालिक): ऊपर वाला "हर काम का मॉडल — खुद चुनें" हटा (अब हर हिस्से - DK लाइव / चैट / कोडिंग / कंप्यूटर -
