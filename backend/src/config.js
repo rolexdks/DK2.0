@@ -160,10 +160,17 @@ export const DK_LLM_PERSONA =
  * Llama नहीं (मालिक: "Llama हटाओ") - वही gpt-oss-120b. Neurons इमेज/आवाज़ के साथ साझा (रोज़ 10,000, 00:00 UTC पर नया).
  */
 export const WORKERS_AI_CHAT = { id: "cloudflare", kind: "workers", model: "@cf/openai/gpt-oss-120b", maxTokens: 2048, maxContextTokens: 100_000 };
-/** चैट की पूरी कड़ी: AI_CHAIN + Cloudflare (Cohere के बाद) */
+/**
+ * 7 दिसंबर 2026 (मालिक): Coarena (coarena.ai, OpenAI जैसी gateway) - सिर्फ़ उसके free tier वाले मॉडल, सूची अपने-आप (coarena.js).
+ * मुफ़्त वालों के बाद, One AI के ठीक बाद, paid से पहले. model "auto" = मुफ़्त सूची से काम के हिसाब से.
+ */
+export const COARENA_CHAT = { id: "coarena", kind: "coarena", secret: "COARENA_API_KEY", base: "https://coarena.ai/api/v1", model: "auto", firstTokenMs: 6_000, maxContextTokens: 120_000 };
+/** चैट की पूरी कड़ी: AI_CHAIN + Cloudflare (Cohere के बाद) + Coarena (One AI के बाद) */
 export const CHAT_CHAIN = (() => {
   const i = AI_CHAIN.findIndex((c) => c.id === "cohere") + 1;
-  return [...AI_CHAIN.slice(0, i), WORKERS_AI_CHAT, ...AI_CHAIN.slice(i)];
+  const withCf = [...AI_CHAIN.slice(0, i), WORKERS_AI_CHAT, ...AI_CHAIN.slice(i)];
+  const j = withCf.findIndex((c) => c.id === "oneai") + 1;
+  return [...withCf.slice(0, j), COARENA_CHAT, ...withCf.slice(j)];
 })();
 /** paid key वाली - रफ़्तार कुछ भी हो, हमेशा आख़िर में (मुफ़्त पहले) */
 export const PAID_PROVIDERS = ["deepseek", "openai", "anthropic"];
@@ -277,6 +284,7 @@ export const SECRET_NAMES = [
   "GEMINI_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "COHERE_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_1", "ZAI_API_KEY", "NVIDIA_API_KEY",
   "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
   "ONEAI_API_KEY", "ONEAI_API_KEY_2",
+  "COARENA_API_KEY",
   "TAVILY_API_KEY", "EXA_API_KEY", "LINKUP_API_KEY", "FIRECRAWL_API_KEY",
 ];
 
@@ -309,4 +317,23 @@ export const ONEAI = {
   /** ऐप का task → One AI की सूची */
   taskMap: { chat: "chat", voice: "chat", live: "chat", search: "chat", phone: "phone", coder: "coding", computer: "coding", heavy: "coding", research: "deep_research" },
   researchRule: "Answer only from the search results given in the conversation. If they do not contain the answer, say so. Do not use outside knowledge.",
+};
+
+/**
+ * 7 दिसंबर 2026 (मालिक): Coarena API (coarena.ai). कुंजी सिर्फ़ Worker secret COARENA_API_KEY में.
+ * GET /models बिना कुंजी (असली सूची). free tier पर पैसे वाला मॉडल = 402 payment_required, जवाब में मुफ़्त वालों के नाम -
+ * उसी से मुफ़्त सूची अपने-आप (हटा = बाहर, नया = अंदर). सीमा: 30 अनुरोध/मिनट, एक साथ 2.
+ */
+export const COARENA = {
+  base: "https://coarena.ai/api/v1",
+  secret: "COARENA_API_KEY",
+  /** असली सूची इतनी देर याद */
+  modelsCacheMs: 60 * 60_000,
+  /** मुफ़्त सूची इतनी देर याद (फिर से जाँच) */
+  freeCacheMs: 6 * 60 * 60_000,
+  /** जाँच न हो पाए तो ये (असली सूची में हों तभी) */
+  defaults: ["deepseek-v4-1-flash-1017", "gemini-3-8-flash", "gpt-6-luna"],
+  probeTimeoutMs: 10_000,
+  /** इन कामों पर सबसे बड़ा मुफ़्त मॉडल पहले, बाकी पर सबसे हल्का */
+  heavyTasks: ["coder", "computer", "heavy", "research"],
 };

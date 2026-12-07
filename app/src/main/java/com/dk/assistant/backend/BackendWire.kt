@@ -88,6 +88,12 @@ object BackendWire {
      */
     data class ServerModel(val provider: String, val model: String, val paid: Boolean = false, val ms: Int? = null)
 
+    /** 7 दिसंबर 2026: /ai/models का chain_ids (हर काम में body.first से चलने वाली कंपनियाँ). पुराना सर्वर / गड़बड़ = खाली */
+    fun chainIds(body: String): List<String> = try {
+        val a = JSONObject(body).optJSONArray("chain_ids") ?: JSONArray()
+        (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotBlank() }.distinct()
+    } catch (_: Exception) { emptyList() }
+
     fun serverModelsFull(body: String): List<ServerModel> = try {
         val o = JSONObject(body)
         if (!o.optBoolean("server_ai", true)) emptyList()

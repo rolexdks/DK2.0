@@ -102,6 +102,10 @@ object BackendApi {
     /** 29 नवंबर 2026: वही सूची + paid / रफ़्तार (ms) */
     fun serverModelsFull(c: Context): List<BackendWire.ServerModel> = BackendWire.serverModelsFull(getJson(c, "/ai/models"))
 
+    /** 7 दिसंबर 2026: एक ही बार में सूची + कड़ी वाली कंपनियाँ (chain_ids - कोडिंग एजेंट का "... · DK Backend" picker) */
+    fun serverModelsAll(c: Context): Pair<List<BackendWire.ServerModel>, List<String>> =
+        getJson(c, "/ai/models").let { BackendWire.serverModelsFull(it) to BackendWire.chainIds(it) }
+
     /** [deep] = डीप रिसर्च: सर्वर Google वाली खोज नहीं करता (सिर्फ़ Tavily/Exa/Linkup/Firecrawl). [only] = सिर्फ़ यह एक कंपनी */
     fun search(c: Context, q: String, deep: Boolean, only: String = ""): String =
         postJson(c, "/search", JSONObject().put("query", q).put("n", if (deep) 8 else 5)

@@ -5,6 +5,7 @@ import {
   CHARS_PER_TOKEN, CHAT_CHAIN, DK_HEAVY_WORDS, DK_LLM, DK_LLM_MAX_CHARS, DK_LLM_MAX_CONTEXT, DK_LLM_PERSONA, DK_LLM_TASKS, MODEL_TIMEOUT_MS, ONEAI,
   PAID_PROVIDERS,
 } from "./config.js";
+import { coarenaFree, coarenaKey, coarenaPaymentRequired, coarenaPick, coarenaRequest } from "./coarena.js";
 import { isBanned, isFree, oneaiKeys, oneaiRequest, oneaiTask, rankedModels } from "./oneai.js";
 import { load, note, orderPlan } from "./speed.js";
 import { CODES, HttpError } from "./util.js";
@@ -100,6 +101,7 @@ export function dkSystem(system, now = Date.now()) {
 /** यह कंपनी चल सकती है? Cloudflare = `AI` binding, बाकी = Worker secret में key */
 export function available(env, c) {
   if (c.kind === "oneai") return oneaiKeys(env).length > 0;
+  if (c.kind === "coarena") return !!coarenaKey(env);
   return c.kind === "workers" ? !!env?.AI : !!env?.[c.secret] || !!(c.altSecret && env?.[c.altSecret]);
 }
 
@@ -187,6 +189,7 @@ function sendTo(c, env, sys, msgs, signal) {
     const system = c.task === "deep_research" ? [sys, ONEAI.researchRule].filter(Boolean).join("\n\n") : sys;
     return oneaiRequest(env, { model: c.model, system, messages: m, signal });
   }
+  if (c.kind === "coarena") return coarenaRequest(env, { model: c.model, system: sys, messages: m, signal });
   const req = c.kind === "gemini" ? geminiRequest : openaiRequest;
   if (c.altSecret) return withAltKey(c, env, (key) => req(c, key, sys, m, signal));
   return req(c, env[c.secret], sys, m, signal);
@@ -258,6 +261,19 @@ export async function openChain(env, { system, messages, chain, lane, task = "ch
     const pick = model && (ranked.includes(model) || (paid && !isFree(model) && !isBanned(model))) ? model : ranked[0];
     plan = plan.flatMap((c) => (c.kind !== "oneai" ? [c] : pick ? [{ ...c, model: pick, task: oneaiTask(task) }] : []));
   }
+  // 7 दिसंबर 2026 (मालिक): Coarena = सिर्फ़ free tier वाले मॉडल (सूची अपने-आप, coarena.js). चुना मॉडल मुफ़्त सूची में हो तो वही पहले,
+  // फिर उसी कंपनी के बाकी मुफ़्त मॉडल (काम के हिसाब से क्रम). कोई मुफ़्त नहीं = यह कड़ी छोड़ो
+  if (plan.some((c) => c.kind === "coarena")) {
+    let free = [];
+    try {
+      free = await coarenaFree(env, now0);
+    } catch {
+      free = [];
+    }
+    const picks = coarenaPick(free, task);
+    const order = model && picks.includes(model) ? [model, ...picks.filter((m) => m !== model)] : picks;
+    plan = plan.flatMap((c) => (c.kind !== "coarena" ? [c] : order.slice(0, 2).map((m) => ({ ...c, model: m }))));
+  }
   // /oneai/chat: One AI पहले, बाकी पीछे (चुपचाप)
   if (first) plan = [...plan.filter((c) => c.id === first), ...plan.filter((c) => c.id !== first)];
   const tried = [];
@@ -278,8 +294,12 @@ export async function openChain(env, { system, messages, chain, lane, task = "ch
         const why = r.status === 429 ? "limit" : r.statusText === "oneai busy" ? "busy" : `http ${r.status}`;
         let detail = "";
         try {
-          detail = r.status === 429 ? (await r.text()).slice(0, 400) : "";
-          if (!detail) await r.body?.cancel();
+          // Coarena 402 = यह मॉडल अब मुफ़्त नहीं - सूची से बाहर (जवाब में नई मुफ़्त सूची हो तो वही)
+          if (c.kind === "coarena" && r.status === 402) coarenaPaymentRequired(env, c.model, await r.text());
+          else {
+            detail = r.status === 429 ? (await r.text()).slice(0, 400) : "";
+            if (!detail) await r.body?.cancel();
+          }
         } catch {
           /* body पहले ही बंद */
         }

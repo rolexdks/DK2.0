@@ -58,7 +58,7 @@ object CoderPick {
     fun label(id: String): String = when (id) {
         ONE -> OneAi.NAME
         CUSTOM -> CustomApi.TITLE
-        else -> Providers.byId(id)?.name ?: id
+        else -> if (CoderBackend.isId(id)) CoderBackend.label(id) else Providers.byId(id)?.name ?: id
     }
 
     /** बटन पर छोटा नाम (जगह कम है, "DK CODING AGENT" कटे नहीं) */
@@ -70,7 +70,7 @@ object CoderPick {
         "zai" -> "Z.ai"
         "nvidia" -> "NVIDIA"
         CUSTOM -> "कस्टम"
-        else -> label(id)
+        else -> if (CoderBackend.isId(id)) CoderBackend.short(id) else label(id)
     }
 
     /** बटन पर मॉडल का छोटा नाम: "google/gemma-4-31b-it:free" → "gemma-4-31b-it:free" */
@@ -148,7 +148,10 @@ object CoderPick {
         "🔁 ${short(company)} Key $from की limit खत्म / जवाब नहीं — Key $to से जारी (${shortModel(model)})।"
 
     // ------------------------------------------------------------------ चयन (सेव)
-    fun company(c: Context): String = Prefs.str(c, P_COMPANY, "").trim().let { if (it in ALL_COMPANIES) it else NONE }
+    fun company(c: Context): String = Prefs.str(c, P_COMPANY, "").trim().let { if (valid(c, it)) it else NONE }
+
+    /** 7 दिसंबर 2026 (मालिक): "... · DK Backend" सिर्फ़ Boss के लिए - Boss नहीं रहा = चयन अपने-आप "कोई नहीं" */
+    private fun valid(c: Context, id: String): Boolean = id in ALL_COMPANIES || (CoderBackend.isId(id) && CoderBackend.allowed(c))
 
     fun model(c: Context): String = Prefs.str(c, P_MODEL, "").trim()
 
@@ -157,7 +160,7 @@ object CoderPick {
 
     /** कंपनी बदली = पुराना मॉडल हटा, नई कंपनी का पहला फ्री मॉडल डिफ़ॉल्ट */
     fun setCompany(c: Context, id: String) {
-        val v = if (id in ALL_COMPANIES) id else NONE
+        val v = if (valid(c, id)) id else NONE
         val first = if (v.isBlank()) "" else models(c, v).firstOrNull().orEmpty()
         Prefs.edit(c) { putString(P_COMPANY, v); putString(P_MODEL, first) }
     }
@@ -211,6 +214,11 @@ object CoderPick {
     fun models(c: Context, id: String): List<String> = when (id) {
         ONE -> oneAiFree(OneAi.cached(c))
         CUSTOM -> CustomApi.setups(c, ApiScopes.CODER).map { it.model }
+        else -> if (CoderBackend.isId(id)) CoderBackend.models(c, id) else modelsOld(c, id)
+    }
+
+    private fun modelsOld(c: Context, id: String): List<String> = when (id) {
+        ONE -> oneAiFree(OneAi.cached(c))
         "gemini" -> geminiFree(Prefs.models(c, "gemini"))
         else -> {
             val pool = Prefs.models(c, id).filter { it.isNotBlank() }.ifEmpty { CoderModels.KNOWN[id].orEmpty() }
@@ -249,6 +257,15 @@ object CoderPick {
      * न मिले = पुरानी सूची ही चलती रहती है (कुछ नहीं टूटता).
      */
     fun refresh(c: Context, id: String, done: (List<String>) -> Unit = {}) {
+        if (CoderBackend.isId(id)) {
+            val ctx = c.applicationContext
+            Thread {
+                try { CoderBackend.refresh(ctx) } catch (e: Exception) { DKLog.d("चयन: DK Backend सूची नहीं मिली: ${e.message?.take(60)}") }
+                val list = models(ctx, id)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { done(list) }
+            }.apply { isDaemon = true; name = "dk-coder-pick" }.start()
+            return
+        }
         if (id !in COMPANIES) { done(models(c, id)); return }
         val ctx = c.applicationContext
         Thread {
@@ -293,6 +310,7 @@ object CoderPick {
         val id = company(c)
         if (id.isBlank()) return null
         if (id == CUSTOM) return customChain(c, sink)
+        if (CoderBackend.isId(id)) return backendChain(c, id, sink)
         // 2 दिसंबर 2026 (मालिक): Gemini = चुनी key पहले, उसकी limit पूरी खत्म = उसी कंपनी की अगली key
         val raw = if (id == "gemini") geminiRaw(c) else emptyList()
         val keyNos = if (id == "gemini") keyOrder(keyNo(c), keyNumbers(raw)) else emptyList()
@@ -324,6 +342,33 @@ object CoderPick {
         // 2 दिसंबर 2026: असल में चली key/मॉडल = बटन पर वही दिखे
         CoderAi.onUse = { k, m -> used(c.applicationContext, id, k, m) }
         // सब फेल = तुरंत रुककर बताओ (12 मिनट इंतज़ार नहीं, दूसरी कंपनी पर अपने आप नहीं)
+        root.waitOnLimit = false
+        root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
+        return root
+    }
+
+    /**
+     * 7 दिसंबर 2026 (मालिक): "... · DK Backend" चुनी = पूरा काम सर्वर पर उसी API से (सिर्फ़ वही कंपनी), न चले = उसी कंपनी के बाकी
+     * free मॉडल. Boss नहीं / सूची नहीं = null (पहले जैसा) + छोटी खबर.
+     */
+    private fun backendChain(c: Context, id: String, sink: (String, String) -> Unit): CoderAi? {
+        if (!CoderBackend.allowed(c)) {
+            CoderSession.add("s", "DK Backend की API सिर्फ़ Boss वाले लॉगिन पर चलती है (अभी पहले जैसा चलेगा)")
+            return null
+        }
+        val list = order(model(c), CoderBackend.models(c, id))
+        if (list.isEmpty()) {
+            CoderSession.add("s", "${label(id)} का कोई free मॉडल अभी नहीं मिला — ↻ ताज़ा करें (अभी पहले जैसा चलेगा)")
+            return null
+        }
+        val p = CoderBackend.provider(id)
+        val trySink: (String, String) -> Unit = { pr, fx -> sink(pr, fx); com.dk.assistant.CoderReport.add(pr, fx) }
+        CoderAi.onSwitch = { from, to, why -> CoderSession.add("s", switchText(id, from, to, why)) }
+        CoderSession.add("s", startText(id, list.first()))
+        val fbs = list.drop(1).map { m -> CoderAi(p, "", m, "", emptyList(), note = ", उसी API का free मॉडल", sink = trySink) }
+        val root = CoderAi(p, "", list.first(), "", fbs, note = ", DK Backend", sink = trySink)
+        root.pinCompany(list)
+        CoderAi.onUse = { _, m -> used(c.applicationContext, id, "", m) }
         root.waitOnLimit = false
         root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
         return root

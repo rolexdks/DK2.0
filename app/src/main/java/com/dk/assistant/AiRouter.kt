@@ -96,6 +96,9 @@ object AiRouter {
     /** [Providers.all] में नहीं (Settings में key का कोई डिब्बा नहीं बनता) - सिर्फ़ chain का आख़िरी हिस्सा */
     val provider = Provider(PROVIDER_ID, LABEL, true, "DK का अपना सर्वर (लाइसेंस से)", "", "auto", false, "")
     @Volatile private var app: Context? = null
+
+    /** 7 दिसंबर 2026: ऐप का context (CoderBackend - कोडिंग एजेंट का "... · DK Backend") */
+    fun appCtx(): Context? = app
     fun install(c: Context) { app = c.applicationContext }
 
     /** [CoderAi] के संदेश (user/assistant) -> backend. [task] = coder / computer (premium) */
@@ -228,7 +231,9 @@ object AiRouter {
 /** backend से AI ([AiRouter.client]) - पुराने [AiClient] जैसा, ताकि [BrainManager] / [CoderAi] बिना बदलाव इस्तेमाल करें */
 class BackendAiClient(private val c: Context, private val task: String,
                       private val first: String? = null, private val model: String? = null,
-                      private val chatChain: Boolean = false) : AiClient {
+                      private val chatChain: Boolean = false,
+                      /** 7 दिसंबर 2026: कोडिंग एजेंट का "... · DK Backend" = सर्वर पर सिर्फ़ यही कंपनी (chain = [first]) */
+                      private val pinned: Boolean = false) : AiClient {
     override val label: String = AiRouter.LABEL
 
     private fun body(system: String, history: List<Turn>, prompt: String): org.json.JSONObject {
@@ -238,6 +243,7 @@ class BackendAiClient(private val c: Context, private val task: String,
         return BackendWire.chatBody(system, history.map { it.role to it.text }, prompt, task, mode, ticket).apply {
             if (!first.isNullOrBlank()) put("first", first)
             if (!first.isNullOrBlank() && !model.isNullOrBlank()) put("model", model)
+            if (pinned && !first.isNullOrBlank()) put("chain", org.json.JSONArray().put(first))
             // 28 नवंबर 2026: ऑल-राउंडर चालू वाली DK चैट = सर्वर की सिर्फ़-चैट fallback कड़ी (Groq → Gemini Flash-Lite → ...)
             if (chatChain && task == AiRouter.Task.CHAT && ticket == null) put("chat_chain", true)
         }

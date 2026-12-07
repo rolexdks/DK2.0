@@ -14,6 +14,7 @@ import { onLiveToken } from "./live.js";
 import { onAgentSearch } from "./agentsearch.js";
 import { onVoiceGrant } from "./voice.js";
 import { onGuideVoice } from "./guide.js";
+import { coarenaFree } from "./coarena.js";
 import { autoOk, bench as oneaiBench, isBanned, isFree, listModels, oneaiKeys, rankTable, rankedModels } from "./oneai.js";
 import { PROVIDERS as SEARCH_PROVIDERS, read, search } from "./search.js";
 import { readAudio, transcribe } from "./stt.js";
@@ -119,8 +120,9 @@ async function onChat(req, env, ctx, ident, opts, via = null) {
   const dkPick = !via && !pickId && body.first === DK_LLM.id && dkReady(env);
   const chatOnly = (body.chat_chain === true || !!step) && task === "chat" && !voice && !via && !pickId && !dkPick && !(Array.isArray(body.chain) && body.chain.length);
   const lane = chatOnly ? "chat" : dkPick ? "dk" : pickId ? "big" : pickLane({ task, messages, chain: body.chain, dk: body.dk });
-  const model = pickId === "oneai" && typeof body.model === "string" ? body.model : undefined;
-  let paid = !!model && !isFree(model) && !isBanned(model);
+  // 7 दिसंबर 2026: Coarena का चुना मॉडल भी (सिर्फ़ उसकी मुफ़्त सूची वाला चलता है - ai.js जाँचता है, Paid नहीं)
+  const model = (pickId === "oneai" || pickId === "coarena") && typeof body.model === "string" ? body.model : undefined;
+  let paid = pickId === "oneai" && !!model && !isFree(model) && !isBanned(model);
   if (paid && !boss) throw paidOnly(lv.level);
   // Paid मॉडल सिर्फ़ तब जब One AI की असली सूची में हो (अनजान नाम = अपने-आप वाला मुफ़्त)
   if (paid) {
@@ -220,7 +222,7 @@ async function onServerModels(env, ident, opts) {
     /* रफ़्तार न मिले = बस ms नहीं */
   }
   for (const c of planChain(env, undefined, "dk")) {
-    if (off.has(c.id)) continue;
+    if (off.has(c.id) || c.kind === "coarena") continue;
     if (c.kind !== "oneai") {
       const paid = PAID_PROVIDERS.includes(c.id);
       if (paid && !boss) {
@@ -238,6 +240,16 @@ async function onServerModels(env, ident, opts) {
     }
     for (const m of ranked) add(c.id, m);
   }
+  // 7 दिसंबर 2026 (मालिक): Coarena के सिर्फ़ free tier वाले मॉडल - सूची अपने-आप बदलती (coarena.js)
+  if (planChain(env, undefined, "big").some((c) => c.kind === "coarena") && !off.has("coarena")) {
+    let free = [];
+    try {
+      free = await coarenaFree(env, now);
+    } catch {
+      free = [];
+    }
+    for (const m of free) add("coarena", m);
+  }
   for (const c of orderSteps(env, now)) add(c.id, c.model, ms(chatStepState(env, c.id).ms));
   if (oneaiKeys(env).length && !off.has("oneai")) {
     let list = [];
@@ -248,7 +260,9 @@ async function onServerModels(env, ident, opts) {
     }
     for (const m of list) if (!isFree(m) && !isBanned(m)) (boss ? add("oneai", m, { paid: true }) : notePaid("oneai", m));
   }
-  return json({ ok: true, level: lv.level, server_ai: true, chat, models, ...(boss ? {} : { paid_names: paidNames.filter((p) => !seen.has(p.model)) }) });
+  // कड़ी वाली कंपनियाँ (body.first में चलने लायक, हर काम में - कोडिंग एजेंट का "... · DK Backend" picker इन्हीं से)
+  const chainIds = [...new Set(models.map((m) => m.provider).filter((p) => CHAT_CHAIN.some((c) => c.id === p)))];
+  return json({ ok: true, level: lv.level, server_ai: true, chat, models, chain_ids: chainIds, ...(boss ? {} : { paid_names: paidNames.filter((p) => !seen.has(p.model)) }) });
 }
 
 /** One AI के मॉडल परखो (cron रोज़ + मालिक माँगे तब). हर अनुरोध आज की गिनती (100) में */
