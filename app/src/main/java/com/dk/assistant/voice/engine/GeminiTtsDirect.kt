@@ -21,7 +21,7 @@ object GeminiTtsDirect {
     const val HOST = "https://generativelanguage.googleapis.com/"
     /** Worker का DEFAULT_MODELS वाला क्रम (पहला न चले तो अगला) */
     val MODELS = listOf("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview")
-    val VOICES = setOf("Kore", "Leda", "Aoede", "Sulafat", "Vindemiatrix", "Zephyr", "Puck", "Charon", "Fenrir", "Callirrhoe", "Despina", "Achernar")
+    val VOICES = VoiceCatalog.GEMINI_INFO.keys
     /** v4.3: DK की एक ही आवाज़ (Live जैसी) */
     const val DEFAULT_VOICE = "Sulafat"
     const val MAX_TEXT = 600

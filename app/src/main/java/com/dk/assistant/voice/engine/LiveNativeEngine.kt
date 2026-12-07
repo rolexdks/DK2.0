@@ -36,9 +36,11 @@ object LiveNativeEngine : VoiceEngine {
     @Volatile private var cur: WebSocket? = null
 
     override fun voices(): List<Pair<String, String>> {
-        // 25 नवंबर 2026 (मालिक): Zephyr भी (Gemini Live और TTS दोनों में)
-        val names = listOf("Sulafat", "Kore", "Leda", "Aoede", "Vindemiatrix", "Zephyr")
-        return names.map { it to "$it — ${VoiceCatalog.GEMINI_INFO[it] ?: ""} (महिला)" }
+        // Gemini की सभी उपलब्ध आवाज़ें (जैसे: listOf("Sulafat", "Zephyr", ...))
+        return VoiceCatalog.GEMINI_INFO.map { (name, info) ->
+            val gender = if (name in VoiceCatalog.GEMINI_FEMALE) "महिला" else "पुरुष"
+            name to "$name — $info ($gender)"
+        }
     }
     override fun voice(c: Context): String = Prefs.geminiVoice(c)
     override fun setVoice(c: Context, v: String) { Prefs.edit(c) { putString("gemini_voice", v) }; VoiceEngines.liveChanged() }

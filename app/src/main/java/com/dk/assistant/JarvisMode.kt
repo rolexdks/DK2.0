@@ -14,14 +14,17 @@ object JarvisMode {
     const val PREF = "jarvis_mode"
     const val VOICE_PREF = "jarvis_voice"
 
-    /** JARVIS की आवाज़: गहरी, शांत, समझाने वाली पुरुष आवाज़ (Gemini की अपनी आवाज़ें) - पहली = डिफ़ॉल्ट */
-    val VOICES = listOf(
-        "Charon" to "Charon — गहरी, शांत, समझाने वाली (JARVIS जैसी, डिफ़ॉल्ट)",
-        "Algieba" to "Algieba — स्मूद, सधी हुई",
-        "Iapetus" to "Iapetus — साफ़, सटीक",
-        "Orus" to "Orus — मज़बूत, भरोसेमंद",
-    )
     const val DEFAULT_VOICE = "Charon"
+
+    /** JARVIS की आवाज़: Gemini की सभी पुरुष आवाज़ें - डिफ़ॉल्ट "Charon" */
+    val VOICES: List<Pair<String, String>> = run {
+        val male = listOf(DEFAULT_VOICE) + (VoiceCatalog.GEMINI_MALE - DEFAULT_VOICE)
+        male.map { v ->
+            val info = VoiceCatalog.GEMINI_INFO[v] ?: ""
+            val desc = if (v == DEFAULT_VOICE) "$v — $info (JARVIS जैसी, डिफ़ॉल्ट)" else "$v — $info"
+            v to desc
+        }
+    }
 
     /** Prefs.voiceStyle की जगह (पुराना Gemini TTS रास्ता) */
     const val STYLE_ID = "jarvis"
