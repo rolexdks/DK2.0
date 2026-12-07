@@ -43,3 +43,13 @@ class SpeedLoopTest {
         assertNull(AppRecipe.plan("Flipkart खोलो", "flipkart", ""))
     }
 }
+
+class SpeedLiveShortTest {
+    @Test fun instantResultShort() {
+        val q = QuickCommands.Quick(JSONObject().put("type", "torch").put("on", true), "")
+        val r = LiveFast.quickResult(q, "OK", already = false)
+        assertTrue(r.startsWith("DONE") && r.length < 90)
+        assertTrue(LiveFast.quickResult(q, "OK", already = true).startsWith("ALREADY DONE"))
+        assertTrue(LiveFast.quickResult(q, "ERROR_NO_TORCH", already = false).startsWith("FAILED"))
+    }
+}

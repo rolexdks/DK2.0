@@ -222,6 +222,7 @@ object SettingsSearch {
         E("debug", "DK Inspector", "Run Deep Inspection • Ask DK Inspector • Bug Reports • हर 20 मिनट अपने-आप जाँच", "inspector bug report जाँच गड़बड़ी debugger"),
         E("debug", "Gemini Live हाल", "माइक से भेजे टुकड़े, गिरे टुकड़े, दोबारा जुड़ना, देरी"),
         E("debug", "देरी का हिसाब", "आपका बोलना ख़त्म → पहला टुकड़ा आया → पहले वाक्य की आवाज़ बनी → आवाज़ बजी"),
+        E("debug", "स्पीड रिपोर्ट", "पिछले 20 काम: आवाज़ → पहली कार्रवाई, AI कॉल, स्क्रीन थमना, जाँच, Gemini के turn", "speed report latency time slow तेज़ धीमा समय"),
         E("debug", "Live / Text हिसाब", "Gemini Live, text मोड (बैकअप) और पीछे की सेहत-जाँच - हर एक की कॉल, ठीक, गलती अलग", "live text fallback backup health बैकअप सेहत"),
         E("debug", "लॉग", "सबसे नई लाइन नीचे • 300 लाइन तक"),
         E("coder", "कोडिंग एजेंट", "आपके GitHub repo में कोड लिखता, बदलता, हटाता और push करता है"),

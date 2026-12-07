@@ -74,6 +74,9 @@ object LiveFast {
         if (TruthCheck.notConfirmed(r)) return "NOT_CONFIRMED - DK checked the phone twice and could NOT confirm it happened ($what: ${(said ?: r).take(120)}). " +
             "Tell the user honestly in one short line (e.g. \"मैंने दोबारा चेक किया बॉस, पक्का नहीं हुआ - एक बार स्क्रीन देख लीजिए\"). Never say it is done."
         // सच्चा नतीजा, जो फ़ोन ने खुद जाँचा ("डायलर खोला" = कॉल लगी नहीं, "वीडियो खोला" = चल रहा पक्का नहीं)
+        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 5): तेज़ रास्ते के काम (टॉर्च, लॉक, आवाज़, ऐप खोलना...) = छोटा साफ़ नतीजा, Gemini तुरंत 2-4 शब्द बोले
+        if (!already && (type in INSTANT || type == "open_app") && ok(type, r) && YtAssist.note(r).isBlank())
+            return "DONE: $what" + (said?.let { " (${it.take(80)})" } ?: "") + ". Say it in 2-5 words right now, nothing more."
         if (said != null && ok(type, r)) return (if (already) "ALREADY DONE just now (do not repeat it): " else "DONE: ") +
             "$what. Phone says: \"$said\". Tell the user this honestly in a few words; do not claim more than it says."
         if (said != null) return "FAILED: $said Tell the user honestly; do not try another way unless they ask."
