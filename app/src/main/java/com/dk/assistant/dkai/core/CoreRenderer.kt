@@ -113,6 +113,8 @@ class CoreRenderer {
         var w = 1; var h = 1
         /** 7 दिसंबर 2026 (Energy Core): गोला view के इस हिस्से में (px; [vw] = 0 = पूरा view) - नीचे platform की जगह */
         var vx = 0; var vy = 0; var vw = 0; var vh = 0
+        /** Energy Core का पूरा दृश्य: इकाई (px) और बीच (GL px) - [EnergyCore.scene] */
+        var su = 0f; var scx = 0f; var scy = 0f
         val look = FloatArray(CoreLook.N)
     }
 

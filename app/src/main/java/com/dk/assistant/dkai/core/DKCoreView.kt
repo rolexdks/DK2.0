@@ -54,6 +54,8 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
     /** Energy Core के रंग ([EnergyCore.colors]; खाली = इंद्रधनुष) और तरीका - UI thread से, GL thread बस पढ़ता है */
     @Volatile var energyColors: IntArray = EnergyCore.DEF_GRADIENT
     @Volatile var energyMode: String = EnergyCore.DEFAULT_MODE
+    /** Energy Core का साइज़ (ORB साइज़ Settings, 1 = पूरी जगह अपने आप) */
+    @Volatile var energyK: Float = 1f
     /** अभी कौन सी हालत दिख रही (जाँच / Settings) */
     @Volatile var shown: CoreState = CoreState.IDLE; private set
 
@@ -223,6 +225,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private var erQ: CoreQuality? = null
         private val pal = FloatArray(EnergyCore.PAL * 3)
         private val vp = IntArray(4)
+        private val sc = FloatArray(3)
         private val adapt = EnergyCore.Adapt()
         private var aMs = 0f; private var aN = 0; private var aSum = 0f; private var aWork = 0f
         private var surface: SurfaceTexture? = null
@@ -235,7 +238,9 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             EnergyCore.fill(energyColors, energyMode, frame.t, pal)
             EnergyCore.tintLook(frame.look, pal)
             if (erFailed) return
-            EnergyCore.orbViewport(frame.w, frame.h, vp)
+            EnergyCore.scene(frame.w, frame.h, energyK, sc)
+            frame.su = sc[0]; frame.scx = sc[1]; frame.scy = sc[2]
+            EnergyCore.orbViewport(sc[0], sc[1], sc[2], vp)
             frame.vx = vp[0]; frame.vy = vp[1]; frame.vw = vp[2]; frame.vh = vp[3]
         }
 
