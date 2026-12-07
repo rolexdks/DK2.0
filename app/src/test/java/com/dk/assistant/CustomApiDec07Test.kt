@@ -70,7 +70,7 @@ class CustomApiDec07Test {
     @Test fun keyIsSecretAndProvidersUnchanged() {
         for (s in CustomApi.SLOTS) {
             assertTrue(CustomApi.keyPref(s).startsWith("key_"))
-            assertTrue(SecretPrefs.isSecret(CustomApi.keyPref(s)))
+            assertTrue(SecretNames.isSecret(CustomApi.keyPref(s)))
         }
         assertEquals(listOf("gemini", "groq", "openrouter", "zai", "nvidia"), Providers.all.map { it.id })
     }
