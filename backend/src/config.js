@@ -112,7 +112,8 @@ export const AI_CHAIN = [
   // 21 नवंबर 2026 (मालिक): Cohere का OpenAI-जैसा पता (compatibility API), Command A+ (128K context).
   // reasoning_effort सिर्फ़ "none" / "high" - "none" = सोच बंद, पहला शब्द जल्दी. trial key: 20 रिक्वेस्ट/मिनट, 1,000/महीना
   { id: "cohere", kind: "openai", secret: "COHERE_API_KEY", base: "https://api.cohere.ai/compatibility/v1", model: "command-a-plus-05-2026", extra: { reasoning_effort: "none" }, maxContextTokens: 120_000 },
-  { id: "openrouter", kind: "openai", secret: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: "openrouter/free" },
+  // 7 दिसंबर 2026 (मालिक): altSecret = दूसरी OpenRouter key (OPENROUTER_API_KEY_1) - पहली की सीमा / गलती पर उसी जगह बैकअप
+  { id: "openrouter", kind: "openai", secret: "OPENROUTER_API_KEY", altSecret: "OPENROUTER_API_KEY_1", base: "https://openrouter.ai/api/v1", model: "openrouter/free" },
   { id: "zai", kind: "openai", secret: "ZAI_API_KEY", base: "https://api.z.ai/api/paas/v4", model: "glm-4.7-flash" },
   { id: "nvidia", kind: "openai", secret: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: "meta/llama-3.3-70b-instruct" },
   // 28 नवंबर 2026 (मालिक): One AI API Key (oneaiapikey.com, OpenAI जैसी gateway) - मुफ़्त वालों के बाद, paid से पहले नई कड़ी.
@@ -195,7 +196,8 @@ export const CHAT_FALLBACK = {
     { id: "groq-llama-70b", provider: "groq", kind: "openai", secret: "GROQ_API_KEY", base: "https://api.groq.com/openai/v1", model: "llama-3.3-70b-versatile", maxContextTokens: 6_000 },
     { id: "gemini-flash-lite", provider: "gemini", kind: "gemini", secret: "GEMINI_API_KEY", model: "gemini-3.5-flash-lite" },
     { id: "cloudflare-llama", provider: "cloudflare", kind: "workers", model: "@cf/meta/llama-3.2-3b-instruct", maxTokens: 1024, maxContextTokens: 60_000 },
-    { id: "openrouter-free", provider: "openrouter", kind: "openai", secret: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: "google/gemma-4-31b-it:free" },
+    // 7 दिसंबर 2026 (मालिक): altSecret = दूसरी OpenRouter key - पहली key सीमा / गलती दे तो यही मॉडल उस key से
+    { id: "openrouter-free", provider: "openrouter", kind: "openai", secret: "OPENROUTER_API_KEY", altSecret: "OPENROUTER_API_KEY_1", base: "https://openrouter.ai/api/v1", model: "google/gemma-4-31b-it:free" },
   ],
 };
 
@@ -272,7 +274,7 @@ export const AGENT_SEARCH = {
 /** Worker secrets के नाम - deploy workflow सिर्फ़ भरे हुए भेजता है */
 export const SECRET_NAMES = [
   "ALLOWED_EMAILS", "OWNER_EMAIL", "WEBHOOK_SECRET",
-  "GEMINI_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "COHERE_API_KEY", "OPENROUTER_API_KEY", "ZAI_API_KEY", "NVIDIA_API_KEY",
+  "GEMINI_API_KEY", "MISTRAL_API_KEY", "GROQ_API_KEY", "COHERE_API_KEY", "OPENROUTER_API_KEY", "OPENROUTER_API_KEY_1", "ZAI_API_KEY", "NVIDIA_API_KEY",
   "DEEPSEEK_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
   "ONEAI_API_KEY", "ONEAI_API_KEY_2",
   "TAVILY_API_KEY", "EXA_API_KEY", "LINKUP_API_KEY", "FIRECRAWL_API_KEY",

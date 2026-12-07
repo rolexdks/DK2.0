@@ -496,7 +496,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
 
         /** 17 नवंबर 2026 ([AiRouter]): सारी keys (अपनी + ऑलराउंड + बाकी हिस्से) के बाद आख़िर में DK का सर्वर */
         internal fun withServer(chain: CoderAi?, sink: (String, String) -> Unit, task: String): CoderAi? {
-            if (!(AiRouter.backendReady() || AiRouter.oneAiReady()) || chain?.pinned == true) return chain
+            if (!(AiRouter.backendReady() || AiRouter.oneAiReady() || AiRouter.customReady()) || chain?.pinned == true) return chain
             val server = CoderAi(AiRouter.provider, "", task, "", note = "", sink = sink)
             if (chain == null) return server.also { it.waitOnLimit = false }
             return CoderAi(chain.provider, chain.keyForChain(), chain.model, chain.baseForChain(), chain.fallbackList() + server, sink = sink)

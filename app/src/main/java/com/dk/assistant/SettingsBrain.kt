@@ -122,6 +122,7 @@ internal fun SettingsActivity.secBrainMenu() {
             " • सुनना भी Gemini से (Groq की ज़रूरत नहीं)। एक free key की limit सब कामों में बँटती है — limit जल्दी खत्म हो तो बटन बंद करके अलग-अलग keys डालें।")
         oneAiAllCard(box)   // 28 नवंबर 2026 (मालिक): Gemini कार्ड के नीचे वैसा ही One AI कार्ड
     }
+    customApiCard(CustomApi.ALL)   // 7 दिसंबर 2026 (मालिक): ऑल-राउंडर में भी कस्टम API (कोई भी कंपनी), दोनों तरीकों में
     toolAgentCard()   // 15 नवंबर 2026 (हिस्सा 1): दोनों तरीकों (एक key / अलग keys) में दिखे
     masterAgentCard()   // 24 नवंबर 2026: DK मास्टर एजेंट
     // 14 नवंबर 2026 (मालिक): ऊपर वाला "हर काम का मॉडल — खुद चुनें" हटा (अब हर हिस्से - DK लाइव / चैट / कोडिंग / कंप्यूटर -
@@ -138,6 +139,7 @@ internal fun SettingsActivity.secBrainMenu() {
 /** DK लाइव: सिर्फ़ Google Gemini (Live + बोलना + सुनना) और सुनने के लिए चाहें तो Groq */
 internal fun SettingsActivity.secBrainLive() {
     brainPinCard(listOf(BrainPin.LIVE))
+    customApiCard(ApiScopes.LIVE)   // 7 दिसंबर 2026 (मालिक): कस्टम API (कोई भी कंपनी)
     oneAiScopeCard(ApiScopes.LIVE)   // 28 नवंबर 2026: सिर्फ़ सोच / टेक्स्ट वाला हिस्सा (आवाज़ = Gemini Live, वैसा ही)
     card("DK लाइव — Google Gemini", "Gemini Live बातचीत, Gemini नेचुरल आवाज़ और सुनना — सिर्फ़ इसी key से") { box ->
         val ed = field(box, "Gemini API Key (DK लाइव की अपनी)", Prefs.scopeKeyRaw(this, ApiScopes.LIVE, "gemini"), "AIza… यहाँ पेस्ट करें", secret = true)
@@ -295,6 +297,7 @@ internal fun SettingsActivity.secBrainScope(scope: String) {
         box.addView(rg); scopeRadios[scope] = rg
         hint(box, "जो कंपनी चुनेंगे, सिर्फ़ वही कॉल होगी। उसके किसी मॉडल की limit खत्म हो तो उसी key के दूसरे फ्री मॉडल पर अपने-आप।")
     }
+    customApiCard(scope)   // 7 दिसंबर 2026 (मालिक): कस्टम API (कोई भी कंपनी)
     oneAiScopeCard(scope)   // 28 नवंबर 2026
     Providers.all.forEach { p -> providerCard(p, scope) }
 }
@@ -319,6 +322,7 @@ internal fun SettingsActivity.secBrain() {
         swWeb = switch(box, "ज़रूरी सवालों का जवाब इंटरनेट (Google Search) से पता करके दो — Gemini key से", Prefs.webAnswers(this))
         hint(box, "नीचे जिस कंपनी को इस्तेमाल करना है उसकी API key डालें — key डालते ही मॉडल अपने-आप आ जाएँगे।")
     }
+    customApiCard(ApiScopes.CHAT)   // 7 दिसंबर 2026 (मालिक): कस्टम API (कोई भी कंपनी)
     oneAiScopeCard(ApiScopes.CHAT)   // 28 नवंबर 2026
 
     Providers.all.forEach { p -> providerCard(p) }

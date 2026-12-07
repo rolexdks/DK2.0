@@ -3,7 +3,7 @@
 // हर चरण: 4 सेकंड में पहला शब्द नहीं = बिना रुके अगला. 429 / 5xx = सिर्फ़ उसी चरण (उसी मॉडल) को 60 सेकंड आराम.
 // हाल में सबसे तेज़ और सफल चरण सबसे आगे; बाकी डिफ़ॉल्ट क्रम में. log में सिर्फ़ मॉडल + समय (keys / संदेश कभी नहीं).
 
-import { deltas, failWhy, fitContext, geminiRequest, openaiRequest, withTimeout, workersRequest } from "./ai.js";
+import { deltas, failWhy, fitContext, geminiRequest, openaiRequest, withAltKey, withTimeout, workersRequest } from "./ai.js";
 import { CHAT_FALLBACK } from "./config.js";
 import { settings as speedSettings } from "./speed.js";
 import { CODES, HttpError } from "./util.js";
@@ -47,7 +47,7 @@ export function chatStepState(env, id) {
 /** यह चरण इस Worker में चल सकता है? (key / AI binding हो, और AI_OFF में बंद न हो) */
 function ready(env, c, off) {
   if (off.has(c.provider) || off.has(c.id)) return false;
-  return c.kind === "workers" ? !!env?.AI : !!env?.[c.secret];
+  return c.kind === "workers" ? !!env?.AI : !!env?.[c.secret] || !!(c.altSecret && env?.[c.altSecret]);
 }
 
 /**
@@ -80,6 +80,8 @@ function send(c, env, sys, msgs, signal) {
   const m = fitContext(sys, msgs, c.maxContextTokens);
   if (c.kind === "workers") return workersRequest(c, env, sys, m);
   const req = c.kind === "gemini" ? geminiRequest : openaiRequest;
+  // 7 दिसंबर 2026 (मालिक): चरण की दूसरी key (altSecret) - पहली अटके तो उसी चरण में ([withAltKey])
+  if (c.altSecret) return withAltKey(c, env, (key) => req(c, key, sys, m, signal));
   return req(c, env[c.secret], sys, m, signal);
 }
 

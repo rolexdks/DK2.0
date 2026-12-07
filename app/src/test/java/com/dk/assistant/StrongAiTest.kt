@@ -72,7 +72,9 @@ class StrongAiTest {
         val runner = File("src/main/java/com/dk/assistant/SevenRunner.kt").readText()
         assertEquals(3, Regex("""Ai\(ai, Prefs\.coderLightModel\(c\), CoderAi\.forStrong\(c, ai\)\)""").findAll(runner).count())
         val set = File("src/main/java/com/dk/assistant/SettingsCoder.kt").readText()
-        assertTrue(set.contains("strongModelBox(box)"))
+        // 7 दिसंबर 2026 (मालिक): "स्ट्रांग मॉडल API key वाली सेटिंग हटा दो" - डिब्बा अब नहीं, सेव key भी नहीं चलती
+        assertFalse(set.contains("strongModelBox(box)"))
+        assertTrue(File("src/main/java/com/dk/assistant/Prefs.kt").readText().contains("fun coderStrongKey(c: Context) = \"\""))
         val save = File("src/main/java/com/dk/assistant/SettingsActivity.kt").readText()
         assertTrue(save.contains("putString(StrongAi.PREF_KEY"))
     }

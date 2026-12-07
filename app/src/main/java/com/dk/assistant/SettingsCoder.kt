@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -141,7 +140,7 @@ internal fun SettingsActivity.secCoder() {
         // नवंबर 2026 (मालिक: "कम वाला मॉडल जिसमें ज़्यादा request"): छोटे काम Flash-Lite पर
         swCoderLite = switch(box, "तेज़: छोटे काम वाले एजेंट (प्रॉम्प्ट, गिट, डिप्लॉयमेंट, परफॉरमेंस, ड्राई-रन टेस्टर) ${GeminiModels.LIGHT} पर", Prefs.coderLiteSide(this))
         hint(box, "Flash-Lite की limit ज़्यादा है और जवाब जल्दी आता है, तो 3.8 Flash की limit सिर्फ़ code लिखने/जाँचने में खर्च होती है। Lite न चले तो अपने-आप 3.8 Flash। कोडर, डिबगर, प्लानर, रिव्यूअर, QA, मैनेजर और समझाने वाला हमेशा मज़बूत मॉडल पर।")
-        strongModelBox(box)
+        // 7 दिसंबर 2026 (मालिक: "स्ट्रांग मॉडल API key वाली सेटिंग वहाँ नहीं चाहिए"): मज़बूत मॉडल का डिब्बा हटा
         edCoderSteps = field(box, "एक काम में ज़्यादा से ज़्यादा कदम (3–30)", Prefs.coderMaxSteps(this).toString(),
             "5 (सुझाया) — कम कदम = कम API खर्च, limit/413 कम").apply { inputType = InputType.TYPE_CLASS_NUMBER }
         swBuildFix = switch(box, "Push के बाद tests + build जाँचो, fail हो तो पहले जड़ ढूँढकर खुद ठीक करो (पास होने तक)", Prefs.coderBuildFix(this))
@@ -159,34 +158,3 @@ internal fun SettingsActivity.secCoder() {
 internal const val STRONG_RADIO = 7700
 /** रेडियो id की शुरुआत (मज़बूत मॉडल किन एजेंट को) */
 internal const val SCOPE_RADIO = 7750
-
-/**
- * नवंबर 2026 (मालिक): "कोडर, डिबगर और प्लानर के लिए ताक़तवर मॉडल" - अपनी paid key + मॉडल ([StrongAi]).
- * Key खाली = बंद (सब पहले जैसा). न चले = अपने-आप कोडिंग एजेंट की पुरानी API पर.
- */
-internal fun SettingsActivity.strongModelBox(box: LinearLayout) {
-    label(box, "💪 मज़बूत मॉडल — कोडर, डिबगर, प्लानर")
-    hint(box, "कोड लिखना, गलती की जड़ ढूँढना और प्लान बनाना सबसे कठिन काम हैं — इनके लिए अपनी paid key डालें। " +
-        "बाकी एजेंट ऊपर वाले मॉडल पर ही रहेंगे (खर्च कम)। Key खाली = बंद।")
-    val cur = StrongAi.choice(Prefs.coderStrongProvider(this))
-    rgStrong = radios(box, StrongAi.CHOICES.map { it.id to it.label }, cur.id, STRONG_RADIO)
-    edStrongKey = field(box, "मज़बूत मॉडल की API key", Prefs.coderStrongKey(this), "sk-ant-… / sk-… / AIza… / sk-or-…", secret = true, keyUrl = "",
-        tip = "Claude / OpenAI / Gemini / OpenRouter - किसी की भी paid key. Gemini / OpenRouter की key यहीं टेस्ट होती है।")
-    row(box, button("चुनी कंपनी की Key बनाएँ") {
-        val ch = StrongAi.CHOICES.getOrElse(rgStrong.checkedRadioButtonId - STRONG_RADIO) { StrongAi.CHOICES.first() }
-        Setup.openUrl(this, ch.provider.keyUrl)
-    })
-    edStrongModel = field(box, "मॉडल का नाम", Prefs.coderStrongModel(this).ifBlank { cur.model }, cur.model)
-    // कंपनी बदली और मॉडल उसी पुरानी कंपनी का सुझाया था = नई कंपनी का सुझाया भरो
-    rgStrong.setOnCheckedChangeListener { _, id ->
-        val ch = StrongAi.CHOICES.getOrNull(id - STRONG_RADIO) ?: return@setOnCheckedChangeListener
-        val now = edStrongModel.text.toString().trim()
-        if (now.isBlank() || StrongAi.CHOICES.any { it.model == now }) edStrongModel.setText(ch.model)
-        edStrongModel.hint = ch.model
-    }
-    label(box, "मज़बूत मॉडल किन एजेंट को")
-    rgStrongScope = radios(box, StrongAi.SCOPES, Prefs.coderStrongScope(this), SCOPE_RADIO)
-    hint(box, "अंदाज़न खर्च (1 काम ≈ 2–6 लाख token): DeepSeek सबसे सस्ता, OpenAI/Gemini बीच में, Claude Opus सबसे मज़बूत पर महँगा। " +
-        "Key या पैसे खत्म, limit या server गलती पर उसी काम में अपने-आप पुरानी (फ्री) API — काम रुकता नहीं।")
-}
-

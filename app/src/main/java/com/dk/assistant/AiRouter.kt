@@ -49,7 +49,7 @@ object AiRouter {
      * अपनी keys से नहीं हुआ (गलती [e], या key ही नहीं = null) - अब backend आज़माएँ?
      * रुकावट (cancel) / backend की अपनी गलती / race हारना = नहीं.
      */
-    fun fallback(e: Throwable?): Boolean = (backendReady() && serverAiOk() || oneAiReady()) && when (e) {
+    fun fallback(e: Throwable?): Boolean = (backendReady() && serverAiOk() || oneAiReady() || customReady()) && when (e) {
         is kotlinx.coroutines.CancellationException, is LoserException, is BackendException -> false
         else -> true
     }
@@ -77,7 +77,7 @@ object AiRouter {
     @Volatile var chatUnlimitedOverride: Boolean? = null
 
     /** लिखी चैट के लिए [fallback]: अपनी keys नहीं/फ़ेल = DK सर्वर (हर प्लान में) */
-    fun chatFallback(e: Throwable?): Boolean = (backendReady() && serverChatOk() || oneAiReady()) && when (e) {
+    fun chatFallback(e: Throwable?): Boolean = (backendReady() && serverChatOk() || oneAiReady() || customReady()) && when (e) {
         is kotlinx.coroutines.CancellationException, is LoserException, is BackendException -> false
         else -> true
     }
@@ -123,6 +123,13 @@ object AiRouter {
      * 28 नवंबर 2026 (मालिक): ऐप में One AI key डली = पहले वह ([OneAi]), फिर चुपचाप DK सर्वर (जिसकी अपनी श्रृंखला में भी One AI)
      */
     fun client(c: Context, task: String): AiClient {
+        // 7 दिसंबर 2026 (मालिक): AI दिमाग में भरी कस्टम API (कोई भी कंपनी) सबसे पहले, न चले = चुपचाप One AI / DK सर्वर
+        val next = oneThenServer(c, task)
+        val mine = CustomApi.client(c, task) ?: return next
+        return CustomThenNext(mine) { next.takeIf { backendReady() || oneAiReady() } }
+    }
+
+    private fun oneThenServer(c: Context, task: String): AiClient {
         val server = BackendAiClient(c.applicationContext, task)
         val one = OneAi.client(c, task) ?: return server
         // 29 नवंबर 2026: लिखी चैट हर प्लान में सर्वर तक ([serverChatOk])
@@ -135,6 +142,12 @@ object AiRouter {
 
     /** test बदल सके */
     @Volatile var oneAiOverride: Boolean? = null
+
+    /** 7 दिसंबर 2026: AI दिमाग में कहीं कस्टम API भरी है? ([CustomApi]; test में Context नहीं = नहीं) */
+    fun customReady(): Boolean = customOverride ?: app?.let { CustomApi.ready(it) } ?: false
+
+    /** test बदल सके */
+    @Volatile var customOverride: Boolean? = null
 
     // ---- आवाज़ (मुफ़्त वालों का 10 मिनट): /stt का टिकट अगली चैट के साथ (वही आवाज़ दोबारा नहीं गिनी जाती)
     @Volatile private var ticket: String? = null
