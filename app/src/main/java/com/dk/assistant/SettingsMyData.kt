@@ -29,7 +29,7 @@ internal fun SettingsActivity.myDataCard() {
                 androidx.appcompat.app.AlertDialog.Builder(this@myDataCard).setTitle(UiLang.s("सर्वर पर मेरा डेटा"))
                     .setMessage(t)
                     .setPositiveButton(UiLang.s("कॉपी करें")) { _, _ ->
-                        (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        (getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                             .setPrimaryClip(android.content.ClipData.newPlainText("DK data", t))
                         toast("कॉपी हो गया")
                     }
@@ -52,7 +52,7 @@ internal fun SettingsActivity.myDataCard() {
         row(box, button("फ़ोन से DK का सारा डेटा मिटाएँ") {
             ask("फ़ोन से सब मिटाएँ?", "सारी API keys, याददाश्त, बातचीत, आवाज़ की पहचान और सेटिंग्स इस फ़ोन से मिट जाएँगी और ऐप बंद होगा। " +
                 "पहले \"सर्वर से मेरा डेटा मिटाएँ\" दबाएँ, नहीं तो सर्वर वाला रह जाएगा। यह वापस नहीं होगा।", "हाँ, सब मिटाएँ") {
-                val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+                val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
                 if (!am.clearApplicationUserData()) toast("✗ नहीं मिटा — फ़ोन की Settings → Apps → DK → Storage → Clear data")
             }
         })
