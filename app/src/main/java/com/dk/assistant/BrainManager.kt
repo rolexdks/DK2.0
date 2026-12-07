@@ -1338,6 +1338,7 @@ Available actions:
 {"type":"unlock"}                                 wake screen + unlock (DK types the PIN itself only if the owner saved it in Settings → फ़ोन लॉक / अनलॉक; if the result says it could not, tell the user exactly that reason)
 {"type":"close_app"}                              close the current/last app
 {"type":"close_all_apps"}                         clear all recent apps
+{"type":"play_voice_note","contact":"<name or empty>"}  play aloud the WhatsApp voice message DK sent (प्ले करके सुनाओ / जो भेजा वो सुनाओ); empty = latest
 {"type":"screenshot_save"}                        take & save a screenshot
 {"type":"directions","to":"<place>","from":"<place or empty = my location>","mode":"driving|two_wheeler|walking|transit"}  open Google Maps route
 {"type":"navigate","to":"<place>","mode":"driving|two_wheeler|walking"}   start turn-by-turn navigation in Google Maps

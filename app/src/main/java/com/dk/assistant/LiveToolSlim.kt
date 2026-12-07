@@ -26,6 +26,8 @@ object LiveToolSlim {
         "generate_image",
         // 25 नवंबर 2026 (मालिक: "दिखाओ तो पेज खोल के दिखाए") - तुरंत चाहिए, router के पीछे नहीं
         "show_page",
+        // 7 दिसंबर 2026 (मालिक: "जो वॉइस मैसेज भेजा उसे प्ले करके सुनाओ") - तुरंत चाहिए, router के पीछे नहीं
+        "play_last_voice_message",
         // 20 नवंबर 2026 (मालिक का लॉग: निर्देश + tools ≈ 14100 token): कम चलने वाले notification_reply, screen_share,
         // camera, social_media_task_control अब dk_agent के पीछे (बुलाने पर वही काम, सिर्फ़ setup हल्का)
     )

@@ -199,4 +199,20 @@ object WaLook {
         }
         return "FAILED: भेजें का बटन नहीं मिला - मैसेज लिखा पड़ा है, भेजा नहीं।"
     }
+    /**
+     * 7 दिसंबर 2026 (वॉइस मैसेज सुनाना - fallback): सेव की फ़ाइल नहीं मिली = उसकी चैट खोलो और सबसे नीचे वाले (आख़िरी) वॉइस / ऑडियो
+     * मैसेज के play बटन पर tap. null = दबा दिया, वरना कारण (कुछ भेजा / मिटाया नहीं जाता).
+     */
+    suspend fun playLastVoice(svc: DKAccessibilityService, contact: String): String? = lock.withLock {
+        val (note, got) = open(svc, contact)
+        if (got == null) return note.take(160)
+        val d = AccessibilityScreenDriver(svc)
+        for (t in 0 until 8) {
+            delay(if (t == 0) 500L else 400L)
+            val o = d.capture()?.takeIf { wa(it) } ?: continue
+            val btn = o.elements.filter { com.dk.assistant.agent.social.WaVoicePlayRules.isPlayButton(it.viewId, it.desc) }.maxByOrNull { it.bounds.top } ?: continue
+            if (d.click(o, btn) == DriverResult.OK) { DKLog.d("WhatsApp: $contact की चैट में आख़िरी वॉइस मैसेज का play दबाया"); return null }
+        }
+        "the chat opened but no voice message play button was found on screen"
+    }
 }

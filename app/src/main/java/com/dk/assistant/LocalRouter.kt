@@ -219,6 +219,8 @@ object LocalRouter {
 
     fun single(t: String, wakeWords: List<String>, fg: String = ""): QuickCommands.Quick? {
         if (t.length < 2 || negated(t)) return null
+        // 7 दिसंबर 2026 (मालिक: "जो वॉइस मैसेज भेजा उसे प्ले करो"): यह ऐप खोलना / गाना चलाना नहीं - Live का play_last_voice_message
+        if (com.dk.assistant.agent.social.WaVoicePlayRules.skipLocal(t, System.currentTimeMillis())) return null
         // 7 दिसंबर 2026 (मालिक: स्पीड): "X ऐप की सेटिंग खोलो", "आखिरी नंबर पर कॉल", "पहला वीडियो खोलो" = बिना AI
         FastCmds.parse(t)?.let { return it }
         // 0) v4.1: बिना API वाले नए काम (अलार्म, टाइमर, कैमरा, समय/बैटरी, "X पर टैप", एयरप्लेन, "X सेटिंग")

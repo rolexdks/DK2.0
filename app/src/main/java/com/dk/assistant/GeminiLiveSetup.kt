@@ -123,6 +123,11 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
             .put("description", LivePhoto.DESC)
             .put("parameters", JSONObject().put("type", "OBJECT")
                 .put("properties", JSONObject().put("question", JSONObject().put("type", "STRING").put("description", "What the user wants to know about the photo, in his words")))))
+        // 7 दिसंबर 2026 (मालिक: "जो वॉइस मैसेज भेजा उसे प्ले करके सुनाओ" पर DK कुछ नहीं करता था)
+        .put(JSONObject().put("name", "play_last_voice_message")
+            .put("description", PLAY_VOICE_DESC)
+            .put("parameters", JSONObject().put("type", "OBJECT")
+                .put("properties", JSONObject().put("contact_name", JSONObject().put("type", "STRING").put("description", "Optional: whose voice message (the person DK sent it to, e.g. राहुल). Empty = the latest one.")))))
         .put(JSONObject().put("name", "current_time")
             .put("description", "Get the exact current date, day and time (internet-checked clock, user's time zone). Call it whenever the user asks the time, date or day, or before saying how late/early it is - never guess.")
             .put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
@@ -565,3 +570,8 @@ internal fun GeminiLive.logSetupSize(m: String, setup: JSONObject) {
         if (compressLimits) " • तरीका A: ${histTrigger} token पर छँटाई • स्थिर हिस्सा ≈ $histFixed token, बातचीत के लिए ≈ " +
             "${histTrigger - histFixed} token (छँटाई के बाद हाल की ≈ ${HistoryOnDemand.tightCompression(histFixed).target - histFixed})" else " • तरीका B: मॉडल सीमा नहीं लेता - भारी होने पर सत्र चुपचाप नया")
 }
+
+/** 7 दिसंबर 2026: भेजा हुआ वॉइस मैसेज सुनाने वाला Live tool ([com.dk.assistant.agent.social.WaVoicePlayRules]) */
+internal const val PLAY_VOICE_DESC = "Play a WhatsApp voice message that DK itself SENT earlier, aloud on the phone speaker (\"प्ले करके सुनाओ\", \"जो वॉइस मैसेज भेजा वो प्ले करो\", " +
+    "\"वो मैसेज सुनाओ\", \"अपनी आवाज़ में भेजा हुआ सुनाओ\", \"play it\", \"सुनाओ वो वाला\", \"राहुल को जो भेजा वो सुनाओ\"). Call it at once - never say it is not possible and never ask whether to play. " +
+    "contact_name only if he names the person. Then say only what it returns (usually just \"ठीक है, सुनाता हूँ\")."

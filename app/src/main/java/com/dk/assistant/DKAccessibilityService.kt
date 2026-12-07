@@ -1406,6 +1406,14 @@ class DKAccessibilityService : AccessibilityService() {
                 "who_calls" -> whoCalls()
                 "close_app" -> closeApp(a.optString("name"))
                 "close_all_apps" -> closeAllApps()
+                // 7 दिसंबर 2026 (मालिक): "जो वॉइस मैसेज भेजा उसे प्ले करके सुनाओ" - चैट / बैकअप रास्ते से भी (Live में अपना tool)
+                in com.dk.assistant.agent.social.WaVoicePlayRules.ACTIONS -> WaVoiceNote.playLast(this, a.optString("contact").ifBlank { a.optString("contact_name") }, hold = {}).let { r ->
+                    when {
+                        r.startsWith("NO_VOICE_MESSAGE") -> r.substringAfter("Say exactly: \"").trimEnd('"')
+                        r.startsWith("FAILED") -> "ERROR: " + r
+                        else -> com.dk.assistant.agent.social.WaVoicePlayRules.ACK
+                    }
+                }
                 in com.dk.assistant.plus.PlusCommands.TYPES -> com.dk.assistant.plus.PlusCommands.run(this, a)   // 15 नवंबर 2026: SOS / ड्राइविंग मोड
                 com.dk.assistant.ironlock.IronCommands.TYPE -> com.dk.assistant.ironlock.IronLock.voice(this, a)   // 6 दिसंबर 2026: DK आयरन लॉक
                 com.dk.assistant.translate.TrCommands.TYPE -> com.dk.assistant.translate.TrEngine.voice(this, a.optBoolean("on", true))   // 25 नवंबर 2026: DK ट्रांसलेटर
