@@ -31,6 +31,7 @@ class CoderTaskMemoryDec07Test {
 
     @Before fun setUp() {
         CoderTasks.clock = { now }
+        CoderTaskDb.closeForTest()   // हर test का Robolectric ऐप अलग फ़ोल्डर - पिछले test का खुला DB नहीं
         CoderTaskDb.all(c).forEach { CoderTaskDb.delete(c, it.id) }
         CoderTasks.clearActive(c)
     }

@@ -408,7 +408,8 @@ object SevenRunner {
         // "आगे करो" पर रुका काम ही नहीं - इसे नया काम मानकर शुरू से न समझने बैठो
         if (pending == null && ck == null && CoderHistory.Logic.isContinue(input)) {
             say("u", (if (fromVoice) "🎤 " else "") + input)
-            say("s", CoderTaskRules.NONE_TEXT)   // सिर्फ़ तब, जब फ़ोन के रिकॉर्ड में सच में कोई अधूरा काम नहीं
+            // "कोई रुका हुआ काम नहीं मिला" ([CoderTaskRules.NONE_TEXT]) - सिर्फ़ तब, जब फ़ोन के रिकॉर्ड में सच में कोई अधूरा काम नहीं
+            say("s", CoderTaskRules.NONE_TEXT)
             CoderSession.listener?.invoke(); return null
         }
         // PR तैयार है और user ने "हाँ" / "merge करो" कहा = डिप्लॉयमेंट (दोबारा जाँच → merge → APK release)
