@@ -282,7 +282,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     private fun baseFetchApi(path: String): String? {
         val l = baseList()
         val sha = l?.get(path)
-        when {
+        return when {
             sha != null -> ghBudget.read("$repo@$baseBranch:$path") { gh.blobText(repo, sha) }
             l != null && !baseShasTrunc -> null          // सूची पूरी और उसमें नहीं = नई फ़ाइल, बिना API
             else -> ghBudget.read("$repo@$baseBranch:$path") { gh.read(repo, path, baseBranch) }   // सूची नहीं मिली / कटी - पुराना रास्ता
