@@ -167,6 +167,8 @@ class DKAccessibilityService : AccessibilityService() {
         LiveNet.register(this)
         // नवंबर 2026: DK Inspector - service चालू रहे तब तक पक्का हर 20 मिनट पूरे ऐप की जाँच (alarm Android टाल सकता है)
         com.dk.assistant.inspector.Inspector.startTimer(this)
+        // 7 दिसंबर 2026: DK बंद में जो रिमाइंडर बजे - अब ("तैयार है" के बाद) एक बार पूछो "काम हुआ?"
+        Reminders.askPendingSoon(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
