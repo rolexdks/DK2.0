@@ -27,7 +27,13 @@ object CoderPick {
     const val ONE = OneAi.ID
 
     /** बटन/सूची का क्रम - मालिक का बताया क्रम */
+    /** 7 दिसंबर 2026 (मालिक): अपनी कस्टम API ([CustomApi]) - सूची में तभी दिखे जब कहीं भरी हो */
+    const val CUSTOM = CustomApi.ID
+
     val COMPANIES = listOf(ONE, "gemini", "groq", "openrouter", "zai", "nvidia")
+
+    /** सूची में सब: ऊपर की कंपनियाँ + अपनी कस्टम API (आख़िर में) */
+    val ALL_COMPANIES = COMPANIES + CUSTOM
 
     /** सूची में "कोई नहीं" के बाद वाला विकल्प */
     const val NONE_LABEL = "कोई नहीं (पहले जैसा)"
@@ -51,6 +57,7 @@ object CoderPick {
     /** पूरा नाम (सूची में) */
     fun label(id: String): String = when (id) {
         ONE -> OneAi.NAME
+        CUSTOM -> CustomApi.TITLE
         else -> Providers.byId(id)?.name ?: id
     }
 
@@ -62,6 +69,7 @@ object CoderPick {
         "openrouter" -> "OpenRouter"
         "zai" -> "Z.ai"
         "nvidia" -> "NVIDIA"
+        CUSTOM -> "कस्टम"
         else -> label(id)
     }
 
@@ -140,7 +148,7 @@ object CoderPick {
         "🔁 ${short(company)} Key $from की limit खत्म / जवाब नहीं — Key $to से जारी (${shortModel(model)})।"
 
     // ------------------------------------------------------------------ चयन (सेव)
-    fun company(c: Context): String = Prefs.str(c, P_COMPANY, "").trim().let { if (it in COMPANIES) it else NONE }
+    fun company(c: Context): String = Prefs.str(c, P_COMPANY, "").trim().let { if (it in ALL_COMPANIES) it else NONE }
 
     fun model(c: Context): String = Prefs.str(c, P_MODEL, "").trim()
 
@@ -149,7 +157,7 @@ object CoderPick {
 
     /** कंपनी बदली = पुराना मॉडल हटा, नई कंपनी का पहला फ्री मॉडल डिफ़ॉल्ट */
     fun setCompany(c: Context, id: String) {
-        val v = if (id in COMPANIES) id else NONE
+        val v = if (id in ALL_COMPANIES) id else NONE
         val first = if (v.isBlank()) "" else models(c, v).firstOrNull().orEmpty()
         Prefs.edit(c) { putString(P_COMPANY, v); putString(P_MODEL, first) }
     }
@@ -202,6 +210,7 @@ object CoderPick {
      */
     fun models(c: Context, id: String): List<String> = when (id) {
         ONE -> oneAiFree(OneAi.cached(c))
+        CUSTOM -> CustomApi.setups(c, ApiScopes.CODER).map { it.model }
         "gemini" -> geminiFree(Prefs.models(c, "gemini"))
         else -> {
             val pool = Prefs.models(c, id).filter { it.isNotBlank() }.ifEmpty { CoderModels.KNOWN[id].orEmpty() }
@@ -283,6 +292,7 @@ object CoderPick {
     fun chain(c: Context, sink: (String, String) -> Unit): CoderAi? {
         val id = company(c)
         if (id.isBlank()) return null
+        if (id == CUSTOM) return customChain(c, sink)
         // 2 दिसंबर 2026 (मालिक): Gemini = चुनी key पहले, उसकी limit पूरी खत्म = उसी कंपनी की अगली key
         val raw = if (id == "gemini") geminiRaw(c) else emptyList()
         val keyNos = if (id == "gemini") keyOrder(keyNo(c), keyNumbers(raw)) else emptyList()
@@ -317,6 +327,41 @@ object CoderPick {
         root.waitOnLimit = false
         root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
         return root
+    }
+
+    /** कस्टम API की सूची में दिखे? (कहीं भरी हो तभी) */
+    fun customReady(c: Context): Boolean = CustomApi.setups(c, ApiScopes.CODER).isNotEmpty()
+
+    /**
+     * 7 दिसंबर 2026 (मालिक): कोडिंग एजेंट में "कस्टम API" चुनी = चुना मॉडल उसी API के पते + key से; न चले = बाकी भरी
+     * कस्टम API (हर एक अपने पते/key से). कोई दूसरी कंपनी/सर्वर नहीं. कोई भरी ही नहीं = null (पहले जैसा) + छोटी खबर.
+     */
+    private fun customChain(c: Context, sink: (String, String) -> Unit): CoderAi? {
+        val list = CustomApi.setups(c, ApiScopes.CODER)
+        if (list.isEmpty()) {
+            CoderSession.add("s", "कस्टम API नहीं भरी — Settings → AI दिमाग में पता + मॉडल डालें (अभी पहले जैसा चलेगा)")
+            return null
+        }
+        val pick = customOrder(list, model(c))
+        val trySink: (String, String) -> Unit = { pr, fx -> sink(pr, fx); com.dk.assistant.CoderReport.add(pr, fx) }
+        val fbs = pick.drop(1).map { s ->
+            CoderAi(CustomApi.provider(s), s.key, s.model, s.base, emptyList(), note = ", दूसरी कस्टम API", sink = trySink).pinCompany(listOf(s.model))
+        }
+        val first = pick.first()
+        CoderAi.onSwitch = { from, to, why -> CoderSession.add("s", switchText(CUSTOM, from, to, why)) }
+        CoderSession.add("s", startText(CUSTOM, first.model))
+        val root = CoderAi(CustomApi.provider(first), first.key, first.model, first.base, fbs, note = ", चुनी कस्टम API", sink = trySink)
+        root.pinCompany(listOf(first.model))
+        CoderAi.onUse = { _, m -> used(c.applicationContext, CUSTOM, "", m) }
+        root.waitOnLimit = false
+        root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
+        return root
+    }
+
+    /** चुना मॉडल वाली कस्टम API पहले, फिर बाकी (pure - JUnit). चुना अब कहीं नहीं = पहली भरी */
+    fun customOrder(list: List<CustomApi.Setup>, model: String): List<CustomApi.Setup> {
+        val chosen = CustomApi.byModel(list, model) ?: return list
+        return listOf(chosen) + list.filter { it !== chosen }
     }
 
     /** चयन हटा/बदला = पुराना व्यवहार (कोई छिपी खबर नहीं) */
