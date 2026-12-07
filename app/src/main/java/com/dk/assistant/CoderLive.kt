@@ -28,7 +28,10 @@ object CoderLive {
     class Event(
         val id: Long, val kind: Kind, val title: String, val detail: String = "",
         @Volatile var state: State = State.DONE, val ref: Long = 0L, val at: Long = System.currentTimeMillis()
-    )
+    ) {
+        /** 6 दिसंबर 2026: नतीजे का कारण (जैसे deleteRef का HTTP status + संदेश) - सिर्फ़ "नहीं हुआ" नहीं */
+        @Volatile var note: String = ""
+    }
 
     private val lock = Any()
     private val events = ArrayDeque<Event>()
@@ -153,6 +156,9 @@ object CoderLive {
     fun tally(api: Int = apiCount, local: Int = localCount): String =
         "📊 इस काम में GitHub API कॉल: $api • फ़ोन की copy से पढ़ना/खोजना: $local (इनमें API कॉल 0)"
 
+    /** 6 दिसंबर 2026: हर फ़ाइल की 404/"नई बनेगी" लाइन नहीं - एक सार-लाइन (pure - JVM test) */
+    fun checkedLine(total: Int, fresh: Int, changed: Int): String = "$total फ़ाइलें जाँची: $fresh नई, $changed बदली।"
+
     /** "🔍 फ़ाइल खोज रहा हूँ…" (लोकल, बिना API) */
     fun finding(name: String) = step("🔍 फ़ाइल खोज रहा हूँ… " + name.substringAfterLast('/'))
 
@@ -200,10 +206,11 @@ object CoderLive {
     }
 
     /** [missing] = 404 (चीज़ मौजूद नहीं) - लाल "नहीं हुआ" नहीं, शांत "नहीं मिली" */
-    fun toolEnd(id: Long, ok: Boolean, missing: Boolean = false) = synchronized(lock) {
+    fun toolEnd(id: Long, ok: Boolean, missing: Boolean = false, note: String = "") = synchronized(lock) {
         if (id == 0L) return@synchronized
         if (acts.removeAll { it.key == -id }) showPhase()
         val e = events.lastOrNull { it.id == id } ?: run { changed(); return@synchronized }
+        e.note = note.take(MAX_DETAIL)
         e.state = if (ok) State.DONE else if (missing) State.MISSING else State.FAILED
         changed()
     }
@@ -298,8 +305,8 @@ object CoderLive {
         Kind.SHOT -> "📸 स्क्रीनशॉट बना: " + e.title
         Kind.TOOL -> when (e.state) {
             State.RUNNING -> "GitHub… " + e.title
-            State.DONE -> "GitHub • " + e.title + " — पूरा हुआ"
-            State.FAILED -> "GitHub • " + e.title + " — नहीं हुआ"
+            State.DONE -> "GitHub • " + e.title + " — " + e.note.ifBlank { "पूरा हुआ" }
+            State.FAILED -> "GitHub • " + e.title + " — नहीं हुआ" + if (e.note.isBlank()) "" else ": " + e.note
             State.MISSING -> "GitHub • " + e.title + " — " + if (e.title == "getContent") "फ़ाइल नहीं मिली, नई बनेगी" else "मौजूद नहीं (गलती नहीं)"
         }
         Kind.FILE -> if (e.title == HOW_NEW) "📄 फ़ाइल नहीं मिली, नई बनेगी: " + e.detail.substringAfterLast('/')
