@@ -414,7 +414,7 @@ class MainActivity : AppCompatActivity() {
         DKState.listen(stateListener)
         QueueSave.maybeAsk(this)   // 7 दिसंबर 2026 (चरण 6a): "पिछला काम अधूरा है, आगे करूँ?"
         // 7 दिसंबर 2026 (मालिक: "जन्मदिन पर DK ऑन करूँ तो विश करे"): आज जन्मदिन = खुलते ही एक बार बधाई
-        applicationContext.let { ctx -> Thread { try { Reminders.greetOnOpen(ctx) } catch (e: Exception) { Quiet.note(e) } }.start() }
+        applicationContext.let { ctx -> Thread { try { Reminders.greetOnOpen(ctx); Reminders.askPending(ctx) } catch (e: Exception) { Quiet.note(e) } }.start() }
         if (QueueSave.pending(this).isEmpty()) Setup.maybeWarnKeepAlive(this)   // 7 दिसंबर 2026 (चरण 6b): दोनों डायलॉग एक साथ नहीं
         CrashUi.maybeAsk(this)   // 16 नवंबर 2026: सिर्फ़ जब मालिक ने "पूछो" चालू किया हो
         com.dk.assistant.backend.WelcomeBoss.showIfDue(this)   // 18 नवंबर 2026: मालिक पहली बार पहचाना गया
