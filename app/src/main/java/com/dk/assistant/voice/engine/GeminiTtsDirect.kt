@@ -1,5 +1,6 @@
 package com.dk.assistant.voice.engine
 
+import com.dk.assistant.VoiceCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 
