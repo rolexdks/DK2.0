@@ -31,9 +31,10 @@ object CustomApi {
      * "api.x.com/v1" (बिना https) = https:// जोड़ो.
      */
     fun normBase(raw: String?): String {
-        var s = raw.orEmpty().trim().trimEnd('/')
+        var s = raw.orEmpty().trim()
         if (s.isEmpty()) return ""
         if (!s.contains("://")) s = "https://$s"
+        s = s.trimEnd('/')
         if (!(s.startsWith("https://", true) || s.startsWith("http://", true))) return ""
         s = s.removeSuffix("/chat/completions").removeSuffix("/completions").trimEnd('/')
         return if (s.substringAfter("://").isBlank()) "" else s
