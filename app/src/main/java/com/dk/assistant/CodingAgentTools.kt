@@ -149,7 +149,9 @@ internal fun CodingAgent.runTool(tool: String, path: String, c: Call, onStep: (S
 /** Staged ho to wahi, phir repo ki copy, warna GitHub se */
 internal fun CodingAgent.current(path: String): String? =
     if (staged.containsKey(path)) staged[path]
-    else original.getOrPut(path) { fromRepo(path) }
+    // 7 दिसंबर 2026: "फ़ाइल नहीं है" (null) भी याद - getOrPut null को याद नहीं रखता था, हर बार GitHub से दोबारा पूछता
+    else if (original.containsKey(path)) original[path]
+    else fromRepo(path).also { original[path] = it }
 
 /**
  * 4 दिसंबर 2026 ("पहले लोकल, फिर API"): रिपो में फ़ाइल की हालत - पहले फ़ोन की copy (zip snapshot, 0 API कॉल).
@@ -161,7 +163,7 @@ internal fun CodingAgent.fromRepo(path: String): String? {
     if (localSure()) { CoderLive.countLocal(); return null }
     // 6 दिसंबर 2026: फ़ोन की copy अधूरी / नहीं = पूरे रिपो की फ़ाइल-सूची (एक बार) से जाँच; सूची में नहीं = नई फ़ाइल, getContent नहीं
     knownPaths()?.let { if (path !in it) { CoderLive.countLocal(); return null } }
-    return gh.read(repo, path, branch)
+    return ghBudget.read("$repo@$branch:$path") { gh.read(repo, path, branch) }
 }
 
 /**
@@ -171,8 +173,13 @@ internal fun CodingAgent.fromRepo(path: String): String? {
 @Synchronized internal fun CodingAgent.knownPaths(): Set<String>? {
     val k = "$repo@$branch"
     if (treeKey == k) return treeSet
+    // 7 दिसंबर 2026: सूची एक बार न मिली (नेटवर्क) = हमेशा के लिए "नहीं" नहीं - एक बार और, फिर बस (कुल 2)
+    if (!treeKey.startsWith("$k#")) treeTries = 0
+    if (treeTries >= CoderGhBudget.PER_PATH) return null
+    treeTries++
     val t0 = System.currentTimeMillis()
     val t = try { gh.treeFull(repo, branch) } catch (e: Exception) { DKLog.d("Coder: फ़ाइल-ट्री नहीं मिला (${e.message?.take(60)}) - हर फ़ाइल API से"); null }
+    if (t == null) { treeKey = "$k#fail"; treeSet = null; return null }
     treeKey = k
     treeSet = t?.takeIf { !it.second }?.first?.map { it.path }?.toHashSet()
     if (t != null) DKLog.d("Timing: फ़ाइल-ट्री एक बार ${System.currentTimeMillis() - t0}ms (${t.first.size} फ़ाइलें${if (t.second) ", GitHub ने काटी - भरोसा नहीं" else ""})")
@@ -186,12 +193,16 @@ internal fun CodingAgent.fromRepo(path: String): String? {
 internal fun CodingAgent.prefetch(paths: Collection<String>) {
     if (snap != null && localSure()) return
     val known = knownPaths()
-    val need = paths.distinct().filter { !staged.containsKey(it) && !original.containsKey(it) && snap?.containsKey(it) != true && (known == null || it in known) }
+    var need = paths.distinct().filter { !staged.containsKey(it) && !original.containsKey(it) && snap?.containsKey(it) != true && (known == null || it in known) }
     if (need.size < 2) return
+    // 7 दिसंबर 2026: हर फ़ाइल की सीमा (2 कॉल) - यह माँग भी गिनती में; सीमा पूरी वाली फ़ाइल यहाँ नहीं माँगी जाती
+    need = need.filter { ghBudget.allow("$repo@$branch:$it") }
+    if (need.isEmpty()) return
     val t0 = System.currentTimeMillis()
     val got = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
         need.map { p -> async { p to runCatching { gh.read(repo, p, branch) } } }.awaitAll()
     }
+    // 7 दिसंबर 2026: "नहीं है" (404 = null) भी याद; दूसरी गलती = याद नहीं, बाद में [current] (सीमा के अंदर) फिर
     got.forEach { (p, r) -> r.onSuccess { original.putIfAbsent(p, it) } }
     DKLog.d("Timing: ${need.size} फ़ाइलें एक साथ ${System.currentTimeMillis() - t0}ms")
 }

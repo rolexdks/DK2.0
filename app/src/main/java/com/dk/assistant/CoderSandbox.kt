@@ -22,6 +22,8 @@ class CoderSandbox(
     private val sleep: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
     /** नवंबर 2026: फ़्री घंटों का हिसाब ([CodespaceMeter]) - कब चालू, कब बंद */
     private val meter: Meter? = null,
+    /** 7 दिसंबर 2026 (मालिक): इंतज़ार की एक ही बदलती लाइन (हर 8 सेकंड की नई लाइन नहीं). null = कुछ नहीं दिखाना */
+    private val wait: ((String) -> Unit)? = null,
 ) {
     interface Meter { fun up(cores: Int); fun down() }
     /** GitHub REST (असल में [GitHub.call]; JUnit में नकली) */
@@ -53,19 +55,25 @@ class CoderSandbox(
             if (off.isNotEmpty() || name.isEmpty()) return null
             // चालू होने तक
             val upBy = now() + Sandbox.START_WAIT_MS
+            val t0 = now(); var n = 0
             while (true) {
                 val st = state()
+                n++
                 if (Sandbox.ready(st)) break
                 if (Sandbox.dead(st)) { onStep("☁ Codespace sandbox की हालत \"$st\" — इस बार GitHub Actions से जाँच"); return null }
                 if (Sandbox.needsStart(st)) start()
                 if (now() > upBy) { onStep("☁ Codespace sandbox समय पर चालू नहीं हुआ — इस बार GitHub Actions से जाँच"); return null }
+                wait?.invoke(Sandbox.waitText(Sandbox.WAIT_START, n, now() - t0))
                 sleep(Sandbox.POLL_MS)
             }
             request(sha, key)
             onStep("☁ Codespace sandbox में असली compile + सारे unit tests चल रहे हैं (commit ${sha.take(7)})")
             val by = now() + Sandbox.RESULT_WAIT_MS
+            val r0 = now(); var looks = 0
             while (now() <= by) {
                 sleep(Sandbox.POLL_MS)
+                looks++
+                wait?.invoke(Sandbox.waitText(Sandbox.WAIT_RESULT, looks, now() - r0))
                 val txt = result(key) ?: continue
                 val r = Sandbox.parse(txt) ?: continue
                 cleanup(key)
@@ -99,7 +107,8 @@ class CoderSandbox(
     }
 
     private fun start() { try { api.call("POST", "/user/codespaces/$name/start", null) } catch (e: GitHub.Err) { if (e.code != 409) throw e } }
-    private fun state(): String = JSONObject(api.call("GET", "/user/codespaces/$name", null)).optString("state")
+    // 7 दिसंबर 2026: बार-बार की जाँच (polling) = लाइव दृश्य में अलग लाइन नहीं ([GitHub.quietly]); API गिनती वैसी ही
+    private fun state(): String = JSONObject(GitHub.quietly { api.call("GET", "/user/codespaces/$name", null) }).optString("state")
 
     private fun request(sha: String, key: String) {
         // पिछली बार का बचा नतीजा (उसी commit का) = पहले हटाओ, ताकि पुराना न पढ़ें
@@ -109,7 +118,7 @@ class CoderSandbox(
     }
 
     private fun result(key: String): String? = try {
-        Sandbox.decode(JSONObject(api.call("GET", "/repos/$repo/contents/${Sandbox.FILE}?ref=${Sandbox.RESULT}$key", null)))
+        Sandbox.decode(JSONObject(GitHub.quietly { api.call("GET", "/repos/$repo/contents/${Sandbox.FILE}?ref=${Sandbox.RESULT}$key", null) }))
     } catch (e: GitHub.Err) { if (e.code == 404) null else throw e }
 
     private fun cleanup(key: String) {
@@ -134,6 +143,14 @@ object Sandbox {
     /** रुका codespace 30 दिन तक रखा (SDK/Gradle cache बचे); उसके बाद GitHub हटाता है, अगली बार फिर बनेगा */
     const val KEEP_MIN = 43_200
     const val POLL_MS = 8_000L
+    const val WAIT_START = "☁ Codespace sandbox चालू होने का इंतज़ार"
+    const val WAIT_RESULT = "☁ Sandbox के नतीजे का इंतज़ार"
+
+    /** 7 दिसंबर 2026: एक बदलती लाइन - "… (n बार देखा, m:ss)" */
+    fun waitText(what: String, looks: Int, ms: Long): String {
+        val sec = (ms.coerceAtLeast(0L) / 1000L).toInt()
+        return what + "… (" + looks + " बार देखा, " + String.format(java.util.Locale.ROOT, "%d:%02d", sec / 60, sec % 60) + ")"
+    }
     const val START_WAIT_MS = 5 * 60_000L
     const val RESULT_WAIT_MS = 15 * 60_000L
     const val LOG_MAX = 6_000
