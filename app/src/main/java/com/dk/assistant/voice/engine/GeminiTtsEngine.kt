@@ -2,6 +2,7 @@ package com.dk.assistant.voice.engine
 
 import android.content.Context
 import android.widget.LinearLayout
+import com.dk.assistant.VoiceCatalog
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -33,17 +34,11 @@ object GeminiTtsEngine : VoiceEngine {
     const val DEFAULT_VOICE = "Sulafat"
     /** v3.80: Gemini TTS के मॉडल - "" = अपने-आप (जो चले) */
     val MODELS = GeminiTtsDirect.MODELS
-    private val VOICES = listOf(
-        "Sulafat" to "Sulafat — गर्मजोशी भरी, कोमल (महिला)",
-        "Achernar" to "Achernar — बहुत नरम, कोमल (महिला)",
-        "Vindemiatrix" to "Vindemiatrix — कोमल, प्यारी (महिला)",
-        "Despina" to "Despina — मुलायम, मीठी (महिला)",
-        "Kore" to "Kore — मज़बूत, साफ़ (महिला)",
-        "Leda" to "Leda — जवान, ताज़ी (महिला)",
-        "Aoede" to "Aoede — हल्की, खुली (महिला)",
-        // 25 नवंबर 2026 (मालिक): "Zephyr आवाज़ Gemini Live और Gemini TTS दोनों में जोड़ो"
-        "Zephyr" to "Zephyr — चमकदार, ताज़ी (महिला)",
-    )
+    // "Zephyr" to "Zephyr — चमकदार, ताज़ी (महिला)"
+    private val VOICES = VoiceCatalog.GEMINI_INFO.map { (name, info) ->
+        val gender = if (name in VoiceCatalog.GEMINI_FEMALE) "महिला" else "पुरुष"
+        name to "$name — $info ($gender)"
+    }
 
     private val http = com.dk.assistant.NetFix.builder()
         .connectTimeout(6, TimeUnit.SECONDS)

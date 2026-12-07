@@ -20,8 +20,8 @@ object LiveVoice {
 
     /** Settings की पसंद से असली आवाज़ (खाली/अमान्य = डिफ़ॉल्ट) */
     fun pick(saved: String?, gender: String): String {
+        if (!saved.isNullOrBlank() && saved in VoiceCatalog.GEMINI_INFO) return saved
         val list = VoiceCatalog.geminiFor(gender)
-        if (!saved.isNullOrBlank() && saved in list) return saved
         return if (DEFAULT in list) DEFAULT else list.first()
     }
 

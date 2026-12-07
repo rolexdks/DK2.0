@@ -79,7 +79,9 @@ class JarvisModeTest {
         assertEquals("Charon", JarvisMode.DEFAULT_VOICE)
         assertEquals(JarvisMode.DEFAULT_VOICE, JarvisMode.VOICES.first().first)
         // सब Gemini की पुरुष आवाज़ें
+        assertEquals(VoiceCatalog.GEMINI_MALE.size, JarvisMode.VOICES.size)
         assertTrue(JarvisMode.VOICES.all { it.first in VoiceCatalog.GEMINI_MALE })
+        assertEquals(VoiceCatalog.GEMINI_INFO.size, com.dk.assistant.voice.engine.LiveNativeEngine.voices().size)
         assertTrue(JarvisMode.VOICE_STYLE.contains("JARVIS"))
         assertTrue(JarvisMode.VOICE_STYLE.contains("male"))
         assertTrue(JarvisMode.VOICE_STYLE.contains("British"))
