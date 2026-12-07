@@ -98,8 +98,29 @@ class CustomApiDec07Test {
         assertTrue(src("AiRouter.kt").contains("CustomApi.client(c, task)"))
         assertTrue(src("CoderAi.kt").contains("AiRouter.customReady()"))
         val brain = src("SettingsBrain.kt")
-        for (s in listOf("CustomApi.ALL", "ApiScopes.LIVE", "ApiScopes.CHAT", "scope")) assertTrue(s, brain.contains("customApiCard($s)"))
+        for (s in listOf("ApiScopes.LIVE", "ApiScopes.CHAT", "scope")) assertTrue(s, brain.contains("customApiCard($s)"))
+        // 7 दिसंबर 2026 (मालिक): ऑल-राउंडर वाली कस्टम API अलग कार्ड नहीं - "एक key से सब" के अंदर, One AI के नीचे
+        assertFalse(brain.contains("customApiCard(CustomApi.ALL)"))
+        val menu = brain.substringAfter("fun SettingsActivity.secBrainMenu()").substringBefore("toolAgentCard()")
+        val oneAiAt = menu.lastIndexOf("oneAiAllCard(box)")
+        val customAt = menu.indexOf("customApiFields(box, CustomApi.ALL)")
+        assertTrue("कस्टम API एक-key कार्ड में One AI के नीचे", oneAiAt in 0 until customAt)
+        assertTrue("एक-key बंद वाले हिस्से (return@card) के बाद", menu.indexOf("return@card") in 0 until customAt)
         val search = SettingsSearch.ENTRIES.filter { it.card.startsWith("कस्टम API") }.map { it.section }.toSet()
-        assertEquals(setOf("brain", "brain_live", "brain_chat", "brain_coder", "brain_pc"), search)
+        assertEquals(setOf("brain_live", "brain_chat", "brain_coder", "brain_pc"), search)
+        assertTrue(SettingsSearch.ENTRIES.first { it.section == "brain" && it.card == "एक key से सब (ऑल-राउंडर)" }.words.contains("custom api"))
+    }
+
+    @Test fun oneKeyModeUsesAllRounderCustom() {
+        fun slot(s: String, m: String) = arrayOf(CustomApi.basePref(s) to "https://$s.com/v1", CustomApi.modelPref(s) to m)
+        val all = prefs(*slot(CustomApi.ALL, "all"), *slot(ApiScopes.CODER, "coder"))
+        // एक-key चालू = सारे काम ऑल-राउंडर वाली कस्टम API पर
+        for (t in listOf(AiRouter.Task.CODER, AiRouter.Task.CHAT, AiRouter.Task.LIVE, AiRouter.Task.COMPUTER))
+            assertEquals("all", CustomApi.pick(t, all, true)!!.model)
+        assertNull(CustomApi.pick(AiRouter.Task.CHAT, prefs(*slot(ApiScopes.CODER, "coder")), true))
+        // एक-key बंद = ऑल-राउंडर वाली नहीं, सिर्फ़ हिस्सों वाली
+        assertEquals("coder", CustomApi.pick(AiRouter.Task.CODER, all, false)!!.model)
+        assertEquals("coder", CustomApi.pick(AiRouter.Task.CHAT, all, false)!!.model)
+        assertNull(CustomApi.pick(AiRouter.Task.CHAT, prefs(*slot(CustomApi.ALL, "all")), false))
     }
 }
