@@ -69,6 +69,8 @@ class NotebookActivity : Activity() {
     private lateinit var body: TextView
     private lateinit var title: TextView
 
+    override fun attachBaseContext(newBase: android.content.Context) { super.attachBaseContext(UiFit.wrap(newBase)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         book = intent.getStringExtra(Notebook.EXTRA_BOOK)?.takeIf { it.isNotBlank() } ?: NoteRules.DEFAULT_BOOK
