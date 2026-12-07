@@ -163,7 +163,11 @@ object CoderTasks {
             val repo = r.repo.ifBlank { Prefs.ghRepo(c) }.takeIf { it.contains('/') } ?: continue
             try {
                 val st = gh.pullState(repo, r.prNum)
-                if (!st.open) { CoderTaskDb.delete(c, r.id); if (r.id == activeId(c)) clearActive(c); DKLog.d("काम का रिकॉर्ड हटाया: PR #${r.prNum} ${if (st.merged) "merge" else "बंद"} हो चुका") }
+                if (st.open) continue
+                CoderTaskDb.delete(c, r.id)
+                if (r.id == activeId(c)) clearActive(c)
+                val how = if (st.merged) "merge" else "बंद"
+                DKLog.d("काम का रिकॉर्ड हटाया: PR #${r.prNum} $how हो चुका")
             } catch (e: Exception) { Quiet.note(e) }
         }
     }

@@ -274,8 +274,8 @@ object CoderTaskRules {
         val a = JSONArray(s ?: "[]"); (0 until a.length()).map { a.getJSONObject(it).let { o -> Line(o.optString("r"), o.optString("t")) } }
     } catch (_: Exception) { emptyList() }
 
-    fun rec(meta: String?, chat: String? = null, ck: String? = null): Rec? = try {
-        val o = JSONObject(meta ?: return null)
+    fun rec(meta: String?, chat: String? = null, ck: String? = null): Rec? = if (meta.isNullOrBlank()) null else try {
+        val o = JSONObject(meta)
         val f = o.optJSONArray("files")
         Rec(o.getString("id"), o.optString("title"), o.optString("ins"), St.of(o.optString("st")), o.optInt("total", STEPS.size), o.optInt("done"),
             o.optString("step"), if (f == null) emptyList() else (0 until f.length()).map { f.optString(it) }, o.optString("why"), o.optString("err"),
