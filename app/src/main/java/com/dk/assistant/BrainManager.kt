@@ -406,11 +406,12 @@ class BrainManager(private val ctx: Context) {
             // 15 नवंबर 2026: फ़ोन वाले काम में भी - अकेली key (एक-key वाली Gemini) थोड़ी देर पहले अटकी थी तो भी एक बार आज़माओ
             val tryList = good + ProviderHealth.spareTry(good.none { clientFor(it) != null }, bad, { ProviderHealth.retryable(hid(it)) }, { ProviderHealth.dailyOut(hid(it)) })
             // 20 नवंबर 2026: चिप का चुना मॉडल पहले (न चले = बताकर नीचे वाला पुराना क्रम)
-            chipComplete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(PHONE_TURNS), prompt, imageB64)?.let { answer ->
+            chipComplete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(AGENT_TURNS), prompt, imageB64)?.let { answer ->
                 remember(memoryNote, answer)
                 return@withContext parseJson(answer)
             }
             if (tryList.isEmpty() && bad.any { clientFor(it) != null }) throw exhausted(bad)
+            val lastUsable = tryList.lastOrNull { clientFor(it) != null }
             for (p in tryList) {
                 val client = clientFor(p) ?: continue
                 val img = if (p.vision) imageB64 else null
@@ -419,12 +420,18 @@ class BrainManager(private val ctx: Context) {
                     // 21 नवंबर 2026: चैट वाला JSON जवाब भी वही पक्का क्रम (3.5 → 3.1 Flash-Lite → Gemma) + Key 1/2/3
                     if (chat && client is GeminiClient) { client.chatChain = true; client.chainKeys = Prefs.textChatKeys(ctx, fromLive) }
                     if (client is OpenAiCompatClient) client.fast = chat
+                    // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 4): फ़ोन के काम में हर provider को ज़्यादा से ज़्यादा 10 सेकंड (आख़िरी वाले को पूरा समय).
+                    // देर = धीमा मानो (ProviderHealth पीछे रखता है) और तुरंत अगला - पहले एक अटकी key पर 35-40 सेकंड तक रुकते थे.
+                    val budget = if (!chat && p != lastUsable) PHONE_PROVIDER_MS else 0L
+                    suspend fun ask(im: String?): String = if (budget <= 0L) client.complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(AGENT_TURNS), prompt, im)
+                        else kotlinx.coroutines.withTimeoutOrNull(budget) { kotlinx.coroutines.runInterruptible { client.complete(system, history.takeLast(AGENT_TURNS), prompt, im) } }
+                            ?: throw java.net.SocketTimeoutException("${client.label}: ${budget / 1000}s में जवाब नहीं - अगला AI")
                     val answer = try {
                         // baatcheet me sirf haal ki baatein bhejo = kam data = tez jawab
-                        client.complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(PHONE_TURNS), prompt, img)
+                        ask(img)
                     } catch (e: AiException) {
                         // kuch model photo nahi lete - bina photo dobara try
-                        if (img != null && e.code == 400) client.complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(PHONE_TURNS), prompt, null) else throw e
+                        if (img != null && e.code == 400) ask(null) else throw e
                     }
                     lastUsed = client.label
                     DKLog.d("AI: ${client.label}")
@@ -442,7 +449,7 @@ class BrainManager(private val ctx: Context) {
             if (if (chat && !fromLive) AiRouter.chatFallback(lastError) else AiRouter.fallback(lastError)) {
                 try {
                     val answer = AiRouter.client(ctx, if (chat) (if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT) else AiRouter.Task.COMPUTER)
-                        .complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(PHONE_TURNS), prompt, null)
+                        .complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(AGENT_TURNS), prompt, null)
                     if (answer.isBlank()) throw AiException(0, "khali jawab")
                     lastUsed = AiRouter.LABEL
                     remember(memoryNote, answer)
@@ -1265,6 +1272,13 @@ class BrainManager(private val ctx: Context) {
          */
         const val CHAT_TURNS = 20
         const val PHONE_TURNS = 24
+        /**
+         * 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3b): फ़ोन के काम (स्क्रीन वाला AI लूप) में AI को सिर्फ़ हाल की 6 बातें (पहले 24) -
+         * हर कदम का prompt छोटा = जवाब जल्दी. काम का पूरा हाल (कदम, स्क्रीन) prompt में अलग से जाता है. वेब-खोज में पहले जितनी (24).
+         */
+        const val AGENT_TURNS = 6
+        /** 7 दिसंबर 2026 (स्पीड, चरण 4): फ़ोन के काम में एक provider की अधिकतम राह (फिर अगला) */
+        const val PHONE_PROVIDER_MS = 10_000L
         const val KEEP_TURNS = 40
         /** App ke maalik ke diye baatcheet ke niyam - har jawab me laagu */
         val TALK_RULES = """

@@ -170,6 +170,8 @@ class DKAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
+        if (event != null && try { UiPulse.onEvent(event.eventType) } catch (_: Exception) { false }) return
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)
         if (event != null) try { PayGuard.onEvent(this, event) } catch (e: Exception) { DKLog.d("PayGuard: ${e.message}") }
         if (event != null) try { Guard.onEvent(this, event) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // नवंबर 2026: लॉक में पावर मेनू / PIN खाना
@@ -1155,13 +1157,17 @@ class DKAccessibilityService : AccessibilityService() {
     fun currentPackage(): String = try { rootInActiveWindow?.packageName?.toString() ?: "" } catch (_: Exception) { "" }
 
     /** v3.33: काम हुआ या नहीं की जाँच - [maxMs] तक सामने वाला ऐप देखो (main thread नहीं रुकता, सिर्फ़ यह coroutine) */
-    suspend fun waitForeground(maxMs: Long, ok: (String) -> Boolean): Boolean {
+    suspend fun waitForeground(maxMs: Long, ok: (String) -> Boolean): Boolean = UiPulse.during(this) {
+        // 7 दिसंबर 2026 (स्पीड, चरण 2b): window बदलते ही जाँच (पहले हर 150ms देखना); event न आए तो भी 150ms पर देखना जारी
         val t0 = System.currentTimeMillis()
+        var hit = false
         while (System.currentTimeMillis() - t0 < maxMs) {
-            if (ok(currentPackage())) return true
-            delay(150)
+            val s = UiPulse.now()
+            if (ok(currentPackage())) { hit = true; break }
+            UiPulse.await(s, 150)
         }
-        return false
+        SpeedReport.verify(System.currentTimeMillis() - t0)
+        hit
     }
 
     /**
@@ -1169,18 +1175,24 @@ class DKAccessibilityService : AccessibilityService() {
      * AI ko purani screen dikhti thi aur woh app dobara kholta tha = 10-20 sec bekaar).
      * newApp=true: jab tak naya app saamne na aaye; phir jab tak screen ke elements badalna band na ho.
      */
-    suspend fun waitSettle(prevPkg: String, newApp: Boolean, maxMs: Long = 4000L) {
+    suspend fun waitSettle(prevPkg: String, newApp: Boolean, maxMs: Long = 4000L) = UiPulse.during(this) {
         val t0 = System.currentTimeMillis()
-        delay(if (newApp) 450 else 300)
+        // 7 दिसंबर 2026 (स्पीड, चरण 2a): तय 300/450ms नहीं - स्क्रीन बदली (event) तो तुरंत आगे; न बदली तो पहले जितना ही
+        UiPulse.await(UiPulse.now(), if (newApp) 450 else 300)
         var last = Int.MIN_VALUE
         while (System.currentTimeMillis() - t0 < maxMs) {
+            val s = UiPulse.now()
             val pkg = currentPackage()
-            if (newApp && (pkg.isBlank() || pkg == prevPkg || pkg == packageName)) { delay(200); continue }
+            if (newApp && (pkg.isBlank() || pkg == prevPkg || pkg == packageName)) { UiPulse.await(s, 200); continue }
             val sig = try { readScreen().text.hashCode() } catch (_: Exception) { 0 }
             if (sig == last) break
             last = sig
-            delay(250)
+            // events आ रहे हैं: 200ms चुप्पी (कोई बदलाव नहीं) = स्क्रीन थमी. बदलाव आया = थोड़ा रुककर दोबारा पढ़ो. events नहीं आते = पुराना 250ms
+            if (!UiPulse.seen) { delay(250); continue }
+            if (!UiPulse.await(s, 200)) break
+            delay(80)
         }
+        SpeedReport.settle(System.currentTimeMillis() - t0)
         DKLog.d("Screen thami ${System.currentTimeMillis() - t0} ms (${currentPackage()})")
     }
 
@@ -1250,6 +1262,7 @@ class DKAccessibilityService : AccessibilityService() {
 
     // ---------------------------------------------------------------- actions (haath)
     suspend fun perform(a: JSONObject): String {
+        SpeedReport.action()   // 7 दिसंबर 2026: स्पीड रिपोर्ट - आवाज़ से पहली कार्रवाई
         // 6 दिसंबर 2026 (मालिक): आयरन लॉक लगा = DK भी सिर्फ़ कॉल / अलार्म वाले काम (कोई और ऐप नहीं)
         com.dk.assistant.ironlock.IronLock.deny(this, a.optString("type"))?.let { return it }
         return try {
@@ -1299,13 +1312,18 @@ class DKAccessibilityService : AccessibilityService() {
                 }
                 "open_app" -> verifyOpen(AppLauncher.open(this, a.optString("name")))
                 "youtube_search" -> AppLauncher.youtubeSearch(this, a.optString("query"))
+                // 7 दिसंबर 2026 (मालिक: स्पीड): Spotify / YT Music / JioSaavn / Gaana में सीधे खोज / चलाना (AI नहीं)
+                "music_play" -> verifyMusic(AppLauncher.musicPlay(this, a.optString("app"), a.optString("query"), a.optBoolean("play", true)))
                 "youtube_play" -> {
                     // 21 नवंबर 2026: "… और फुल स्क्रीन कर देना / ऐड स्किप करना" - खोज से वे शब्द हटाओ, चलने के बाद वह काम भी
                     val raw = a.optString("query")
                     val ex = YtAssist.extras(raw)
                     val q = ex?.text?.takeIf { it.isNotBlank() } ?: raw
                     val full = a.optBoolean("full", false) || ex?.full == true || YtAssist.wantsFull(DKState.lastUser)
-                    val id = kotlinx.coroutines.withContext(Dispatchers.IO) { AppLauncher.youtubeFirstVideo(q) }
+                    // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 6c): पहले याद किया ID (तुरंत); नहीं तो ढूँढो - पर 3 सेकंड से ज़्यादा नहीं, फिर सीधी खोज (search Intent)
+                    val id = YtIdCache.get(this, q) ?: kotlinx.coroutines.withTimeoutOrNull(YtIdCache.LOOKUP_MS) {
+                        kotlinx.coroutines.withContext(Dispatchers.IO) { kotlinx.coroutines.runInterruptible { AppLauncher.youtubeFirstVideo(q) } }
+                    }?.also { YtIdCache.put(this, q, it) }
                     val r = verifyYoutube(AppLauncher.youtubePlay(this, q, id))
                     // 22 नवंबर 2026 (मालिक: "YouTube चला जाता है, 'सोच रहा हूँ' लिखा रहता है, जवाब नहीं आता"): जड़ - ऐड / फुल स्क्रीन
                     // वाला काम (ऐड का इंतज़ार 3 बार x 9 s + बिना स्किप वाले ऐड पर 20 s) पूरा होने तक DK लाइव को tool का जवाब
@@ -1321,6 +1339,9 @@ class DKAccessibilityService : AccessibilityService() {
                 "yt_skip_ad" -> ytSkipNow()
                 // v3.33: फ़ोन के सीधे काम (बिना AI)
                 "call_contact" -> PhoneActions.callContact(this, a.optString("name"))
+                "call_last" -> PhoneActions.callLast(this)   // 7 दिसंबर 2026: "आखिरी नंबर पर कॉल" (कॉल लिस्ट से, बिना AI)
+                "app_settings" -> AppLauncher.appSettings(this, a.optString("name"))   // 7 दिसंबर 2026: "X ऐप की सेटिंग खोलो"
+                "open_first" -> openFirst(a.optString("kind") == "video")   // 7 दिसंबर 2026: "पहला वीडियो / नतीजा खोलो"
                 "wa_call" -> WaCall.call(this, a.optString("name"), a.optBoolean("video", false))
                 "call_log" -> PhoneActions.callLog(this)
                 "open_dialer" -> PhoneActions.openDialer(this)

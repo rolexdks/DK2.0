@@ -33,6 +33,7 @@ object NativeActionEngine {
         val ms = (System.nanoTime() - t0) / 1_000_000
         val type = q.action.optString("type")
         val run = NativeCommands.record(type, ms, LiveFast.ok(type, r), via)
+        SpeedReport.path("बिना AI: $type")   // 7 दिसंबर 2026: स्पीड रिपोर्ट
         DKLog.d("सीधा काम (बिना AI): " + NativeCommands.line(run))
         return r
     }

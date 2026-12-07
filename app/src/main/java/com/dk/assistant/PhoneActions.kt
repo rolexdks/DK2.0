@@ -32,8 +32,22 @@ object PhoneActions {
 
     data class Person(val id: Long, val name: String, val number: String, val primary: Boolean, val mobile: Boolean)
 
-    /** फ़ोन के कॉन्टैक्ट (नाम + एक नंबर) - IO thread */
+    /**
+     * 7 दिसंबर 2026 (मालिक: स्पीड, चरण 1d): कॉन्टैक्ट याददाश्त में (cache) - हर कॉल / मैसेज पर पूरी लिस्ट दोबारा नहीं पढ़ते.
+     * कॉन्टैक्ट बदले (जोड़ा / हटाया / नाम बदला) = ContentObserver cache मिटा देता है, अगली बार ताज़ा पढ़ाई.
+     */
+    @Volatile internal var cached: List<Person>? = null
+
+    /** फ़ोन के कॉन्टैक्ट (नाम + एक नंबर) - IO thread. पहली बार पढ़ाई, फिर cache (बदलाव पर अपने-आप ताज़ा) */
     internal fun contacts(ctx: Context): List<Person> {
+        cached?.let { if (ContactsWatch.on) return it }
+        val fresh = readContacts(ctx)
+        ContactsWatch.start(ctx)
+        if (ContactsWatch.on) cached = fresh
+        return fresh
+    }
+
+    private fun readContacts(ctx: Context): List<Person> {
         val out = LinkedHashMap<Long, Person>()
         val proj = arrayOf(
             ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
@@ -79,6 +93,26 @@ object PhoneActions {
                 uniq.take(5).joinToString(", ") { it.name } + "। किसे कॉल करूँ? पूरा नाम बोलिए।"
             else -> place(svc, uniq[0].number, uniq[0].name)
         }
+    }
+
+    /** 7 दिसंबर 2026 (मालिक: स्पीड): "आखिरी नंबर पर कॉल करो" = कॉल लिस्ट का सबसे नया नंबर (आया / गया / छूटा), बिना AI */
+    suspend fun callLast(svc: DKAccessibilityService): String {
+        if (!granted(svc, Manifest.permission.READ_CALL_LOG))
+            return "ERROR_PERM: कॉल लिस्ट पढ़ने की परमिशन नहीं है। सेटिंग्स में \"कॉल\" वाली परमिशन दीजिए।"
+        val last = withContext(Dispatchers.IO) {
+            try {
+                svc.contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME),
+                    null, null, CallLog.Calls.DATE + " DESC")?.use { c ->
+                    var hit: Pair<String, String>? = null
+                    while (hit == null && c.moveToNext()) {
+                        val num = c.getString(0).orEmpty()
+                        if (num.count { it.isDigit() } >= 3) hit = num to c.getString(1).orEmpty()
+                    }
+                    hit
+                }
+            } catch (e: Exception) { Quiet.note(e); null }
+        } ?: return "ERROR_NO_CALL: कॉल लिस्ट में कोई नंबर नहीं मिला।"
+        return place(svc, last.first, last.second.ifBlank { last.first })
     }
 
     private suspend fun place(svc: DKAccessibilityService, number: String, label: String): String {

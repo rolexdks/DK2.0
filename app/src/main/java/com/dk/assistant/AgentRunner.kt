@@ -63,7 +63,8 @@ class AgentRunner(
         YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(svc, "yt_link_mode", "text"))   // सिर्फ़ लिंक = पूरा टेक्स्ट (समरी तभी जब कहें)
         val yt = YtBrief.request(command)
         val j = scope.launch {
-            try { if (yt != null) ytBrief(yt) else execute(command, note) } finally {
+            // 7 दिसंबर 2026: स्पीड रिपोर्ट - Live के phone_task से आया (speak=false) = उसी काम में जुड़ो
+            try { SpeedReport.track(command, join = !speak) { if (yt != null) ytBrief(yt) else execute(command, note) } } finally {
                 if (job === coroutineContext[Job]) {
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
                     autoS = null; brain.override = null
@@ -608,14 +609,21 @@ class AgentRunner(
         if (inApp) {
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
             if (autoS == null) {
-                val raw = kotlinx.coroutines.withTimeoutOrNull(6000) {
+                val AA = com.dk.assistant.agent.core.AppAgent
+                val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
+                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
+                // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
+                val local0 = AA.localIntent(goal)
+                val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
+                    goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ")   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
+                val tAi = System.currentTimeMillis()
+                val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
                     try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
                 }
+                if (!clear) SpeedReport.ai(System.currentTimeMillis() - tAi) else SpeedReport.path("मतलब फ़ोन पर (AI नहीं)")
                 // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
-                val AA = com.dk.assistant.agent.core.AppAgent
                 val fromAi = AA.parseIntent(raw)
-                val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
                 var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
                     ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
                 if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
@@ -637,6 +645,19 @@ class AgentRunner(
                 }
                 feedback += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
                 searchTerm = intent.query
+                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3e): "<ऐप> में X खोजो (और पहला खोलो)" = तय नुस्खा, AI नहीं. अटके = नीचे पहले जैसा AI एजेंट
+                com.dk.assistant.agent.core.AppRecipe.plan(goal, intent.app, intent.query)?.let { rcp ->
+                    DKState.set(Mode.WORKING)
+                    val r1 = svc.perform(JSONObject().put("type", "app_search").put("app", rcp.app).put("query", rcp.query))
+                    trace("नुस्खा", "खोज -> ${r1.take(60)}")
+                    if (r1.startsWith("SEARCHED:")) {
+                        if (!rcp.openFirst) { SpeedReport.path("नुस्खा: ऐप में खोज"); say(LocalRouter.userText(r1) ?: "खोज दिया।"); return }
+                        val r2 = svc.perform(JSONObject().put("type", "open_first").put("kind", if (rcp.video) "video" else "any"))
+                        trace("नुस्खा", "पहला नतीजा -> ${r2.take(60)}")
+                        if (r2.startsWith("OPENED_FIRST:")) { SpeedReport.path("नुस्खा: खोज + पहला नतीजा"); say(LocalRouter.userText(r2) ?: "पहला नतीजा खोल दिया।"); return }
+                        feedback += "\nRECIPE DONE: searched \"${rcp.query}\" in ${rcp.app}; opening the first result did not work ($r2). Continue from the current screen."
+                    } else feedback += "\nRECIPE TRIED: app_search -> ${r1.take(120)}. Continue from the current screen."
+                }
             }
         }
         var step = 0
@@ -732,7 +753,7 @@ class AgentRunner(
                     DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
                 }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
-                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName) &&
+                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = true) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
                     !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 wantShot = false
                 prompt = buildString {
@@ -774,6 +795,7 @@ class AgentRunner(
                 if (!silent) speaker.speak(msg)
                 return
             }
+            SpeedReport.ai(System.currentTimeMillis() - t0); SpeedReport.path(if (chatMode) "AI बातचीत" else "AI एजेंट")
             DKLog.d("AI ${System.currentTimeMillis() - t0}ms (${brain.lastUsed}): $resp")
             // filler shuru nahi hua to rok do; bol raha ho to poora hone do (beech me na kate)
             if (filler != null) { if (filler.isActive && System.currentTimeMillis() - t0 < 1300) filler.cancel() else filler.join() }
@@ -821,6 +843,11 @@ class AgentRunner(
                 for (i in 0 until actions!!.length()) {
                     coroutineContext.ensureActive()
                     val a = actions.optJSONObject(i) ?: continue
+                    // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3d): खरीदारी के बाहर, नई स्क्रीन के id पर न टिकने वाला कदम (लिखो / Enter / स्क्रॉल / वापस / रुको)
+                    // उसी जवाब में चलता है (ज़्यादा से ज़्यादा 4) - हर बार AI से नया जवाब नहीं. id वाला क्लिक पहले जैसा रुकता है.
+                    if (moved && inApp && !shopGoal && i < com.dk.assistant.agent.core.AppAgent.CHAIN_MAX && com.dk.assistant.agent.core.AppAgent.chainSafe(a)) {
+                        svc.waitSettle(svc.currentPackage(), false, 1500); moved = false
+                    }
                     if (inApp && !shopGoal && moved) {   // 4 दिसंबर 2026: हर ऐप में एक बार में एक कदम
                         results.append(com.dk.assistant.agent.core.ShopQuery.SKIP_NOTE + "\n")
                         done = false
@@ -977,7 +1004,8 @@ class AgentRunner(
                             sayFailed(m); return
                         }
                     }
-                    delay(250)
+                    // 7 दिसंबर 2026 (स्पीड, चरण 2a): स्क्रीन बदली (event) तो तुरंत अगला कदम; नहीं तो पहले जितना ही (250ms)
+                    UiPulse.during(svc) { UiPulse.await(UiPulse.now(), 250) }
                 }
             }
 
@@ -1302,7 +1330,7 @@ class AgentRunner(
     companion object {
         const val MAX_STEPS = 20
         /** Ye actions naya app/screen kholte hain - agle kadam se pehle uske khulne ka intezaar */
-        val APP_OPENERS = setOf("open_app", "youtube_search", "youtube_play", "web_search", "open_url", "shop_search",
+        val APP_OPENERS = setOf("open_app", "youtube_search", "youtube_play", "music_play", "web_search", "open_url", "shop_search",
             "directions", "navigate", "map_search", "nearby_go", "open_settings", "dial")
         const val CREATOR_ANSWER = AssistantBrand.CREATOR_ANSWER
     }

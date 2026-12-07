@@ -125,7 +125,7 @@ object IronRules {
 
     /** ये DK आवाज़ / एजेंट वाले काम लॉक में भी चलें - बाकी मना */
     val ALLOWED_ACTIONS = setOf(
-        "answer_call", "end_call", "who_calls", "speaker", "call_contact", "dial", "open_dialer", "call_log",
+        "answer_call", "end_call", "who_calls", "speaker", "call_contact", "call_last", "dial", "open_dialer", "call_log",
         "volume", "torch", "alarm", "set_alarm", "timer", "lock", IronCommands.TYPE
     )
 

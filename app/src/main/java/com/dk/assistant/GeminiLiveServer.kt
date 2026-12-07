@@ -66,6 +66,7 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
     o.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let {
         histToolRounds++                         // 20 नवंबर 2026: tool के बाद Gemini फिर सोचेगा = इस turn की गिनती में एक बार और
         lastServerAt = System.currentTimeMillis(); lastAnyServerAt = lastServerAt; utt.clear(); onRecovered(); toolCallAt = lastServerAt
+        if (trace.speechEndAt in 1..toolCallAt) SpeedReport.gemini("बोलना खत्म → tool चुना", toolCallAt - trace.speechEndAt)   // 7 दिसंबर 2026: स्पीड रिपोर्ट
         // v3.66: किसी और की आवाज़ पर बना काम - कुछ मत करो (फ़ोन पर कोई काम नहीं), Gemini को बता दो
         sideTalkCheck()                          // नवंबर 2026: बॉस किसी और से बात कर रहे = कोई काम नहीं
         if (muteTurn) { ignoreTools(it); return@let }
@@ -249,7 +250,7 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
         startHold.turnComplete()                 // नवंबर 2026: रुका जवाब पूरा (आप चुप होने पर बजे या फेंका जाए)
         if (connSplit && !wasDropping && !startHold.active) { pumpSplit(); if (pipelineLazy.isInitialized()) pipeline.endTurn() }   // v3.68: बचा text आख़िरी टुकड़ा
         offlineTextOnly(wasDropping, wasMuted)   // 20 नवंबर 2026: सीधी आवाज़ में लिखावट आई, आवाज़ नहीं = ऑफ़लाइन आवाज़ बोले
-        if (timeline.active) { timeline.done(System.currentTimeMillis()); LatencyBoard.timeline(timeline); log("turn पूरा: ${timeline.summary()}") }
+        if (timeline.active) { timeline.done(System.currentTimeMillis()); LatencyBoard.timeline(timeline); SpeedReport.gemini("बोलना खत्म → पूरा जवाब", timeline.doneAt - timeline.speechEndAt); log("turn पूरा: ${timeline.summary()}") }
         if (!wasDropping && socialCheck()) Unit   // सोशल रिव्यू की सच-जाँच पहले (InsightsTruth)
         else if (!wasDropping && !agentCheck()) promiseCheck()
         finishTurn()

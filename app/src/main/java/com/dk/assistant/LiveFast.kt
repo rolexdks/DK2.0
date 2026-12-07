@@ -21,7 +21,7 @@ object LiveFast {
      * v3.33: बात खत्म होते ही caption से (Gemini से पहले) ये नहीं करते - वापस न होने वाले काम.
      * caption में एक शब्द गलत सुना = गलत आदमी को कॉल. ये Gemini के phone_task से (उसने पूरी आवाज़ सुनी) - फिर भी फ़ोन पर, बिना AgentRunner.
      */
-    private val NOT_SPECULATIVE = setOf("call_contact", "wa_call", "sms_send", "sms_confirm", com.dk.assistant.plus.PlusCommands.SOS)   // v4.1: SMS = पक्का सुनकर ही
+    private val NOT_SPECULATIVE = setOf("call_contact", "call_last", "wa_call", "sms_send", "sms_confirm", com.dk.assistant.plus.PlusCommands.SOS)   // v4.1: SMS = पक्का सुनकर ही
 
     /**
      * बात का पक्का text -> तुरंत करने लायक सीधा काम (या null).
@@ -74,6 +74,9 @@ object LiveFast {
         if (TruthCheck.notConfirmed(r)) return "NOT_CONFIRMED - DK checked the phone twice and could NOT confirm it happened ($what: ${(said ?: r).take(120)}). " +
             "Tell the user honestly in one short line (e.g. \"मैंने दोबारा चेक किया बॉस, पक्का नहीं हुआ - एक बार स्क्रीन देख लीजिए\"). Never say it is done."
         // सच्चा नतीजा, जो फ़ोन ने खुद जाँचा ("डायलर खोला" = कॉल लगी नहीं, "वीडियो खोला" = चल रहा पक्का नहीं)
+        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 5): तेज़ रास्ते के काम (टॉर्च, लॉक, आवाज़, ऐप खोलना...) = छोटा साफ़ नतीजा, Gemini तुरंत 2-4 शब्द बोले
+        if (!already && (type in INSTANT || type == "open_app") && ok(type, r) && YtAssist.note(r).isBlank())
+            return "DONE: $what" + (said?.let { " (${it.take(80)})" } ?: "") + ". Say it in 2-5 words right now, nothing more."
         if (said != null && ok(type, r)) return (if (already) "ALREADY DONE just now (do not repeat it): " else "DONE: ") +
             "$what. Phone says: \"$said\". Tell the user this honestly in a few words; do not claim more than it says."
         if (said != null) return "FAILED: $said Tell the user honestly; do not try another way unless they ask."
@@ -91,10 +94,14 @@ object LiveFast {
         "torch" -> if (a.optBoolean("on", true)) "torch on" else "torch off"
         "volume" -> "volume ${a.optString("direction")}" + if (a.has("level")) " ${a.optInt("level")}%" else ""
         "youtube_search" -> "searched \"${a.optString("query")}\" on YouTube"
+        "music_play" -> "\"${a.optString("query")}\" in ${MusicApps.byKey(a.optString("app"))?.label ?: a.optString("app")}"
         "browser_search" -> "opened \"${a.optString("query")}\" in ${a.optString("browser", "chrome")}"
         "app_search" -> "searched \"${a.optString("query")}\" in ${a.optString("app")}"
         "shop_search" -> "searched \"${a.optString("query")}\" in ${a.optString("app")}"
         "call_contact" -> "call ${a.optString("name")}"
+        "call_last" -> "call the last number"
+        "app_settings" -> "opened app info of ${a.optString("name")}"
+        "open_first" -> "opened the first result on screen"
         "wa_call" -> (if (a.optBoolean("video")) "WhatsApp video call " else "WhatsApp call ") + a.optString("name")
         "call_log" -> "opened recent calls"
         "close_app" -> "closed " + a.optString("name").ifBlank { "the current app" }

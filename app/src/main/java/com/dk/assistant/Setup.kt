@@ -67,6 +67,33 @@ object Setup {
         } catch (e: Exception) { DKLog.d("selfEnable: ${e.message}"); false }
     }
 
+    /**
+     * 7 दिसंबर 2026 (मालिक: टिकाऊपन, चरण 6b): Stop / बैटरी के बाद DK अपने-आप ठीक हो सके ([A11yWatch]) - इसके लिए दोनों ज़रूरी.
+     * कमी हो = साफ़ चेतावनी (pure -> JVM test). null = सब ठीक.
+     */
+    fun keepAliveWarning(battery: Boolean, secure: Boolean): String? {
+        if (battery && secure) return null
+        val miss = listOfNotNull(
+            if (!battery) "बैटरी की रोक नहीं हटी - Android DK को पीछे बंद कर सकता है" else null,
+            if (!secure) "WRITE_SECURE_SETTINGS नहीं दी - \"Stop\" या क्रैश के बाद DK अपनी Accessibility खुद दोबारा चालू नहीं कर पाएगा" else null)
+        return "⚠ DK बार-बार रुक सकता है:\n" + miss.joinToString("\n") { "• $it" } + "\nठीक करें: सेटिंग्स → सिस्टम → \"बार-बार बंद न हो\""
+    }
+
+    @Volatile private var warnedThisRun = false
+
+    /** MainActivity.onResume: ऐप चलने में एक बार साफ़ चेतावनी (कमी हो तभी) */
+    fun maybeWarnKeepAlive(a: android.app.Activity) {
+        if (warnedThisRun) return
+        val w = keepAliveWarning(batteryExempt(a), canWriteSecure(a)) ?: return
+        warnedThisRun = true
+        try {
+            android.app.AlertDialog.Builder(a).setTitle("DK को चालू रखने की इजाज़त अधूरी").setMessage(w)
+                .setPositiveButton("बैटरी रोक हटाएँ") { _, _ -> requestBatteryExempt(a) }
+                .setNeutralButton("सेटिंग्स खोलें") { _, _ -> try { a.startActivity(Intent(a, SettingsActivity::class.java)) } catch (e: Exception) { Quiet.note(e) } }
+                .setNegativeButton("बाद में", null).show()
+        } catch (e: Exception) { Quiet.note(e) }
+    }
+
     // ---- battery: Android DK ko band na kare
     fun batteryExempt(c: Context): Boolean = try {
         (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName)
