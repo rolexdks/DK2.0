@@ -59,6 +59,15 @@ internal fun SettingsActivity.secUi() {
         homeCharacterGrid(box)
         hint(box, "डिफ़ॉल्ट: DK वेव ऑर्ब। \"ORB\" = ऊपर \"DKAI का orb\" में चुना हुआ चलता orb।")
     }
+    // 7 दिसंबर 2026 (मालिक: "DKAI Particle-Based 3D Energy Core"): रंग के 5 तरीके - कण, लहरें, गोला, छल्ले, DK अक्षर, platform सब
+    card("DK Energy Core के रंग", "एक रंग, दो रंग, सात रंग, इंद्रधनुष या अपना gradient") { box ->
+        val E = com.dk.assistant.dkai.core.EnergyCore
+        val g = radios(box, E.MODES, com.dk.assistant.dkai.core.EnergyPrefs.mode(this), 7300)
+        g.setOnCheckedChangeListener { _, id ->
+            E.MODES.getOrNull(id - 7300)?.let { com.dk.assistant.dkai.core.EnergyPrefs.setMode(this, it.first); toast(UiLang.s("Energy Core के रंग: ") + UiLang.s(it.second)) }
+        }
+        hint(box, "रंग नीचे \"ORB का साइज़ और रंग › मेरे रंग\" से आते हैं (एक रंग = पहला, दो रंग = पहले दो, gradient = सारे)। कोई रंग न चुना हो तो नीला-फ़िरोज़ी-बैंगनी। होम पर तुरंत बदलता है।")
+    }
     // 23 नवंबर 2026 (मालिक): ORB / कैरेक्टर छोटा-बड़ा + ORB के अपने रंग (एक रंग, या 2 से 5 रंग मिलाकर)
     card("ORB का साइज़ और रंग", "ORB / कैरेक्टर छोटा-बड़ा करें, ORB को अपने रंग दें") { box ->
         orbLookCard(box)
@@ -251,21 +260,23 @@ internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
     val H = com.dk.assistant.dkai.HomeAvatars
     val O = com.dk.assistant.dkai.DkaiOrbs
     // 26 नवंबर 2026 (मालिक की तस्वीर): ORB के ठीक बाद ethereal AI महिला / पुरुष - चुनते ही होम पर ORB की जगह यही
-    val items = listOf<Any?>(null, O.SPIRIT_FEMALE, O.SPIRIT_MALE) + H.list(this).map { H.withHq(this, it) }
-    fun current(): String { val ch = H.choice(this); val o = O.get(this); return if (ch == H.ORB && (o == O.SPIRIT_FEMALE || o == O.SPIRIT_MALE)) o else ch }
+    // 7 दिसंबर 2026 (मालिक: "जहाँ DK का अवतार चुनते हैं वहीं"): ORB के ठीक बाद चलता DK Energy Core
+    val items = listOf<Any?>(null, O.ENERGY, O.SPIRIT_FEMALE, O.SPIRIT_MALE) + H.list(this).map { H.withHq(this, it) }
+    fun current(): String { val ch = H.choice(this); val o = O.get(this); return if (ch == H.ORB && (o == O.SPIRIT_FEMALE || o == O.SPIRIT_MALE || o == O.ENERGY)) o else ch }
     val cols = if (com.dk.assistant.UiFitRules.isTablet(resources.configuration.smallestScreenWidthDp)) 4 else 3
     val tiles = ArrayList<Pair<String, LinearLayout>>()
     fun paint(cur: String) { for ((k, v) in tiles) v.isSelected = k == cur }
     var row: LinearLayout? = null
     items.forEachIndexed { i, item ->
         val a = item as? com.dk.assistant.dkai.HomeAvatars.Avatar
-        val spirit = item as? String
+        val energy = item == O.ENERGY
+        val spirit = (item as? String)?.takeIf { !energy }
         if (i % cols == 0) {
             row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * dp).toInt() })
         }
-        val key = spirit ?: if (a == null) H.ORB else H.prefFor(a.id)
-        val name = a?.name ?: if (spirit != null) O.label(spirit).substringBefore(" (") else "ORB"
+        val key = if (energy) O.ENERGY else spirit ?: if (a == null) H.ORB else H.prefFor(a.id)
+        val name = a?.name ?: if (energy) "DK Energy Core" else if (spirit != null) O.label(spirit).substringBefore(" (") else "ORB"
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
             background = com.dk.assistant.ui.Clay.card(this@homeCharacterGrid, selectable = true)
@@ -277,7 +288,7 @@ internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             val sid = if (spirit == O.SPIRIT_MALE) com.dk.assistant.dkai.SpiritIdentity.MALE_ID else com.dk.assistant.dkai.SpiritIdentity.FEMALE_ID
-            val bmp = if (spirit != null) com.dk.assistant.dkai.SpiritArt.thumb(this@homeCharacterGrid, sid, (96 * dp).toInt())
+            val bmp = if (energy) energyThumb((96 * dp).toInt()) else if (spirit != null) com.dk.assistant.dkai.SpiritArt.thumb(this@homeCharacterGrid, sid, (96 * dp).toInt())
                 else a?.let { H.thumb(this@homeCharacterGrid, it) }?.let { raw -> a.badge?.let { badgeThumb(raw, it, a.subject, a.badgeY) } ?: raw }
             if (bmp != null) setImageDrawable(android.graphics.drawable.BitmapDrawable(resources, bmp).apply { isFilterBitmap = true })
             else setImageResource(R.drawable.ic_dk)
@@ -293,11 +304,14 @@ internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
             setTextColor(com.dk.assistant.ui.ClayTheme.t.text); setPadding(0, (4 * dp).toInt(), 0, 0)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         tile.setOnClickListener {
-            if (spirit != null) {
+            if (energy) {
+                H.chooseOrb(this); O.set(this, O.ENERGY)
+            } else if (spirit != null) {
                 H.chooseOrb(this); O.set(this, spirit)
             } else if (a == null) {
                 H.chooseOrb(this)
                 if (O.spirit(O.get(this), null) != null) O.set(this, O.FLUID)
+                if (O.get(this) == O.ENERGY) O.set(this, O.CORE)
             } else {
                 H.chooseAvatar(this, a.id)
             }
@@ -495,3 +509,29 @@ private fun SettingsActivity.customColor(done: (Int) -> Unit) {
         .setPositiveButton(UiLang.s("जोड़ें")) { _, _ -> done(android.graphics.Color.HSVToColor(hsv)) }
         .setNegativeButton(UiLang.s("रद्द करें"), null).show()
 }
+
+/**
+ * 7 दिसंबर 2026: "होम कैरेक्टर" में DK Energy Core की छोटी झलक - कोड से बनी (कोई तस्वीर APK में नहीं):
+ * चमकता गोला, छल्ला, नीचे platform और बीच में "DK".
+ */
+internal fun SettingsActivity.energyThumb(size: Int): android.graphics.Bitmap? = try {
+    val s = size.coerceIn(48, 256)
+    val b = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(b)
+    val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    val cx = s / 2f; val cy = s * 0.43f; val r = s * 0.30f
+    cv.drawColor(0xFF050A1A.toInt())
+    p.shader = android.graphics.RadialGradient(cx, cy, r * 1.5f, intArrayOf(0xCC22D3EE.toInt(), 0x662563EB, 0x00000000), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+    cv.drawCircle(cx, cy, r * 1.5f, p)
+    p.shader = null; p.style = android.graphics.Paint.Style.STROKE; p.strokeWidth = s * 0.018f
+    p.color = 0xFFA855F7.toInt(); cv.drawOval(cx - r * 1.35f, cy - r * 0.38f, cx + r * 1.35f, cy + r * 0.38f, p)
+    p.color = 0xFF22D3EE.toInt(); cv.drawCircle(cx, cy, r, p)
+    p.color = 0xFF38BDF8.toInt(); cv.drawOval(cx - r * 1.1f, s * 0.86f - r * 0.22f, cx + r * 1.1f, s * 0.86f + r * 0.22f, p)
+    p.style = android.graphics.Paint.Style.FILL; p.color = 0x8822D3EE.toInt()
+    cv.drawRect(cx - s * 0.012f, cy + r, cx + s * 0.012f, s * 0.86f, p)
+    p.color = 0xFFF1F5FF.toInt(); p.textAlign = android.graphics.Paint.Align.CENTER; p.textSize = r * 0.9f
+    p.typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD_ITALIC)
+    p.setShadowLayer(s * 0.04f, 0f, 0f, 0xFF22D3EE.toInt())
+    cv.drawText("DK", cx, cy + r * 0.32f, p)
+    b
+} catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }

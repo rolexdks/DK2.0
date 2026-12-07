@@ -45,6 +45,15 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
     var onFail: ((String) -> Unit)? = null
     /** अभी की जानकारी (Settings में दिखती): GPU, क्वालिटी, कण, FPS, हालत */
     @Volatile var stats: String = ""; private set
+    /**
+     * 7 दिसंबर 2026 (मालिक: "DKAI Particle-Based 3D Energy Core"): true = वही कणों वाला गोला, थोड़ा ऊपर, और साथ में
+     * बीच के चमकते "DK" अक्षर, नीचे का platform, ऊपर जाती ऊर्जा की धाराएँ, अंदर बहती लहरें ([EnergyRenderer]).
+     * false = पहले जैसा DK Core (कुछ नहीं बदलता).
+     */
+    @Volatile var energy: Boolean = false
+    /** Energy Core के रंग ([EnergyCore.colors]; खाली = इंद्रधनुष) और तरीका - UI thread से, GL thread बस पढ़ता है */
+    @Volatile var energyColors: IntArray = EnergyCore.DEF_GRADIENT
+    @Volatile var energyMode: String = EnergyCore.DEFAULT_MODE
     /** अभी कौन सी हालत दिख रही (जाँच / Settings) */
     @Volatile var shown: CoreState = CoreState.IDLE; private set
 
@@ -88,7 +97,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
         val bw = scaled(w); val bh = scaled(h)
         buffer(st, w, h)
-        gl?.post { loop.frame.w = bw; loop.frame.h = bh }
+        gl?.post { loop.frame.w = bw; loop.frame.h = bh; loop.resized(st, w, h) }
     }
 
     /**
@@ -134,6 +143,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private var gov: CoreQuality.Governor? = null
         private var builtQ: CoreQuality? = null
         private var builtCount = -1
+        private var builtEnergy = false
         private var fpsFrames = 0
         private var fpsMs = 0f
         private var fps = 0f
@@ -144,6 +154,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
 
         fun open(st: SurfaceTexture, w: Int, h: Int) {
             frame.w = scaled(w); frame.h = scaled(h)
+            resized(st, w, h)
             CoreLook.of(CoreState.IDLE).copyInto(frame.look)
             val why = try { egl(st) } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.egl", e); e.message ?: "EGL" }
             if (why != null) { fail(why); return }
@@ -193,6 +204,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
 
         fun close() {
             stop()
+            releaseEnergy()
             if (ready) try { r.release() } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.release", e) }
             ready = false
             if (dpy != EGL14.EGL_NO_DISPLAY) {
@@ -204,12 +216,82 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             dpy = EGL14.EGL_NO_DISPLAY; ctx = EGL14.EGL_NO_CONTEXT; surf = EGL14.EGL_NO_SURFACE
         }
 
+        // ---------------------------------------------------------------- Energy Core (7 दिसंबर 2026)
+        private val er = EnergyRenderer()
+        private var erReady = false
+        private var erFailed = false
+        private var erQ: CoreQuality? = null
+        private val pal = FloatArray(EnergyCore.PAL * 3)
+        private val vp = IntArray(4)
+        private val adapt = EnergyCore.Adapt()
+        private var aMs = 0f; private var aN = 0; private var aSum = 0f; private var aWork = 0f
+        private var surface: SurfaceTexture? = null
+        private var viewW = 1; private var viewH = 1
+
+        fun resized(st: SurfaceTexture, w: Int, h: Int) { surface = st; viewW = w; viewH = h; if (adapt.res < 1f) applyRes() }
+
+        /** रंग (हर frame, बिना allocation) + गोले की जगह (ऊपर, नीचे platform के लिए) */
+        private fun energyLook() {
+            EnergyCore.fill(energyColors, energyMode, frame.t, pal)
+            EnergyCore.tintLook(frame.look, pal)
+            if (erFailed) return
+            EnergyCore.orbViewport(frame.w, frame.h, vp)
+            frame.vx = vp[0]; frame.vy = vp[1]; frame.vw = vp[2]; frame.vh = vp[3]
+        }
+
+        private fun energyDraw() {
+            if (!erReady && !erFailed) {
+                erReady = try { er.init() } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.energy", e); false }
+                erFailed = !erReady
+                if (erFailed) com.dk.assistant.DKLog.d("DK Energy Core: shader नहीं चला - ${er.error} (सिर्फ़ गोला)")
+            }
+            if (!erReady) return
+            val q = gov?.quality ?: detected
+            if (q != erQ) { er.upload(EnergyCore.streamCount(q)); erQ = q }
+            // "DK" की हल्की धड़कन - धीमी, कोई झटका नहीं; आवाज़ के साथ थोड़ी तेज़
+            val pulse = 0.5f + 0.5f * kotlin.math.sin(frame.t * 2.2f) * (1f - frame.audio * 0.3f) + frame.audio * 0.3f
+            er.draw(frame, pal, pulse.coerceIn(0f, 1f), if (adapt.half) 0.8f else 1f, r.maxPoint)
+        }
+
+        private fun releaseEnergy() {
+            if (erReady) try { er.release() } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.energyRelease", e) }
+            erReady = false; erQ = null
+            frame.vw = 0; frame.vh = 0
+        }
+
+        /** हर 2 सेकंड: धीमा / गर्म = 30 FPS, फिर कम resolution; लंबे समय ठीक = धीरे-धीरे वापस */
+        private fun adaptFrame(intervalMs: Float, workMs: Float) {
+            if (intervalMs <= 0f || intervalMs > 500f) return
+            aMs += intervalMs; aSum += intervalMs; aWork += workMs; aN++
+            if (aMs < CoreQuality.Governor.WINDOW_MS) return
+            val avg = aSum / aN; val work = aWork / aN
+            aMs = 0f; aSum = 0f; aWork = 0f; aN = 0
+            val wasHalf = adapt.half
+            if (adapt.window(avg, work, (gov?.quality ?: detected) == CoreQuality.LOW, EnergyCore.hot(thermal()))) applyRes()
+            if (wasHalf != adapt.half) com.dk.assistant.DKLog.d("DK Energy Core: " + (if (adapt.half) "30 FPS (धीमा / गर्म फ़ोन)" else "फिर 60 FPS"))
+        }
+
+        private val power = try { context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.power", e); null }
+
+        private fun thermal(): Int = if (android.os.Build.VERSION.SDK_INT >= 29) try { power?.currentThermalStatus ?: 0 } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.thermal", e); 0 } else 0
+
+        private fun applyRes() {
+            val st = surface ?: return
+            val bw = (scaled(viewW) * adapt.res).toInt().coerceAtLeast(1)
+            val bh = (scaled(viewH) * adapt.res).toInt().coerceAtLeast(1)
+            try { st.setDefaultBufferSize(bw, bh) } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.res", e) }
+            frame.w = bw; frame.h = bh
+            com.dk.assistant.DKLog.d("DK Energy Core: resolution ${(adapt.res * 100).toInt()}%")
+        }
+
         override fun doFrame(ns: Long) {
             if (!running || !ready) return
             Choreographer.getInstance().postFrameCallback(this)
             // 29 नवंबर 2026 (लैग): खाली / सोचते समय हर दूसरा vsync (~30 FPS) - धीमी चाल में फ़र्क नहीं दिखता, बैटरी / GPU आधा.
             // सुनते / बोलते समय (आवाज़ से हिलता) पूरा ~60 FPS
-            val fast = lastState == CoreState.LISTENING || lastState == CoreState.SPEAKING
+            // 7 दिसंबर 2026: Energy Core की धाराएँ लगातार चलती हैं = लक्ष्य 60 FPS; धीमा / गर्म फ़ोन = 30 ([EnergyCore.Adapt])
+            val en = energy
+            val fast = lastState == CoreState.LISTENING || lastState == CoreState.SPEAKING || (en && !adapt.half)
             if (!fast) { odd = !odd; if (odd && lastNs != 0L) return }
             val step = if (fast) 1f else 2f
             val work0 = SystemClock.elapsedRealtimeNanos()
@@ -221,6 +303,8 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             val st = forced ?: DKCoreStateManager.current(now)
             if (st != lastState) { target = CoreLook.of(st); lastState = st; shown = st }
             CoreLook.approach(frame.look, target, dt)
+            if (en) energyLook() else if (erReady || frame.vw != 0) releaseEnergy()
+            if (en != builtEnergy && gov != null) rebuild()
             // असली आवाज़: हालत के हिसाब से सिर्फ़ एक स्रोत; खुलना तेज़, बंद होना धीमा
             val raw = when (st) {
                 CoreState.LISTENING -> CoreLook.audioFor(st, safeMic(), NONE)
@@ -238,15 +322,19 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             frame.secOk = if (forced == null && DKCoreStateManager.secureOk(now)) 1f else 0f
             frame.size = vals.k(vals.size); frame.glow = vals.k(vals.glow); frame.bright = vals.k(vals.bright)
             frame.intensity = vals.k(vals.intensity)
+            if (en && adapt.half) frame.glow *= 0.8f
             r.draw(frame)
+            if (en) energyDraw()
             val workMs = (SystemClock.elapsedRealtimeNanos() - work0) / 1e6f
             EGL14.eglSwapBuffers(dpy, surf)
             if (gov?.frame(intervalMs / step, workMs) == true) rebuild()      // आधी रफ़्तार जानबूझकर - उसे "धीमा फ़ोन" न समझे
+            if (en) adaptFrame(intervalMs, workMs)
             fpsFrames++; fpsMs += intervalMs
             if (fpsMs >= 2000f) {
                 fps = fpsFrames * 1000f / fpsMs; fpsFrames = 0; fpsMs = 0f
                 stats = "GPU: ${r.renderer.ifBlank { "?" }} • GLES ${r.glesMajor}.${r.glesMinor} • ${builtQ?.label} • ${r.particles()} कण • " +
-                    String.format(java.util.Locale.US, "%.0f FPS", fps) + " • ${st.name}"
+                    String.format(java.util.Locale.US, "%.0f FPS", fps) + " • ${st.name}" +
+                    (if (en) " • Energy: ${er.streams()} धारा-कण, " + (if (adapt.half) "30 FPS" else "60 FPS") + (if (adapt.res < 1f) ", कम resolution" else "") else "")
             }
         }
 
@@ -265,9 +353,11 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private fun rebuild() {
             val q = gov?.quality ?: detected
             val n = vals.particles(q)
-            if (q == builtQ && n == builtCount) return
-            r.upload(n, vals.ringPoints(q))
-            builtQ = q; builtCount = n
+            val en = energy
+            if (q == builtQ && n == builtCount && en == builtEnergy) return
+            // 7 दिसंबर 2026: Energy Core = छल्लों के कण ज़्यादा (पतली चमकती रेखा), गोले के कण वही
+            r.upload(n, if (en) vals.ringPoints(q) * EnergyCore.RING_X else vals.ringPoints(q))
+            builtQ = q; builtCount = n; builtEnergy = en
             com.dk.assistant.DKLog.d("DK Core: क्वालिटी $q, ${r.particles()} कण")
         }
     }
