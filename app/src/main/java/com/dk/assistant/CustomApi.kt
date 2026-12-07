@@ -48,12 +48,20 @@ object CustomApi {
         return Setup(slot, get(namePref(slot)).trim(), base, get(keyPref(slot)).trim(), model)
     }
 
-    /** किस क्रम में ढूँढें: उसी हिस्से की → ऑल-राउंडर → बाकी हिस्से */
-    fun order(scope: String): List<String> = (listOf(scope, ALL) + ApiScopes.ALL).distinct()
+    /**
+     * किस क्रम में ढूँढें. [oneKey] null = पुराना (उसी हिस्से की → ऑल-राउंडर → बाकी).
+     * 7 दिसंबर 2026 (मालिक): ऑल-राउंडर वाली कस्टम API "एक key से सब" के अंदर है -
+     * एक-key मोड चालू = सिर्फ़ वही (अलग हिस्से तब दिखते ही नहीं); बंद = सिर्फ़ हिस्सों वाली (ऑल-राउंडर वाली नहीं).
+     */
+    fun order(scope: String, oneKey: Boolean? = null): List<String> = when (oneKey) {
+        true -> listOf(ALL)
+        false -> (listOf(scope) + ApiScopes.ALL).distinct()
+        null -> (listOf(scope, ALL) + ApiScopes.ALL).distinct()
+    }
 
     /** इस काम (task या scope) की कस्टम API, null = कहीं नहीं भरी */
-    fun pick(task: String, get: (String) -> String): Setup? =
-        order(OneAi.scopeOf(task)).firstNotNullOfOrNull { setup(it, get) }
+    fun pick(task: String, get: (String) -> String, oneKey: Boolean? = null): Setup? =
+        order(OneAi.scopeOf(task), oneKey).firstNotNullOfOrNull { setup(it, get) }
 
     /** Settings / chain में दिखने वाला नाम */
     fun label(s: Setup): String = s.name.ifBlank { TITLE }
@@ -73,11 +81,11 @@ object CustomApi {
     }
 
     // ---- Android
-    fun client(c: Context, task: String): AiClient? = pick(task) { Prefs.raw(c, it) }?.let { s ->
+    fun client(c: Context, task: String): AiClient? = pick(task, { Prefs.raw(c, it) }, Prefs.oneKeyOn(c))?.let { s ->
         OpenAiCompatClient(label(s), s.base, s.key, s.model).apply { fast = true }
     }
 
-    fun ready(c: Context): Boolean = any { Prefs.raw(c, it) }
+    fun ready(c: Context): Boolean = order(ApiScopes.CHAT, Prefs.oneKeyOn(c)).let { o -> o.any { setup(it) { k -> Prefs.raw(c, k) } != null } }
 }
 
 /**
