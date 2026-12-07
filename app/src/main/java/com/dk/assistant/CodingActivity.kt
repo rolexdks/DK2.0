@@ -1329,7 +1329,9 @@ class CodingActivity : AppCompatActivity() {
         val cur = CoderPick.company(this); val curKey = CoderPick.keyNo(this)
         // 7 दिसंबर 2026 (मालिक): "कस्टम API" तभी दिखे जब कहीं भरी हो (या अभी चुनी हो)
         val showCustom = cur == CoderPick.CUSTOM || CoderPick.customReady(this)
-        val rows = (listOf(CoderPick.NONE) + CoderPick.ALL_COMPANIES.filter { it != CoderPick.CUSTOM || showCustom }).flatMap { id ->
+        // 7 दिसंबर 2026 (मालिक): DK backend की API ("... · DK Backend") - सिर्फ़ Boss वाले लॉगिन पर, उनके free मॉडल के साथ
+        val backend = CoderBackend.companies(this).let { if (CoderBackend.isId(cur) && cur !in it) it + cur else it }
+        val rows = (listOf(CoderPick.NONE) + CoderPick.ALL_COMPANIES.filter { it != CoderPick.CUSTOM || showCustom } + backend).flatMap { id ->
             if (id == "gemini" && nos.size > 1) nos.map { id to it } else listOf(id to 0)
         }
         val labels = rows.map { (id, n) ->

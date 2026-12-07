@@ -266,6 +266,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             val send = if (CoderContext.total(msgs) > room) CoderContext.compact(msgs, room) else msgs
             // 17 नवंबर 2026 ([AiRouter]): सारी keys के बाद DK का सर्वर (premium लाइसेंस / मालिक) - key नहीं भेजी जाती
             if (provider.id == AiRouter.PROVIDER_ID) return AiRouter.coderChat(model, system, send)
+            // 7 दिसंबर 2026 (मालिक): "... · DK Backend" (सिर्फ़ Boss) = सर्वर पर वही API + वही free मॉडल (key ऐप में नहीं)
+            if (CoderBackend.isId(provider.id)) return CoderBackend.chat(AiRouter.appCtx() ?: throw AiException(-1, "NO_KEY"), provider.id, model, system, send)
             // 1 दिसंबर 2026: स्क्रीन पर One AI चुना = इसी कड़ी से वही मॉडल (उसी के फ्री मॉडल बैकअप के साथ, चुप्पी से नहीं)
             if (provider.id == OneAi.ID && companyOnly) return openAi(system, send, maxTok, parts)
             if (provider.id == OneAi.ID) return AiRouter.oneAiChat(AiRouter.Task.CODER, model, system, send)   // 28 नवंबर 2026

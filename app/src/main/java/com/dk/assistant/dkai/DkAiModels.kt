@@ -22,6 +22,8 @@ object DkAiModels {
     private const val PREF_MS = "dk_server_models_ms"
     /** सूची किस प्लान पर आई (प्लान बदला = तुरंत नई सूची, ताकि Premium में Paid फ़ौरन दिखें) */
     private const val PREF_LV = "dk_server_models_level"
+    /** 7 दिसंबर 2026: सर्वर की कड़ी वाली कंपनियाँ (chain_ids) - कोडिंग एजेंट का "... · DK Backend" picker ([com.dk.assistant.CoderBackend]) */
+    private const val PREF_CHAIN = "dk_server_models_chain"
     /** Paid मॉडल के नाम के आगे */
     const val PAID_TAG = " (Paid)"
 
@@ -48,6 +50,9 @@ object DkAiModels {
         DkAiNames.decode(l.substringBeforeLast('|'))?.let { it to ms }
     }.toMap()
 
+    /** सर्वर की कड़ी वाली कंपनियाँ (आख़िरी सूची से). पुराना सर्वर = खाली */
+    fun chainIds(c: Context): List<String> = lines(c, PREF_CHAIN)
+
     fun cached(c: Context): List<Pair<String, String>> =
         Prefs.raw(c, PREF).split('\n').mapNotNull { DkAiNames.decode(it) }
 
@@ -57,7 +62,7 @@ object DkAiModels {
         val at = Prefs.str(c, PREF_AT, "0").toLongOrNull() ?: 0L
         val lv = com.dk.assistant.backend.Plan.level(c).name
         if (!force && cached(c).isNotEmpty() && System.currentTimeMillis() - at < CACHE_MS && Prefs.str(c, PREF_LV, "") == lv) return false
-        val full = try { com.dk.assistant.backend.BackendApi.serverModelsFull(c.applicationContext) } catch (e: Exception) {
+        val (full, chainIds) = try { com.dk.assistant.backend.BackendApi.serverModelsAll(c.applicationContext) } catch (e: Exception) {
             DKLog.d("DK AI मॉडल सूची: ${e.message?.take(60)}"); return false
         }
         val fresh = full.map { it.provider to it.model }
@@ -69,6 +74,7 @@ object DkAiModels {
             putString(PREF_MS, full.filter { it.ms != null }.joinToString("\n") { DkAiNames.encode(it.provider, it.model) + "|" + it.ms })
             putString(PREF_AT, System.currentTimeMillis().toString())
             putString(PREF_LV, lv)
+            putString(PREF_CHAIN, chainIds.joinToString("\n"))
         }
         return fresh != old || paid != oldPaid
     }
