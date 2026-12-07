@@ -105,6 +105,7 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | P23 | `RECEIVE_BOOT_COMPLETED` | `plus/PlusBoot`, `A11yWatch`, ट्रिगर | फ़ोन चालू होते ही सेवाएँ | AI से जुड़ा नहीं |
 | P24 | `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | `KeepAliveService` | पीछे चलते रहना (बैटरी) | AI से जुड़ा नहीं |
 | P25 | `TURN_SCREEN_ON`, `WAKE_LOCK` | `LockedWork`, `WakeForWork`, `ScreenAwake` | लॉक फ़ोन पर स्क्रीन जगाकर काम | `PhoneUnlocker`: सिर्फ़ मालिक का सेव किया PIN, `MAX_FAILS` के बाद रुकना, PIN AI/log में नहीं |
+| P27 | `SCHEDULE_EXACT_ALARM` | `Reminders` (7 दिसंबर 2026) | मालिक के रिमाइंडर / जन्मदिन की बधाई ठीक समय पर | सिर्फ़ मालिक के अपने बोले रिमाइंडर; न मिले तो थोड़ा आगे-पीछे वाला alarm; AI से जुड़ा नहीं |
 | P26 | `BLUETOOTH` (≤ Android 11) | `bluetooth` tool | ब्लूटूथ चालू/बंद | Settings का पैनल खुलता है |
 
 ## 7. 🟢 कम
@@ -159,6 +160,7 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | `android.permission.WAKE_LOCK` | 🟡 | P25 |
 | `android.permission.TURN_SCREEN_ON` | 🟡 | P25 |
 | `android.permission.RECEIVE_BOOT_COMPLETED` | 🟡 | P23 |
+| `android.permission.SCHEDULE_EXACT_ALARM` | 🟢 | P27 |
 | `com.termux.permission.RUN_COMMAND` | 🔴 | P8 |
 | `android.permission.READ_PHONE_STATE` | 🟠 | P16 |
 | `android.permission.READ_CALL_LOG` | 🔴 | P3 |

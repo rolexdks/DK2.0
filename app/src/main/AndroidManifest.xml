@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 7 दिसंबर 2026 (मालिक): रिमाइंडर / जन्मदिन की बधाई ठीक समय पर (Reminders) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- नवंबर 2026: आवाज़ से अनलॉक - Android 14+ पर स्क्रीन जगाने के लिए -->
     <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
@@ -338,6 +340,16 @@
         <receiver
             android:name=".ComputerAlarm"
             android:exported="false" />
+
+        <!-- 7 दिसंबर 2026 (मालिक: "उस टाइम पर याद दिला देना, DK ऑन रहे या न रहे"): फ़ोन का अपना रिमाइंडर + नोटबुक -->
+        <receiver
+            android:name=".ReminderAlarm"
+            android:exported="false" />
+
+        <activity
+            android:name=".NotebookActivity"
+            android:exported="false"
+            android:label="DK नोटबुक" />
 
         <!-- नवंबर 2026: फ़ोन कंट्रोल (Accessibility) रुका तो ठीक करना / बताना - Active apps के Stop के बाद भी चलता है -->
         <service

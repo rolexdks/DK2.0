@@ -128,6 +128,33 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
             .put("description", PLAY_VOICE_DESC)
             .put("parameters", JSONObject().put("type", "OBJECT")
                 .put("properties", JSONObject().put("contact_name", JSONObject().put("type", "STRING").put("description", "Optional: whose voice message (the person DK sent it to, e.g. राहुल). Empty = the latest one.")))))
+        // 7 दिसंबर 2026 (मालिक: "उस टाइम पर याद दिला देना, DK ऑन रहे या न रहे"; "बर्थडे पर विश करना") - फ़ोन का अपना रिमाइंडर
+        .put(JSONObject().put("name", "reminder")
+            .put("description", REMINDER_DESC)
+            .put("parameters", JSONObject().put("type", "OBJECT")
+                .put("properties", JSONObject()
+                    .put("action", JSONObject().put("type", "STRING").put("enum", JSONArray().put("set").put("list").put("cancel")).put("description", "set (default), list, cancel"))
+                    .put("text", JSONObject().put("type", "STRING").put("description", "What to remind, in his words (e.g. दवा खानी है). For his own birthday can be empty."))
+                    .put("date", JSONObject().put("type", "STRING").put("description", "YYYY-MM-DD, or आज / कल / परसों. Empty = today/tomorrow by time."))
+                    .put("time", JSONObject().put("type", "STRING").put("description", "HH:mm 24h (शाम 6 = 18:00). Empty with a date = 09:00."))
+                    .put("in_minutes", JSONObject().put("type", "INTEGER").put("description", "Instead of time: after this many minutes"))
+                    .put("repeat", JSONObject().put("type", "STRING").put("enum", JSONArray().put("once").put("daily").put("weekly").put("monthly").put("yearly")).put("description", "Birthdays / anniversaries = yearly"))
+                    .put("kind", JSONObject().put("type", "STRING").put("enum", JSONArray().put("remind").put("birthday")).put("description", "birthday = HIS OWN birthday, DK wishes him; anyone else's = remind"))
+                    .put("which", JSONObject().put("type", "STRING").put("description", "For cancel: list number or words")))))
+        // 7 दिसंबर 2026 (मालिक: "नोट करते जाओ, लास्ट में कितना हुआ बताओ; सामान की लिस्ट; दिखाओ / WhatsApp पर भेजो")
+        .put(JSONObject().put("name", "notebook")
+            .put("description", NOTEBOOK_DESC)
+            .put("parameters", JSONObject().put("type", "OBJECT")
+                .put("properties", JSONObject()
+                    .put("action", JSONObject().put("type", "STRING").put("enum", JSONArray().put("add").put("total").put("show").put("find").put("books").put("delete_last").put("clear").put("send")).put("description", "add (default) one entry; total = exact sum; show = open on screen; find = search; send = WhatsApp"))
+                    .put("book", JSONObject().put("type", "STRING").put("description", "Which notebook: हिसाब, सामान की लिस्ट, or his name for it. Empty = नोटबुक."))
+                    .put("entry", JSONObject().put("type", "STRING").put("description", "For add: ONE item exactly as he said (चावल 5 किलो 300 रुपये)"))
+                    .put("amount", JSONObject().put("type", "NUMBER").put("description", "For add: money in the entry as a number (minus if he says घटाओ / वापस मिले)"))
+                    .put("query", JSONObject().put("type", "STRING").put("description", "For find: words to search"))
+                    .put("date", JSONObject().put("type", "STRING").put("description", "For find: YYYY-MM-DD, आज or कल (= yesterday)"))
+                    .put("hour", JSONObject().put("type", "STRING").put("description", "For find: around which hour (शाम 5 बजे / 17)"))
+                    .put("contact", JSONObject().put("type", "STRING").put("description", "For send: whom on WhatsApp"))
+                    .put("confirm", JSONObject().put("type", "BOOLEAN").put("description", "For clear: true only after he said yes")))))
         .put(JSONObject().put("name", "current_time")
             .put("description", "Get the exact current date, day and time (internet-checked clock, user's time zone). Call it whenever the user asks the time, date or day, or before saying how late/early it is - never guess.")
             .put("parameters", JSONObject().put("type", "OBJECT").put("properties", JSONObject())))
@@ -572,6 +599,10 @@ internal fun GeminiLive.logSetupSize(m: String, setup: JSONObject) {
 }
 
 /** 7 दिसंबर 2026: भेजा हुआ वॉइस मैसेज सुनाने वाला Live tool ([com.dk.assistant.agent.social.WaVoicePlayRules]) */
+internal const val REMINDER_DESC = "Phone's own reminders (work offline; ring + DK speaks at the time even when DK Live is off or after restart). " +
+    "\"याद दिलाना\", \"X बजे बताना\", \"मेरा बर्थडे 15 मार्च को है, विश करना\" (kind=birthday, repeat=yearly). Convert his words to date / time yourself (current_time if unsure). list / cancel too. Say only what it returns."
+internal const val NOTEBOOK_DESC = "DK's notebook on the phone: \"नोट करते जाओ\" = add EACH item he dictates (one call per item, reply only नोट किया); " +
+    "हिसाब -> total gives the exact sum (never add it up yourself); सामान की लिस्ट; find what he noted by words / date / hour; show = open on screen; send = WhatsApp. Say only what it returns."
 internal const val PLAY_VOICE_DESC = "Play a WhatsApp voice message that DK itself SENT earlier, aloud on the phone speaker (\"प्ले करके सुनाओ\", \"जो वॉइस मैसेज भेजा वो प्ले करो\", " +
     "\"वो मैसेज सुनाओ\", \"अपनी आवाज़ में भेजा हुआ सुनाओ\", \"play it\", \"सुनाओ वो वाला\", \"राहुल को जो भेजा वो सुनाओ\"). Call it at once - never say it is not possible and never ask whether to play. " +
     "contact_name only if he names the person. Then say only what it returns (usually just \"ठीक है, सुनाता हूँ\")."

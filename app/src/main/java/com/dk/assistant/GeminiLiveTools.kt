@@ -478,6 +478,9 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 "phone_task" -> phoneTask(args.optString("request"))
                 MultiGate.DUP_TOOL -> MultiGate.dupNote()
                 "task_status" -> TaskStatus.summary()
+                // 7 दिसंबर 2026 (मालिक): फ़ोन का अपना रिमाइंडर / जन्मदिन + नोटबुक / हिसाब (बिना AI, फ़ोन के SQLite में)
+                "reminder" -> Reminders.liveTool(svc, args).also { log("रिमाइंडर: ${args.optString("action").ifBlank { "set" }}") }
+                "notebook" -> Notebook.liveTool(svc, args).also { log("नोटबुक: ${args.optString("action").ifBlank { "add" }}") }
                 // 25 नवंबर 2026 (मालिक): "पेज दिखाओ" = DK का आख़िरी काम वाला पेज / ऐप सामने (पीछे का काम चलता रहता है)
                 "show_page" -> ShowPage.show(svc)
                 "look_screen" -> ScreenLook.liveTool(svc, args.optString("question").ifBlank { DKState.lastUser.trimEnd('…') })
