@@ -40,12 +40,6 @@ object EdgeGlowPulse {
     /** DK की गड़बड़ (जवाब नहीं आया वगैरह) - Edge Glow चालू हो तभी (view ख़ुद जाँचता है) */
     fun error() = fire(EdgeGlowRules.Pulse.ERROR)
 
-    fun fire(k: EdgeGlowRules.Pulse, now: Long = time(nowOverride)) {
-        // Not used, let's keep clean signature
-    }
-
-    private var testNow: Long? = null
-
     fun fire(k: EdgeGlowRules.Pulse, now: Long = -1L) {
         val actualNow = if (now >= 0L) now else try { SystemClock.uptimeMillis() } catch (_: Exception) { System.currentTimeMillis() }
         synchronized(this) {
