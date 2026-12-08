@@ -179,9 +179,9 @@ class EdgeGlowV2Test {
         assertEquals(Pulse.CALL, EdgeGlowPulse.kind)
         assertTrue(EdgeGlowPulse.active(1_001_000L))
         assertFalse(EdgeGlowPulse.active(1_000_000L + Pulse.CALL.ms))
-        EdgeGlowPulse.fire(Pulse.NOTIF, now = 1_010_000L)
-        assertEquals(Pulse.NOTIF, EdgeGlowPulse.kind)
+        EdgeGlowPulse.fire(Pulse.ERROR, now = 1_010_000L)
+        assertEquals(Pulse.ERROR, EdgeGlowPulse.kind)
         assertTrue(EdgeGlowPulse.level(1_010_300L) > 0f)
-        assertEquals(0f, EdgeGlowPulse.level(1_010_000L + Pulse.NOTIF.ms), 0f)
+        assertEquals(0f, EdgeGlowPulse.level(1_010_000L + Pulse.ERROR.ms), 0f)
     }
 }
