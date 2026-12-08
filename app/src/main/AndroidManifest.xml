@@ -110,6 +110,14 @@
         <package android:name="org.thoughtcrime.securesms" />
     </queries>
 
+    <!-- DK फ़ोन (8 दिसंबर 2026): डायलर + मैसेज + ब्लॉक - सिर्फ़ आधिकारिक Telecom/SMS API -->
+    <uses-permission android:name="android.permission.WRITE_CALL_LOG" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
     <application
         android:name=".DKApp"
         android:allowBackup="false"
@@ -620,5 +628,139 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- ============ DK फ़ोन (8 दिसंबर 2026) - सिर्फ़ आधिकारिक Telecom/SMS/Role API ============ -->
+        <activity
+            android:name=".dkphone.DkPhoneActivity"
+            android:exported="true"
+            android:label="DK फ़ोन"
+            android:icon="@mipmap/ic_launcher"
+            android:taskAffinity="com.dk.assistant.dkphone"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.DK.Phone">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.DIAL" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tel" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".dkphone.DkInCallActivity"
+            android:exported="false"
+            android:label="DK फ़ोन कॉल"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.dk.assistant.dkphone.call"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.DK.Phone.Call" />
+
+        <activity
+            android:name=".dkphone.DkSmsThreadActivity"
+            android:exported="true"
+            android:label="DK मैसेज"
+            android:taskAffinity="com.dk.assistant.dkphone"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.DK.Phone">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".dkphone.DkPhoneSettingsActivity"
+            android:exported="false"
+            android:label="DK फ़ोन सेटिंग"
+            android:taskAffinity="com.dk.assistant.dkphone"
+            android:theme="@style/Theme.DK.Phone" />
+
+        <!-- डिफ़ॉल्ट फ़ोन ऐप: Telecom इसे खुद बाँधता है (कॉल स्क्रीन). घंटी Telecom बजाता है (RINGING=false) -->
+        <service
+            android:name=".dkphone.DkInCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+        </service>
+
+        <!-- कॉलर आईडी / कॉल-स्क्रीनिंग ऐप -->
+        <service
+            android:name=".dkphone.DkCallScreeningService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SCREENING_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
+        </service>
+
+        <!-- चुपचाप कॉल रिकॉर्डिंग (सिर्फ़ RECORD_AUDIO) -->
+        <service
+            android:name=".dkphone.DkRecordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- डिफ़ॉल्ट मैसेज ऐप: SMS_DELIVER -->
+        <receiver
+            android:name=".dkphone.DkSmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_DELIVER" />
+            </intent-filter>
+        </receiver>
+
+        <!-- डिफ़ॉल्ट मैसेज ऐप: WAP_PUSH_DELIVER (MMS) -->
+        <receiver
+            android:name=".dkphone.DkMmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+
+        <!-- डिफ़ॉल्ट मैसेज ऐप: कॉल काटकर मैसेज (RESPOND_VIA_MESSAGE) -->
+        <service
+            android:name=".dkphone.DkSmsRespondService"
+            android:exported="true"
+            android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" />
+                <data android:scheme="smsto" />
+                <data android:scheme="mms" />
+                <data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
+
+        <!-- नोटिफ़िकेशन के बटन (उठाओ/काटो/जवाब/OTP कॉपी) -->
+        <receiver
+            android:name=".dkphone.DkPhoneActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

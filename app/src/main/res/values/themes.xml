@@ -103,4 +103,21 @@
     <style name="DK.DialogButton.ClayLight" parent="DK.DialogButton">
         <item name="android:textColor">@color/clay_light_accent</item>
     </style>
+
+    <!-- DK फ़ोन (8 दिसंबर 2026): Frosted Ice Glass - हल्की बर्फ़ीली थीम, गहरी लिखावट -->
+    <style name="Theme.DK.Phone" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">#3B82F6</item>
+        <item name="colorSecondary">#22C55E</item>
+        <item name="colorAccent">#3B82F6</item>
+        <item name="android:windowBackground">@color/dkp_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:textColorPrimary">#FF14233A</item>
+        <item name="android:textColorSecondary">#FF5B6B82</item>
+        <item name="android:textColorHint">#995B6B82</item>
+        <item name="android:windowAnimationStyle">@style/DK.WindowAnim</item>
+    </style>
+    <!-- कॉल स्क्रीन: लॉक स्क्रीन के ऊपर भी -->
+    <style name="Theme.DK.Phone.Call" parent="Theme.DK.Phone">
+        <item name="android:windowShowWallpaper">false</item>
+    </style>
 </resources>

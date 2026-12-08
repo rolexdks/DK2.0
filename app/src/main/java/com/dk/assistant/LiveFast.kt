@@ -46,7 +46,7 @@ object LiveFast {
      * वीडियो चलाना...) आधी बात पर न चलें: [SETTLE_MS] और चुप्पी + caption वही रहे तभी.
      */
     private val INSTANT = setOf(JarvisMode.TYPE, RomanticPersona.TYPE, AssistantPersona.TYPE, DkPersona.TYPE, SideTalk.TYPE, GuardRules.TYPE, GuardModes.TYPE, "volume", "media", "torch", "speaker", "screen_view", "panel", "lock", "unlock", "back", "home",
-        "recents", "scroll", "notifications", "quick_settings", "answer_call", "end_call", "who_calls", "screenshot_save", "show_face",
+        "recents", "scroll", "notifications", "quick_settings", "answer_call", "end_call", "record_call", "who_calls", "screenshot_save", "show_face",
         "brightness", "rotation", "dnd", com.dk.assistant.translate.TrCommands.TYPE,
         "close_all_apps")   // 7 दिसंबर 2026 (मालिक: "बैकग्राउंड से ऐप हटाने में टाइम नहीं लगना चाहिए") - 0.7 s रुकना नहीं
     const val SETTLE_MS = 700L
