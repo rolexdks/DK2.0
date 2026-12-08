@@ -1321,7 +1321,7 @@ class CodingActivity : AppCompatActivity() {
         companyBtn.alpha = if (id.isBlank()) 0.85f else 1f
     }
 
-    /** बायाँ बटन: कंपनी (One AI / Gemini / Groq / OpenRouter / Z.ai / NVIDIA, और "कोई नहीं") */
+    /** बायाँ बटन: कंपनी (Gemini / Groq / OpenRouter / Z.ai / NVIDIA, और "कोई नहीं") */
     private fun pickCompany() {
         // 2 दिसंबर 2026 (मालिक): Gemini की कई keys = हर key अलग विकल्प (Key 1 … Key 5), चुनी पर ✓
         val raw = CoderPick.geminiRaw(this)

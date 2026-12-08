@@ -10,7 +10,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 28 नवंबर 2026 (मालिक): One AI की key डली = चिप में उसके मॉडल; ऑल-राउंडर key = DK सर्वर के सारे मॉडल भी,
+ * 28 नवंबर 2026 (मालिक): ऑल-राउंडर key = DK सर्वर के सारे मॉडल भी,
  * "DK AI ..." नाम से (कंपनी का नाम नहीं), सबसे ताकतवर ऊपर, चुना = सर्वर पर वही पहले.
  */
 class DkAiModelsTest {
@@ -21,7 +21,7 @@ class DkAiModelsTest {
         "gemini" to "gemini-3.8-flash", "gemini-lite" to "gemini-3.5-flash-lite", "mistral" to "mistral-small-latest",
         "groq" to "openai/gpt-oss-120b", "cloudflare" to "@cf/openai/gpt-oss-120b", "openrouter" to "openrouter/free",
         "nvidia" to "meta/llama-3.3-70b-instruct", "anthropic" to "claude-sonnet-5-5",
-        "oneai" to "moonshotai-kimi-k3.1-pro:free", "oneai" to "nvidia-nemotron-3-ultra-550b-a55b:free", "oneai" to "grok-4.7-fast:free",
+        "openrouter" to "moonshotai-kimi-k3.1-pro:free", "openrouter" to "nvidia-nemotron-3-ultra-550b-a55b:free", "openrouter" to "grok-4.7-fast:free",
     )
 
     @Test fun namesAreDkAiWithoutCompany() {
@@ -29,9 +29,9 @@ class DkAiModelsTest {
         assertEquals("DK AI 3.5 Flash Lite", DkAiNames.label("gemini-lite", "gemini-3.5-flash-lite"))
         assertEquals("DK AI OSS 120B", DkAiNames.label("groq", "openai/gpt-oss-120b"))
         assertEquals("DK AI 3.3 70B", DkAiNames.label("nvidia", "meta/llama-3.3-70b-instruct"))
-        assertEquals("DK AI K3.1 Pro", DkAiNames.label("oneai", "moonshotai-kimi-k3.1-pro:free"))
-        assertEquals("DK AI 3 Ultra 550B", DkAiNames.label("oneai", "nvidia-nemotron-3-ultra-550b-a55b:free"))
-        assertEquals("DK AI M3.1 Flash", DkAiNames.label("oneai", "minimaxai-minimax-m3-1-flash:free"))
+        assertEquals("DK AI K3.1 Pro", DkAiNames.label("openrouter", "moonshotai-kimi-k3.1-pro:free"))
+        assertEquals("DK AI 3 Ultra 550B", DkAiNames.label("openrouter", "nvidia-nemotron-3-ultra-550b-a55b:free"))
+        assertEquals("DK AI M3.1 Flash", DkAiNames.label("openrouter", "minimaxai-minimax-m3-1-flash:free"))
         assertEquals("DK AI Sonnet 5.5", DkAiNames.label("anthropic", "claude-sonnet-5-5"))
         assertEquals("DK AI Nova", DkAiNames.label("openrouter", "openrouter/free"))
         val brands = listOf("gemini", "gpt", "llama", "claude", "kimi", "nemotron", "grok", "mistral", "openai", "google", "nvidia", "free")
@@ -49,7 +49,7 @@ class DkAiModelsTest {
         assertEquals(powers.sortedDescending(), powers)
         assertEquals("सबसे ताकतवर", rows.first().tier)
         assertTrue(rows.indexOfFirst { it.provider == "gemini" } < rows.indexOfFirst { it.provider == "gemini-lite" })
-        assertTrue(DkAiNames.power("oneai", "nvidia-nemotron-3-ultra-550b-a55b:free") > DkAiNames.power("oneai", "grok-4.7-fast:free"))
+        assertTrue(DkAiNames.power("openrouter", "nvidia-nemotron-3-ultra-550b-a55b:free") > DkAiNames.power("openrouter", "grok-4.7-fast:free"))
         // "gemini" के अंदर "mini" = छोटा मॉडल नहीं माना जाता
         assertTrue(DkAiNames.power("gemini", "gemini-3.8-flash") > DkAiNames.power("gemini-lite", "gemini-3.5-flash-lite"))
         // एक जैसा मॉडल दो कड़ियों पर = दूसरे के आगे छोटा टैग
@@ -62,15 +62,15 @@ class DkAiModelsTest {
         assertTrue(g.entries.all { it.provider == DkAiModels.ID && !it.paid && !it.supportsVoice })
         val e = g.entries.first { it.title == "DK AI 3.8 Flash" }
         assertEquals("gemini" to "gemini-3.8-flash", DkAiNames.decode(e.model))
-        assertEquals("oneai" to "z-ai-glm-5.3:free", DkAiNames.decode(DkAiNames.encode("oneai", "z-ai-glm-5.3:free")))
+        assertEquals("openrouter" to "z-ai-glm-5.3:free", DkAiNames.decode(DkAiNames.encode("openrouter", "z-ai-glm-5.3:free")))
         assertNull(DkAiNames.decode("bina-kadi"))
         assertNull(DkAiModels.groupOf(emptyList()))
     }
 
     @Test fun serverListParsing() {
         val ok = BackendWire.serverModels("""{"ok":true,"server_ai":true,"models":[{"provider":"gemini","model":"gemini-3.8-flash"},
-            {"provider":"oneai","model":"z-ai-glm-5.3:free"},{"provider":"","model":"x"},{"provider":"gemini","model":"gemini-3.8-flash"}]}""")
-        assertEquals(listOf("gemini" to "gemini-3.8-flash", "oneai" to "z-ai-glm-5.3:free"), ok)
+            {"provider":"openrouter","model":"z-ai-glm-5.3:free"},{"provider":"","model":"x"},{"provider":"gemini","model":"gemini-3.8-flash"}]}""")
+        assertEquals(listOf("gemini" to "gemini-3.8-flash", "openrouter" to "z-ai-glm-5.3:free"), ok)
         assertTrue(BackendWire.serverModels("""{"ok":true,"server_ai":false,"models":[{"provider":"gemini","model":"m"}]}""").isEmpty())
         assertTrue(BackendWire.serverModels("गड़बड़").isEmpty())
     }
@@ -78,8 +78,9 @@ class DkAiModelsTest {
     @Test fun wiring() {
         val sheet = src("dkai/DkaiSheets.kt")
         assertTrue(sheet.contains("listOfNotNull(DkAiModels.group(c)) + DkaiModelList.groups(c)"))
-        assertTrue(sheet.contains("listOfNotNull(com.dk.assistant.OneAi.group(c))"))
-        assertTrue(sheet.contains("if (com.dk.assistant.OneAi.hasKey(c) &&"))
+        // 8 दिसंबर 2026: हटाई कंपनी का कोई हिस्सा नहीं, कस्टम API सबसे ऊपर
+        assertFalse(sheet.contains("OneAi"))
+        assertTrue(sheet.contains("val groups = custom + listOfNotNull(DkAiModels.group(c)) + DkaiModelList.groups(c)"))
         assertTrue(sheet.contains("DkAiModels.refresh(c)"))
         // 29 नवंबर 2026 (मालिक): हर प्लान में (बिना लाइसेंस की भी) - बस DK सर्वर चालू हो
         assertTrue(src("dkai/DkAiModels.kt").contains("fun show(c: Context): Boolean = AiRouter.backendReady()"))

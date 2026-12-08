@@ -49,7 +49,7 @@ object AiRouter {
      * अपनी keys से नहीं हुआ (गलती [e], या key ही नहीं = null) - अब backend आज़माएँ?
      * रुकावट (cancel) / backend की अपनी गलती / race हारना = नहीं.
      */
-    fun fallback(e: Throwable?): Boolean = (backendReady() && serverAiOk() || oneAiReady() || customReady()) && when (e) {
+    fun fallback(e: Throwable?): Boolean = (backendReady() && serverAiOk() || customReady()) && when (e) {
         is kotlinx.coroutines.CancellationException, is LoserException, is BackendException -> false
         else -> true
     }
@@ -77,7 +77,7 @@ object AiRouter {
     @Volatile var chatUnlimitedOverride: Boolean? = null
 
     /** लिखी चैट के लिए [fallback]: अपनी keys नहीं/फ़ेल = DK सर्वर (हर प्लान में) */
-    fun chatFallback(e: Throwable?): Boolean = (backendReady() && serverChatOk() || oneAiReady() || customReady()) && when (e) {
+    fun chatFallback(e: Throwable?): Boolean = (backendReady() && serverChatOk() || customReady()) && when (e) {
         is kotlinx.coroutines.CancellationException, is LoserException, is BackendException -> false
         else -> true
     }
@@ -110,41 +110,17 @@ object AiRouter {
         return client(c, task).complete(system, hist, last, null).ifBlank { throw AiException(0, "khali jawab") }
     }
 
-    /** 28 नवंबर 2026: चिप में चुना One AI मॉडल (कोडिंग / कंप्यूटर) - फ़ेल = चुपचाप ऐप की बाकी One AI, फिर DK सर्वर */
-    fun oneAiChat(task: String, model: String, system: String, msgs: List<Pair<String, String>>): String {
-        val c = app ?: throw AiException(-1, "NO_KEY")
-        return try { OneAi.coderChat(c, task, model, system, msgs) } catch (e: Exception) {
-            if (!OneAi.next(e) || !(backendReady() && serverAiOk())) throw e
-            val idx = msgs.indexOfLast { it.first == "user" }
-            val hist = msgs.filterIndexed { i, _ -> i != idx }.map { (r, t) -> Turn(if (r == "user") "user" else "model", t) }
-            BackendAiClient(c.applicationContext, task).complete(system, hist, msgs.getOrNull(idx)?.second.orEmpty(), null)
-        }
-    }
-
     /**
      * backend वाला AI ([AiClient]) - task के हिसाब से स्तर backend जाँचता है.
-     * 28 नवंबर 2026 (मालिक): ऐप में One AI key डली = पहले वह ([OneAi]), फिर चुपचाप DK सर्वर (जिसकी अपनी श्रृंखला में भी One AI)
+     * 8 दिसंबर 2026 (मालिक): सेव की हुई कस्टम API ([CustomApi], अपने क्रम में, एक फेल = अगली) सबसे पहले, सब न चलें = DK सर्वर.
      */
     fun client(c: Context, task: String): AiClient {
-        // 7 दिसंबर 2026 (मालिक): AI दिमाग में भरी कस्टम API (कोई भी कंपनी) सबसे पहले, न चले = चुपचाप One AI / DK सर्वर
-        val next = oneThenServer(c, task)
-        val mine = CustomApi.client(c, task) ?: return next
-        return CustomThenNext(mine) { next.takeIf { backendReady() || oneAiReady() } }
-    }
-
-    private fun oneThenServer(c: Context, task: String): AiClient {
         val server = BackendAiClient(c.applicationContext, task)
-        val one = OneAi.client(c, task) ?: return server
+        val mine = CustomApi.client(c, task) ?: return server
         // 29 नवंबर 2026: लिखी चैट हर प्लान में सर्वर तक ([serverChatOk])
-        if (task == Task.CHAT) return OneAiThenServer(one) { server.takeIf { backendReady() && serverChatOk() } }
-        return OneAiThenServer(one) { server.takeIf { backendReady() && serverAiOk() } }
+        val ok = if (task == Task.CHAT) serverChatOk() else serverAiOk()
+        return CustomThenNext(mine) { server.takeIf { backendReady() && ok } }
     }
-
-    /** 28 नवंबर 2026: ऐप में कोई One AI key डली है? (test में Context नहीं = नहीं) */
-    fun oneAiReady(): Boolean = oneAiOverride ?: app?.let { OneAi.hasKey(it) } ?: false
-
-    /** test बदल सके */
-    @Volatile var oneAiOverride: Boolean? = null
 
     /** 7 दिसंबर 2026: AI दिमाग में कहीं कस्टम API भरी है? ([CustomApi]; test में Context नहीं = नहीं) */
     fun customReady(): Boolean = customOverride ?: app?.let { CustomApi.ready(it) } ?: false

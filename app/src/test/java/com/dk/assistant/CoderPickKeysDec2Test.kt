@@ -38,7 +38,7 @@ class CoderPickKeysDec2Test {
 
     @Test fun wiredIntoChainAndScreen() {
         val pick = src("CoderPick.kt")
-        assertTrue(pick.contains("CoderAi.onUse = { k, m -> used(c.applicationContext, id, k, m) }"))
+        assertTrue(pick.contains("CoderAi.onUse = { k, m -> used(app, company(app), k, m) }"))
         assertTrue(pick.contains(".pinCompany(pl.models).keyFirst()"))
         assertTrue(pick.contains("CoderAi.onSwitch = null; CoderAi.onUse = null"))
         val ai = src("CoderAi.kt")
