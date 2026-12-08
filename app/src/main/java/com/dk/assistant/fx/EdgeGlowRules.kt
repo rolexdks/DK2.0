@@ -213,7 +213,7 @@ object EdgeGlowRules {
                 maxOf(a, b)
             }
             // v4.3: दिल की धड़कन जैसी - लगातार धक-धक (looping)
-            Pulse.CALL -> {
+            Pulse.CALL, Pulse.CALL_LEGACY -> {
                 val loopMs = 3600f
                 val loopF = (ms % loopMs.toLong()) / loopMs
                 val strong = bump(loopF, 0f, 0.32f)
