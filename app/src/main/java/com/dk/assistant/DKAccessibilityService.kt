@@ -1411,8 +1411,6 @@ class DKAccessibilityService : AccessibilityService() {
                 // 8 दिसंबर 2026: बोलकर / AI से "कॉल काटो" जब घंटी बज रही = घंटी चुप (कॉल न कटे). चलती बात = पहले जैसा ख़त्म
                 "end_call" -> if (ringingOnly() && !a.optBoolean(BY_HAND)) silenceByVoice("कमांड") else endCall()
                 "speaker" -> setSpeaker(a.optBoolean("on", true))
-                // 8 दिसंबर 2026: DK फ़ोन की कॉल रिकॉर्डिंग - सीधे DkPhoneApi (यहाँ से आया आदेश भी उसी API पर)
-                "record_call" -> if (com.dk.assistant.dkphone.DkPhoneApi.record(this, a.optBoolean("on", true))) "ok" else "ERROR: DK फ़ोन पर कोई कॉल नहीं (DK डिफ़ॉल्ट फ़ोन ऐप हो तभी रिकॉर्डिंग)"
                 "who_calls" -> whoCalls()
                 "close_app" -> closeApp(a.optString("name"))
                 "close_all_apps" -> closeAllApps()

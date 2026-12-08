@@ -122,8 +122,6 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
 
     @SuppressLint("MissingPermission")
     fun answer(): Boolean {
-        // 8 दिसंबर 2026: DK फ़ोन डिफ़ॉल्ट हो तो सीधे Call.answer() (आधिकारिक Telecom API)
-        if (com.dk.assistant.dkphone.DkPhoneApi.hasRinging() && com.dk.assistant.dkphone.DkPhoneApi.answer()) return true
         // v4: ऐप (WhatsApp…) की कॉल - उसी notification का Answer बटन (SIM कॉल न बज रही हो तो)
         if (!simRinging && AppCall.ringing()) return AppCall.answer(ctx)
         if (Build.VERSION.SDK_INT >= 26 && granted(Manifest.permission.ANSWER_PHONE_CALLS)) {
@@ -136,7 +134,6 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
 
     @SuppressLint("MissingPermission")
     fun end(): Boolean {
-        if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.DkPhoneApi.end()) return true
         // v4: ऐप की कॉल - बजती = Decline, चल रही = Hang up (SIM कॉल न हो तो)
         if (!simRinging && state == TelephonyManager.CALL_STATE_IDLE && AppCall.active()) return AppCall.end(ctx)
         if (Build.VERSION.SDK_INT >= 28 && granted(Manifest.permission.ANSWER_PHONE_CALLS)) {
@@ -150,14 +147,12 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
 
     /** v4.1: कॉल में अपना माइक बंद/चालू (SIM कॉल). false = फ़ोन ने नहीं माना */
     fun muteApi(on: Boolean): Boolean {
-        if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.DkPhoneApi.mute(on)) return true
         val am = ctx.getSystemService(AudioManager::class.java) ?: return false
         return try { am.isMicrophoneMute = on; am.isMicrophoneMute == on } catch (e: Exception) { DKLog.d("mute: ${e.message}"); DKBug.report("call", e, "माइक mute"); false }
     }
 
     @Suppress("DEPRECATION")
     fun speakerApi(on: Boolean) {
-        if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.DkPhoneApi.speaker(on)) return
         val am = ctx.getSystemService(AudioManager::class.java) ?: return
         try {
             if (Build.VERSION.SDK_INT >= 31) {
@@ -172,7 +167,6 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
     /** Speaker abhi chalu hai? (pata na chale to null) */
     @Suppress("DEPRECATION")
     fun speakerIsOn(): Boolean? {
-        if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.CallHub.audio != null) return com.dk.assistant.dkphone.DkPhoneApi.speakerIsOn()
         val am = ctx.getSystemService(AudioManager::class.java) ?: return null
         return try {
             if (Build.VERSION.SDK_INT >= 31) am.communicationDevice?.let { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }

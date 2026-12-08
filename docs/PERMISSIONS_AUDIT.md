@@ -78,8 +78,6 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | P6 | `MANAGE_EXTERNAL_STORAGE` ("सारी फ़ाइलें") | `agent/android/FileFinder.kt`, `dkai/DkaiWorkspace.kt`, `MediaDelete.allFiles` | Download / Documents की कोई भी फ़ाइल (PDF, आधार की फ़ोटो) ढूँढकर WhatsApp पर भेजना | `FileFinder` सिर्फ़ पढ़ता है; भेजना `LiveWaGate` से | फ़ाइल भेजते समय सवाल में **फ़ाइल का नाम** दिखे तो बेहतर (**G6**) |
 | P7 | `WRITE_SECURE_SETTINGS` (adb / Shizuku से) | `A11yWatch`, `A11yNoPc`, `PayGuard`, `Guard`, `Setup`, `SettingsSystem` | Accessibility सेवा खुद चालू/बंद, सुरक्षित सेटिंग बदलना | सिर्फ़ ऐप के अपने तय काम; AI के किसी tool से सीधे नहीं जुड़ा | ठीक है — इसे AI tool से कभी न जोड़ें |
 | P8 | `com.termux.permission.RUN_COMMAND` | `plus/Termux.kt`, `termux_run` (Plus tool) | फ़ोन पर shell कमांड — डेटा मिटाना / बाहर भेजना | Default बंद (`FeatureFlags.TERMUX`); `dangerous()` blocklist; `safe()` के अलावा हर कमांड पर आवाज़ वाली हाँ | `cat` बिना पूछे चलता है — `cat ~/.ssh/id_rsa` जैसी फ़ाइल पढ़ी जा सकती है (नतीजा AI तक नहीं जाता, "SENT" लौटता है — इसलिए अभी 🟡) |
-| P28 | `READ_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`, `RECEIVE_WAP_PUSH` | `dkphone/SmsRepo`, `DkSmsReceiver`, `DkMmsReceiver` (8 दिसंबर 2026: DK फ़ोन = डिफ़ॉल्ट SMS ऐप) | OTP / बैंक मैसेज पढ़कर किसी को भेजना | SMS का डेटा सिर्फ़ DK फ़ोन की स्क्रीन में; किसी AI tool / Live / brain से नहीं जुड़ा (`SmsRepo` dkphone के बाहर कहीं इस्तेमाल नहीं); OTP / बैंक कभी अपने-आप ब्लॉक नहीं | इसे कभी AI tool से न जोड़ें; जोड़ना हो तो `Sensitive.isSensitive` + हर बार पूछना |
-| P29 | `WRITE_CALL_LOG` | `dkphone/CallLogRepo` (रीसेंट्स से एक कॉल / नंबर का इतिहास मिटाना) | कॉल-इतिहास मिटाना | सिर्फ़ मालिक के long-press मेन्यू से; AI tool से नहीं जुड़ा | — |
 
 ## 5. 🟠 ऊँचा
 
@@ -109,7 +107,6 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | P25 | `TURN_SCREEN_ON`, `WAKE_LOCK` | `LockedWork`, `WakeForWork`, `ScreenAwake` | लॉक फ़ोन पर स्क्रीन जगाकर काम | `PhoneUnlocker`: सिर्फ़ मालिक का सेव किया PIN, `MAX_FAILS` के बाद रुकना, PIN AI/log में नहीं |
 | P27 | `SCHEDULE_EXACT_ALARM` | `Reminders` (7 दिसंबर 2026) | मालिक के रिमाइंडर / जन्मदिन की बधाई ठीक समय पर | सिर्फ़ मालिक के अपने बोले रिमाइंडर; न मिले तो थोड़ा आगे-पीछे वाला alarm; AI से जुड़ा नहीं |
 | P26 | `BLUETOOTH` (≤ Android 11) | `bluetooth` tool | ब्लूटूथ चालू/बंद | Settings का पैनल खुलता है |
-| P30 | `USE_FULL_SCREEN_INTENT` | `dkphone/DkInCallService` (लॉक स्क्रीन पर आती कॉल की पूरी स्क्रीन) | — (सिर्फ़ आती कॉल दिखाना) | Android 14 पर मालिक की अलग इजाज़त | AI से जुड़ा नहीं |
 
 ## 7. 🟢 कम
 
@@ -189,12 +186,6 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | `android.permission.PACKAGE_USAGE_STATS` | 🟠 | P15 |
 | `android.permission.USE_BIOMETRIC` | 🟢 | P17 |
 | `android.permission.SET_WALLPAPER` | 🟡 | P22 |
-| `android.permission.WRITE_CALL_LOG` | 🔴 | P29 |
-| `android.permission.READ_SMS` | 🔴 | P28 |
-| `android.permission.RECEIVE_SMS` | 🔴 | P28 |
-| `android.permission.RECEIVE_MMS` | 🟠 | P28 |
-| `android.permission.RECEIVE_WAP_PUSH` | 🟠 | P28 |
-| `android.permission.USE_FULL_SCREEN_INTENT` | 🟡 | P30 |
 | `BIND_ACCESSIBILITY_SERVICE` (Accessibility) | 🔴 | A1 |
 | `BIND_NOTIFICATION_LISTENER_SERVICE` (Notification access) | 🔴 | A2 |
 | `BIND_VOICE_INTERACTION` (डिफ़ॉल्ट असिस्टेंट) | 🔴 | A4 |
