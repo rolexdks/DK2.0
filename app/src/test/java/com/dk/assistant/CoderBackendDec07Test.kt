@@ -19,10 +19,10 @@ class CoderBackendDec07Test {
         "gemini" to "gemini-3.8-flash",
         "coarena" to "gpt-6-luna", "coarena" to "gemini-3-8-flash", "coarena" to "deepseek-v4-1-flash-1017",
         "groq-llama-8b" to "llama-3.1-8b-instant",
-        "oneai" to "claude-opus-5-5",
+        "anthropic" to "claude-opus-5-5",
         "openai" to "gpt-6-astra",
     )
-    private val paid = setOf("oneai" to "claude-opus-5-5", "openai" to "gpt-6-astra")
+    private val paid = setOf("anthropic" to "claude-opus-5-5", "openai" to "gpt-6-astra")
 
     @Test fun label_and_id() {
         val id = CoderBackend.idOf("coarena")
@@ -34,16 +34,16 @@ class CoderBackendDec07Test {
         assertEquals("Coarena · DK Backend", CoderPick.label(id))
         assertEquals("Google Gemini · DK Backend", CoderPick.label("dkb:gemini"))
         assertEquals("Coarena·DK", CoderPick.short(id))
-        // पुरानी सूची जैसी की तैसी
-        assertEquals(listOf(CoderPick.ONE, "gemini", "groq", "openrouter", "zai", "nvidia"), CoderPick.COMPANIES)
+        // पुरानी सूची (8 दिसंबर 2026: हटाई कंपनी के बिना)
+        assertEquals(listOf("gemini", "groq", "openrouter", "zai", "nvidia"), CoderPick.COMPANIES)
         assertFalse(CoderPick.ALL_COMPANIES.any { CoderBackend.isId(it) })
     }
 
     @Test fun onlyChainCompanies_onlyFreeModels() {
-        val chain = listOf("gemini", "coarena", "oneai", "openai")
+        val chain = listOf("gemini", "coarena", "anthropic", "openai")
         assertEquals(listOf("dkb:gemini", "dkb:coarena"), CoderBackend.companiesOf(list, paid, chain))
         assertEquals(listOf("gpt-6-luna", "gemini-3-8-flash", "deepseek-v4-1-flash-1017"), CoderBackend.modelsOf("dkb:coarena", list, paid))
-        assertTrue(CoderBackend.modelsOf("dkb:oneai", list, paid).isEmpty())
+        assertTrue(CoderBackend.modelsOf("dkb:anthropic", list, paid).isEmpty())
         // पुराना सर्वर (chain_ids नहीं) = जानी-पहचानी कड़ियाँ; DK LLM / चैट वाले चरण नहीं
         val old = CoderBackend.companiesOf(list, paid, emptyList())
         assertTrue("dkb:coarena" in old && "dkb:gemini" in old)

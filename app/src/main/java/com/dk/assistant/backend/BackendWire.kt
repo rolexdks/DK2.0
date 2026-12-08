@@ -83,7 +83,7 @@ object BackendWire {
 
     /** GET /ai/models -> (कड़ी की id, मॉडल). server_ai false / गड़बड़ = खाली */
     /**
-     * 29 नवंबर 2026 (मालिक): सर्वर का एक मॉडल - [paid] = One AI का paid / paid key वाली कंपनी (सिर्फ़ Premium / Boss को आता है),
+     * 29 नवंबर 2026 (मालिक): सर्वर का एक मॉडल - [paid] = paid key वाली कंपनी (सिर्फ़ Premium / Boss को आता है),
      * [ms] = पहला शब्द आने का नापा हुआ औसत समय (पता न हो = null).
      */
     data class ServerModel(val provider: String, val model: String, val paid: Boolean = false, val ms: Int? = null)

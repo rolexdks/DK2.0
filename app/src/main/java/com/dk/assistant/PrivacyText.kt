@@ -44,7 +44,7 @@ object PrivacyText {
             "• कोडिंग एजेंट / DK Computer: आपका काम और code → GitHub (आपका token) + आपकी AI सेवा।",
             "• इमेज बनाना: आपका prompt → चुनी सेवा (Gemini / AI Horde / Hugging Face …)।",
             "• अपनी key के बिना (या key न चले तो) चैट / आवाज़ / खोज: सवाल / आवाज़ उसी पल → DK सर्वर → AI सेवा (सर्वर बातचीत सेव नहीं करता)।",
-            "• DK सर्वर किन AI कंपनियों को सवाल भेज सकता है (जो पहले चले): Gemini, Mistral, Groq, Cohere, OpenRouter, Z.ai, NVIDIA, One AI, DeepSeek, OpenAI, Anthropic। बोलकर लिखना (STT) और सर्वर वाली फ़ोटो: Cloudflare Workers AI।",
+            "• DK सर्वर किन AI कंपनियों को सवाल भेज सकता है (जो पहले चले): Gemini, Mistral, Groq, Cohere, OpenRouter, Z.ai, NVIDIA, Coarena, DeepSeek, OpenAI, Anthropic। बोलकर लिखना (STT) और सर्वर वाली फ़ोटो: Cloudflare Workers AI।",
             "• अपनी डाली key या अपने डाले पते (Base URL) वाली कोई भी AI कंपनी: आपका सवाल सीधे फ़ोन से उसी कंपनी को, उसी के नियमों से।",
             "• लॉगिन / लाइसेंस: ईमेल / पहचान, लाइसेंस, रोज़ की गिनती → Firebase (Google) + DK सर्वर।",
             "• अपडेट चेक / डाउनलोड: कोई निजी डेटा नहीं → GitHub।",

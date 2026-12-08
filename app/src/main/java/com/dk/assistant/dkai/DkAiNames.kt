@@ -23,16 +23,16 @@ object DkAiNames {
     /** एक जैसे नाम आएँ तो दूसरे के आगे यह (कंपनी का नाम नहीं) */
     private val TAG = mapOf(
         "groq" to "Turbo", "cloudflare" to "Edge", "openrouter" to "Nova", "nvidia" to "Prime", "mistral" to "Swift",
-        "cohere" to "Atlas", "zai" to "Zen", "oneai" to "One", "gemini" to "Core", "gemini-lite" to "Lite",
+        "cohere" to "Atlas", "zai" to "Zen", "gemini" to "Core", "gemini-lite" to "Lite",
         "deepseek" to "Deep", "openai" to "Astra", "anthropic" to "Sage",
     )
 
     /** नाम खाली बचे (जैसे openrouter/free) तो यह */
-    private val EMPTY_NAME = mapOf("openrouter" to "Nova", "cloudflare" to "Edge", "oneai" to "One")
+    private val EMPTY_NAME = mapOf("openrouter" to "Nova", "cloudflare" to "Edge")
 
     /** कंपनी की शुरुआती ताकत (मॉडल के शब्द इसमें जुड़ते/घटते हैं) */
     private val BASE = mapOf(
-        "anthropic" to 96.0, "openai" to 95.0, "deepseek" to 92.0, "gemini" to 88.0, "cohere" to 82.0, "oneai" to 80.0,
+        "anthropic" to 96.0, "openai" to 95.0, "deepseek" to 92.0, "gemini" to 88.0, "cohere" to 82.0,
         "groq" to 78.0, "cloudflare" to 77.0, "nvidia" to 74.0, "zai" to 72.0, "mistral" to 70.0, "gemini-lite" to 66.0,
         "openrouter" to 65.0,
     )

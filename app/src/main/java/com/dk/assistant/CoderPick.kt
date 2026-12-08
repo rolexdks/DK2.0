@@ -9,10 +9,11 @@ import java.util.Locale
  * 1 दिसंबर 2026 (मालिक): कोडिंग एजेंट की स्क्रीन पर "कंपनी + मॉडल" चुनने वाले दो छोटे बटन.
  *
  * नियम (मालिक के शब्द):
- *  - बायाँ बटन = कंपनी (One AI / Google Gemini / Groq / OpenRouter / Z.ai / NVIDIA), और "कोई नहीं (पहले जैसा)".
+ *  - बायाँ बटन = कंपनी (Google Gemini / Groq / OpenRouter / Z.ai / NVIDIA / कस्टम API), और "कोई नहीं (पहले जैसा)".
  *  - दायाँ बटन = उसी कंपनी के सिर्फ़ फ्री मॉडल (ऐप की ताज़ा सूची या कंपनी की API से), कंपनी बदलने पर पहला फ्री मॉडल डिफ़ॉल्ट.
  *  - चुने होने पर पूरा काम (मैनेजर, प्लानर, कोडर, टेस्टर, डिबगर - सब) उसी कंपनी के उसी मॉडल से, उसी की सेव key से.
- *  - limit / कोटा / गलती = उसी कंपनी के बाकी फ्री मॉडल (कंपनी कभी नहीं बदलती). सब फेल = रुककर पूछो.
+ *  - limit / कोटा / गलती = पहले उसी कंपनी के बाकी फ्री मॉडल / keys. 8 दिसंबर 2026 (मालिक): वो भी सब फेल = काम रुके नहीं,
+ *    तुरंत अगली कंपनी (जिसकी key भरी है) का पहला फ्री मॉडल ([CoderHop]) - बटन पर भी वही कंपनी/मॉडल दिखता है ([hopped]).
  *  - कुछ न चुना ("कोई नहीं") = बिल्कुल पहले जैसा (पुरानी API और ऑटो-स्विच).
  *  - चुनाव ऐप बंद होकर खुलने पर भी सेव; History में कंपनी/मॉडल और बदलाव दर्ज.
  *
@@ -23,14 +24,11 @@ object CoderPick {
     /** "कोई नहीं (पहले जैसा)" - खाली = चयन बंद */
     const val NONE = ""
 
-    /** One AI की अपनी कड़ी ([Providers.all] में नहीं है, इसलिए अलग id) */
-    const val ONE = OneAi.ID
-
     /** बटन/सूची का क्रम - मालिक का बताया क्रम */
     /** 7 दिसंबर 2026 (मालिक): अपनी कस्टम API ([CustomApi]) - सूची में तभी दिखे जब कहीं भरी हो */
     const val CUSTOM = CustomApi.ID
 
-    val COMPANIES = listOf(ONE, "gemini", "groq", "openrouter", "zai", "nvidia")
+    val COMPANIES = listOf("gemini", "groq", "openrouter", "zai", "nvidia")
 
     /** सूची में सब: ऊपर की कंपनियाँ + अपनी कस्टम API (आख़िर में) */
     val ALL_COMPANIES = COMPANIES + CUSTOM
@@ -56,14 +54,12 @@ object CoderPick {
 
     /** पूरा नाम (सूची में) */
     fun label(id: String): String = when (id) {
-        ONE -> OneAi.NAME
         CUSTOM -> CustomApi.TITLE
         else -> if (CoderBackend.isId(id)) CoderBackend.label(id) else Providers.byId(id)?.name ?: id
     }
 
     /** बटन पर छोटा नाम (जगह कम है, "DK CODING AGENT" कटे नहीं) */
     fun short(id: String): String = when (id) {
-        ONE -> "One AI"
         "gemini" -> "Gemini"
         "groq" -> "Groq"
         "openrouter" -> "OpenRouter"
@@ -114,11 +110,11 @@ object CoderPick {
     /** काम शुरू होने पर एक लाइन: किस कंपनी के किस मॉडल से (History में भी) */
     fun startText(company: String, model: String): String = "🧠 AI: ${label(company)} · ${shortModel(model)}"
 
-    /** सारे मॉडल फेल होने पर साफ़ हिंदी (दूसरी कंपनी पर अपने आप नहीं) */
+    /** एक कंपनी के सारे मॉडल फेल होने पर साफ़ हिंदी (8 दिसंबर 2026: इसके बाद [CoderHop] अगली कंपनी पर अपने-आप) */
     fun allFailedText(companyName: String, tried: List<String>): String =
         "$companyName के सारे फ्री मॉडल नहीं चले (आज़माए: ${tried.joinToString { shortModel(it) }}). " +
-            "दूसरी कंपनी पर अपने आप नहीं जाऊँगा। क्या करना है — दूसरी कंपनी चुनें, उसी कंपनी की दूसरी key डालें, " +
-            "या थोड़ी देर बाद \"वहीं से आगे\" दबाएँ?"
+            "जिन दूसरी कंपनियों की key भरी है, उन पर अपने-आप कोशिश होती है — कोई न चले तो दूसरी key डालें " +
+            "या थोड़ी देर बाद \"वहीं से आगे\" दबाएँ।"
 
     // ------------------------------------------------------------------ keys (2 दिसंबर 2026, pure)
     /** 5 slot की keys (खाली भी) → जिन नंबरों (1-5) पर key डली है; दोहराई key एक ही बार */
@@ -188,7 +184,7 @@ object CoderPick {
 
     /**
      * काम के बीच असल में कौन-सी key / मॉडल चली ([CoderAi.onUse]). अलग हो = सेव + बटन ताज़ा + चैट में खबर.
-     * पहले जैसा नियम: कंपनी कभी नहीं बदलती.
+     * कंपनी बदलना अलग से ([hopped]).
      */
     internal fun used(c: Context, id: String, key: String, model: String) {
         if (company(c) != id) return
@@ -212,13 +208,11 @@ object CoderPick {
      * कभी न मिली हो तो जाने-माने फ्री मॉडल. नई सूची [refresh] से आती है (तब नए फ्री मॉडल अपने-आप दिखते हैं).
      */
     fun models(c: Context, id: String): List<String> = when (id) {
-        ONE -> oneAiFree(OneAi.cached(c))
         CUSTOM -> CustomApi.setups(c, ApiScopes.CODER).map { it.model }
         else -> if (CoderBackend.isId(id)) CoderBackend.models(c, id) else modelsOld(c, id)
     }
 
     private fun modelsOld(c: Context, id: String): List<String> = when (id) {
-        ONE -> oneAiFree(OneAi.cached(c))
         "gemini" -> geminiFree(Prefs.models(c, "gemini"))
         else -> {
             val pool = Prefs.models(c, id).filter { it.isNotBlank() }.ifEmpty { CoderModels.KNOWN[id].orEmpty() }
@@ -241,16 +235,6 @@ object CoderPick {
         if (l.contains("live") || l.contains("audio") || l.contains("tts") || l.contains("image") || l.contains("embed")) return false
         return DkaiKit.isFreeModel("gemini", l) && ApiScopes.chatCapable(l)
     }
-
-    /** One AI के फ्री मॉडल (कोडिंग वाले बड़े पहले) */
-    fun oneAiFree(cached: List<String>): List<String> {
-        val out = java.util.LinkedHashSet<String>()
-        for (m in OneAi.BIG + OneAi.FAST) if (oneAiOk(m)) out.add(m)
-        for (m in cached) if (oneAiOk(m)) out.add(m.trim())
-        return out.take(MAX_MODELS)
-    }
-
-    private fun oneAiOk(m: String) = OneAi.isFree(m) && !OneAi.banned(m)
 
     /**
      * कंपनी से ताज़ा सूची (पीछे से - काम नहीं रुकता). आने पर [done] main thread पर.
@@ -277,11 +261,6 @@ object CoderPick {
 
     private fun fetch(c: Context, id: String) {
         if (android.os.Build.FINGERPRINT == "robolectric") return   // JUnit में नेटवर्क नहीं
-        if (id == ONE) {
-            val k = OneAi.keys(c, AiRouter.Task.CODER).firstOrNull() ?: return
-            OneAi.models(c, k, force = true)
-            return
-        }
         val p = Providers.byId(id) ?: return
         val key = keyFor(c, id)
         if (key.isBlank()) return
@@ -291,11 +270,9 @@ object CoderPick {
     }
 
     /** उस कंपनी की सेव key (कोडिंग एजेंट की अपनी, न हो तो बाकी हिस्सों की - पहले जैसा नियम) */
-    fun keyFor(c: Context, id: String): String =
-        if (id == ONE) OneAi.keys(c, AiRouter.Task.CODER).firstOrNull().orEmpty() else Prefs.scopeKey(c, ApiScopes.CODER, id)
+    fun keyFor(c: Context, id: String): String = Prefs.scopeKey(c, ApiScopes.CODER, id)
 
     private fun baseFor(c: Context, id: String): String {
-        if (id == ONE) return OneAi.BASE          // One AI की अपनी OpenAI-जैसी API
         val p = Providers.byId(id) ?: return ""
         if (p.isGemini) return ""
         return Prefs.scopeBase(c, ApiScopes.CODER, id).ifBlank { p.baseUrl }
@@ -303,33 +280,63 @@ object CoderPick {
 
     // ------------------------------------------------------------------ काम की कड़ी
     /**
-     * इस चयन की AI - सिर्फ़ चुनी कंपनी (उसी की key, उसी के फ्री मॉडल बैकअप), कोई दूसरी कंपनी/सर्वर नहीं.
-     * null = चयन नहीं / उस कंपनी की key नहीं (तब पहले जैसा व्यवहार चलता है).
+     * इस चयन की AI - पहले चुनी कंपनी (उसी की key, उसी के फ्री मॉडल बैकअप). 8 दिसंबर 2026 (मालिक): उसके सब फेल =
+     * अगली कंपनी (जिसकी key भरी है) ([CoderHop]) - काम रुकता नहीं. null = चयन नहीं / उस कंपनी की key नहीं (तब पहले जैसा).
      */
     fun chain(c: Context, sink: (String, String) -> Unit): CoderAi? {
         val id = company(c)
         if (id.isBlank()) return null
-        if (id == CUSTOM) return customChain(c, sink)
         if (CoderBackend.isId(id)) return backendChain(c, id, sink)
+        val trySink: (String, String) -> Unit = { pr, fx -> sink(pr, fx); com.dk.assistant.CoderReport.add(pr, fx) }
+        val root = companyChain(c, id, model(c), trySink, quiet = false) ?: return null
+        val app = c.applicationContext
+        // मॉडल बदलने की खबर चैट में - कंपनी वही जो अभी चल रही है ([hopped] के बाद नई)
+        CoderAi.onSwitch = { from, to, why -> CoderSession.add("s", switchText(company(app), from, to, why)) }
+        CoderSession.add("s", startText(id, root.model))
+        // 2 दिसंबर 2026: असल में चली key/मॉडल = बटन पर वही दिखे
+        CoderAi.onUse = { k, m -> used(app, company(app), k, m) }
+        // 8 दिसंबर 2026 (मालिक): बाकी कंपनियाँ (जिनकी key भरी है) - चुनी के बाद, तय क्रम में
+        val ids = mutableListOf(id); val chains = mutableListOf(root)
+        for (o in CoderHop.order(id, ALL_COMPANIES) { ready(app, it) }.drop(1)) {
+            companyChain(app, o, "", trySink, quiet = true)?.let { ids.add(o); chains.add(it.applyThink(ThinkLevel.get(c, ApiScopes.CODER))) }
+        }
+        if (ids.size > 1) root.hop = CoderHop.Hop(ids, chains) { from, to, m, why -> hopped(app, from, to, m, why) }
+        root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
+        return root
+    }
+
+    /** इस कंपनी की key / कस्टम API भरी है? (दूसरी कंपनी पर जाने के लिए) */
+    fun ready(c: Context, id: String): Boolean = when (id) {
+        CUSTOM -> customReady(c)
+        "gemini" -> keyNumbers(geminiRaw(c)).isNotEmpty()
+        else -> id in COMPANIES && keyFor(c, id).isNotBlank()
+    }
+
+    /**
+     * 8 दिसंबर 2026 (मालिक): काम दूसरी कंपनी पर चला गया = वही चयन सेव (बटन पर नई कंपनी + मॉडल), बटन ताज़ा, चैट/History में खबर.
+     */
+    internal fun hopped(c: Context, from: String, to: String, model: String, why: String) {
+        Prefs.edit(c) { putString(P_COMPANY, to); putString(P_MODEL, model.trim()) }
+        CoderSession.add("s", CoderHop.text(from, to, model, why))
+        DKLog.d("कोडिंग AI: कंपनी $from → $to ($why)")
+        android.os.Handler(android.os.Looper.getMainLooper()).post { changed?.invoke() }
+    }
+
+    /** एक कंपनी की कड़ी (उसी की keys + फ्री मॉडल). [quiet] = चैट में कोई खबर नहीं (दूसरी कंपनियाँ, पहले से तैयार) */
+    private fun companyChain(c: Context, id: String, chosen: String, trySink: (String, String) -> Unit, quiet: Boolean): CoderAi? {
+        if (id == CUSTOM) return customChain(c, chosen, trySink, quiet)
         // 2 दिसंबर 2026 (मालिक): Gemini = चुनी key पहले, उसकी limit पूरी खत्म = उसी कंपनी की अगली key
         val raw = if (id == "gemini") geminiRaw(c) else emptyList()
         val keyNos = if (id == "gemini") keyOrder(keyNo(c), keyNumbers(raw)) else emptyList()
         val key = if (keyNos.isNotEmpty()) keyAt(raw, keyNos.first()) else keyFor(c, id)
         if (key.isBlank()) {
-            CoderSession.add("s", "${label(id)} की key नहीं मिली — Settings → AI दिमाग में डालें (अभी पहले जैसा चलेगा)")
+            if (!quiet) CoderSession.add("s", "${label(id)} की key नहीं मिली — Settings → AI दिमाग में डालें (अभी पहले जैसा चलेगा)")
             return null
         }
-        val p = if (id == ONE) OneAi.provider else Providers.byId(id) ?: return null
+        val p = Providers.byId(id) ?: return null
         val base = baseFor(c, id)
         if (!p.isGemini && base.isBlank()) return null
-        val pl = plan(id, model(c), models(c, id)) ?: return null
-        val trySink: (String, String) -> Unit = { pr, fx ->
-            sink(pr, fx)
-            com.dk.assistant.CoderReport.add(pr, fx)
-        }
-        // मॉडल बदलने की खबर चैट में (कंपनी वही रहती है) - History में भी यही लाइन जाती है
-        CoderAi.onSwitch = { from, to, why -> CoderSession.add("s", switchText(id, from, to, why)) }
-        CoderSession.add("s", startText(id, pl.chosen))
+        val pl = plan(id, chosen, models(c, id)) ?: return null
         // Gemini अपने अंदर ही उसी key के सारे फ्री मॉडल आज़माता है (fbs दोहराव होता)
         val fbs = if (p.isGemini) keyNos.drop(1).map { n ->
             CoderAi(p, keyAt(raw, n), pl.chosen, base, emptyList(), note = ", Gemini Key $n", sink = trySink).pinCompany(pl.models).keyFirst()
@@ -339,11 +346,8 @@ object CoderPick {
         val root = CoderAi(p, key, pl.chosen, base, fbs, note = ", चुनी कंपनी", sink = trySink)
         root.pinCompany(pl.models)
         if (p.isGemini) root.keyFirst()
-        // 2 दिसंबर 2026: असल में चली key/मॉडल = बटन पर वही दिखे
-        CoderAi.onUse = { k, m -> used(c.applicationContext, id, k, m) }
-        // सब फेल = तुरंत रुककर बताओ (12 मिनट इंतज़ार नहीं, दूसरी कंपनी पर अपने आप नहीं)
+        // एक कंपनी के सब फेल = तुरंत अगली कंपनी पर ([CoderHop]), 12 मिनट इंतज़ार नहीं
         root.waitOnLimit = false
-        root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
         return root
     }
 
@@ -381,25 +385,21 @@ object CoderPick {
      * 7 दिसंबर 2026 (मालिक): कोडिंग एजेंट में "कस्टम API" चुनी = चुना मॉडल उसी API के पते + key से; न चले = बाकी भरी
      * कस्टम API (हर एक अपने पते/key से). कोई दूसरी कंपनी/सर्वर नहीं. कोई भरी ही नहीं = null (पहले जैसा) + छोटी खबर.
      */
-    private fun customChain(c: Context, sink: (String, String) -> Unit): CoderAi? {
+    private fun customChain(c: Context, chosen: String, trySink: (String, String) -> Unit, quiet: Boolean): CoderAi? {
         val list = CustomApi.setups(c, ApiScopes.CODER)
         if (list.isEmpty()) {
-            CoderSession.add("s", "कस्टम API नहीं भरी — Settings → AI दिमाग में पता + मॉडल डालें (अभी पहले जैसा चलेगा)")
+            if (!quiet) CoderSession.add("s", "कस्टम API नहीं भरी — Settings → AI दिमाग → कस्टम API में जोड़ें (अभी पहले जैसा चलेगा)")
             return null
         }
-        val pick = customOrder(list, model(c))
-        val trySink: (String, String) -> Unit = { pr, fx -> sink(pr, fx); com.dk.assistant.CoderReport.add(pr, fx) }
+        // सेटिंग का क्रम (ऊपर वाली पहले), लगातार फेल वाली कुछ देर पीछे ([CustomApi.runOrder])
+        val pick = customOrder(CustomApi.runOrder(list, null, CustomApi::cooling), chosen)
         val fbs = pick.drop(1).map { s ->
             CoderAi(CustomApi.provider(s), s.key, s.model, s.base, emptyList(), note = ", दूसरी कस्टम API", sink = trySink).pinCompany(listOf(s.model))
         }
         val first = pick.first()
-        CoderAi.onSwitch = { from, to, why -> CoderSession.add("s", switchText(CUSTOM, from, to, why)) }
-        CoderSession.add("s", startText(CUSTOM, first.model))
         val root = CoderAi(CustomApi.provider(first), first.key, first.model, first.base, fbs, note = ", चुनी कस्टम API", sink = trySink)
         root.pinCompany(listOf(first.model))
-        CoderAi.onUse = { _, m -> used(c.applicationContext, CUSTOM, "", m) }
         root.waitOnLimit = false
-        root.applyThink(ThinkLevel.get(c, ApiScopes.CODER))
         return root
     }
 

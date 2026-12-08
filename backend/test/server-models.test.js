@@ -79,30 +79,26 @@ describe("/ai/chat: चुना सर्वर मॉडल (first)", () => {
 
 // 29 नवंबर 2026 (मालिक): हर प्लान (बिना लाइसेंस की वाला भी) को सर्वर के सारे मुफ़्त मॉडल; Paid सिर्फ़ Premium / Boss को
 describe("/ai/models: सबके लिए + Paid सिर्फ़ Premium / Boss", () => {
-  const ONE = ["z-ai-glm-5.3-flash:free", "claude-opus-5-5", "gpt-6-luna:free", "gpt-6-luna", "roleplay-chat:free"];
-  const oneList = () => Response.json({ object: "list", data: ONE.map((id) => ({ id, object: "model" })) });
-  const full = (extra = {}) => env({ FREE_SERVER_AI: "", GROQ_API_KEY: "q-test", OPENAI_API_KEY: "o-test", ONEAI_API_KEY: "oa-test", ...extra });
+  const full = (extra = {}) => env({ FREE_SERVER_AI: "", GROQ_API_KEY: "q-test", OPENAI_API_KEY: "o-test", ...extra });
 
-  it("बिना लाइसेंस वाला: बड़ी कड़ी + DK चैट-कड़ी के चरण + One AI मुफ़्त; paid कुछ नहीं, keys नहीं", async () => {
-    fx = mockFetch((url) => (url.endsWith("/v1/models") ? oneList() : new Response("{}", { status: 500 })));
+  it("बिना लाइसेंस वाला: बड़ी कड़ी + DK चैट-कड़ी के चरण; paid कुछ नहीं, keys नहीं", async () => {
+    fx = mockFetch(() => new Response("{}", { status: 500 }));
     const r = await (await call(full(), req("/ai/models", { tok: await token({ sub: "u-free-all" }) }))).json();
     assert.equal(r.server_ai, true);
     assert.equal(r.chat, true);
     const ids = r.models.map((m) => m.model);
     for (const m of ["gemini-3.8-flash", "mistral-small-latest", "openai/gpt-oss-120b", "llama-3.1-8b-instant", "openai/gpt-oss-20b", "llama-3.3-70b-versatile"]) assert.ok(ids.includes(m), m);
     assert.ok(!ids.includes("gpt-6-astra"), "paid key वाली कंपनी नहीं");
-    assert.ok(!ids.includes("claude-opus-5-5") && !ids.includes("gpt-6-luna"), "One AI paid नहीं");
     assert.ok(!r.models.some((m) => m.paid));
     assert.equal(new Set(ids).size, ids.length, "एक मॉडल एक बार");
-    assert.ok(!JSON.stringify(r).includes("q-test") && !JSON.stringify(r).includes("oa-test"));
+    assert.ok(!JSON.stringify(r).includes("q-test"));
   });
 
-  it("Boss (owner): One AI के paid मॉडल और paid key वाली कंपनी भी, paid: true के साथ (मना वाले नहीं)", async () => {
-    fx = mockFetch((url) => (url.endsWith("/v1/models") ? oneList() : new Response("{}", { status: 500 })));
+  it("Boss (owner): paid key वाली कंपनी भी, paid: true के साथ", async () => {
+    fx = mockFetch(() => new Response("{}", { status: 500 }));
     const r = await (await call(full(), req("/ai/models", { tok: await token(OWNER) }))).json();
     const paid = r.models.filter((m) => m.paid).map((m) => m.model);
-    assert.ok(paid.includes("claude-opus-5-5") && paid.includes("gpt-6-luna") && paid.includes("gpt-6-astra"), paid.join());
-    assert.ok(!r.models.some((m) => m.model.startsWith("roleplay")));
+    assert.ok(paid.includes("gpt-6-astra"), paid.join());
     assert.ok(!r.models.some((m) => m.paid && m.model.endsWith(":free")));
   });
 
@@ -132,9 +128,7 @@ describe("/ai/models: सबके लिए + Paid सिर्फ़ Premium /
 // 29 नवंबर 2026 (मालिक): "पेड वाला मॉडल सिर्फ़ मैं (Boss के ईमेल से लॉगिन) यूज़ कर सकता हूँ - बाकी किसी में पेड वाला शो नहीं होगा,
 // पर DK को A to Z सब पता हो कि कौन-कौन से Paid हैं"
 describe("Paid सिर्फ़ Boss: Premium को भी नहीं, पर नाम सबको (paid_names)", () => {
-  const ONE = ["z-ai-glm-5.3-flash:free", "claude-opus-5-5", "gpt-6-luna:free", "gpt-6-luna", "roleplay-chat:free"];
-  const oneList = () => Response.json({ object: "list", data: ONE.map((id) => ({ id, object: "model" })) });
-  const full = (extra = {}) => env({ FREE_SERVER_AI: "", GROQ_API_KEY: "q-test", OPENAI_API_KEY: "o-test", ONEAI_API_KEY: "oa-test", ...extra });
+  const full = (extra = {}) => env({ FREE_SERVER_AI: "", GROQ_API_KEY: "q-test", OPENAI_API_KEY: "o-test", ...extra });
   const premium = async (e, sub) => {
     const r = await call(e, req("/admin/licenses", { method: "POST", tok: await token(OWNER), body: { level: "premium", days: 5, max_devices: 2 } }));
     const { license } = await r.json();
@@ -144,35 +138,32 @@ describe("Paid सिर्फ़ Boss: Premium को भी नहीं, प�
   };
 
   it("बिना लाइसेंस वाला: picker (models) में paid नहीं, पर paid_names में सारे paid नाम (keys नहीं)", async () => {
-    fx = mockFetch((url) => (url.endsWith("/v1/models") ? oneList() : new Response("{}", { status: 500 })));
+    fx = mockFetch(() => new Response("{}", { status: 500 }));
     const r = await (await call(full(), req("/ai/models", { tok: await token({ sub: "u-free-names" }) }))).json();
     assert.ok(!r.models.some((m) => m.paid));
     const names = r.paid_names.map((m) => m.model);
-    for (const m of ["claude-opus-5-5", "gpt-6-luna", "gpt-6-astra"]) assert.ok(names.includes(m), m);
+    assert.ok(names.includes("gpt-6-astra"), names.join());
     assert.ok(r.paid_names.every((m) => m.paid === true));
-    assert.ok(!names.some((m) => m.endsWith(":free") || m.startsWith("roleplay")));
-    assert.ok(!JSON.stringify(r).includes("o-test") && !JSON.stringify(r).includes("oa-test"));
+    assert.ok(!JSON.stringify(r).includes("o-test"));
   });
 
   it("Premium: picker में paid नहीं (सिर्फ़ नाम), चुने = 403", async () => {
-    fx = mockFetch((url) => (url.endsWith("/v1/models") ? oneList() : new Response("{}", { status: 500 })));
+    fx = mockFetch(() => new Response("{}", { status: 500 }));
     const e = full();
     const tok = await premium(e, "u-prem-paid");
     const r = await (await call(e, req("/ai/models", { tok }))).json();
     assert.equal(r.level, "premium");
     assert.ok(!r.models.some((m) => m.paid), "Premium के picker में paid नहीं");
-    assert.ok(r.paid_names.some((m) => m.model === "claude-opus-5-5"));
-    const one = await call(e, req("/ai/chat", { method: "POST", tok, body: { ...hi, first: "oneai", model: "claude-opus-5-5" } }));
-    assert.equal(one.status, 403);
-    const b = await one.json();
-    assert.equal(b.code, "NEED_PREMIUM");
-    assert.equal(b.need, "owner");
+    assert.ok(r.paid_names.some((m) => m.model === "gpt-6-astra"));
     const key = await call(e, req("/ai/chat", { method: "POST", tok, body: { ...hi, first: "openai" } }));
     assert.equal(key.status, 403);
+    const b = await key.json();
+    assert.equal(b.code, "NEED_PREMIUM");
+    assert.equal(b.need, "owner");
   });
 
   it("Boss: सब paid picker में, paid_names नहीं (दोहराव नहीं)", async () => {
-    fx = mockFetch((url) => (url.endsWith("/v1/models") ? oneList() : new Response("{}", { status: 500 })));
+    fx = mockFetch(() => new Response("{}", { status: 500 }));
     const r = await (await call(full(), req("/ai/models", { tok: await token(OWNER) }))).json();
     assert.ok(r.models.some((m) => m.paid && m.model === "gpt-6-astra"));
     assert.equal(r.paid_names, undefined);

@@ -15,7 +15,6 @@ import { onAgentSearch } from "./agentsearch.js";
 import { onVoiceGrant } from "./voice.js";
 import { onGuideVoice } from "./guide.js";
 import { coarenaFree } from "./coarena.js";
-import { autoOk, bench as oneaiBench, isBanned, isFree, listModels, oneaiKeys, rankTable, rankedModels } from "./oneai.js";
 import { PROVIDERS as SEARCH_PROVIDERS, read, search } from "./search.js";
 import { readAudio, transcribe } from "./stt.js";
 import { CODES, HttpError, errorResponse, istDay, json, readJson, safeEqual } from "./util.js";
@@ -77,7 +76,7 @@ function paidOnly(level) {
   return new HttpError(403, CODES.NEED_PREMIUM, "Paid मॉडल सिर्फ़ DK के मालिक (Boss) के लिए हैं - Auto (DKAI Ultra) या कोई मुफ़्त DK AI मॉडल चुनें।", { need: "owner", level });
 }
 
-async function onChat(req, env, ctx, ident, opts, via = null) {
+async function onChat(req, env, ctx, ident, opts) {
   const body = await readJson(req);
   const { system, messages } = cleanMessages(body.messages, body.system);
   const task = typeof body.task === "string" ? body.task : "chat";
@@ -106,39 +105,26 @@ async function onChat(req, env, ctx, ident, opts, via = null) {
       add.chat = 1;
     }
   }
-  // Paid मॉडल (One AI का बिना :free वाला / paid key वाली कंपनी) सिर्फ़ Boss (owner) के लिए - 29 नवंबर 2026 (मालिक), Premium भी नहीं
+  // Paid मॉडल (paid key वाली कंपनी) सिर्फ़ Boss (owner) के लिए - 29 नवंबर 2026 (मालिक), Premium भी नहीं
   const boss = lv.level === "owner";
 
-  // /oneai/chat: One AI पहले (DK LLM नहीं), ऐप का चुना :free मॉडल (मना वाले / पैसे वाले नहीं)
   // 28 नवंबर 2026 (मालिक): चिप में चुना "DK AI ..." मॉडल = body.first (कड़ी की id) सबसे पहले, न चले = चुपचाप बाकी कड़ी
-  const pickId = via ?? (typeof body.first === "string" && CHAT_CHAIN.some((c) => c.id === body.first) ? body.first : undefined);
+  const pickId = typeof body.first === "string" && CHAT_CHAIN.some((c) => c.id === body.first) ? body.first : undefined;
   // 28 नवंबर 2026 (मालिक): ऐप की चैट स्क्रीन (chat_chain = true) = सिर्फ़ DK चैट वाली fallback कड़ी (chatfallback.js).
-  // आवाज़ / Live / One AI / चिप का चुना मॉडल / ऐप का अपना क्रम / दूसरे काम (कोडिंग, खोज, डीप रिसर्च) = पुरानी कड़ी जैसी की तैसी
+  // आवाज़ / Live / चिप का चुना मॉडल / ऐप का अपना क्रम / दूसरे काम (कोडिंग, खोज, डीप रिसर्च) = पुरानी कड़ी जैसी की तैसी
   if (pickId && PAID_PROVIDERS.includes(pickId) && !boss) throw paidOnly(lv.level);
   // 29 नवंबर 2026 (मालिक): चिप में DK चैट-कड़ी का कोई चरण ("groq-llama-8b" ...) या DK का अपना मॉडल ("dk") भी चुना जा सकता है
-  const step = !via && !pickId && typeof body.first === "string" && CHAT_FALLBACK.steps.some((c) => c.id === body.first) ? body.first : undefined;
-  const dkPick = !via && !pickId && body.first === DK_LLM.id && dkReady(env);
-  const chatOnly = (body.chat_chain === true || !!step) && task === "chat" && !voice && !via && !pickId && !dkPick && !(Array.isArray(body.chain) && body.chain.length);
+  const step = !pickId && typeof body.first === "string" && CHAT_FALLBACK.steps.some((c) => c.id === body.first) ? body.first : undefined;
+  const dkPick = !pickId && body.first === DK_LLM.id && dkReady(env);
+  const chatOnly = (body.chat_chain === true || !!step) && task === "chat" && !voice && !pickId && !dkPick && !(Array.isArray(body.chain) && body.chain.length);
   const lane = chatOnly ? "chat" : dkPick ? "dk" : pickId ? "big" : pickLane({ task, messages, chain: body.chain, dk: body.dk });
   // 7 दिसंबर 2026: Coarena का चुना मॉडल भी (सिर्फ़ उसकी मुफ़्त सूची वाला चलता है - ai.js जाँचता है, Paid नहीं)
-  const model = (pickId === "oneai" || pickId === "coarena") && typeof body.model === "string" ? body.model : undefined;
-  let paid = pickId === "oneai" && !!model && !isFree(model) && !isBanned(model);
-  if (paid && !boss) throw paidOnly(lv.level);
-  // Paid मॉडल सिर्फ़ तब जब One AI की असली सूची में हो (अनजान नाम = अपने-आप वाला मुफ़्त)
-  if (paid) {
-    let list = [];
-    try {
-      list = (await listModels(env, now)) ?? [];
-    } catch {
-      list = [];
-    }
-    paid = list.includes(model);
-  }
+  const model = pickId === "coarena" && typeof body.model === "string" ? body.model : undefined;
   let open;
   try {
     open = chatOnly
       ? await openChatFallback(env, { system, messages }, { now: opts.now, stepTimeoutMs: opts.chatStepTimeoutMs, log: opts.chatLog, first: step })
-      : await openChain(env, { system, messages, chain: via === "oneai" ? undefined : body.chain, lane, task, first: pickId, model, paid, boss }, opts);
+      : await openChain(env, { system, messages, chain: body.chain, lane, task, first: pickId, model, boss }, opts);
   } catch (e) {
     // सब फेल: रफ़्तार/आराम का हिसाब फिर भी D1 में (ऐप को सिर्फ़ साफ़ हिंदी संदेश)
     for (const m of e?.marks ?? []) later(ctx, () => saveMark(env, m, now));
@@ -167,28 +153,11 @@ async function onChat(req, env, ctx, ident, opts, via = null) {
   return streamResponse(open, headers, (r) => after(r?.text), extra);
 }
 
-/** /oneai/models: असली सूची (10 मिनट याद) + हर मॉडल का "मुफ़्त" (ID के अंत में :free) + काम के हिसाब से क्रम */
-async function onOneaiModels(env, ident, opts) {
-  const now = opts.now?.() ?? Date.now();
-  const lv = ident.owner ? { level: "owner" } : await levelFor(new Db(env.DB), ident, now);
-  if (!oneaiKeys(env).length) return json({ ok: true, level: lv.level, configured: false, models: [], rank: {} });
-  const list = (await listModels(env, now)) ?? [];
-  const ids = new Set(list);
-  const rank = await rankTable(env, now);
-  return json({
-    ok: true,
-    level: lv.level,
-    configured: true,
-    models: list.map((id) => ({ id, free: isFree(id), auto: autoOk(id, ids) })),
-    rank: Object.fromEntries(Object.entries(rank).map(([t, rows]) => [t, rows.filter((r) => autoOk(r.model, list.length ? ids : null)).map((r) => ({ model: r.model, ttft_ms: r.ttft_ms == null ? null : Math.round(r.ttft_ms), ok: r.ok_count ?? 0, fail: r.fail_count ?? 0 }))])),
-  });
-}
-
 /**
  * 28 नवंबर 2026 (मालिक): ऐप के मॉडल-चिप के लिए सर्वर पर चलने लायक सारे मॉडल (keys नहीं, सिर्फ़ कड़ी की id + मॉडल).
  * 29 नवंबर 2026 (मालिक): हर प्लान को (Basic, Premium, Boss, बिना लाइसेंस की वाला भी) - चैट सबके लिए असीमित.
- * क्रम: DK का अपना मॉडल (DK LLM) → बड़ी कड़ी (CHAT_CHAIN) → DK चैट-कड़ी के चरण (CHAT_FALLBACK) → One AI के मुफ़्त.
- * Paid (One AI का बिना :free वाला, paid key वाली कंपनी) = सिर्फ़ Boss को `models` में (`paid: true`); बाकी को सिर्फ़ `paid_names`.
+ * क्रम: DK का अपना मॉडल (DK LLM) → बड़ी कड़ी (CHAT_CHAIN) → DK चैट-कड़ी के चरण (CHAT_FALLBACK).
+ * Paid (paid key वाली कंपनी) = सिर्फ़ Boss को `models` में (`paid: true`); बाकी को सिर्फ़ `paid_names`.
  * `ms` = पहला शब्द आने का नापा हुआ औसत समय (पता हो तभी) - ऐप इसी से "सबसे तेज़" बताता है. एक ही मॉडल दो बार नहीं.
  * बंद कंपनियाँ (AI_OFF) नहीं.
  */
@@ -223,22 +192,12 @@ async function onServerModels(env, ident, opts) {
   }
   for (const c of planChain(env, undefined, "dk")) {
     if (off.has(c.id) || c.kind === "coarena") continue;
-    if (c.kind !== "oneai") {
-      const paid = PAID_PROVIDERS.includes(c.id);
-      if (paid && !boss) {
-        notePaid(c.id, c.model);
-        continue;
-      }
-      add(c.id, c.model, { ...(paid ? { paid: true } : {}), ...ms(speedState(env, c.id).ewma_ms) });
+    const paid = PAID_PROVIDERS.includes(c.id);
+    if (paid && !boss) {
+      notePaid(c.id, c.model);
       continue;
     }
-    let ranked = [];
-    try {
-      ranked = await rankedModels(env, "chat", now);
-    } catch {
-      ranked = [];
-    }
-    for (const m of ranked) add(c.id, m);
+    add(c.id, c.model, { ...(paid ? { paid: true } : {}), ...ms(speedState(env, c.id).ewma_ms) });
   }
   // 7 दिसंबर 2026 (मालिक): Coarena के सिर्फ़ free tier वाले मॉडल - सूची अपने-आप बदलती (coarena.js)
   if (planChain(env, undefined, "big").some((c) => c.kind === "coarena") && !off.has("coarena")) {
@@ -251,23 +210,9 @@ async function onServerModels(env, ident, opts) {
     for (const m of free) add("coarena", m);
   }
   for (const c of orderSteps(env, now)) add(c.id, c.model, ms(chatStepState(env, c.id).ms));
-  if (oneaiKeys(env).length && !off.has("oneai")) {
-    let list = [];
-    try {
-      list = (await listModels(env, now)) ?? [];
-    } catch {
-      list = [];
-    }
-    for (const m of list) if (!isFree(m) && !isBanned(m)) (boss ? add("oneai", m, { paid: true }) : notePaid("oneai", m));
-  }
   // कड़ी वाली कंपनियाँ (body.first में चलने लायक, हर काम में - कोडिंग एजेंट का "... · DK Backend" picker इन्हीं से)
   const chainIds = [...new Set(models.map((m) => m.provider).filter((p) => CHAT_CHAIN.some((c) => c.id === p)))];
   return json({ ok: true, level: lv.level, server_ai: true, chat, models, chain_ids: chainIds, ...(boss ? {} : { paid_names: paidNames.filter((p) => !seen.has(p.model)) }) });
-}
-
-/** One AI के मॉडल परखो (cron रोज़ + मालिक माँगे तब). हर अनुरोध आज की गिनती (100) में */
-async function runBench(env, ctx, now) {
-  return oneaiBench(env, now, { onUse: () => later(ctx, () => countUse(env, "oneai", 40, 8, now)) });
 }
 
 /** एक कोशिश का नतीजा (याद में पहले ही) D1 में */
@@ -394,14 +339,7 @@ export async function handle(req, env, ctx, opts = {}) {
   const ident = await authenticate(req, env, path === "/ai/chat" && M === "POST" ? { ...opts.auth, cache: true } : opts.auth);
 
   if (path === "/ai/chat" && M === "POST") return onChat(req, env, ctx, ident, opts);
-  // 28 नवंबर 2026 (मालिक): One AI - वही लॉगिन + लाइसेंस जाँच (onChat), कुंजी सिर्फ़ Worker secret में
-  if (path === "/oneai/chat" && M === "POST") return onChat(req, env, ctx, ident, opts, "oneai");
-  if (path === "/oneai/models" && M === "GET") return onOneaiModels(env, ident, opts);
   if (path === "/ai/models" && M === "GET") return onServerModels(env, ident, opts);
-  if (path === "/oneai/bench" && M === "POST") {
-    if (!ident.owner) throw new HttpError(403, CODES.FORBIDDEN, "यह सिर्फ़ मालिक के लिए है");
-    return json(await runBench(env, ctx, opts.now?.() ?? Date.now()));
-  }
   if (path === "/stt" && M === "POST") return onStt(req, env, ctx, ident, opts);
   if (path === "/live/token" && M === "POST") {
     // 22 नवंबर 2026: {next: true} = मियाद से पहले अगला टिकट (बिना कटे बदलना) - खाली / गलत body = पहले जैसा
@@ -502,7 +440,5 @@ export default {
   async scheduled(event, env, ctx) {
     const now = event?.scheduledTime ?? Date.now();
     ctx.waitUntil(cleanup(env, now));
-    // रोज़ One AI के मॉडल परखो (00:30 UTC - मुफ़्त सीमा 00:00 UTC पर नई)
-    if (oneaiKeys(env).length) ctx.waitUntil(runBench(env, ctx, now).catch(() => null));
   },
 };

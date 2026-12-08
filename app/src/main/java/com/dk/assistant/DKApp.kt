@@ -62,6 +62,7 @@ class DKApp : Application() {
         UpdateJob.schedule(this)        // v3.6: हर 6 घंटे अपडेट जाँच + नोटिफ़िकेशन (ऐप बंद हो तब भी)
         OfflineQueue.install(this)
         AiRouter.install(this)          // 17 नवंबर 2026: DK सर्वर (keys के बाद) - ऐप का context
+        RemovedProviders.run(this)      // 8 दिसंबर 2026: हटाई कंपनी का पुराना चुनाव / keys - एक बार, दूसरे चालू provider पर
         TaskSync.install(this)          // 17 नवंबर 2026: कोडिंग/कंप्यूटर के काम सर्वर पर (premium/मालिक) - History में, बाद में वहीं से
         CoderTasks.install(this)        // 7 दिसंबर 2026: कोडिंग के कामों का रिकॉर्ड (सिर्फ़ फ़ोन का SQLite) + ऐप खुलते ही सफ़ाई
         Reminders.install(this)         // 7 दिसंबर 2026: फ़ोन के अपने रिमाइंडर / जन्मदिन फिर से लगाओ (ऐप update / नया process)

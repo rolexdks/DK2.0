@@ -78,8 +78,7 @@ class BrainManager(private val ctx: Context) {
         val r = SelectedModel.resolve(ctx) ?: return null
         if (ApiScopes.oneKeySkip(Prefs.oneKeyOn(ctx), r.provider.id) && Providers.byId(r.provider.id) != null) return null
         val think = ThinkLevel.get(ctx, ApiScopes.CHAT)
-        val cl: AiClient = if (r.provider.id == OneAi.ID) OneAiClient(ctx, AiRouter.Task.CHAT, OneAi.keys(ctx, ApiScopes.CHAT), r.model)
-            else if (r.provider.isGemini) GeminiClient(r.key, r.model).apply { only = true; backups = emptyList(); this.think = think }
+        val cl: AiClient = if (r.provider.isGemini) GeminiClient(r.key, r.model).apply { only = true; backups = emptyList(); this.think = think }
             else OpenAiCompatClient(r.provider.name, r.base, r.key, r.model).apply { backups = emptyList(); this.think = think; tokenField = r.provider.tokenField }
         return Chip(r.provider, cl, r.model)
     }
@@ -87,7 +86,7 @@ class BrainManager(private val ctx: Context) {
     /** चुना मॉडल फेल: health में दर्ज + यूज़र को छोटा संदेश (नियम: चुपचाप दूसरा मॉडल नहीं) */
     private fun chipFailed(ch: Chip, e: Exception, next: String?) {
         if (Providers.byId(ch.p.id) != null) ProviderHealth.fail(ch.p.id, e)
-        if (ch.p.id == OneAi.ID || ch.p.id == AiRouter.PROVIDER_ID) return   // 28 नवंबर 2026: One AI / DK सर्वर = चुपचाप अगली कड़ी (कोई संदेश नहीं)
+        if (ch.p.id == AiRouter.PROVIDER_ID) return   // DK सर्वर = चुपचाप अगली कड़ी (कोई संदेश नहीं)
         SelectedModel.failed(ctx, ch.model, e, next)
     }
 
@@ -233,7 +232,7 @@ class BrainManager(private val ctx: Context) {
     }
 
     /**
-     * ऑल-राउंडर चालू वाली चैट: सीधे DK सर्वर की चैट वाली कड़ी (chat_chain). कोई अपनी key / चिप / One AI ऐप key नहीं.
+     * ऑल-राउंडर चालू वाली चैट: सीधे DK सर्वर की चैट वाली कड़ी (chat_chain). कोई अपनी key / चिप नहीं.
      * सब चरण विफल = सर्वर का संदेश ("अभी जवाब नहीं आ पाया, थोड़ी देर बाद कोशिश करें।") [AiRouter.say] से दिखे.
      */
     private suspend fun serverOnlyChat(prompt: String, note: String, onDelta: (String) -> Unit): String = withContext(Dispatchers.IO) {
