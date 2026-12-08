@@ -159,7 +159,7 @@ class EdgeGlowV2Test {
         assertTrue("ख़त्म झलक की जगह नई", EdgeGlowRules.pulseWins(Pulse.CALL, Pulse.CALL.ms, Pulse.NOTIF))
     }
 
-    @Test fun notificationGlowNeedsBothSwitches() {
+    @Test fun notificationGlowIsIndependent() {
         assertTrue(EdgeGlowRules.notifAllowed(true))
         assertFalse(EdgeGlowRules.notifAllowed(false))
     }
