@@ -14,7 +14,72 @@ object CallReply {
     const val SPEAKER_ON = "speaker_on"
     const val SPEAKER_OFF = "speaker_off"
     const val WHO = "who"
-    val ACTIONS = listOf(ANSWER, ANSWER_SPEAKER, REJECT, SPEAKER_ON, SPEAKER_OFF, WHO)
+    /** 8 दिसंबर 2026 (मालिक): "घंटी बस चुप करो, कॉल मत काटो" */
+    const val SILENCE = "silence"
+    val ACTIONS = listOf(ANSWER, ANSWER_SPEAKER, REJECT, SPEAKER_ON, SPEAKER_OFF, WHO, SILENCE)
+    /** घंटी बजते समय आवाज़ से "काट दो" / गलत सुना = कॉल नहीं कटती, सिर्फ़ घंटी चुप - यह नतीजा */
+    const val SILENCED = "SILENCED"
+    /** घंटी चुप करने के बाद यूज़र को (छोटा, एक वाक्य) */
+    const val SILENCED_SAY = "घंटी चुप कर दी, कॉल कटी नहीं। उठाना हो तो बोलिए - उठा लो।"
+
+    // 8 दिसंबर 2026 (मालिक: "मैं 'DK कॉल उठा लो' बोलूँ तो वह नहीं सुनता और कॉल काट देता है. कोई भी भाषा हो - हिंदी, भोजपुरी,
+    // पूर्वी (UP-बिहार) - वह मतलब हिंदी में समझे और फटाक से कॉल उठाए. गलत सुना / 'काट दो' सुना = कॉल न कटे, घंटी चुप").
+    // [hindi] पहले हर भाषा/बोली के "उठाओ / काटो / मत उठाओ" को हिंदी के एक ही शब्द में बदलता है, फिर वही पुराने नियम.
+    /** "मत उठाओ" वाली बातें (सबसे पहले - "उचलू नको" में "उचल" है) */
+    private val NEG_PHRASES = listOf(
+        "उचलू नको", "नको उचलू", "मत उठावऽ", "मत उठाव", "ना उठाव", "न उठाव", "मत उठावा", "ना उठावा",
+        "mat uthao", "mat utha", "mat uthana", "mat uthaiye", "na uthao", "nahi uthana", "nahin uthana", "nako uchlu", "uchlu nako",
+        "ਨਾ ਚੁੱਕ", "ਨਾ ਚੁੱਕੋ", "مت اٹھاؤ", "مت اٹھا", "نہ اٹھاؤ", "don't pick", "dont pick", "do not pick", "don't answer", "dont answer",
+    )
+    /** "उठाओ" - भोजपुरी / अवधी / मराठी / पंजाबी / गुजराती / बंगाली / उर्दू / दक्षिण की भाषाएँ / अंग्रेज़ी (रोमन में भी) */
+    private val PICK_PHRASES = listOf(
+        // भोजपुरी / पूर्वी / अवधी / बोलचाल (फ़ोन की पहचान अक्सर शब्द जोड़कर या मात्रा बदलकर लिखती है)
+        "उठा ल", "उठा लऽ", "उठा लीं", "उठा लिहीं", "उठा लीहीं", "उठाव", "उठावऽ", "उठावा", "उठावल जाव", "उठा लेव", "उठा लेओ", "उठा लेहु", "उठा लेहू",
+        "उठाय लेओ", "उठाय लो", "उठाइ लो", "उठाई लीं", "उठाईं", "उठा लीजिए", "उठा लीजिये", "उठालो", "उठाले", "उठालीजिए", "उठा लेना", "उठा दीं", "उठा द",
+        "फोन उठाव", "फ़ोन उठाव", "बतिया ल", "बतिया लीं", "बात करा द",
+        // मराठी / पंजाबी / गुजराती (देवनागरी में लिखा)
+        "फोन घे", "फ़ोन घे", "कॉल घे", "उचल", "उचला", "उचलून घे", "उचल ना", "चक्क लो", "चक लो", "चुक लो", "चुक्क लो", "उपाडो", "उपाड़ो", "उपाडी लो", "उपाड लो",
+        // रोमन (Hinglish / Bhojpuri / Marathi / Punjabi / Gujarati / Bengali / Tamil / Telugu / English)
+        "utha lo", "uthalo", "utha le", "utha la", "utha li", "uthaa lo", "uthaiye", "uthaye", "uthao", "uthav", "uthawa", "uthai lo", "uthay lo",
+        "utha lijiye", "utha lijiye na", "uchal", "uchla", "phone ghe", "call ghe", "upado", "upadi lo", "upad lo", "chakk lo", "chak lo", "chuk lo",
+        "chukk lo", "dhoro", "phone dhoro", "tolo", "ethu", "ettu", "ethandi", "edu", "edunga", "eduda",
+        "pick up", "pick it", "pick it up", "take the call", "take call", "take it", "receive it", "answer it", "attend it",
+    )
+    /** "काट दो" - बोलियाँ / भाषाएँ (DK यहाँ कॉल नहीं काटता, सिर्फ़ घंटी चुप - [SILENCED]) */
+    private val CUT_PHRASES = listOf(
+        "काट द", "काट दीं", "काट दऽ", "कटवा द", "काट देव", "काट देओ", "फोन ठेव", "फ़ोन ठेव", "ठेव", "कापी नाख", "कापो",
+        "kaat do", "kat do", "kaato", "kato", "cut karo", "cut kar do", "cut it", "hang up", "kete dao", "kete de", "kapi nakh", "kaapi nakh",
+        "phone thev", "thev", "kat de", "katt de", "katt do", "reject karo",
+    )
+    /** दूसरी लिपियों के शब्द-मूल (शब्द इनसे शुरू हो) */
+    private val PICK_STEMS = listOf("उचल", "उपाड", "ਚੁੱਕ", "ઉપાડ", "ধরো", "ধর", "তোল", "তুল", "எடு", "ఎత్తు", "ಎತ್ತು", "اٹھا", "എടുക്ക")
+    private val CUT_STEMS = listOf("কেটে", "কাট", "ਕੱਟ", "કાપ", "کاٹ", "கட்", "కట్", "ಕಟ್", "കട്ട്")
+
+    /**
+     * किसी भी भाषा / बोली की बात -> हिंदी मतलब ("उठाओ" / "काटो" / "मत उठाओ"), बाकी शब्द वैसे ही.
+     * जैसे "डीके फोन उठा लऽ" -> "डीके फोन उठाओ", "phone uchal" -> "phone उठाओ", "ফোন ধরো" -> "ফোন उठाओ".
+     */
+    fun hindi(heard: String): String {
+        var l = " " + heard.lowercase().replace(Regex("[,.!?।]"), " ").replace(Regex("\\s+"), " ").trim() + " "
+        if (l.isBlank()) return ""
+        for (w in NEG_PHRASES) l = l.replace(" $w ", " मत उठाओ ")
+        for (w in CUT_PHRASES) l = l.replace(" $w ", " काटो ")
+        for (w in PICK_PHRASES.sortedByDescending { it.length }) repeat(2) { l = l.replace(" $w ", " उठाओ ") }
+        return l.trim().split(" ").joinToString(" ") { t ->
+            when {
+                t.isEmpty() -> t
+                CUT_STEMS.any { t.startsWith(it) } -> "काटो"
+                PICK_STEMS.any { t.startsWith(it) } -> "उठाओ"
+                else -> t
+            }
+        }.replace(Regex("\\s+"), " ").trim()
+    }
+
+    /** "मत काटो, उठा लो" = उठाओ (काटना मना किया है, उठाना कहा है) */
+    // ("नहीं, काट दो" = काटो - इसलिए अकेला "नहीं काट" यहाँ नहीं, सिर्फ़ "नहीं काटना")
+    private val NO_CUT = listOf("मत काट", "मत कट", "नहीं काटना", "ना काटना", "mat kaat", "mat cut", "काटना मत", "काटो मत", "don't cut", "dont cut")
+    /** पुराना [instant] वाला नियम (कच्ची बात पर, कॉमा समेत): "मत काट" / "नहीं काट" = अभी कुछ नहीं */
+    private val NO_CUT_RAW = listOf("मत काट", "मत कट", "ना काट", "नहीं काट", "mat kaat", "mat cut")
     /** नवंबर 2026: कॉल पर DK लाइव इतनी देर में बोलना शुरू न करे = बैकअप आवाज़ तुरंत */
     const val LIVE_CALL_WAIT_MS = 1_300L
     /** नवंबर 2026 (मालिक: "कॉल पर DK लाइव ही बोले"): 1.3s में Live का जवाब (text/आवाज़) आना शुरू हो गया = उसकी आवाज़ का इतना और इंतज़ार, बैकअप नहीं */
@@ -38,7 +103,9 @@ object CallReply {
      * DK का अपना सवाल ("उठाऊँ या काट दूँ?") गूँज बनकर आए तो कुछ नहीं.
      */
     fun parse(heard: String): String? {
-        val l = " " + heard.lowercase().trim().trim('.', '।', '!', '?', ',') + " "
+        // DK की अपनी आवाज़ की गूँज (हिंदी में बदलने से पहले - "उठाऊँ" वैसा ही रहे)
+        if (askEcho(heard)) return null
+        val l = " " + hindi(heard).trim('.', '।', '!', '?', ',') + " "
         fun has(vararg w: String) = w.any { l.contains(it) }
         if (l.isBlank()) return null
         // DK की अपनी आवाज़ की गूँज
@@ -49,9 +116,14 @@ object CallReply {
         val cut = has("काट", "कट ", "कट", "reject", "decline", "मना", "रख दो", "बाद में", "अभी नहीं", "नहीं उठा", "मत उठा",
             "बिज़ी", "busy", "cut", "kaat") || NO.containsMatchIn(l.trim())
         val who = has("कौन", "किसका", "who")
+        val noCut = has(*NO_CUT.toTypedArray())
+        // "काटना मत उठा लो" में "मत उठा" दिखता है - वह "मत" काटने का है, उठाने का नहीं
+        val rest = NO_CUT.fold(l) { acc, w -> acc.replace(w, " ") }
         return when {
-            has("मत उठा", "नहीं उठा", "ना उठा", "mat utha", "nahi utha") -> REJECT
-            pick && !has("काट", "reject", "cut", "kaat") -> if (speaker) ANSWER_SPEAKER else ANSWER
+            listOf("मत उठा", "नहीं उठा", "ना उठा", "mat utha", "nahi utha").any { rest.contains(it) } -> REJECT
+            // 8 दिसंबर 2026: "मत काटो, उठा लो" = उठाओ (पहले "काट" शब्द देखकर कॉल कट जाती थी)
+            pick && (noCut || !has("काट", "reject", "cut", "kaat")) -> if (speaker) ANSWER_SPEAKER else ANSWER
+            noCut -> null
             cut -> REJECT
             speaker -> if (has("बंद", "ऑफ", " off", "हटा")) SPEAKER_OFF else ANSWER_SPEAKER
             who -> WHO
@@ -100,9 +172,12 @@ object CallReply {
      * dkTalking = DK (Live या बैकअप आवाज़) अभी बोल रहा: तब गूँज से बचने को DK का नाम ज़रूरी ([barge]).
      */
     fun instant(heard: String, final: Boolean, dkTalking: Boolean, names: List<String> = emptyList()): String? {
-        val l = heard.lowercase().trim().trim('.', '।', '!', '?', ',').replace(Regex("\\s+"), " ")
-        if (l.isEmpty() || askEcho(heard)) return null
-        if (listOf("मत काट", "मत कट", "ना काट", "नहीं काट", "mat kaat", "mat cut").any { l.contains(it) }) return null
+        if (askEcho(heard)) return null
+        val l = hindi(heard).trim('.', '।', '!', '?', ',')
+        if (l.isEmpty()) return null
+        // "मत काटो" अकेला = कुछ नहीं; "मत काटो, उठा लो" = उठाओ (नीचे parse)
+        val raw = heard.lowercase()
+        if ((NO_CUT.any { l.contains(it) } || NO_CUT_RAW.any { raw.contains(it) }) && parse(heard).let { it != ANSWER && it != ANSWER_SPEAKER }) return null
         if (!final && !DONE_WORDS.containsMatchIn(l)) return null
         val act = (if (dkTalking) barge(heard, names) else parse(heard)) ?: return null
         // अधूरे text पर काटना नहीं: "काट दो और मैसेज भेजो कि..." अभी पूरा बोला जा रहा हो सकता है (पक्का text आधे सेकंड में आता है)
@@ -116,7 +191,9 @@ object CallReply {
         return "SYSTEM NOTE: An incoming phone call is ringing RIGHT NOW from \"$name\". Stop what you were saying. " +
             "Immediately tell the user in ONE short sentence who is calling and ask whether to answer or reject it " +
             "(e.g. \"$name का कॉल आ रहा है, उठाऊँ या काट दूँ?\"). Then wait for the user. When the user decides, call the " +
-            "phone_call tool: action=answer (pick up), answer_speaker (pick up and put it on loudspeaker), reject (cut/decline). " +
+            "phone_call tool: action=answer (pick up), answer_speaker (pick up and put it on loudspeaker), reject (user says cut/decline - " +
+            "while it rings DK only SILENCES the ringer, the call is NOT cut), silence (just silence the ringer). The user may speak ANY language or " +
+            "dialect (Hindi, Bhojpuri, Awadhi, Marathi, Bengali, Punjabi, English...) - understand the meaning as Hindi; if unsure, use silence, never cut. " +
             "NEVER answer or reject the call on your own without the user's words."
     }
 
@@ -129,7 +206,9 @@ object CallReply {
         return "SYSTEM NOTE: An incoming phone call is ringing RIGHT NOW from \"$name\". Stop what you were saying. " +
             "The phone itself has ALREADY asked the user aloud \"उठाऊँ या काट दूँ?\" - do NOT ask again and stay silent now. " +
             "Just listen. When the user decides, call the phone_call tool: action=answer (pick up), answer_speaker (pick up and put it " +
-            "on loudspeaker), reject (cut/decline), who (who is calling). NEVER answer or reject the call on your own without the user's words."
+            "on loudspeaker), reject (user says cut/decline - while it rings DK only SILENCES the ringer, the call is NOT cut), silence (just " +
+            "silence the ringer), who (who is calling). Understand any language or dialect (Bhojpuri, Awadhi, Marathi, Bengali, English...) as Hindi " +
+            "meaning; if unsure, use silence, never cut. NEVER answer or reject the call on your own without the user's words."
     }
 
     /** tool के नतीजे को Gemini के लिए साफ़ अंग्रेज़ी में */
@@ -140,6 +219,9 @@ object CallReply {
         // 15 नवंबर 2026: फ़ोन ने दोबारा देखा - काम नहीं हुआ (कॉल अब भी है / स्पीकर नहीं बदला)
         TruthCheck.notConfirmed(r) -> "NOT DONE - DK checked twice: ${r.substringAfter(':').trim()} Tell the user honestly in one short line; never say it was done."
         action == ANSWER || action == ANSWER_SPEAKER -> "Done: $r. The call is now connected; the microphone now belongs to the call, so DK Live pauses until the call ends. Say nothing more."
+        // 8 दिसंबर 2026: घंटी के समय "काट दो" = सिर्फ़ घंटी चुप (कॉल चालू)
+        r.startsWith(SILENCED) -> "Done: the ringer is silenced. The call was NOT cut - it keeps ringing silently. Tell the user in one short Hindi " +
+            "line: \"$SILENCED_SAY\" Then keep listening: if he says answer / उठा लो, call phone_call action=answer."
         action == REJECT -> "Done: $r. Tell the user briefly that the call was rejected."
         else -> "Done: $r"
     }

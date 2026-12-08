@@ -7,7 +7,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import com.dk.assistant.stt.SherpaStt
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 /**
  * 24 नवंबर 2026 (मालिक: "कॉल बजते समय 'डीके कॉल उठा लो' बोलूँ तो कभी-कभी नहीं सुनता. घंटी बजे तो पहली प्राथमिकता मेरी आवाज़,
@@ -65,6 +64,7 @@ internal class CallEar(private val svc: DKAccessibilityService) {
             s.close(); running = false; return
         }
         val frame = ShortArray(READ)
+        var quieted = false
         var last = ""
         var act: String? = null
         var said = ""
@@ -80,6 +80,8 @@ internal class CallEar(private val svc: DKAccessibilityService) {
                 if (text.isNotBlank() && (text != last || ep)) {
                     last = text
                     val talking = svc.callAnnouncing || (svc.speaker.busy)
+                    // 8 दिसंबर 2026 (मालिक): आपकी आवाज़ सुनाई दी = उसी पल घंटी चुप (कॉल नहीं कटती) - बाकी बात साफ़ सुनाई दे
+                    if (!talking && !quieted) { quieted = true; svc.calls.quietRinger(force = true) }
                     val names = Prefs.wakeWords(svc)
                     // "काट दो और मैसेज भेजो कि…" = पहले पूरी बात (सिर्फ़ काटना नहीं) - पुराना पूरा जवाब
                     val cmd = CallCmd.parse(text) != null
@@ -99,14 +101,16 @@ internal class CallEar(private val svc: DKAccessibilityService) {
             s.close()
         }
         val a = act; val full = fullText
+        if (full == null) running = false
         if (a != null && svc.callRinging()) svc.scope.launch {
             DKLog.d("कॉल: फ़ोन के कान ने सुना \"${said.take(30)}\" -> $a")
             DKState.user(said)
             when (a) {
                 CallReply.ANSWER, CallReply.ANSWER_SPEAKER -> svc.answerByVoice(a == CallReply.ANSWER_SPEAKER, "फ़ोन का कान")
+                // 8 दिसंबर 2026 (मालिक): "काट दो" सुना = कॉल नहीं काटनी, घंटी चुप; फिर सुनते रहो ("उठा लो" = उठेगी)
                 CallReply.REJECT -> {
-                    svc.hushForCall(); svc.callPending = false
-                    svc.agent.runQuick(QuickCommands.Quick(JSONObject().put("type", "end_call"), "कॉल काट दिया"))
+                    svc.silenceAndSay()
+                    if (svc.callRinging()) start()
                 }
             }
         } else if (full != null && svc.callRinging()) svc.scope.launch {
@@ -116,7 +120,6 @@ internal class CallEar(private val svc: DKAccessibilityService) {
             if (!done && svc.callRinging()) start()
             return@launch
         }
-        if (full == null) running = false
     }
 
     companion object {
