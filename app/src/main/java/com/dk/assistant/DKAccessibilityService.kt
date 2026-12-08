@@ -56,6 +56,8 @@ class DKAccessibilityService : AccessibilityService() {
             private set
         /** v3.156: AI को एक बार में इतनी चीज़ें (पहले 140, और सिर्फ़ शुरू की) */
         const val SCREEN_CAP = 180
+        /** 8 दिसंबर 2026: हाथ से (ORB टैप) काटना = सच में काटो; आवाज़ / AI वाला "काटो" घंटी बजते समय सिर्फ़ घंटी चुप करता है */
+        const val BY_HAND = "by_hand"
     }
 
     data class Element(val id: Int, val node: AccessibilityNodeInfo, val bounds: Rect)
@@ -541,13 +543,15 @@ class DKAccessibilityService : AccessibilityService() {
         val r = when (action) {
             CallReply.ANSWER -> answerCall(false)
             CallReply.ANSWER_SPEAKER -> answerCall(true)
-            CallReply.REJECT -> endCall()
+            // 8 दिसंबर 2026 (मालिक): घंटी बजते समय "काट दो" = कॉल नहीं कटेगी, सिर्फ़ घंटी चुप (कॉल उठी हो तो पहले जैसा ख़त्म)
+            CallReply.REJECT -> if (ringingOnly()) silenceByVoice("Live") else endCall()
+            CallReply.SILENCE -> if (calls.ringing || callPending) silenceByVoice("Live: silence") else "NO_CALL"
             CallReply.SPEAKER_ON -> if (calls.inCall) setSpeaker(true) else answerCall(true)
             CallReply.SPEAKER_OFF -> setSpeaker(false)
             CallReply.WHO -> whoCalls()
             else -> "ERROR: unknown action $action"
         }
-        if (action != CallReply.WHO && !r.startsWith("ERROR")) callPending = false
+        if (action != CallReply.WHO && !r.startsWith("ERROR") && r != CallReply.SILENCED) callPending = false
         DKLog.d("Live: call $action -> $r")
         return r
     }
@@ -1404,7 +1408,8 @@ class DKAccessibilityService : AccessibilityService() {
                 // सिर्फ़ इसी कमांड वाले रास्ते पर: DK पीछे से काम के लिए स्क्रीन जगाए (WakeForWork) तो साउंड नहीं
                 "unlock", "wake" -> unlock().also { LockSound.play(this, LockSound.forUnlock(it)) }
                 "answer_call" -> answerCall(a.optBoolean("speaker", false))
-                "end_call" -> endCall()
+                // 8 दिसंबर 2026: बोलकर / AI से "कॉल काटो" जब घंटी बज रही = घंटी चुप (कॉल न कटे). चलती बात = पहले जैसा ख़त्म
+                "end_call" -> if (ringingOnly() && !a.optBoolean(BY_HAND)) silenceByVoice("कमांड") else endCall()
                 "speaker" -> setSpeaker(a.optBoolean("on", true))
                 "who_calls" -> whoCalls()
                 "close_app" -> closeApp(a.optString("name"))
@@ -1515,6 +1520,7 @@ class DKAccessibilityService : AccessibilityService() {
             CallCmd.CANCEL -> "ठीक है सर, मैसेज नहीं भेजा।"
             CallCmd.END -> {
                 if (!calls.ringing && !calls.inCall && !callPending) return "सर, अभी कोई कॉल नहीं चल रही।"
+                if (ringingOnly()) { silenceByVoice("कॉल कमांड"); return CallReply.SILENCED_SAY }
                 val r = endCall(); callPending = false
                 if (r == "ERROR_CALL_PERM") "सर, कॉल काटने की परमिशन नहीं है। Settings में DK को फ़ोन की परमिशन दीजिए।"
                 else if (r.startsWith("ERROR")) "सर, कॉल नहीं कटी। स्क्रीन पर बटन दबाइए।"
@@ -1545,7 +1551,8 @@ class DKAccessibilityService : AccessibilityService() {
     /** ORB टैप = पहले वाले किनारे के ORB जैसा */
     private fun onOrbTap() {
         // call chal rahi ho to orb tap = call kaato (call ke dauraan Android mic nahi deta)
-        if (calls.inCall || calls.ringing) scope.launch { perform(JSONObject().put("type", "end_call")) }
+        // ORB टैप (हाथ से) = पहले जैसा सच में काटना (आवाज़ वाला "काटो" अब सिर्फ़ घंटी चुप करता है)
+        if (calls.inCall || calls.ringing) scope.launch { perform(JSONObject().put("type", "end_call").put(BY_HAND, true)) }
         else toggleLive()
     }
 

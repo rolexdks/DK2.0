@@ -91,20 +91,8 @@ CREATE TABLE IF NOT EXISTS provider_daily (
   PRIMARY KEY (day, provider)
 );
 
--- 28 नवंबर 2026 (मालिक): One AI के मॉडलों की हर काम (chat, coding, deep_research, phone) की प्राथमिकता.
--- pos छोटा = पहले. ttft_ms = पहला शब्द आने का औसत. fail_streak = लगातार चूक (3+ = सबसे नीचे). रोज़ cron + /oneai/bench से बदलती है.
-CREATE TABLE IF NOT EXISTS oneai_rank (
-  task TEXT NOT NULL,
-  model TEXT NOT NULL,
-  pos INTEGER NOT NULL DEFAULT 0,
-  ttft_ms REAL,
-  ok_count INTEGER NOT NULL DEFAULT 0,
-  fail_count INTEGER NOT NULL DEFAULT 0,
-  fail_streak INTEGER NOT NULL DEFAULT 0,
-  last_error TEXT,
-  updated_at INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (task, model)
-);
+-- 8 दिसंबर 2026 (मालिक): One AI पूरी तरह हटा - उसकी पुरानी रैंकिंग टेबल भी नहीं बचे
+DROP TABLE IF EXISTS oneai_rank;
 
 -- 6 दिसंबर 2026 (मालिक): कोडिंग एजेंट की वेब-खोज (/agent-search, सिर्फ़ मालिक). हर कंपनी (exa/tavily/linkup) की भारत-दिन की गिनती.
 CREATE TABLE IF NOT EXISTS agent_search_daily (

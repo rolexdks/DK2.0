@@ -187,6 +187,7 @@ class AgentRunner(
         val r = NativeActionEngine.exec(svc, q, "बिना Live")
         DKLog.d("TURANT ${q.action} -> $r (${System.currentTimeMillis() - t0}ms)")
         val type = q.action.optString("type")
+        if (type == "end_call" && r == CallReply.SILENCED) { sayQuick(CallReply.SILENCED_SAY); return true }
         if (type == "answer_call" || type == "end_call") {
             if (r == "ERROR_CALL_PERM") { sayQuick("कॉल संभालने की परमिशन नहीं है। सेटिंग्स में \"कॉल/कॉन्टैक्ट परमिशन दें\" दबाइए।"); return true }
             if (r.startsWith("ERROR")) { sayQuick(if (type == "answer_call") "कॉल नहीं उठ पाया, स्क्रीन पर खुद उठा लीजिए।" else "कॉल नहीं कटा।"); return true }

@@ -58,6 +58,9 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
     // नवंबर 2026 (मालिक): घंटी बजते ही "डीके कॉल उठा लो" / "काट दो" = तुरंत - DK (Live / बैकअप) बोल रहा हो, अभी बोलना शुरू
     // भी न किया हो, या बात का पक्का text अभी न आया हो. उठते / कटते ही DK की आवाज़ वहीं बंद (नाम-नंबर दोबारा नहीं).
     // (काटकर मैसेज / म्यूट जैसी कॉल कमांड नीचे वाला पुराना रास्ता ही करे)
+    // 8 दिसंबर 2026 (मालिक: "जैसे ही सुनाई दे, घंटी थोड़ी चुप"): घंटी के समय आपकी असली बात (DK की गूँज / शोर नहीं) = घंटी
+    // थोड़ी धीमी (चुप नहीं, कॉल नहीं कटती). मालिक: "मैं कुछ न बोलूँ तो घंटी बजती रहे"
+    if (svc.callRinging() && !isPlaying() && !svc.callAnnouncing && !micMuted && CallReply.userSpoke(t, Prefs.wakeWords(svc))) svc.calls.quietRinger()
     if (svc.callRinging() && CallCmd.route(t, System.currentTimeMillis()) == null) CallReply.instant(t, final, isPlaying() || svc.callAnnouncing || micMuted, Prefs.wakeWords(svc))?.let { act ->
         svc.hushForCall()
         if (isPlaying()) flushPlayback()
@@ -147,7 +150,7 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
         }
     }
     if (final && svc.callRinging() && System.currentTimeMillis() - playEnd > 600 && !micMuted) {
-        CallReply.parse(t)?.takeIf { it != CallReply.WHO }?.let { act -> svc.scope.launch { callTool(act, "फ़ोन ने सुना (तुरंत): \"${t.take(30)}\"") } }
+        CallReply.ringAct(t)?.takeIf { it != CallReply.WHO }?.let { act -> svc.scope.launch { callTool(act, "फ़ोन ने सुना (तुरंत): \"${t.take(30)}\"") } }
     } else if (final && svc.callRinging() && (micMuted || svc.callAnnouncing)) {
         // v4.6 मालिक: एलान ("...उठाऊँ या काट दूँ?") ख़त्म होने का इंतज़ार नहीं - बीच में "डीके फोन उठा लो" = फटाक से उठाओ.
         // गूँज से बचने को सिर्फ़ DK के नाम वाली बात ([CallReply.barge])

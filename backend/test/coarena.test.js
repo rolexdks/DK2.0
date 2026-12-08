@@ -51,9 +51,9 @@ afterEach(() => {
 });
 
 describe("Coarena: config, secret, deploy", () => {
-  it("कड़ी में One AI के ठीक बाद, paid से पहले; secret का नाम deploy workflow में; कोड में कुंजी नहीं", () => {
+  it("कड़ी में NVIDIA के ठीक बाद, paid से पहले; secret का नाम deploy workflow में; कोड में कुंजी नहीं", () => {
     const ids = CHAT_CHAIN.map((c) => c.id);
-    assert.equal(ids.indexOf("coarena"), ids.indexOf("oneai") + 1);
+    assert.equal(ids.indexOf("coarena"), ids.indexOf("nvidia") + 1);
     assert.ok(ids.indexOf("coarena") < ids.indexOf("deepseek"));
     assert.equal(CHAT_CHAIN.find((c) => c.id === "coarena").secret, "COARENA_API_KEY");
     assert.ok(SECRET_NAMES.includes("COARENA_API_KEY"));

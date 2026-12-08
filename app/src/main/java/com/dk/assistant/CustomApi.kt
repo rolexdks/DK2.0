@@ -1,31 +1,58 @@
 package com.dk.assistant
 
 import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
- * 7 दिसंबर 2026 (मालिक: "हर API वाली जगह एक कस्टम API - किसी भी कंपनी की"): अपनी API (OpenAI जैसा /chat/completions).
- * हर हिस्से (DK लाइव / DK चैट / कोडिंग एजेंट / DK कंप्यूटर) की अपनी + ऑल-राउंडर ("एक key से सब") वाली एक.
- * भरना: पता (Base URL), मॉडल का नाम, API key (और चाहें तो नाम). कोई key code में नहीं - सब फ़ोन की setting में (key ताले में).
+ * 8 दिसंबर 2026 (मालिक): "Custom API" - अपनी मर्ज़ी की OpenAI-compatible API (कोई भी कंपनी, /chat/completions).
  *
- * क्रम ([AiRouter.client]): उस हिस्से की अपनी डली keys → कस्टम API → One AI → DK सर्वर. कस्टम API न चले = चुपचाप अगला.
- * कौन-सी कस्टम API: पहले उसी हिस्से की, फिर ऑल-राउंडर वाली, फिर किसी और हिस्से की (जो भरी हो).
- * Android पर निर्भर हिस्से ([client], [ready]) के अलावा सब pure - unit test.
+ * - Settings → AI दिमाग में एक ही बॉक्स: नाम / कंपनी, base URL, मॉडल का नाम, API key. Test (असली छोटी request) सफल = तभी Save.
+ * - ज़्यादा से ज़्यादा [MAX] सेव. हर सेव API एक कार्ड (नाम, कंपनी, मॉडल) + एक Remove (पूछकर; key पूरी मिटती है).
+ * - सूची का क्रम = fallback का क्रम (ऊपर-नीचे खिसकाकर बदलता है). एक API में 429 / 401 / 403 / 5xx / timeout / नेट की
+ *   गड़बड़ी = अपने-आप अगली ([CustomChain]); कौन चली और क्यों बदली = छोटा संदेश. लगातार [FAIL_LIMIT] बार फेल = [COOL_MS] छोड़ो.
+ * - सुरक्षा: key सिर्फ़ फ़ोन में, "key_" वाले नाम से = [SecretPrefs] का ताला (AES-GCM, AndroidKeyStore). सूची (नाम / पता / मॉडल)
+ *   अलग setting [LIST_PREF] में - उसमें key कभी नहीं. key कभी log में नहीं, DK सर्वर को कभी नहीं जाती.
+ *
+ * 7 दिसंबर वाली "हर हिस्से की अपनी एक कस्टम API" (slot) पहली बार खुलते ही इसी सूची में आ जाती है ([migrate]) - key वहीं रहती है.
+ * Android पर निर्भर हिस्से ([load], [save], [client], [test] ...) के अलावा सब pure - unit test.
  */
 object CustomApi {
     const val ID = "custom_api"
     const val TITLE = "कस्टम API"
-    /** ऑल-राउंडर (एक key से सब) वाली जगह */
-    const val ALL = "one"
-    val SLOTS: List<String> = listOf(ALL) + ApiScopes.ALL
+    /** ज़्यादा से ज़्यादा इतनी सेव */
+    const val MAX = 10
+    /** सूची (बिना key): JSON [{id, name, base, model}] - क्रम = fallback का क्रम */
+    const val LIST_PREF = "custom_api_list_v2"
+    /** लगातार इतनी बार फेल = कुछ देर छोड़ो */
+    const val FAIL_LIMIT = 2
+    const val COOL_MS = 5 * 60_000L
+    const val FULL_TEXT = "10 कस्टम API पूरी हो गईं — नई जोड़ने के लिए पहले कोई एक Remove करें"
 
     /** key का नाम "key_" से शुरू = [SecretPrefs] के ताले में */
-    fun keyPref(slot: String) = "key_${ID}_$slot"
-    fun basePref(slot: String) = "${ID}_${slot}_base"
-    fun modelPref(slot: String) = "${ID}_${slot}_model"
-    fun namePref(slot: String) = "${ID}_${slot}_name"
+    fun keyPref(id: String) = "key_${ID}_$id"
 
-    data class Setup(val slot: String, val name: String, val base: String, val key: String, val model: String)
+    // 7 दिसंबर वाले पुराने slot (सिर्फ़ [migrate] के लिए)
+    private const val OLD_ALL = "one"
+    private val OLD_SLOTS: List<String> = listOf(OLD_ALL) + ApiScopes.ALL
+    private fun oldBase(slot: String) = "${ID}_${slot}_base"
+    private fun oldModel(slot: String) = "${ID}_${slot}_model"
+    private fun oldName(slot: String) = "${ID}_${slot}_name"
 
+    /** सूची की एक API (key नहीं) */
+    data class Meta(val id: String, val name: String, val base: String, val model: String)
+
+    /** चलाने लायक API (key के साथ - सिर्फ़ फ़ोन के अंदर) */
+    data class Setup(val id: String, val name: String, val base: String, val key: String, val model: String) {
+        override fun toString(): String = "Setup($id, $name, $base, $model, key=${if (key.isBlank()) "-" else "••••"})"
+    }
+
+    // ------------------------------------------------------------------ pure (JUnit)
     /**
      * लिखा पता → साफ़ base URL. पूरा ".../chat/completions" भी चलेगा. http(s):// नहीं = खाली (गलत).
      * "api.x.com/v1" (बिना https) = https:// जोड़ो.
@@ -40,78 +67,314 @@ object CustomApi {
         return if (s.substringAfter("://").isBlank()) "" else s
     }
 
-    /** इस जगह की कस्टम API (पता + मॉडल दोनों भरे हों तभी). key खाली भी चलेगी (कुछ API बिना key) */
-    fun setup(slot: String, get: (String) -> String): Setup? {
-        val base = normBase(get(basePref(slot)))
-        val model = get(modelPref(slot)).trim()
-        if (base.isEmpty() || model.isEmpty()) return null
-        return Setup(slot, get(namePref(slot)).trim(), base, get(keyPref(slot)).trim(), model)
-    }
-
-    /**
-     * किस क्रम में ढूँढें. [oneKey] null = पुराना (उसी हिस्से की → ऑल-राउंडर → बाकी).
-     * 7 दिसंबर 2026 (मालिक): ऑल-राउंडर वाली कस्टम API "एक key से सब" के अंदर है -
-     * एक-key मोड चालू = सिर्फ़ वही (अलग हिस्से तब दिखते ही नहीं); बंद = सिर्फ़ हिस्सों वाली (ऑल-राउंडर वाली नहीं).
-     */
-    fun order(scope: String, oneKey: Boolean? = null): List<String> = when (oneKey) {
-        true -> listOf(ALL)
-        false -> (listOf(scope) + ApiScopes.ALL).distinct()
-        null -> (listOf(scope, ALL) + ApiScopes.ALL).distinct()
-    }
-
-    /** इस काम (task या scope) की कस्टम API, null = कहीं नहीं भरी */
-    fun pick(task: String, get: (String) -> String, oneKey: Boolean? = null): Setup? =
-        order(OneAi.scopeOf(task), oneKey).firstNotNullOfOrNull { setup(it, get) }
-
-    /** Settings / chain में दिखने वाला नाम */
-    fun label(s: Setup): String = s.name.ifBlank { TITLE }
-
-    /** [Providers.all] में नहीं (वह सूची वैसी ही) - सिर्फ़ chain / health के लिए */
-    fun provider(s: Setup) = Provider(ID, label(s), false, "अपनी API (कोई भी कंपनी)", s.base, s.model, false, "")
-
-    /**
-     * 7 दिसंबर 2026 (मालिक: "कहीं भी डाली कस्टम API का मॉडल, मॉडल चुनने की सूची में दिखे"): इस मोड में भरी सारी
-     * कस्टम API (उसी हिस्से की पहले), एक मॉडल एक बार. चैट की चिप और कोडिंग एजेंट की कंपनी/मॉडल सूची यही दिखाती हैं.
-     */
-    fun listed(scope: String, get: (String) -> String, oneKey: Boolean?): List<Setup> =
-        order(scope, oneKey).mapNotNull { setup(it, get) }.distinctBy { it.model.lowercase() }
-
-    /** चुना मॉडल किस कस्टम API का (null = अब कहीं नहीं भरा) */
-    fun byModel(list: List<Setup>, model: String): Setup? = list.firstOrNull { it.model.equals(model.trim(), ignoreCase = true) }
-
     /** पते का छोटा रूप: "https://api.x.com/v1" → "api.x.com" */
     fun host(base: String): String = base.substringAfter("://").substringBefore('/')
 
-    /** चैट की मॉडल सूची का हिस्सा (null = कोई कस्टम API नहीं भरी) */
-    fun group(list: List<Setup>): com.dk.assistant.dkai.ModelCatalog.Group? =
-        if (list.isEmpty()) null else com.dk.assistant.dkai.ModelCatalog.Group(ID, "$TITLE (अपनी API)", list.map { s ->
-            com.dk.assistant.dkai.ModelCatalog.Entry(ID, s.model, s.model, label(s) + " • " + host(s.base), false, false)
-        })
+    /** कार्ड / सूची में नाम */
+    fun label(s: Setup): String = s.name.ifBlank { host(s.base).ifBlank { TITLE } }
+    fun label(m: Meta): String = m.name.ifBlank { host(m.base).ifBlank { TITLE } }
 
-    /** कहीं भी कोई कस्टम API भरी है? */
-    fun any(get: (String) -> String): Boolean = SLOTS.any { setup(it, get) != null }
+    /** कार्ड की दूसरी लाइन: कंपनी (पते से) • मॉडल */
+    fun cardSub(m: Meta): String = "कंपनी: ${host(m.base)} • मॉडल: ${m.model}"
 
-    /** Settings में पता जाँचो: "" = ठीक, नहीं तो छोटा कारण */
+    /** स्क्रीन पर key ढकी हुई - असली अक्षर कभी नहीं */
+    fun masked(key: String): String = if (key.isBlank()) "(key नहीं)" else "••••••••"
+
+    fun parse(json: String?): List<Meta> {
+        val arr = try { JSONArray(json.orEmpty().ifBlank { "[]" }) } catch (_: Exception) { return emptyList() }
+        val out = ArrayList<Meta>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id").trim()
+            val base = normBase(o.optString("base"))
+            val model = o.optString("model").trim()
+            if (id.isEmpty() || base.isEmpty() || model.isEmpty() || out.any { it.id == id }) continue
+            out.add(Meta(id, o.optString("name").trim(), base, model))
+        }
+        return out.take(MAX)
+    }
+
+    /** सूची → JSON (key कभी नहीं) */
+    fun encode(list: List<Meta>): String = JSONArray().also { a ->
+        list.take(MAX).forEach { a.put(JSONObject().put("id", it.id).put("name", it.name).put("base", it.base).put("model", it.model)) }
+    }.toString()
+
+    /** सेव सूची + ताले वाली key = चलाने लायक (क्रम वही) */
+    fun setups(get: (String) -> String): List<Setup> = parse(get(LIST_PREF)).map { Setup(it.id, it.name, it.base, get(keyPref(it.id)).trim(), it.model) }
+
+    /** और जुड़ सकती है? */
+    fun canAdd(list: List<Meta>): Boolean = list.size < MAX
+
+    /** नई API सूची के आख़िर में (भरी = वही सूची) */
+    fun add(list: List<Meta>, m: Meta): List<Meta> = if (!canAdd(list) || list.any { it.id == m.id }) list else list + m
+
+    fun remove(list: List<Meta>, id: String): List<Meta> = list.filter { it.id != id }
+
+    /** ऊपर (-1) / नीचे (+1) खिसकाओ - fallback का क्रम */
+    fun move(list: List<Meta>, id: String, delta: Int): List<Meta> {
+        val i = list.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return list
+        return list.toMutableList().also { val t = it[i]; it[i] = it[j]; it[j] = t }
+    }
+
+    /** नई id (सूची में पहले से न हो) */
+    fun newId(list: List<Meta>, now: Long): String {
+        var n = now
+        while (true) {
+            val id = "c" + java.lang.Long.toString(n, 36)
+            if (list.none { it.id == id }) return id
+            n++
+        }
+    }
+
+    /** 7 दिसंबर वाले slot → नई सूची (पता + मॉडल भरे हों तभी; एक जैसे दोबारा नहीं). id = slot, ताकि key वहीं की वहीं */
+    fun migrate(get: (String) -> String): List<Meta> {
+        val out = ArrayList<Meta>()
+        for (slot in OLD_SLOTS) {
+            val base = normBase(get(oldBase(slot)))
+            val model = get(oldModel(slot)).trim()
+            if (base.isEmpty() || model.isEmpty()) continue
+            if (out.any { it.base == base && it.model.equals(model, true) }) continue
+            out.add(Meta(slot, get(oldName(slot)).trim(), base, model))
+        }
+        return out.take(MAX)
+    }
+
+    /** पुराने slot की settings के नाम (migrate के बाद मिटाने को). key_ वाले वही रहते हैं जो सूची में आए */
+    fun oldPrefs(): List<String> = OLD_SLOTS.flatMap { listOf(oldBase(it), oldModel(it), oldName(it)) }
+    fun oldKeys(): List<String> = OLD_SLOTS.map { keyPref(it) }
+
+    /** बॉक्स के खानों की जाँच: "" = ठीक, नहीं तो छोटा कारण */
     fun problem(base: String, model: String): String = when {
-        base.isBlank() && model.isBlank() -> ""
-        normBase(base).isEmpty() -> "पता (Base URL) https:// से शुरू होना चाहिए, जैसे https://api.example.com/v1"
-        model.isBlank() -> "मॉडल का नाम भी भरें"
+        base.isBlank() -> "base URL भरें, जैसे https://api.example.com/v1"
+        normBase(base).isEmpty() -> "base URL https:// से शुरू होना चाहिए, जैसे https://api.example.com/v1"
+        model.isBlank() -> "मॉडल का नाम भरें"
         else -> ""
     }
 
-    // ---- Android
-    fun client(c: Context, task: String): AiClient? = pick(task, { Prefs.raw(c, it) }, Prefs.oneKeyOn(c))?.let { s ->
-        OpenAiCompatClient(label(s), s.base, s.key, s.model).apply { fast = true }
+    /** Test बटन: HTTP कोड → साफ़ कारण (0 = नेटवर्क की दिक्कत) */
+    fun testError(code: Int): String = when (code) {
+        401, 403 -> "गलत API key ($code) — key दोबारा जाँचें"
+        404 -> "गलत base URL या मॉडल का नाम (404)"
+        429 -> "सीमा पार (429) — इस key की limit अभी खत्म, थोड़ी देर बाद"
+        0 -> "नेटवर्क की दिक्कत — इंटरनेट या base URL जाँचें"
+        400, 422 -> "अनुरोध नहीं माना ($code) — मॉडल का नाम जाँचें"
+        in 500..599 -> "उस कंपनी के सर्वर की गड़बड़ी ($code) — थोड़ी देर बाद"
+        else -> "जवाब नहीं आया (कोड $code)"
     }
 
-    /** इस फ़ोन पर इस हिस्से के लिए भरी कस्टम API ([listed]) */
-    fun setups(c: Context, scope: String): List<Setup> = listed(scope, { Prefs.raw(c, it) }, Prefs.oneKeyOn(c))
+    /** इस गलती पर अगली API? (रुकावट / cancel = नहीं, बाकी सब = हाँ: 429, 401, 403, 404, 5xx, timeout, नेट, खाली जवाब) */
+    fun next(e: Throwable): Boolean = e !is kotlinx.coroutines.CancellationException && e !is InterruptedException
 
-    fun ready(c: Context): Boolean = order(ApiScopes.CHAT, Prefs.oneKeyOn(c)).let { o -> o.any { setup(it) { k -> Prefs.raw(c, k) } != null } }
+    /** बदलने का छोटा कारण (user को) */
+    fun why(e: Throwable): String {
+        val code = (e as? AiException)?.code
+        return when {
+            code == 429 -> "सीमा पार (429)"
+            code == 401 || code == 403 -> "key गलत ($code)"
+            code == 404 -> "URL / मॉडल गलत (404)"
+            code != null && code in 500..599 -> "सर्वर गड़बड़ ($code)"
+            e is java.net.SocketTimeoutException || code == 504 -> "समय खत्म (timeout)"
+            code == null && e is java.io.IOException -> "नेटवर्क की दिक्कत"
+            else -> "नहीं चली" + if (code != null && code > 0) " ($code)" else ""
+        }
+    }
+
+    /** छोटा संदेश: "कस्टम API: A नहीं चली (सीमा पार (429)) — B से जारी" */
+    fun switchText(from: String, to: String?, why: String): String =
+        "कस्टम API: $from नहीं चली ($why)" + if (to != null) " — $to से जारी" else " — DK सर्वर से जारी"
+
+    /** काम → उसका हिस्सा */
+    fun scopeOf(task: String): String = when (task) {
+        AiRouter.Task.CODER, AiRouter.Task.HEAVY, ApiScopes.CODER -> ApiScopes.CODER
+        AiRouter.Task.COMPUTER, ApiScopes.PC -> ApiScopes.PC
+        AiRouter.Task.LIVE, AiRouter.Task.VOICE, ApiScopes.LIVE -> ApiScopes.LIVE
+        else -> ApiScopes.CHAT
+    }
+
+    /** चलाने का क्रम: [first] (चुनी) सबसे पहले, फिर सूची का क्रम. कुछ देर छोड़ी हुई ([skip]) सबसे पीछे */
+    fun runOrder(list: List<Setup>, first: String? = null, skip: (String) -> Boolean = { false }): List<Setup> {
+        val head = list.filter { first != null && it.id == first }
+        val all = head + list.filter { it !in head }
+        val (fresh, cooled) = all.partition { !skip(it.id) }
+        return fresh + cooled
+    }
+
+    /** [Providers.all] में नहीं - सिर्फ़ chain / health के लिए */
+    fun provider(s: Setup) = Provider(ID, label(s), false, "अपनी API (कोई भी कंपनी)", s.base, s.model, false, "")
+
+    /** चुना मॉडल किस कस्टम API का (null = अब कहीं नहीं) */
+    fun byModel(list: List<Setup>, model: String): Setup? = list.firstOrNull { it.model.equals(model.trim(), ignoreCase = true) }
+
+    /** चैट की मॉडल सूची का हिस्सा (null = कोई कस्टम API नहीं) - एक मॉडल एक बार */
+    fun group(list: List<Setup>): com.dk.assistant.dkai.ModelCatalog.Group? =
+        if (list.isEmpty()) null else com.dk.assistant.dkai.ModelCatalog.Group(ID, "$TITLE (अपनी API)", list.distinctBy { it.model.lowercase() }.map { s ->
+            com.dk.assistant.dkai.ModelCatalog.Entry(ID, s.model, s.model, label(s) + " • " + host(s.base), false, false)
+        })
+
+    // ------------------------------------------------------------------ फ़ेल की गिनती (pure, याद में - कुछ देर छोड़ना)
+    private val streak = ConcurrentHashMap<String, Int>()
+    private val coolUntil = ConcurrentHashMap<String, Long>()
+    fun cooling(id: String): Boolean = (coolUntil[id] ?: 0L) > System.currentTimeMillis()
+
+    /** एक और फेल. true = अब [COOL_MS] छोड़ी गई */
+    fun failed(id: String): Boolean {
+        val n = (streak[id] ?: 0) + 1
+        if (n < FAIL_LIMIT) { streak[id] = n; return false }
+        streak.remove(id)
+        coolUntil[id] = System.currentTimeMillis() + COOL_MS
+        return true
+    }
+
+    fun worked(id: String) { streak.remove(id); coolUntil.remove(id) }
+
+    internal fun resetForTest() { streak.clear(); coolUntil.clear() }
+
+    // ------------------------------------------------------------------ Android
+    /** सेव सूची (पहली बार = पुराने slot से [migrate]) */
+    fun load(c: Context): List<Meta> {
+        if (!Prefs.bool(c, MIGRATED_PREF, false)) migrateNow(c)
+        return parse(Prefs.raw(c, LIST_PREF))
+    }
+
+    private const val MIGRATED_PREF = "custom_api_list_v2_done"
+
+    private fun migrateNow(c: Context) {
+        val get: (String) -> String = { Prefs.raw(c, it) }
+        val have = parse(get(LIST_PREF))
+        val list = if (have.isEmpty()) migrate(get) else have
+        val keep = list.map { keyPref(it.id) }.toSet()
+        Prefs.edit(c) {
+            putString(LIST_PREF, encode(list))
+            oldPrefs().forEach { remove(it) }
+            oldKeys().filter { it !in keep }.forEach { remove(it) }
+            putBoolean(MIGRATED_PREF, true)
+        }
+    }
+
+    fun setups(c: Context): List<Setup> = load(c).map { Setup(it.id, it.name, it.base, Prefs.raw(c, keyPref(it.id)), it.model) }
+
+    /** सेव (Test सफल होने के बाद): सूची के आख़िर में + key ताले में. false = 10 पूरे */
+    fun save(c: Context, name: String, base: String, model: String, key: String): Boolean {
+        val list = load(c)
+        if (!canAdd(list)) return false
+        val m = Meta(newId(list, System.currentTimeMillis()), name.trim(), normBase(base), model.trim())
+        Prefs.edit(c) { putString(LIST_PREF, encode(add(list, m))); putString(keyPref(m.id), key.trim()) }
+        return true
+    }
+
+    /** Remove: सूची से हटाओ + key पूरी मिटाओ (और उसकी फ़ेल-याद) */
+    fun delete(c: Context, id: String) {
+        val list = load(c)
+        Prefs.edit(c) { putString(LIST_PREF, encode(remove(list, id))); remove(keyPref(id)) }
+        streak.remove(id); coolUntil.remove(id)
+    }
+
+    fun reorder(c: Context, id: String, delta: Int) {
+        Prefs.edit(c) { putString(LIST_PREF, encode(move(load(c), id, delta))) }
+    }
+
+    /** इस हिस्से (चैट / कोडिंग / DK कंप्यूटर / fallback) में चुनने लायक - सारी सेव API, सेव क्रम में */
+    @Suppress("UNUSED_PARAMETER")
+    fun setups(c: Context, scope: String): List<Setup> = setups(c)
+
+    fun ready(c: Context): Boolean = load(c).isNotEmpty()
+
+    /** इस काम की कड़ी: सारी सेव API अपने क्रम में (एक फेल = अगली). कोई नहीं = null */
+    @Suppress("UNUSED_PARAMETER")
+    fun client(c: Context, task: String): AiClient? {
+        val list = setups(c)
+        if (list.isEmpty()) return null
+        val app = c.applicationContext
+        return CustomChain(list, null) { text -> tell(app, text) }
+    }
+
+    /** छोटा संदेश (स्क्रीन पर + toast) - key कभी नहीं, सिर्फ़ नाम */
+    fun tell(c: Context, text: String) {
+        try { DKState.hint(text) } catch (x: Exception) { Quiet.note(x) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            try { UiLang.toast(c, text, android.widget.Toast.LENGTH_SHORT).show() } catch (x: Exception) { Quiet.note(x) }
+        }
+    }
+
+    private val JSON = "application/json".toMediaType()
+    private val http by lazy { NetFix.builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS).build() }
+
+    /**
+     * Test बटन (IO thread पर): एक असली छोटी request (max_tokens 5). "" = सफल, नहीं तो साफ़ कारण ([testError]).
+     * key सिर्फ़ Authorization header में - log / संदेश में कभी नहीं.
+     */
+    fun test(base: String, model: String, key: String): String {
+        problem(base, model).takeIf { it.isNotEmpty() }?.let { return it }
+        val body = JSONObject().put("model", model.trim()).put("max_tokens", 5)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with one word: ok")))
+        val rq = Request.Builder().url(normBase(base) + "/chat/completions").post(body.toString().toRequestBody(JSON))
+        if (key.isNotBlank()) rq.header("Authorization", "Bearer ${key.trim()}")
+        return try {
+            http.newCall(rq.build()).execute().use { r ->
+                if (!r.isSuccessful) return testError(r.code)
+                val ok = try { JSONObject(r.body?.string().orEmpty()).optJSONArray("choices")?.length() ?: 0 } catch (_: Exception) { 0 }
+                if (ok > 0) "" else "जवाब आया पर OpenAI-compatible नहीं लगा — base URL जाँचें"
+            }
+        } catch (e: java.io.IOException) { Quiet.note(e); testError(0)
+        } catch (e: IllegalArgumentException) { Quiet.note(e); "base URL गलत है" }
+    }
 }
 
 /**
- * कस्टम API पहले; उसकी कोई भी गलती (key / पता / मॉडल / limit / नेट) और अभी तक कुछ नहीं बोला = चुपचाप [next] (One AI / DK सर्वर).
+ * सेव कस्टम API की कड़ी: क्रम से एक-एक; गलती (429 / 401 / 403 / 404 / 5xx / timeout / नेट / खाली) और अभी तक कुछ नहीं बोला =
+ * अगली. कौन चली और क्यों बदली = [tell] (छोटा संदेश). लगातार फेल वाली कुछ देर पीछे ([CustomApi.failed]).
+ * [first] = चुनी API सबसे पहले. सब फेल = आख़िरी गलती (आगे [CustomThenNext] DK सर्वर पर ले जाता है).
+ * [make] = test में नकली client.
+ */
+class CustomChain(
+    private val list: List<CustomApi.Setup>,
+    private val first: String?,
+    private val make: (CustomApi.Setup) -> AiClient = { s -> OpenAiCompatClient(CustomApi.label(s), s.base, s.key, s.model).apply { fast = true } },
+    private val tell: (String) -> Unit,
+) : AiClient {
+    override val label: String = list.firstOrNull()?.let { CustomApi.label(it) } ?: CustomApi.TITLE
+
+    private fun order() = CustomApi.runOrder(list, first) { CustomApi.cooling(it) }
+
+    private fun run(call: (AiClient) -> String, sent: () -> Boolean): String {
+        val steps = order()
+        var last: Exception = AiException(503, "custom none")
+        var prev: Pair<CustomApi.Setup, Exception>? = null
+        for ((i, s) in steps.withIndex()) {
+            try {
+                val t = call(make(s)).ifBlank { throw AiException(502, "custom empty") }
+                CustomApi.worked(s.id)
+                prev?.let { (p, e) -> tell(CustomApi.switchText(CustomApi.label(p), CustomApi.label(s), CustomApi.why(e))) }
+                return t
+            } catch (e: Exception) {
+                if (!CustomApi.next(e) || sent()) throw e
+                CustomApi.failed(s.id)
+                DKLog.d("कस्टम API ${CustomApi.label(s)}: ${CustomApi.why(e)}" + if (i < steps.lastIndex) " - अगली" else "")
+                last = e; prev = s to e
+            }
+        }
+        prev?.let { (p, e) -> tell(CustomApi.switchText(CustomApi.label(p), null, CustomApi.why(e))) }
+        throw last
+    }
+
+    override fun complete(system: String, history: List<Turn>, prompt: String, imageB64: String?): String = run({ ai ->
+        try { ai.complete(system, history, prompt, imageB64) } catch (e: AiException) {
+            // फ़ोटो न समझने वाला मॉडल (400) = फ़ोटो के बिना एक बार
+            if (imageB64 != null && e.code == 400) ai.complete(system, history, prompt, null) else throw e
+        }
+    }, { false })
+
+    override fun stream(system: String, history: List<Turn>, prompt: String, onDelta: (String) -> Unit): String {
+        var sent = false
+        return run({ ai -> ai.stream(system, history, prompt) { sent = true; onDelta(it) } }, { sent })
+    }
+}
+
+/**
+ * कस्टम API पहले; उसकी कोई भी गलती और अभी तक कुछ नहीं बोला = चुपचाप [next] (DK सर्वर).
  * [next] null = कोई आगे नहीं, कस्टम API की ही गलती.
  */
 class CustomThenNext(private val mine: AiClient, private val next: () -> AiClient?) : AiClient {
@@ -124,7 +387,7 @@ class CustomThenNext(private val mine: AiClient, private val next: () -> AiClien
         }
         t.ifBlank { throw AiException(502, "custom empty") }
     } catch (e: Exception) {
-        if (!OneAi.next(e)) throw e
+        if (!CustomApi.next(e)) throw e
         (next() ?: throw e).complete(system, history, prompt, imageB64)
     }
 
@@ -133,7 +396,7 @@ class CustomThenNext(private val mine: AiClient, private val next: () -> AiClien
         return try {
             mine.stream(system, history, prompt) { sent = true; onDelta(it) }.ifBlank { throw AiException(502, "custom empty") }
         } catch (e: Exception) {
-            if (!OneAi.next(e) || sent) throw e
+            if (!CustomApi.next(e) || sent) throw e
             (next() ?: throw e).stream(system, history, prompt, onDelta)
         }
     }

@@ -38,7 +38,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         if (level == think) return this
         return CoderAi(provider, key, model, base, fallbacks.map { it.withThink(level) }, note, sink).also {
             it.waitOnLimit = waitOnLimit; it.chain = chain; it.think = level; it.pinned = pinned; it.chip = chip
-            it.companyOnly = companyOnly; it.companyModels = companyModels
+            it.companyOnly = companyOnly; it.companyModels = companyModels; it.hop = hop
         }
     }
     internal fun keyForChain(): String = key
@@ -71,8 +71,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         private set
 
     /**
-     * 1 दिसंबर 2026 (मालिक): स्क्रीन पर चुनी कंपनी ([CoderPick]) - कंपनी कभी नहीं बदलती, सिर्फ़ उसी के फ्री मॉडल.
-     * true = दूसरी कंपनी / DK सर्वर / मज़बूत मॉडल कभी नहीं; One AI भी सीधे इसी कड़ी से (अपनी चुप्पी वाली छलाँग नहीं).
+     * 1 दिसंबर 2026 (मालिक): स्क्रीन पर चुनी कंपनी ([CoderPick]) - पहले उसी के फ्री मॉडल.
+     * true = DK सर्वर / मज़बूत मॉडल कभी नहीं. 8 दिसंबर 2026: सब फेल = [hop] से अगली कंपनी.
      */
     @Volatile var companyOnly = false
         private set
@@ -114,9 +114,20 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
 
     fun chat(system: String, msgs: List<Pair<String, String>>, media: List<CoderMedia> = emptyList()): String {
         // 2 दिसंबर 2026 (मालिक: लाइव "सोच रहा है…" बॉक्स): AI से पूछते समय सोच की पंक्ति, जवाब आते ही बॉक्स में (सिर्फ़ कोडिंग काम में)
-        if (!CoderLive.active) return chatRetry(system, msgs, media)
+        if (!CoderLive.active) return chatHop(system, msgs, media)
         CoderLive.thinkStart()
-        try { return chatRetry(system, msgs, media).also { CoderLive.thinkText(it) } } finally { CoderLive.thinkEnd() }
+        try { return chatHop(system, msgs, media).also { CoderLive.thinkText(it) } } finally { CoderLive.thinkEnd() }
+    }
+
+    /**
+     * 8 दिसंबर 2026 (मालिक): चुनी कंपनी ([CoderPick]) के सारे मॉडल/keys न चलें = अगली कंपनी (जिसकी key भरी है) पर तुरंत,
+     * काम बीच में नहीं रुकता ([CoderHop]). hop नहीं = पहले जैसा.
+     */
+    @Volatile internal var hop: CoderHop.Hop? = null
+
+    private fun chatHop(system: String, msgs: List<Pair<String, String>>, media: List<CoderMedia>): String {
+        val h = hop ?: return chatRetry(system, msgs, media)
+        return h.run(this) { ai -> ai.chatRetry(system, msgs, media) }
     }
 
     private fun chatRetry(system: String, msgs: List<Pair<String, String>>, media: List<CoderMedia>): String {
@@ -241,7 +252,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         val e = main.second
         val msg = (e.message ?: e.javaClass.simpleName) + if (others.isNotBlank()) "\n(दूसरे API भी नहीं चले: $others)" else
             if (fallbacks.isEmpty()) "\n(सुझाव: Settings → AI दिमाग में इसी हिस्से की दूसरी फ्री key (जैसे Groq / OpenRouter) डालकर उसे मुख्य चुनें)" else ""
-        // 1 दिसंबर 2026 (मालिक): चुनी कंपनी के सारे फ्री मॉडल फेल = साफ़ बताओ और पूछो (दूसरी कंपनी पर अपने आप नहीं)
+        // 1 दिसंबर 2026 (मालिक): चुनी कंपनी के सारे फ्री मॉडल फेल = साफ़ कारण (8 दिसंबर: फिर [CoderHop] अगली कंपनी पर)
         val triedModels = if (companyModels.isNotEmpty()) companyModels else errs.map { it.first.model }
         val full = if (pinned) CoderPick.allFailedText(provider.name, triedModels) + "\n" + msg else msg
         throw if (e is AiException) AiException(e.code, full, e.retryAfter) else java.io.IOException(full, e)
@@ -255,6 +266,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                         lastResort: Boolean = true): String {
         val k = capKey()
         var (budget, maxTok) = sizeCap[k] ?: (CoderContext.budgetFor(provider.isGemini, model) to 16000)
+        // 8 दिसंबर 2026 (किफ़ायती मोड): एक request 1.5 लाख अक्षर तक; छोटे साफ़ काम पर जवाब की सीमा भी छोटी
+        budget = CoderEco.budget(budget)
+        if (CoderEco.on && CoderEco.small) maxTok = minOf(maxTok, CoderEco.SMALL_MAX_TOKENS)
         var shrinks = 0
         // फ़ोटो/वीडियो: Gemini = पूरा वीडियो (छोटा हो तो) या frames; बाकी = सिर्फ़ फ़ोटो/frames
         var parts = CoderMedia.allParts(media, provider.isGemini)
@@ -268,9 +282,6 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             if (provider.id == AiRouter.PROVIDER_ID) return AiRouter.coderChat(model, system, send)
             // 7 दिसंबर 2026 (मालिक): "... · DK Backend" (सिर्फ़ Boss) = सर्वर पर वही API + वही free मॉडल (key ऐप में नहीं)
             if (CoderBackend.isId(provider.id)) return CoderBackend.chat(AiRouter.appCtx() ?: throw AiException(-1, "NO_KEY"), provider.id, model, system, send)
-            // 1 दिसंबर 2026: स्क्रीन पर One AI चुना = इसी कड़ी से वही मॉडल (उसी के फ्री मॉडल बैकअप के साथ, चुप्पी से नहीं)
-            if (provider.id == OneAi.ID && companyOnly) return openAi(system, send, maxTok, parts)
-            if (provider.id == OneAi.ID) return AiRouter.oneAiChat(AiRouter.Task.CODER, model, system, send)   // 28 नवंबर 2026
             try {
                 return if (provider.isGemini) gemini(system, send, parts, only) else openAi(system, send, maxTok, parts)
             } catch (e: AiException) {
@@ -395,6 +406,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         if (CoderLive.active) (0 until p.length()).mapNotNull { p.optJSONObject(it) }.filter { it.optBoolean("thought") }
             .joinToString("\n") { it.optString("text") }.let { CoderLive.reasoning(it) }
         if (sb.isBlank()) throw AiException(EMPTY, "Gemini $m ने खाली जवाब दिया" + if (why.isNotBlank()) " ($why)" else "")
+        // 8 दिसंबर 2026 (मालिक: "असली गिनती"): API का usage (input / output / cache hit)
+        CoderUsage.gemini(o)?.let { CoderUsage.record(it); DKLog.d(CoderUsage.logLine(m, it)) }
         return sb.toString()
     }
 
@@ -423,6 +436,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             if (e.code == 400 && maxTok > 4000 && (e.message ?: "").contains("token", true)) return openAi(system, msgs, maxTok / 2, media, noThink)
             throw e
         }
+        // 8 दिसंबर 2026 (मालिक: "असली गिनती"): usage.prompt_tokens / completion_tokens / prompt_cache_hit_tokens या cached_tokens
+        try { CoderUsage.openAi(JSONObject(raw))?.let { CoderUsage.record(it); DKLog.d(CoderUsage.logLine(model, it)) } } catch (ex: Exception) { Quiet.note(ex) }
         val msg = JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
             ?: throw AiException(0, "${provider.name} ने खाली जवाब दिया")
         // 6 दिसंबर 2026: reasoning_content / <think>…</think> = असली सोच-पाठ -> लाइव दृश्य में तभी "Thinking"
@@ -525,7 +540,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
 
         /** 17 नवंबर 2026 ([AiRouter]): सारी keys (अपनी + ऑलराउंड + बाकी हिस्से) के बाद आख़िर में DK का सर्वर */
         internal fun withServer(chain: CoderAi?, sink: (String, String) -> Unit, task: String): CoderAi? {
-            if (!(AiRouter.backendReady() || AiRouter.oneAiReady() || AiRouter.customReady()) || chain?.pinned == true) return chain
+            if (!(AiRouter.backendReady() || AiRouter.customReady()) || chain?.pinned == true) return chain
             val server = CoderAi(AiRouter.provider, "", task, "", note = "", sink = sink)
             if (chain == null) return server.also { it.waitOnLimit = false }
             return CoderAi(chain.provider, chain.keyForChain(), chain.model, chain.baseForChain(), chain.fallbackList() + server, sink = sink)
@@ -615,7 +630,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             if (ApiScopes.oneKeySkip(Prefs.oneKeyOn(c), r.provider.id) && Providers.byId(r.provider.id) != null) return rest
             val tell: (String, String) -> Unit = { p, f ->
                 sink(p, f)
-                if (r.provider.id != OneAi.ID && p.contains(r.model, ignoreCase = true)) com.dk.assistant.dkai.SelectedModel.failedWhy(c, r.model, p.substringAfter(": ", p), null)
+                if (p.contains(r.model, ignoreCase = true)) com.dk.assistant.dkai.SelectedModel.failedWhy(c, r.model, p.substringAfter(": ", p), null)
             }
             val fb = rest?.let { listOf(it.aloneSame()) + it.fallbackList() }.orEmpty()
             return CoderAi(r.provider, r.key, r.model, r.base, fb, note = ", चिप में चुना", sink = tell).chipOnly()

@@ -45,7 +45,7 @@ DK से कोई पूछे "मेरा डेटा कहाँ रख�
 | इमेज बनाना | आपका prompt | चुनी सेवा (Gemini / AI Horde / Hugging Face …) |
 | बिना अपनी key के चैट / आवाज़ / खोज | आपका सवाल / आवाज़ (उसी पल) | DK सर्वर → AI सेवा (सर्वर बातचीत सेव नहीं करता) |
 | DK लाइव बिना अपनी key | सिर्फ़ थोड़ी देर का टिकट DK सर्वर से; बात सीधे फ़ोन से Gemini को | Google Gemini |
-| DK सर्वर से जवाब (जो पहले चले) | आपका सवाल (उसी पल) | Gemini, Mistral, Groq, Cohere, OpenRouter, Z.ai, NVIDIA, One AI, DeepSeek, OpenAI, Anthropic; बोलकर लिखना (STT) और सर्वर वाली फ़ोटो: Cloudflare Workers AI |
+| DK सर्वर से जवाब (जो पहले चले) | आपका सवाल (उसी पल) | Gemini, Mistral, Groq, Cohere, OpenRouter, Z.ai, NVIDIA, Coarena, DeepSeek, OpenAI, Anthropic; बोलकर लिखना (STT) और सर्वर वाली फ़ोटो: Cloudflare Workers AI |
 | अपनी डाली key / अपने डाले पते (Base URL) वाली AI | आपका सवाल | सीधे फ़ोन से वही कंपनी, उसी के नियमों से |
 | लॉगिन / लाइसेंस | आपका ईमेल / पहचान, लाइसेंस, रोज़ की गिनती | Firebase (Google) + DK सर्वर |
 | पहली बार वाले सेटअप में स्पीकर दबाना | कोई निजी डेटा नहीं (सिर्फ़ कदम का नाम, जैसे "welcome") | DK सर्वर (तय लाइनें, Gemini TTS से बनी आवाज़) |

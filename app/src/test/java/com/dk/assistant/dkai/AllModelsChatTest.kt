@@ -16,12 +16,12 @@ import java.io.File
 
 /**
  * 29 नवंबर 2026 (मालिक): DK सर्वर के हर API का हर मॉडल चैट के मॉडल पिकर में हर प्लान में (Basic, Premium, Boss / All-rounder,
- * बिना लाइसेंस की भी); चैट सबके लिए असीमित, सीमा सिर्फ़ आवाज़ (10 मिनट) पर; नाम "DK AI ..."; One AI के paid सिर्फ़ Premium / Boss
+ * बिना लाइसेंस की भी); चैट सबके लिए असीमित, सीमा सिर्फ़ आवाज़ (10 मिनट) पर; नाम "DK AI ..."; paid मॉडल सिर्फ़ Premium / Boss
  * में "(Paid)" के साथ; DK को अपने सारे मॉडल पता हों (सबसे तेज़ = सच में सबसे तेज़, सबसे ताकतवर, नए मॉडल आने वाले हैं).
  */
 class AllModelsChatTest {
     @After fun reset() {
-        AiRouter.readyOverride = null; AiRouter.freeOverride = null; AiRouter.oneAiOverride = null
+        AiRouter.readyOverride = null; AiRouter.freeOverride = null
         AiRouter.chatUnlimitedOverride = null; DkSelf.models = { "" }
     }
 
@@ -32,9 +32,9 @@ class AllModelsChatTest {
     private val list = listOf(
         "groq-llama-8b" to "llama-3.1-8b-instant", "groq-llama-70b" to "llama-3.3-70b-versatile",
         "gemini" to "gemini-3.8-flash", "cloudflare-llama" to "@cf/meta/llama-3.2-3b-instruct",
-        "oneai" to "z-ai-glm-5.3:free", "oneai" to "claude-opus-5-5", "openai" to "gpt-6-astra",
+        "openrouter" to "z-ai/glm-5.3:free", "anthropic" to "claude-opus-5-5", "openai" to "gpt-6-astra",
     )
-    private val paid = setOf("oneai" to "claude-opus-5-5", "openai" to "gpt-6-astra")
+    private val paid = setOf("anthropic" to "claude-opus-5-5", "openai" to "gpt-6-astra")
 
     @Test fun freePlansSeeAllFreeModelsWithoutPaid() {
         val g = DkAiModels.groupOf(list, paid, paidOk = false)!!
@@ -56,13 +56,13 @@ class AllModelsChatTest {
         assertTrue(p.all { it.title.endsWith(DkAiModels.PAID_TAG) && it.title.startsWith("DK AI ") })
         assertTrue(g.entries.filter { !it.paid }.none { it.title.contains("Paid") })
         // असली id अंदर
-        assertTrue(g.entries.any { DkAiNames.decode(it.model) == ("oneai" to "claude-opus-5-5") })
+        assertTrue(g.entries.any { DkAiNames.decode(it.model) == ("anthropic" to "claude-opus-5-5") })
     }
 
     @Test fun serverListWithPaidAndSpeed() {
         val body = """{"ok":true,"server_ai":true,"chat":true,"models":[{"provider":"groq-llama-8b","model":"llama-3.1-8b-instant","ms":210},
-            {"provider":"oneai","model":"claude-opus-5-5","paid":true},{"provider":"gemini","model":"gemini-3.8-flash","ms":null},
-            {"provider":"","model":"x"},{"provider":"oneai","model":"claude-opus-5-5","paid":true}]}"""
+            {"provider":"anthropic","model":"claude-opus-5-5","paid":true},{"provider":"gemini","model":"gemini-3.8-flash","ms":null},
+            {"provider":"","model":"x"},{"provider":"anthropic","model":"claude-opus-5-5","paid":true}]}"""
         val full = BackendWire.serverModelsFull(body)
         assertEquals(3, full.size)
         assertEquals(BackendWire.ServerModel("groq-llama-8b", "llama-3.1-8b-instant", false, 210), full[0])
@@ -79,7 +79,7 @@ class AllModelsChatTest {
     }
 
     @Test fun freeUserChatGoesToServer() {
-        AiRouter.readyOverride = true; AiRouter.oneAiOverride = false
+        AiRouter.readyOverride = true
         AiRouter.freeOverride = true
         assertFalse(AiRouter.serverAiOk())
         assertFalse("आवाज़ / Live वाला पुराना रास्ता वैसा", AiRouter.fallback(AiException(429, "limit")))
@@ -155,7 +155,7 @@ class AllModelsChatTest {
         val bm = src("BrainManager.kt")
         assertTrue(bm.contains("(if (fromLive) AiRouter.serverAiOk() else AiRouter.serverChatOk())"))
         assertTrue(bm.contains("if (!AiRouter.chatFallback(null)) return null"))
-        assertTrue(src("AiRouter.kt").contains("if (task == Task.CHAT) return OneAiThenServer(one) { server.takeIf { backendReady() && serverChatOk() } }"))
+        assertTrue(src("AiRouter.kt").contains("return CustomThenNext(mine) { server.takeIf { backendReady() && ok } }"))
         assertTrue(src("backend/BackendApi.kt").contains("Plan.noteChatUnlimited(c, it.chatUnlimited)"))
         assertTrue(src("SettingsLicense.kt").contains("लिखकर चैट: असीमित"))
         assertTrue(src("GeminiLiveSetup.kt").contains("all its DK AI models (fastest, most powerful, Paid ones)"))
@@ -167,7 +167,7 @@ class AllModelsChatTest {
     // 29 नवंबर 2026 (मालिक): "पेड वाला सिर्फ़ मैं (Boss) यूज़ कर सकता हूँ, बाकी किसी में शो नहीं; पर DK को A-Z सब पता हो"
     @Test fun paidOnlyForBossButNamesKnown() {
         val body = """{"server_ai":true,"models":[{"provider":"gemini","model":"gemini-3.8-flash"}],""" +
-            """"paid_names":[{"provider":"oneai","model":"claude-opus-5-5","paid":true},{"provider":"openai","model":"gpt-6-astra"},{"provider":"","model":"x"}]}"""
+            """"paid_names":[{"provider":"anthropic","model":"claude-opus-5-5","paid":true},{"provider":"openai","model":"gpt-6-astra"},{"provider":"","model":"x"}]}"""
         val full = BackendWire.serverModelsFull(body)
         assertEquals(3, full.size)
         assertTrue(full.filter { it.provider != "gemini" }.all { it.paid })

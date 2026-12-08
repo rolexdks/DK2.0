@@ -559,6 +559,8 @@ object Prefs {
     fun coderIssueTasks(c: Context) = sp(c).getBoolean(CODER_ISSUE_TASKS, false)
     const val CODER_LITE_SIDE = "coder_lite_side"
     fun coderLiteSide(c: Context) = sp(c).getBoolean(CODER_LITE_SIDE, true)
+    /** 8 दिसंबर 2026: कोडिंग एजेंट का "किफ़ायती मोड" (कम टोकन, बिना AI खोज) - बंद = पुराना तरीका जैसा का तैसा */
+    fun coderEco(c: Context) = sp(c).getBoolean(CoderEco.PREF, true)
     /** नवंबर 2026: कोडर/डिबगर/प्लानर का मज़बूत (paid) मॉडल - [StrongAi]. key खाली = बंद */
     fun coderStrongProvider(c: Context) = sp(c).getString(StrongAi.PREF_PROVIDER, "anthropic") ?: "anthropic"
     // 7 दिसंबर 2026 (मालिक): कोडिंग एजेंट से "मज़बूत मॉडल" की सेटिंग हटी - पहले से सेव key भी अब नहीं चलती (खाली = फ़ीचर बंद)

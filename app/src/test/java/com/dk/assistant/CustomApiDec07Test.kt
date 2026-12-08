@@ -1,15 +1,21 @@
 package com.dk.assistant
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** 7 दिसंबर 2026 (मालिक): हर API वाली जगह "कस्टम API" (कोई भी कंपनी) + उसका fallback */
+/**
+ * 7 दिसंबर 2026 (मालिक): कस्टम API (कोई भी OpenAI-compatible कंपनी) + उसका fallback.
+ * 8 दिसंबर 2026: एक ही बॉक्स (नाम / कंपनी, base URL, मॉडल, key) → Test → Save → नीचे कार्ड; 10 तक; क्रम ↑/↓;
+ * गलती पर अगली API, लगातार फेल वाली कुछ देर पीछे.
+ */
 class CustomApiDec07Test {
+
+    @After fun reset() { CustomApi.resetForTest() }
 
     private fun src(name: String): String {
         var d: File? = File("").absoluteFile
@@ -21,8 +27,6 @@ class CustomApiDec07Test {
         error("$name नहीं मिला")
     }
 
-    private fun prefs(vararg kv: Pair<String, String>): (String) -> String { val m = kv.toMap(); return { m[it].orEmpty() } }
-
     private class Fake(override val label: String, val reply: () -> String, val parts: List<String> = emptyList()) : AiClient {
         var calls = 0
         override fun complete(system: String, history: List<Turn>, prompt: String, imageB64: String?): String { calls++; return reply() }
@@ -30,6 +34,9 @@ class CustomApiDec07Test {
             calls++; parts.forEach(onDelta); return reply()
         }
     }
+
+    private fun meta(id: String, model: String = "m-$id") = CustomApi.Meta(id, "नाम $id", "https://$id.example.com/v1", model)
+    private fun setup(id: String) = CustomApi.Setup(id, "नाम $id", "https://$id.example.com/v1", "key-$id", "m-$id")
 
     @Test fun normBaseCleansUrls() {
         assertEquals("", CustomApi.normBase(""))
@@ -42,55 +49,106 @@ class CustomApiDec07Test {
         assertEquals("", CustomApi.normBase("https://"))
     }
 
-    @Test fun setupNeedsBaseAndModel() {
-        val s = CustomApi.ALL
-        assertNull(CustomApi.setup(s, prefs(CustomApi.basePref(s) to "https://a.com/v1")))
-        assertNull(CustomApi.setup(s, prefs(CustomApi.modelPref(s) to "m1")))
-        val ok = CustomApi.setup(s, prefs(CustomApi.basePref(s) to "a.com/v1", CustomApi.modelPref(s) to " m1 ", CustomApi.keyPref(s) to "k"))
-        assertNotNull(ok); assertEquals("https://a.com/v1", ok!!.base); assertEquals("m1", ok.model); assertEquals("k", ok.key)
-        assertEquals(CustomApi.TITLE, CustomApi.label(ok))
-        assertEquals("", CustomApi.problem("", ""))
+    @Test fun boxChecksAndCardText() {
+        assertTrue(CustomApi.problem("", "m").isNotEmpty())
         assertTrue(CustomApi.problem("ftp://x", "m").isNotEmpty())
         assertTrue(CustomApi.problem("https://x.com/v1", "").isNotEmpty())
+        assertEquals("", CustomApi.problem("https://x.com/v1", "m"))
+        val m = meta("a")
+        assertEquals("नाम a", CustomApi.label(m))
+        assertEquals("a.example.com", CustomApi.label(m.copy(name = "")))
+        assertTrue(CustomApi.cardSub(m).contains("a.example.com") && CustomApi.cardSub(m).contains("m-a"))
     }
 
-    @Test fun pickOrderOwnThenAllThenOthers() {
-        fun slot(s: String, m: String) = arrayOf(CustomApi.basePref(s) to "https://$s.com/v1", CustomApi.modelPref(s) to m)
-        val all = prefs(*slot(CustomApi.ALL, "all"), *slot(ApiScopes.CODER, "coder"))
-        assertEquals("coder", CustomApi.pick(AiRouter.Task.CODER, all)!!.model)
-        assertEquals("all", CustomApi.pick(AiRouter.Task.COMPUTER, all)!!.model)
-        assertEquals("all", CustomApi.pick(AiRouter.Task.LIVE, all)!!.model)
-        assertEquals("all", CustomApi.pick(AiRouter.Task.CHAT, all)!!.model)
-        val onlyPc = prefs(*slot(ApiScopes.PC, "pc"))
-        assertEquals("pc", CustomApi.pick(AiRouter.Task.CHAT, onlyPc)!!.model)
-        assertNull(CustomApi.pick(AiRouter.Task.CHAT, prefs()))
-        assertTrue(CustomApi.any(onlyPc)); assertFalse(CustomApi.any(prefs()))
-    }
-
-    @Test fun keyIsSecretAndProvidersUnchanged() {
-        for (s in CustomApi.SLOTS) {
-            assertTrue(CustomApi.keyPref(s).startsWith("key_"))
-            assertTrue(SecretNames.isSecret(CustomApi.keyPref(s)))
-        }
+    @Test fun keyIsSecretMaskedAndNeverInListOrToString() {
+        assertTrue(CustomApi.keyPref("c1").startsWith("key_"))
+        assertTrue(SecretNames.isSecret(CustomApi.keyPref("c1")))
+        assertEquals("••••••••", CustomApi.masked("sk-very-secret-123"))
+        assertFalse(CustomApi.masked("sk-very-secret-123").contains("123"))
+        assertFalse(setup("a").toString().contains("key-a"))
+        // सूची (JSON) में key कभी नहीं - सिर्फ़ id, नाम, पता, मॉडल
+        val json = CustomApi.encode(listOf(meta("a")))
+        assertFalse(json.contains("key"))
+        assertEquals(listOf(meta("a")), CustomApi.parse(json))
+        assertTrue(CustomApi.parse("गड़बड़").isEmpty())
         assertEquals(listOf("gemini", "groq", "openrouter", "zai", "nvidia"), Providers.all.map { it.id })
     }
 
-    @Test fun fallsBackOnErrorButNotAfterText() {
+    @Test fun maxTenAddRemoveMove() {
+        var list = emptyList<CustomApi.Meta>()
+        for (i in 1..12) list = CustomApi.add(list, meta("id$i"))
+        assertEquals(CustomApi.MAX, list.size)
+        assertFalse(CustomApi.canAdd(list))
+        assertTrue(CustomApi.FULL_TEXT.contains("10"))
+        list = CustomApi.remove(list, "id3")
+        assertEquals(9, list.size); assertTrue(CustomApi.canAdd(list)); assertTrue(list.none { it.id == "id3" })
+        val three = listOf(meta("a"), meta("b"), meta("c"))
+        assertEquals(listOf("b", "a", "c"), CustomApi.move(three, "b", -1).map { it.id })
+        assertEquals(listOf("a", "c", "b"), CustomApi.move(three, "b", 1).map { it.id })
+        assertEquals(three, CustomApi.move(three, "a", -1))
+        assertEquals(three, CustomApi.move(three, "c", 1))
+        val id = CustomApi.newId(three, 12345L)
+        assertTrue(three.none { it.id == id })
+    }
+
+    @Test fun oldSlotsMigrateWithKeyKept() {
+        val old = mapOf(
+            "custom_api_coder_base" to "code.example.com/v1", "custom_api_coder_model" to "code-model", "custom_api_coder_name" to "मेरी",
+            "custom_api_pc_base" to "https://code.example.com/v1", "custom_api_pc_model" to "CODE-model",       // वही = दोबारा नहीं
+            "custom_api_chat_base" to "https://chat.example.com/v1",                                         // मॉडल नहीं = नहीं
+        )
+        val m = CustomApi.migrate { old[it].orEmpty() }
+        assertEquals(listOf(CustomApi.Meta(ApiScopes.CODER, "मेरी", "https://code.example.com/v1", "code-model")), m)
+        assertTrue(CustomApi.oldKeys().contains(CustomApi.keyPref(ApiScopes.CODER)))
+    }
+
+    @Test fun testButtonReasons() {
+        assertTrue(CustomApi.testError(401).contains("गलत API key"))
+        assertTrue(CustomApi.testError(404).contains("गलत base URL या मॉडल"))
+        assertTrue(CustomApi.testError(429).contains("सीमा पार"))
+        assertTrue(CustomApi.testError(0).contains("नेटवर्क"))
+        assertTrue(CustomApi.testError(503).contains("503"))
+    }
+
+    @Test fun chainSwitchesOnErrorsAndTellsWhy() {
+        val told = mutableListOf<String>()
+        val replies = mapOf<String, () -> String>(
+            "a" to { throw AiException(429, "limit") }, "b" to { throw AiException(401, "bad") }, "c" to { "from c" },
+        )
+        val chain = CustomChain(listOf(setup("a"), setup("b"), setup("c")), null, { s -> Fake(s.id, replies.getValue(s.id)) }) { told.add(it) }
+        assertEquals("from c", chain.complete("", emptyList(), "hi", null))
+        assertEquals(1, told.size)
+        assertTrue(told[0].contains("नाम b") && told[0].contains("नाम c"))
+        // timeout / 5xx भी अगली
+        assertTrue(CustomApi.next(java.net.SocketTimeoutException("t")))
+        assertTrue(CustomApi.next(AiException(503, "x")))
+        assertFalse(CustomApi.next(kotlinx.coroutines.CancellationException("x")))
+        assertTrue(CustomApi.why(AiException(429, "x")).contains("429"))
+        assertTrue(CustomApi.why(java.net.SocketTimeoutException("t")).contains("timeout"))
+    }
+
+    @Test fun repeatedFailuresAreSkippedForAWhile() {
+        assertFalse(CustomApi.failed("a"))
+        assertTrue(CustomApi.failed("a"))   // FAIL_LIMIT = 2 लगातार
+        assertTrue(CustomApi.cooling("a"))
+        assertEquals(listOf("b", "c", "a"), CustomApi.runOrder(listOf(setup("a"), setup("b"), setup("c")), null, CustomApi::cooling).map { it.id })
+        assertEquals(listOf("c", "a", "b"), CustomApi.runOrder(listOf(setup("a"), setup("b"), setup("c")), "c").map { it.id })
+        CustomApi.worked("a")
+        assertFalse(CustomApi.cooling("a"))
+    }
+
+    @Test fun fallsBackToServerButNotAfterText() {
         val bad = Fake("c", { throw AiException(401, "bad key") })
         val next = Fake("n", { "from next" })
         assertEquals("from next", CustomThenNext(bad) { next }.complete("", emptyList(), "hi", null))
         val good = Fake("c", { "mine" })
         assertEquals("mine", CustomThenNext(good) { next }.complete("", emptyList(), "hi", null))
-        // खाली जवाब = अगला
         assertEquals("from next", CustomThenNext(Fake("c", { "" })) { next }.complete("", emptyList(), "hi", null))
-        // आगे कोई नहीं = अपनी गलती
         try { CustomThenNext(bad) { null }.complete("", emptyList(), "hi", null); error("throw होना था") } catch (e: AiException) { assertEquals(401, e.code) }
-        // stream: कुछ बोल दिया तो दोबारा नहीं
         val half = Fake("c", { throw AiException(500, "cut") }, listOf("आधा"))
         val n2 = Fake("n", { "x" })
         try { CustomThenNext(half) { n2 }.stream("", emptyList(), "hi") { }; error("throw होना था") } catch (e: AiException) { assertEquals(500, e.code) }
         assertEquals(0, n2.calls)
-        // stream: कुछ नहीं बोला = अगला
         assertEquals("x", CustomThenNext(bad) { n2 }.stream("", emptyList(), "hi") { })
     }
 
@@ -98,29 +156,20 @@ class CustomApiDec07Test {
         assertTrue(src("AiRouter.kt").contains("CustomApi.client(c, task)"))
         assertTrue(src("CoderAi.kt").contains("AiRouter.customReady()"))
         val brain = src("SettingsBrain.kt")
-        for (s in listOf("ApiScopes.LIVE", "ApiScopes.CHAT", "scope")) assertTrue(s, brain.contains("customApiCard($s)"))
-        // 7 दिसंबर 2026 (मालिक): ऑल-राउंडर वाली कस्टम API अलग कार्ड नहीं - "एक key से सब" के अंदर, One AI के नीचे
-        assertFalse(brain.contains("customApiCard(CustomApi.ALL)"))
         val menu = brain.substringAfter("fun SettingsActivity.secBrainMenu()").substringBefore("toolAgentCard()")
-        val oneAiAt = menu.lastIndexOf("oneAiAllCard(box)")
-        val customAt = menu.indexOf("customApiFields(box, CustomApi.ALL)")
-        assertTrue("कस्टम API एक-key कार्ड में One AI के नीचे", oneAiAt in 0 until customAt)
-        assertTrue("एक-key बंद वाले हिस्से (return@card) के बाद", menu.indexOf("return@card") in 0 until customAt)
-        val search = SettingsSearch.ENTRIES.filter { it.card.startsWith("कस्टम API") }.map { it.section }.toSet()
-        assertEquals(setOf("brain_live", "brain_chat", "brain_coder", "brain_pc"), search)
-        assertTrue(SettingsSearch.ENTRIES.first { it.section == "brain" && it.card == "एक key से सब (ऑल-राउंडर)" }.words.contains("custom api"))
-    }
-
-    @Test fun oneKeyModeUsesAllRounderCustom() {
-        fun slot(s: String, m: String) = arrayOf(CustomApi.basePref(s) to "https://$s.com/v1", CustomApi.modelPref(s) to m)
-        val all = prefs(*slot(CustomApi.ALL, "all"), *slot(ApiScopes.CODER, "coder"))
-        // एक-key चालू = सारे काम ऑल-राउंडर वाली कस्टम API पर
-        for (t in listOf(AiRouter.Task.CODER, AiRouter.Task.CHAT, AiRouter.Task.LIVE, AiRouter.Task.COMPUTER))
-            assertEquals("all", CustomApi.pick(t, all, true)!!.model)
-        assertNull(CustomApi.pick(AiRouter.Task.CHAT, prefs(*slot(ApiScopes.CODER, "coder")), true))
-        // एक-key बंद = ऑल-राउंडर वाली नहीं, सिर्फ़ हिस्सों वाली
-        assertEquals("coder", CustomApi.pick(AiRouter.Task.CODER, all, false)!!.model)
-        assertEquals("coder", CustomApi.pick(AiRouter.Task.CHAT, all, false)!!.model)
-        assertNull(CustomApi.pick(AiRouter.Task.CHAT, prefs(*slot(CustomApi.ALL, "all")), false))
+        assertTrue(menu.contains("customApiSection()"))
+        assertFalse(brain.contains("customApiCard("))
+        val ui = src("SettingsCustomApi.kt")
+        // Test सफल = तभी Save; कुछ बदला = फिर Test; Remove पूछकर; 10 पूरे = बंद
+        assertTrue(ui.contains("CustomApi.test(b, m, k)"))
+        assertTrue(ui.contains("if (why.isEmpty()) {"))
+        assertTrue(ui.contains("setSave(false)"))
+        assertTrue(ui.contains("AlertDialog.Builder"))
+        assertTrue(ui.contains("CustomApi.delete(this, m.id)"))
+        assertTrue(ui.contains("CustomApi.FULL_TEXT"))
+        assertTrue(ui.contains("secret = true"))
+        assertFalse("आम सेव में नहीं", ui.contains("keyFields"))
+        assertFalse("key log में नहीं", src("CustomApi.kt").contains("DKLog.d(\"\$key") || src("CustomApi.kt").contains("s.key}"))
+        assertEquals(1, SettingsSearch.ENTRIES.count { it.card.startsWith("कस्टम API") })
     }
 }

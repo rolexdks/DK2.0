@@ -32,10 +32,18 @@ internal suspend fun GeminiLive.callTool(action: String, from: String): String {
     if (a !in CallReply.ACTIONS) return "Unknown action '$action' - use one of: ${CallReply.ACTIONS.joinToString()}"
     val now = System.currentTimeMillis()
     val pick = listOf(CallReply.ANSWER, CallReply.ANSWER_SPEAKER, CallReply.REJECT)
+    // 8 दिसंबर 2026 (मालिक: "मैं कुछ नहीं बोलता फिर भी घंटी चुप कर देता"): घंटी के समय Gemini खुद से काट / चुप न करे -
+    // यूज़र की सुनी बात में साफ़ "काटो / चुप / मत उठाओ" हो तभी
+    if (CallEarRules.liveSilenceBlocked(a, from, svc.callRinging() && !svc.calls.inCall, callHeard)) {
+        log("कॉल ($from): $a रोका - यूज़र ने काटने / चुप को नहीं कहा (\"${callHeard.take(30)}\")")
+        return "NOT DONE: the user did not say to cut or silence the call. Do nothing, say nothing, keep the ringer ringing and keep listening."
+    }
     // v3.41: phone (caption) aur Gemini ek saath -> pehla jeete, doosra "ho gaya" (dono saath uthayein/kaatein nahi)
     synchronized(callLock) {
         callDone?.let { (d, at) ->
-            if (now - at < 15_000 && d in pick && a in pick) return "Already done ($d) a moment ago - do not repeat it."
+            // 8 दिसंबर 2026: घंटी के समय "काट दो" = सिर्फ़ घंटी चुप (कॉल बज रही) - उसके बाद "उठा लो" रुकना नहीं चाहिए
+            val silencedThenAnswer = d == CallReply.REJECT && a != CallReply.REJECT
+            if (now - at < 15_000 && d in pick && a in pick && !silencedThenAnswer) return "Already done ($d) a moment ago - do not repeat it."
         }
         if (a in pick) callDone = a to now
     }

@@ -18,9 +18,10 @@ class CoderPickTest {
     private val free = listOf("m-big", "m-mid", "m-small")
 
     @Test fun companiesAreTheOwnersListInOrder() {
-        // मालिक: One AI, Google Gemini, Groq, OpenRouter, Z.ai (GLM), NVIDIA NIM
-        assertEquals(listOf("oneai", "gemini", "groq", "openrouter", "zai", "nvidia"), CoderPick.COMPANIES)
-        assertEquals("One AI", CoderPick.label("oneai"))
+        // मालिक: Google Gemini, Groq, OpenRouter, Z.ai (GLM), NVIDIA NIM (8 दिसंबर 2026: एक-key वाली पुरानी कंपनी हटी)
+        assertEquals(listOf("gemini", "groq", "openrouter", "zai", "nvidia"), CoderPick.COMPANIES)
+        assertEquals(CoderPick.COMPANIES + CoderPick.CUSTOM, CoderPick.ALL_COMPANIES)
+        assertFalse("oneai" in CoderPick.ALL_COMPANIES)
         assertEquals("Google Gemini", CoderPick.label("gemini"))
         assertEquals("Groq", CoderPick.label("groq"))
         assertEquals("OpenRouter", CoderPick.label("openrouter"))
@@ -62,12 +63,6 @@ class CoderPickTest {
         assertFalse(CoderPick.geminiFree(listOf("gemini-3.5-flash")).contains("gemini-3.5-flash"))  // बंद हो चुका
         assertEquals(g.distinct(), g)                                                  // दोहराव नहीं
 
-        // One AI: सिर्फ़ :free, uncensored/roleplay जैसे नहीं
-        val o = CoderPick.oneAiFree(listOf("moonshotai-kimi-k3.1-pro:free", "koi-paid-model", "bad-uncensored:free"))
-        assertTrue(o.contains("moonshotai-kimi-k3.1-pro:free"))
-        assertFalse(o.contains("koi-paid-model"))
-        assertFalse(o.any { it.contains("uncensored") })
-        assertTrue(o.all { it.endsWith(":free") })
     }
 
     @Test fun switchMessageSaysSameCompanyNewModel() {
@@ -85,12 +80,13 @@ class CoderPickTest {
         assertTrue(CoderPick.startText("zai", "glm-4.7-flash").contains("Z.ai"))
     }
 
-    @Test fun allModelsFailedStopsAndAsksWithoutSwitchingCompany() {
+    @Test fun allModelsFailedSaysOtherCompaniesAreTriedNext() {
+        // 8 दिसंबर 2026 (मालिक): एक कंपनी के सब फेल = काम रुके नहीं, दूसरी कंपनी पर अपने-आप ([CoderHop])
         val t = CoderPick.allFailedText("Groq", listOf("a", "b"))
         assertTrue(t.contains("Groq"))
         assertTrue(t.contains("सारे फ्री मॉडल"))
-        assertTrue(t.contains("क्या करना है"))
-        assertTrue(t.contains("दूसरी कंपनी पर अपने आप नहीं"))
+        assertTrue(t.contains("अपने-आप कोशिश"))
+        assertFalse(t.contains("दूसरी कंपनी पर अपने आप नहीं"))
         assertTrue(t.contains("a") && t.contains("b"))
     }
 
@@ -100,14 +96,14 @@ class CoderPickTest {
         val from = ai.substringAfter("fun fromPrefs(c: Context): CoderAi?")
         assertTrue(from.substringBefore("fun withChip").contains("CoderPick.chain(c)"))
         assertTrue(from.contains("CoderPick.disarm()"))
-        // सारे फेल = कंपनी न बदले, बताकर पूछे
+        // एक कंपनी के सारे फेल = साफ़ कारण, फिर [CoderHop] अगली कंपनी
         assertTrue(ai.contains("CoderPick.allFailedText(provider.name"))
-        // दूसरी कंपनी / सर्वर / मज़बूत मॉडल कभी नहीं (pinned)
+        assertTrue(ai.contains("val h = hop ?: return chatRetry(system, msgs, media)"))
+        assertTrue(ai.contains("it.hop = hop"))
+        // सर्वर / मज़बूत मॉडल कभी नहीं (pinned)
         assertTrue(ai.contains("internal fun pinCompany(models: List<String>): CoderAi"))
         assertTrue(ai.substringAfter("internal fun pinCompany").substringBefore("}").contains("pinned = true"))
-        // One AI चुना = सीधी कड़ी (चुना मॉडल), वरना पहले वाला One AI रास्ता जैसा था
-        assertTrue(ai.contains("provider.id == OneAi.ID && companyOnly) return openAi("))
-        assertTrue(ai.contains("if (provider.id == OneAi.ID) return AiRouter.oneAiChat("))
+        assertFalse(ai.contains("OneAi"))
     }
 
     @Test fun screenHasBothButtonsAroundTheTitle() {
@@ -136,12 +132,21 @@ class CoderPickTest {
         assertTrue(pick.contains("private const val P_COMPANY = \"coder_pick_company\""))
         assertTrue(pick.contains("private const val P_MODEL = \"coder_pick_model\""))
         assertTrue(pick.contains("putString(P_COMPANY, v); putString(P_MODEL, first)"))
-        // पूरा काम उसी कंपनी के उसी मॉडल से: pinCompany (pinned) = सब सब-एजेंट वही, कोई दूसरी कंपनी नहीं
+        // पूरा काम उसी कंपनी के उसी मॉडल से: pinCompany (pinned) = सब सब-एजेंट वही (सब फेल = [CoderHop])
         val pin = pick.substringAfter("val root = CoderAi(")
         assertTrue(pin.substringBefore("return root").contains("root.pinCompany(pl.models)"))
-        // सब फेल = 12 मिनट इंतज़ार नहीं (तुरंत बताओ)
+        // सब फेल = 12 मिनट इंतज़ार नहीं (तुरंत अगली कंपनी)
         assertTrue(pin.substringBefore("return root").contains("root.waitOnLimit = false"))
         // मॉडल बदलने की खबर चैट/History में
         assertTrue(pick.contains("CoderAi.onSwitch = { from, to, why ->"))
+    }
+
+    @Test fun hopWiring() {
+        val pick = src("CoderPick.kt")
+        assertTrue(pick.contains("CoderHop.order(id, ALL_COMPANIES) { ready(app, it) }"))
+        assertTrue(pick.contains("root.hop = CoderHop.Hop(ids, chains)"))
+        // बटन पर नई कंपनी + मॉडल
+        assertTrue(pick.contains("putString(P_COMPANY, to); putString(P_MODEL, model.trim())"))
+        assertTrue(pick.contains("changed?.invoke()"))
     }
 }

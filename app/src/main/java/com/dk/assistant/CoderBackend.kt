@@ -23,11 +23,11 @@ object CoderBackend {
     private val NAMES = mapOf(
         "gemini" to "Google Gemini", "gemini-lite" to "Gemini Lite", "mistral" to "Mistral", "groq" to "Groq",
         "cohere" to "Cohere", "cloudflare" to "Cloudflare", "openrouter" to "OpenRouter", "zai" to "Z.ai", "nvidia" to "NVIDIA",
-        "oneai" to "One AI", "coarena" to "Coarena", "deepseek" to "DeepSeek", "openai" to "OpenAI", "anthropic" to "Anthropic",
+        "coarena" to "Coarena", "deepseek" to "DeepSeek", "openai" to "OpenAI", "anthropic" to "Anthropic",
     )
 
     /** पुराना सर्वर (chain_ids नहीं भेजता) = ये कड़ियाँ (body.first से हर काम में चलने वाली) */
-    val KNOWN_CHAIN = listOf("gemini", "gemini-lite", "mistral", "groq", "cohere", "cloudflare", "openrouter", "zai", "nvidia", "oneai", "coarena")
+    val KNOWN_CHAIN = listOf("gemini", "gemini-lite", "mistral", "groq", "cohere", "cloudflare", "openrouter", "zai", "nvidia", "coarena")
 
     /** एक कंपनी के इतने मॉडल तक */
     private const val MAX_MODELS = CoderPick.MAX_MODELS
