@@ -49,6 +49,11 @@ object QuickCommands {
             return if (offW) Quick(a("screen_view", "on" to false, ScreenGuard.BY_USER to true), "ठीक है, अब मैं आपकी स्क्रीन नहीं देखूँगा")
                 else Quick(a("screen_view", "on" to true, ScreenGuard.BY_USER to true), "ठीक है, अब मैं स्क्रीन देखकर काम करूँगा")
 
+        // ---- 8 दिसंबर 2026: DK फ़ोन - "कॉल रिकॉर्ड शुरू करो / बंद करो" (सीधे DkPhoneApi, Accessibility नहीं)
+        if (has("कॉल", "call") && has("रिकॉर्ड", "रिकार्ड", "record") && !has("स्क्रीन", "screen") && words <= 7 &&
+            (offW || has("शुरू", "चालू", "करो", "कर दो", "start", "karo", "रोको", "stop")))
+            return if (offW || has("रोको", "stop")) Quick(a("record_call", "on" to false), "कॉल रिकॉर्डिंग बंद")
+                else Quick(a("record_call", "on" to true), "कॉल रिकॉर्डिंग शुरू")
         // ---- calls (sabse pehle)
         if (has("कॉल", "call", "फोन", "फ़ोन") || has("उठा", "रिसीव", "receive", "answer")) {
             if (has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "उठाओ")) {

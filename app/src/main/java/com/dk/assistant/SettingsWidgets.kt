@@ -72,6 +72,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "reels" -> R.drawable.ic_s_movie
     "auto" -> R.drawable.ic_s_robot
     "templates" -> R.drawable.ic_s_template
+    "dkphone" -> R.drawable.ic_s_phone   // 8 दिसंबर 2026: DK फ़ोन
     "autoreply" -> R.drawable.ic_s_reply
     "update" -> R.drawable.ic_s_update
     "debug" -> R.drawable.ic_s_debug
@@ -97,7 +98,7 @@ internal fun settingsTint(id: String): Int = when (id) {
     "cat_data" -> 0xFF38BDF8.toInt()
     "profile", "about", "privacy" -> 0xFF22D3EE.toInt()
     "voice", "templates", "brain_live", "st3" -> 0xFFA855F7.toInt()
-    "autoreply" -> 0xFF22C55E.toInt()
+    "autoreply", "dkphone" -> 0xFF22C55E.toInt()
     "brain", "auto", "coder", "brain_chat", "brain_coder" -> 0xFF6366F1.toInt()
     "ui", "orb", "reels", "theme" -> 0xFFEC4899.toInt()
     "access", "perms", "phonelock", "guard", "applock", "face", "backup" -> 0xFF34D399.toInt()
