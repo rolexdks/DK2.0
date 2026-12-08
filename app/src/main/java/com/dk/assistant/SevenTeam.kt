@@ -45,6 +45,8 @@ data class TeamTest(val ok: Boolean?, val log: String, val url: String = "", val
 
 /** गिट एजेंट के हाथ (सिर्फ़ GitHub मोड) */
 interface TeamGit {
+    /** 8 दिसंबर 2026 (किफ़ायती मोड): काम शुरू होते ही Codespace गरम (इंतज़ार नहीं) ताकि push पर ठंडा शुरू न हो */
+    suspend fun prewarm(onStep: (String) -> Unit) {}
     /** काम शुरू होने से पहले: backup branch (backup/dk-तारीख-समय) */
     suspend fun backup(task: String): String
     /** main से नई काम की branch (main पर कभी सीधे नहीं) */
@@ -180,6 +182,21 @@ class SevenTeam(
     /** 📒 काम-कॉपी: क्या पढ़ा (फ़ाइल में क्या है), क्या हुआ, क्या बाकी - PR के विवरण में; अगले राउंड बार-बार वही कोड नहीं पढ़ते */
     val note = WorkNote()
     private var noteSaved = ""
+    /** 8 दिसंबर 2026 (मालिक: "तेज़, सस्ता (कम टोकन)"): किफ़ायती मोड ([SevenRunner] Settings से भरता है). false = पुराना रास्ता जैसा का तैसा */
+    var eco = false
+    /** हर AI कॉल का हिसाब: कौन-सा एजेंट, कितना भेजा, सबसे बड़ा हिस्सा, असली usage - काम के अंत में तालिका */
+    val callLog = CallLog()
+    /** कोडर की छोटी याद (पढ़ी फ़ाइलें, बदला, fail) - ऐप फ़ोन पर रखती है ("आगे करो" पर वापस) */
+    var onMem: ((String) -> Unit)? = null
+    /** पिछली बार की कोडर-याद (आगे करो) */
+    var memFrom = ""
+    private val memRead = linkedMapOf<String, String>()
+    private val memFail = mutableListOf<String>()
+    private fun saveMem() {
+        if (!eco) return
+        val m = CoderEco.memoryText(memRead, changes.mapValues { it.value }, memFail)
+        try { onMem?.invoke(m) } catch (e: Exception) { warn("कोडर-याद सेव", e) }
+    }
 
     /** काम-कॉपी PR में लिखो (बदली हो तभी). गलती हो तो काम नहीं रुकता */
     private suspend fun pushNote() {
@@ -205,7 +222,7 @@ class SevenTeam(
     private fun stepText(s: Seven.Step) = "${s.file} — ${s.action}: ${s.change.take(120)}"
 
     // ---- पढ़ने की क्षमता: मॉडल जितना पढ़ सकता है उसी हिसाब से (पहले हर मॉडल पर एक जैसी छोटी सीमा थी)
-    private val big get() = ai.budget.coerceAtLeast(CoderContext.MIN_BUDGET)
+    private val big get() = CoderEco.budget(ai.budget, eco).coerceAtLeast(CoderContext.MIN_BUDGET)
     /** एक फ़ाइल इतनी तक पूरी (बड़े मॉडल पर पूरी बड़ी फ़ाइल) */
     private val fileChars get() = maxOf(FILE_CHARS, big / 4)
     /**
@@ -220,7 +237,8 @@ class SevenTeam(
     private val mapChars get() = maxOf(24_000, lean / 8)
     /** पुराने पढ़े नतीजे कितने बड़े तक वैसे ही रहें */
     private fun compactOld(msgs: MutableList<Pair<String, String>>) =
-        SevenDebug.compact(msgs, keepLast = if (big >= 300_000) 8 else 4, bigChars = maxOf(3_000, big / 40))
+        if (eco) CoderEco.compact(msgs)   // 8 दिसंबर 2026: आख़िरी 4 पूरे; पुराने बड़े नतीजे + AI के पुराने लंबे जवाब = code से बना एक-लाइन सार
+        else SevenDebug.compact(msgs, keepLast = if (big >= 300_000) 8 else 4, bigChars = maxOf(3_000, big / 40))
 
     /** हर एजेंट की AI कॉल: टीम के नियम (सावधानी, पूरा पढ़ना, पूरा समझाकर आगे देना) + फ़ोटो/वीडियो का विवरण; देखने वाले एजेंटों को असली फ़ोटो भी */
     /** 13 नवंबर 2026 (मालिक: "सिंगल एजेंट फ़ोटो / वीडियो देखकर काम करे और समझाए"): सिंगल कोडर और समझाने वाला भी असली फ़ोटो / frame देखें */
@@ -228,17 +246,43 @@ class SevenTeam(
 
     private suspend fun aiAsk(a: Agent, system: String, msgs: List<Pair<String, String>>): String {
         val tb = teamBrief()
-        val sys = system + "\n\n" + (if (a == Agent.CODER && solo) "" else if (a == Agent.CODER) Seven.Prompts.RULES_CODER else Seven.Prompts.RULES) +
-            (if (mediaNotes.isNotBlank()) "\n\nUSER'S PHOTOS / VIDEO - what the prompt engineer saw in them (the user attached them to this task):\n$mediaNotes" else "") +
-            if (tb.isNotBlank()) "\n\n" + TeamMemory.HEADER + tb else ""
+        val rules = if (a == Agent.CODER && solo) "" else if (a == Agent.CODER) Seven.Prompts.RULES_CODER else Seven.Prompts.RULES
+        val mediaPart = if (mediaNotes.isNotBlank()) "\n\nUSER'S PHOTOS / VIDEO - what the prompt engineer saw in them (the user attached them to this task):\n$mediaNotes" else ""
+        val briefPart = if (tb.isNotBlank()) "\n\n" + TeamMemory.HEADER + tb else ""
+        val base = system + if (eco && a == Agent.CODER && solo) CoderEco.SYSTEM_NOTE else ""
+        // 8 दिसंबर 2026 (किफ़ायती मोड, cache के लायक): सिस्टम हर कॉल में एक जैसा; बदलने वाला TEAM BRIEF सिस्टम में नहीं, आख़िरी संदेश के साथ
+        val sys = base + "\n\n" + rules + mediaPart + if (eco) "" else briefPart
+        val send = if (eco && briefPart.isNotEmpty()) withBrief(msgs, briefPart) else msgs
+        // 8 दिसंबर 2026 (किफ़ायती मोड): कोडर की कुल AI कॉल की सीमा - पहुँचते ही रुककर बताता है कहाँ तक हुआ
+        if (eco && a == Agent.CODER && solo && callLog.rows.count { it.agent == shownAs(Agent.CODER).hi } >= CoderEco.MAX_CALLS) throw CallCap()
+        // 8 दिसंबर 2026 (मालिक: "असली गिनती"): हर हिस्से का साइज़
+        val parts = ArrayList<Pair<String, Int>>()
+        parts.add("सिस्टम" to base.length); parts.add("नियम" to rules.length); parts.add("फ़ोटो विवरण" to mediaPart.length); parts.add("TEAM BRIEF" to briefPart.length)
+        msgs.forEachIndexed { i, (_, t) -> parts.add((if (i == 0) "पहला संदेश (" + CoderUsage.label(t) + ")" else CoderUsage.label(t)) to t.length) }
+        val total = sys.length + send.sumOf { it.second.length }
+        val old = msgs.drop(1).dropLast(1)
+        DKLog.d("TokAudit call#${callLog.calls + 1} ${shownAs(a).hi}: system=${base.length} rules=${rules.length} media=${mediaPart.length} brief=${briefPart.length} " +
+            "first=${msgs.firstOrNull()?.second?.length ?: 0} old=${old.size}msg/${old.sumOf { it.second.length }} last=${if (msgs.size > 1) msgs.last().second.length else 0} total=$total (≈${total / 3} tok)")
+        val seq0 = CoderUsage.seq
         val t0 = clock.start()
-        clock.sent(sys.length + msgs.sumOf { it.second.length })   // 2 दिसंबर 2026: कितना भेजा (≈ टोकन) - रिपोर्ट के लिए
+        clock.sent(total)   // 2 दिसंबर 2026: कितना भेजा (≈ टोकन) - रिपोर्ट के लिए
         try {
-            return if (media.isNotEmpty() && seesMedia(a)) ai.askMedia(a, sys, msgs, media) else ai.ask(a, sys, msgs)
+            return if (media.isNotEmpty() && seesMedia(a)) ai.askMedia(a, sys, send, media) else ai.ask(a, sys, send)
         } finally {
+            callLog.add(shownAs(a).hi, total, parts, if (CoderUsage.seq != seq0) CoderUsage.last else null)
             CoderSpeed.slowNote(shownAs(a).hi, clock.done(t0, shownAs(a).hi))?.let { sink(a, it) }   // सिर्फ़ स्क्रीन पर, टीम की याद में नहीं
         }
     }
+
+    /** किफ़ायती मोड: TEAM BRIEF भेजी जाने वाली कॉपी के आख़िरी user संदेश के साथ (इतिहास में नहीं - अगली कॉल का prefix वही रहता है) */
+    private fun withBrief(msgs: List<Pair<String, String>>, brief: String): List<Pair<String, String>> {
+        if (msgs.isEmpty()) return listOf("user" to brief.trim())
+        val l = msgs.last()
+        return if (l.first == "user") msgs.dropLast(1) + (l.first to l.second + brief) else msgs + ("user" to brief.trim())
+    }
+
+    /** किफ़ायती मोड में कोडर की कॉल-सीमा पूरी */
+    class CallCap : Exception("AI कॉल की सीमा (${CoderEco.MAX_CALLS}) पूरी")
 
     /**
      * मैनेजर की कॉपी हर एजेंट के लिए: छोटी हो तो पूरी; बड़ी हो तो मैनेजर (AI) एक बार छोटा सारांश लिखता है (याददाश्त बदले तभी
@@ -360,10 +404,12 @@ class SevenTeam(
             "\nMANAGER: kind=${k.name.lowercase()}" +
             (if (brief0.isNotBlank()) "; brief=$brief0" else "") + "\nMODE: $mode\n" +
             // v3.6: प्रॉम्प्ट इंजीनियर को छोटा नक्शा (पहले ~1 लाख+ अक्षर हर चक्कर = धीमे नेटवर्क पर मिनटों अटका) - ज़रूरत हो तो वह खोज/पढ़ लेता है
-            "REPO MAP (file: classes / functions / ids):\n" + SevenPlus.RepoMap.build(ws, maxOf(PROMPT_MAP_CHARS, mapChars)) + "\nFILE LIST (${fileList.size}):\n" + fileList.take(listMax).joinToString("\n")))
+            ((if (eco) ecoPlaces(ws, task + "\n" + brief0, fileList) else null) ?:
+            ("REPO MAP (file: classes / functions / ids):\n" + SevenPlus.RepoMap.build(ws, maxOf(PROMPT_MAP_CHARS, mapChars)) + "\nFILE LIST (${fileList.size}):\n" + fileList.take(listMax).joinToString("\n")))))
         for (round in 0..4) {
             if (round > 0) ev(Agent.PROMPT, "जवाब तैयार कर रहा हूँ… (चक्कर ${round + 1}/5)")
             val reply = aiAsk(Agent.PROMPT, Seven.Prompts.PROMPT, msgs)
+            if (eco && round == 0) dropFullList(msgs, fileList)
             val terms = SevenPlus.RepoSearch.terms(reply)
             val reads = Seven.planReads(reply)
             if (round < 4 && terms != null) {
@@ -386,6 +432,15 @@ class SevenTeam(
         }
         ev(Agent.PROMPT, "पूरा spec नहीं बना — मैनेजर की समझ दिखा रहा हूँ")
         return SevenPlus.Understanding(k, brief0, brief0.ifBlank { task.take(WorkNote.TASK_MAX) }, brief0, acc0, emptyList(), emptyList(), emptyList(), mediaNotes = mediaNotes, reply = reply0)
+    }
+
+    /** किफ़ायती मोड: पूरा नक्शा/पूरी सूची सिर्फ़ पहले चक्कर में - फिर पहले संदेश से हटाकर छोटी सूची (चक्करों में बार-बार नहीं) */
+    private fun dropFullList(msgs: MutableList<Pair<String, String>>, fileList: List<String>) {
+        val t = msgs.firstOrNull()?.second ?: return
+        val at = t.indexOf("REPO MAP (file: classes")
+        if (at < 0 || t.contains("MAP OF THESE FILES")) return
+        msgs[0] = "user" to (t.substring(0, at) + "(The full repo map and file list were shown in round 1 and are removed now to save space - search or read what you need.)\n" +
+            "ALL FILES (${fileList.size}, short form):\n" + digest(fileList))
     }
 
     private suspend fun audit(askKey: String): SevenPlus.Understanding {
@@ -415,11 +470,13 @@ class SevenTeam(
                 (if (handoff.isNotBlank()) "\nMANAGER'S HANDOFF (the manager understood the question - explain EVERY point below, step by step, in full detail):\n$handoff\n" else "") +
                 (if (quick.isNotBlank()) "\nMANAGER'S QUICK NOTE (may be incomplete - verify in the code):\n$quick\n" else "") +
                 (if (mediaNotes.isNotBlank()) "\nPHOTO/VIDEO NOTES:\n$mediaNotes\n" else "") +
-                "\nREPO MAP (file: classes / functions / ids):\n" + SevenPlus.RepoMap.build(ws, maxOf(PROMPT_MAP_CHARS, mapChars)) +
-                "\nFILE LIST (${fileList.size}):\n" + fileList.take(listMax).joinToString("\n")))
+                "\n" + ((if (eco) ecoPlaces(ws, question + "\n" + handoff, fileList) else null) ?:
+                ("REPO MAP (file: classes / functions / ids):\n" + SevenPlus.RepoMap.build(ws, maxOf(PROMPT_MAP_CHARS, mapChars)) +
+                "\nFILE LIST (${fileList.size}):\n" + fileList.take(listMax).joinToString("\n")))))
             for (round in 0 until EXPLAIN_ROUNDS) {
                 if (round > 0) ev(Agent.EXPLAINER, "पढ़ रहा हूँ और समझ जोड़ रहा हूँ… (चक्कर ${round + 1}/$EXPLAIN_ROUNDS)")
                 val reply = aiAsk(Agent.EXPLAINER, Seven.Prompts.EXPLAINER, msgs)
+                if (eco && round == 0) dropFullList(msgs, fileList)
                 val last = round == EXPLAIN_ROUNDS - 1
                 val terms = SevenPlus.RepoSearch.terms(reply)
                 val reads = Seven.planReads(reply)
@@ -486,6 +543,22 @@ class SevenTeam(
     private var failLogCi = ""
 
     // 2 दिसंबर 2026: नक्शा फ़ाइल में भी सेव (वही फ़ाइलें = दोबारा नहीं बनता) - [CallSaver.map]
+    /**
+     * 8 दिसंबर 2026 (मालिक: "पहले कोड फ़ोन पर बिना AI के खोजे ... फिर सिर्फ़ 10-20 मिली हुई फ़ाइलों का छोटा नक्शा"; किफ़ायती मोड):
+     * पूरे REPO MAP + पूरी फ़ाइल-सूची की जगह [CoderFind] से मिली फ़ाइलें + उनकी काम की लाइनें + उनका नक्शा + छोटी फ़ाइल-सूची.
+     * कुछ न मिले = null (तब पुराना पूरा नक्शा, एक बार)
+     */
+    private fun ecoPlaces(ws: Map<String, String>, text: String, fileList: List<String>): String? {
+        val picks = CoderFind.find(ws, text)
+        if (picks.isEmpty()) return null
+        ev(Agent.MANAGER, "🔎 फ़ोन पर खोज (बिना AI): ${picks.size} फ़ाइलें मिलीं — " + picks.take(5).joinToString { it.path.substringAfterLast('/') } + if (picks.size > 5) " …" else "")
+        val s = CoderFind.hints(picks, ws) + "\nMAP OF THESE FILES (file: classes / functions / ids):\n" + CoderFind.smallMap(ws, picks) +
+            "\nALL FILES (${fileList.size}, short form):\n" + digest(fileList) +
+            "\n(The full repo map is not sent to save space - search or read more if these files are not enough.)"
+        clock.saved("पूरा नक्शा (फ़ोन पर खोज)", (SevenPlus.RepoMap.build(ws, mapChars).length - s.length).coerceAtLeast(0))
+        return s
+    }
+
     private fun map(ws: Map<String, String>): String = repoMap ?: CallSaver.map(ws, mapChars, AnswerCache.dir) { SevenPlus.RepoMap.build(ws, mapChars) }.also { repoMap = it }
 
     /** @param pre user की मंज़ूर की हुई समझ (11-एजेंट). null = मैनेजर यहीं समझेगा (पुराना क्रम) */
@@ -551,6 +624,12 @@ class SevenTeam(
             }
         }
         if (r == null) save { it.copy(phase = TeamProgress.BRANCH) }
+        if (eco) {
+            // 8 दिसंबर 2026 (मालिक: "Codespace को काम की शुरुआत में ही गरम करो"; "सोचने का स्तर और max_tokens: छोटे काम पर कम")
+            git?.let { g -> try { g.prewarm { ev(Agent.GIT, it) } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { warn("Codespace गरम", e) } }
+            CoderEco.small = CoderEco.smallTask(task, area, acceptance, bug)
+            if (CoderEco.small) ev(Agent.MANAGER, "छोटा साफ़ काम — कोडर कम सोचेगा और छोटा जवाब (CI fail हुआ तो पूरा)")
+        }
 
         // 3. प्लान (बग: पहले डिबगर)
         var rootCause = r?.rootCause.orEmpty()
@@ -568,8 +647,12 @@ class SevenTeam(
             if (taskList.isNotEmpty()) { taskList = TaskSplit.mark(taskList, TaskSplit.RUNNING); ev(Agent.MANAGER, "📋 काम की सूची (${taskList.size}):\n" + TaskSplit.hindi(taskList)) }
             issueStart()
             val impact = removalImpact()
-            val order = Solo.firstOrder((if (taskList.isEmpty()) task else task + "\n\n" + (if (taskList.none { it.status == TaskSplit.DONE }) TaskSplit.forAi(taskList) else IssueTasks.forAi(taskList))) + if (impact.isNotBlank()) "\n\n" + impact else "", brief, spec, acceptance, notTouch, git != null, files.list().size,
-                try { map(ws()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
+            // 8 दिसंबर 2026 (किफ़ायती मोड): पुराने PR की काम-कॉपी + कोडर की पिछली याद भी; पूरा REPO MAP नहीं - फ़ोन पर खोजी जगहें
+            val past = if (!eco) "" else notePrompt().let { if (it.isNotBlank()) "\n\n$it" else "" } +
+                if (memFrom.isNotBlank()) "\n\nCODER MEMORY FROM LAST TIME (verify - files may have changed since):\n$memFrom" else ""
+            val order = Solo.firstOrder((if (taskList.isEmpty()) task else task + "\n\n" + (if (taskList.none { it.status == TaskSplit.DONE }) TaskSplit.forAi(taskList) else IssueTasks.forAi(taskList))) + (if (impact.isNotBlank()) "\n\n" + impact else "") + past, brief, spec, acceptance, notTouch, git != null, files.list().size,
+                try { val w = ws(); (if (eco) ecoPlaces(w, task + "\n" + brief + "\n" + spec + "\n" + area.joinToString(" "), files.list()) else null) ?: map(w) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
             save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
@@ -714,6 +797,8 @@ class SevenTeam(
                 FixLoop.Next.FIX_AGAIN -> {}
             }
             failLogs.add(t.log)
+            // 8 दिसंबर 2026 (किफ़ायती मोड): CI fail = अब "छोटा काम" नहीं (पूरा सोचना / पूरी जवाब-सीमा), और कोडर की याद में
+            if (eco) { CoderEco.small = false; memFail.add(errs.ifBlank { FixLoop.signature(t.log) }.lines().first()); saveMem() }
             memory.found("CI failed: " + (errs.ifBlank { FixLoop.signature(t.log) }).lines().take(3).joinToString(" / ").take(300))
             learnFromCi(t.log)
             // नवंबर 2026: "वही गलती" = हूबहू वही, या वही जगह (फ़ाइल/test) - शब्द चाहे अलग हों (PR #252: ui_en.tsv 5 बार)
@@ -794,7 +879,14 @@ class SevenTeam(
             compactOld(soloMsgs)
             // 7 दिसंबर 2026 (मालिक का काम 3 "पहले docs पढ़ो" पर "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - एक-दिमाग
             // वाले कोडर को खोज का औज़ार ({"web":…}) न prompt में दिखता था, न उसका जवाब पहचाना जाता था; अब बाकी एजेंटों जैसा
-            val reply = try { aiAsk(Agent.CODER, Solo.SYSTEM + webRule(), soloMsgs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+            val reply = try { aiAsk(Agent.CODER, Solo.SYSTEM + webRule(), soloMsgs) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: CallCap) {
+                // 8 दिसंबर 2026 (मालिक: "सीमा पर पहुँचकर मुझे बताओ कि कहाँ तक हुआ"): काम की याद सेव, "आगे करो" से वहीं से
+                saveMem()
+                lastBlock = "किफ़ायती मोड: इस काम में कोडर की ${CoderEco.MAX_CALLS} AI कॉल पूरी हुईं — यहीं रोका। अब तक: " +
+                    (if (files.staged().isEmpty()) "कोई फ़ाइल नहीं बदली" else "${files.staged().size} फ़ाइलें बदलीं (" + files.staged().keys.take(6).joinToString { it.substringAfterLast('/') } + ")") +
+                    (if (memRead.isNotEmpty()) ", ${memRead.size} फ़ाइलें पढ़ीं" else "") + ". \"आगे करो\" लिखें तो पढ़ी फ़ाइलों की याद के साथ यहीं से आगे"
+                return false
+            } catch (e: Exception) {
                 lastBlock = "AI से जवाब नहीं मिला: " + (e.message ?: e.javaClass.simpleName).take(200); return false
             }
             // 7 दिसंबर 2026: खाली जवाब बातचीत में खाली नहीं (Gemini खाली part पर 400)
@@ -817,16 +909,25 @@ class SevenTeam(
             val out = StringBuilder()
             val did = mutableListOf<String>()
             var done: Solo.Act.Done? = null
+            var turnRead = 0
             for (a in acts) {
                 when (a) {
                     is Solo.Act.Read -> {
                         val c = files.read(a.path)
                         if (c == null) out.append("----- ${a.path} NOT FOUND -----" + notFoundHint(a.path) + "\n")
+                        else if (eco) turnRead += ecoRead(a, c, turnRead, out)
                         else { out.append(Solo.numbered(a.path, c, a.from, a.to, fileChars)).append('\n'); readSolo.add(a.path) }
                         did.add("📖 " + a.path.substringAfterLast('/') + (if (a.from != null) ":${a.from}-${a.to}" else ""))
                     }
                     is Solo.Act.Grep -> {
                         val hits = Solo.grep(ws(), a.pattern, a.under)
+                        // 8 दिसंबर 2026 (किफ़ायती मोड): वही खोज, वही नतीजा, और पहला नतीजा अभी दिख रहा है = दोबारा नहीं भेजते
+                        val gk = "${a.pattern}|${a.under}|${hits.hashCode()}"
+                        val gMark = "=== SEARCH ${a.pattern}${if (a.under.isNotEmpty()) " IN ${a.under}" else ""} ("
+                        if (eco && gk in soloGrepSeen && (CoderEco.stillVisible(soloMsgs, gMark) || out.contains(gMark))) {
+                            out.append(CoderEco.alreadySearched(a.pattern)).append('\n'); did.add("🔁 " + a.pattern.take(40)); continue
+                        }
+                        if (eco) soloGrepSeen.add(gk)
                         out.append("=== SEARCH ${a.pattern}${if (a.under.isNotEmpty()) " IN ${a.under}" else ""} (${hits.size}${if (hits.size >= Solo.GREP_MAX) "+, narrow it" else ""}) ===\n")
                             .append(hits.joinToString("\n").ifBlank { "(nothing found)" }).append('\n')
                         did.add("🔎 " + a.pattern.take(40))
@@ -870,7 +971,7 @@ class SevenTeam(
                 if (files.staged().isEmpty()) probs.add("NOTHING CHANGED: no file was changed yet - the task needs real code changes")
                 // बड़ा बदलाव और एजेंट ने अपना diff अभी तक नहीं देखा = DONE से पहले एक पूरा खुद-रिव्यू + डिबग राउंड
                 val diff = if (probs.isEmpty() && !reviewed) soloDiff() else ""
-                if (probs.isEmpty() && !reviewed && Solo.needsOwnReview(files.staged().size, Solo.changedLines(diff))) {
+                if (probs.isEmpty() && !reviewed && (if (eco) Solo.needsOwnReviewEco(files.staged().size, Solo.changedLines(diff)) else Solo.needsOwnReview(files.staged().size, Solo.changedLines(diff)))) {
                     reviewed = true
                     ev(Agent.CODER, "🔍 खुद-रिव्यू + डिबग: ${files.staged().size} फ़ाइलों का पूरा बदलाव दोबारा जाँच रहा हूँ, फिर ही पूरा कहूँगा")
                     soloMsgs.add("user" to (out.toString().trim() + "\n\n" + Solo.reviewOrder(diff, acceptance)).trim())
@@ -910,6 +1011,35 @@ class SevenTeam(
 
     /** इस काम में कोडर ने कौन-सी फ़ाइलें पढ़ीं - बिना पढ़े मौजूदा फ़ाइल पूरी दोबारा नहीं लिखनी */
     private val readSolo = mutableSetOf<String>()
+    /** किफ़ायती मोड: पढ़े हिस्से (फ़ाइल + रेंज + content की पहचान → नतीजे की पहली लाइन) और की गई खोजें */
+    private val soloReadSeen = mutableMapOf<String, String>()
+    private val soloGrepSeen = mutableSetOf<String>()
+
+    /**
+     * 8 दिसंबर 2026 (मालिक: "एक READ में 30,000 अक्षर, बड़ी फ़ाइल पर पहले ढाँचा, एक जवाब के सारे READ 60,000, वही फ़ाइल दोबारा = पुराना"):
+     * @return इस READ ने कितने अक्षर जोड़े
+     */
+    private fun ecoRead(a: Solo.Act.Read, c: String, used: Int, out: StringBuilder): Int {
+        val key = CoderEco.readKey(a.path, c, a.from, a.to)
+        val seen = soloReadSeen[key]
+        if (seen != null && (CoderEco.stillVisible(soloMsgs, seen) || out.contains(seen))) {
+            out.append(CoderEco.alreadyRead(a.path, a.from, a.to)).append('\n'); return 0
+        }
+        val piece = if (CoderEco.wantsOutline(a.path, c, a.from)) CoderEco.outline(a.path, c) else Solo.numbered(a.path, c, a.from, a.to, CoderEco.FILE_CHARS)
+        if (used > 0 && used + piece.length > CoderEco.TURN_READ) { out.append(CoderEco.readCapped(a.path)).append('\n'); return 0 }
+        out.append(piece).append('\n')
+        val head = piece.lineSequence().first()
+        if (head.startsWith("----- BEGIN")) {
+            readSolo.add(a.path)
+            soloReadSeen[key] = head
+            val m = Regex("""\(lines (\d+)-(\d+) of (\d+)\)""").find(head)
+            if (m != null) {
+                memRead[a.path] = "lines ${m.groupValues[1]}-${m.groupValues[2]} of ${m.groupValues[3]}"
+                note.read(a.path, c, m.groupValues[1].toInt(), m.groupValues[2].toInt())
+            }
+        } else memRead.putIfAbsent(a.path, "outline only")
+        return piece.length
+    }
     private var soloSummary = ""
     /** 2 दिसंबर 2026: एक संदेश के कई काम ([TaskSplit]) - खाली = एक ही काम */
     private var taskList: List<TaskSplit.Item> = emptyList()
@@ -1903,6 +2033,8 @@ class SevenTeam(
         for (t in 0..1) {
             val reply = aiAsk(a, Seven.Prompts.of(a), msgs)
             Seven.json(reply)?.let { return it }
+            // 8 दिसंबर 2026 (किफ़ायती मोड): पूरी request दोबारा नहीं - सिर्फ़ ग़लत जवाब + "सिर्फ़ सही JSON दो" (format सिस्टम में है)
+            if (eco) { msgs.clear(); msgs.addAll(CoderEco.jsonRetry(reply)); continue }
             msgs.add("model" to reply); msgs.add("user" to "Reply ONLY valid JSON in the required format.")
         }
         return null
@@ -1965,6 +2097,14 @@ class SevenTeam(
         val brief = MergeBrief.text(short, task, changes.entries.map { it.key to it.value }, deep.orEmpty(), told.substringAfter('\n', told),
             testOk, pr.substringBefore(" ("), git != null, if (testOk == true) passNote else "", backup,
             coder = if (solo) soloSummary else "", shots = if (changes.isEmpty()) "" else Shots.reportNote(changes.keys, git != null))
+        // 8 दिसंबर 2026 (मालिक: "हर काम के अंत में तालिका ... चैट में दिखे और काम-कॉपी में भी"; किफ़ायती मोड)
+        if (eco && callLog.calls > 0) {
+            val tbl = callLog.table()
+            ev(Agent.MANAGER, tbl + if (callLog.rows.any { it.u != null } && callLog.cacheUnknown()) "\n(इस provider ने cache hit की गिनती नहीं भेजी)" else "")
+            note.calls = tbl
+            pushNote()
+            saveMem()
+        }
         return Outcome(rep, files.staged(), testOk, mode, short = short, brief = brief)
     }
 }

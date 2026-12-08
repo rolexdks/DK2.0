@@ -370,6 +370,7 @@ class SettingsActivity : AppCompatActivity() {
     internal lateinit var swBuildFix: SwitchCompat
     internal lateinit var swIssueTasks: SwitchCompat
     internal lateinit var swCoderLite: SwitchCompat
+    internal lateinit var swCoderEco: SwitchCompat
     internal lateinit var edGhToken: EditText
     internal lateinit var edGhRepo: EditText
     internal lateinit var edGhBranch: EditText
@@ -418,6 +419,7 @@ class SettingsActivity : AppCompatActivity() {
                 putBoolean("coder_buildfix", swBuildFix.isChecked)
                 if (::swIssueTasks.isInitialized) putBoolean(Prefs.CODER_ISSUE_TASKS, swIssueTasks.isChecked)
                 if (::swCoderLite.isInitialized) putBoolean(Prefs.CODER_LITE_SIDE, swCoderLite.isChecked)
+                if (::swCoderEco.isInitialized) putBoolean(CoderEco.PREF, swCoderEco.isChecked)
                 putString("gh_token", edGhToken.text.toString().trim())
                 putString("gh_repo", Prefs.cleanRepo(edGhRepo.text.toString()))
                 putString("gh_branch", edGhBranch.text.toString().trim())

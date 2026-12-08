@@ -447,6 +447,8 @@ object Solo {
 
     /** इतना बड़ा बदलाव हो तो DONE से पहले एक पूरा खुद-रिव्यू राउंड (छोटे बदलाव में CHECK के साथ ही diff दिखता है) */
     fun needsOwnReview(files: Int, lines: Int): Boolean = files >= 2 || lines >= 30
+    /** 8 दिसंबर 2026 (किफ़ायती मोड): छोटे बदलाव पर अतिरिक्त खुद-रिव्यू राउंड नहीं (CHECK का diff वाला रिव्यू और पक्की जाँच वैसे ही) */
+    fun needsOwnReviewEco(files: Int, lines: Int): Boolean = files >= 3 || lines >= 80
 
     /** खुद-रिव्यू का आदेश: अपना पूरा diff + जाँचने की सूची. वही एजेंट, वही बातचीत */
     fun reviewOrder(diffs: String, acceptance: List<String>): String = buildString {

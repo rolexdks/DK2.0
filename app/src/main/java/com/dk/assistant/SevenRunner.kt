@@ -139,6 +139,9 @@ object SevenRunner {
             val st = LinkedHashMap(a.staged); val br = a.branch; val p = a.pr
             CoderHistory.updateCheckpoint(ctx) { it.copy(staged = st, branch = br, prNum = p?.number ?: it.prNum, prUrl = p?.url ?: it.prUrl) }
         }
+        override suspend fun prewarm(onStep: (String) -> Unit) {
+            if (boxOk(onStep)) box?.let { b -> withContext(Dispatchers.IO) { b.warm(onStep) } }
+        }
         override suspend fun pushAndTest(commit: String, title: String, summary: String, rootCause: String, onStep: (String) -> Unit): TeamTest {
             a.teamInfo(task, summary, rootCause)
             if (a.staged.isNotEmpty()) {
@@ -185,8 +188,11 @@ object SevenRunner {
             }
             if (a.pr == null) {
                 // नियम: PR बनाने से पहले build. फ़ोन पर compile नहीं -> GitHub पर इसी branch का build (PR के बिना)
-                val wf = Seven.dispatchable(wfs)
-                if (wf != null) {
+                // 8 दिसंबर 2026 (किफ़ायती मोड): branch build + फिर PR का चेक = Actions में वही build/tests दो बार. अब सीधे draft PR
+                // (पास होने पर ही ready) = Actions एक बार. Codespace में tests पहले ही पास हो चुके हैं
+                val wf = if (CoderEco.on && boxPass != null) null else Seven.dispatchable(wfs)
+                if (CoderEco.on && boxPass != null) onStep("Codespace में compile + unit tests पास — Actions में दोबारा branch build नहीं, सीधे draft PR का एक चेक")
+                else if (wf != null) {
                     val why = a.teamDispatch(wf)
                     if (why.isBlank()) {
                         val hasTests = wfs.firstOrNull { it.first == wf }?.let { Seven.testScore(it.second) >= 10 } == true
@@ -569,6 +575,14 @@ object SevenRunner {
                     team.inbox = CoderSession.inbox
                     // नवंबर 2026 (मालिक): एक-दिमाग वाला कोडर (default) - एक ही एजेंट पूरा काम, हाथ-बदली नहीं
                     team.solo = true
+                    // 8 दिसंबर 2026 (मालिक: "हर बदलाव एक किफ़ायती मोड switch के पीछे"): Settings → कोडिंग एजेंट → किफ़ायती मोड
+                    val eco = Prefs.coderEco(c)
+                    CoderEco.on = eco; CoderEco.small = false
+                    team.eco = eco
+                    if (eco) {
+                        team.memFrom = resume?.mem.orEmpty()
+                        team.onMem = { m -> CoderHistory.updateCheckpoint(c) { it.copy(mem = m) } }
+                    }
                     var runTask = workTask
                     if (approved == null) {
                         // चरण 1: सिर्फ़ समझ (कोई branch / बदलाव नहीं) - user को दिखाकर "हाँ" का इंतज़ार
