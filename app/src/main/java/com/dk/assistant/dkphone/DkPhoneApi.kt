@@ -36,10 +36,11 @@ object DkPhoneApi {
     fun placeCall(c: Context, number: String, speaker: Boolean = false): Boolean {
         if (number.isBlank() || !PhoneRoles.has(c, Manifest.permission.CALL_PHONE)) return false
         val tm = c.getSystemService(TelecomManager::class.java) ?: return false
-        return runCatching {
+        if (c.checkSelfPermission(Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        return try {
             val extras = Bundle().apply { if (speaker) putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true) }
             tm.placeCall(Uri.fromParts("tel", number.trim(), null), extras); true
-        }.getOrDefault(false)
+        } catch (e: SecurityException) { com.dk.assistant.Quiet.note(e); false }
     }
 
     /** बोला गया आदेश - संभाला तो जवाब का वाक्य, नहीं तो null */

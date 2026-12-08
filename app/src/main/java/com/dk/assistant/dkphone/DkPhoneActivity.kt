@@ -91,8 +91,8 @@ class DkPhoneActivity : Activity() {
             hint = "नाम या नंबर खोजें"; background = null; textSize = 15f; setTextColor(Ice.INK); setHintTextColor(Ice.INK2); setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH
             setPadding(dp(10), dp(12), dp(6), dp(12))
             addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                 override fun afterTextChanged(s: Editable?) { renderTab() }
             })
         }

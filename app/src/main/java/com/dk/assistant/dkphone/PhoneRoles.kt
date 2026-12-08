@@ -30,6 +30,15 @@ object PhoneRoles {
     fun missing(c: Context) = PERMISSIONS.filter { c.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     fun has(c: Context, perm: String) = c.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED
 
+    /** सूचना दिखाओ - Android 13+ पर इजाज़त न हो = चुपचाप नहीं, बस न दिखे (लॉग) */
+    fun notify(c: Context, id: Int, n: android.app.Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            com.dk.assistant.DKLog.d("DK फ़ोन: सूचना की इजाज़त नहीं - सूचना नहीं दिखी"); return
+        }
+        try { androidx.core.app.NotificationManagerCompat.from(c).notify(id, n) } catch (e: SecurityException) { com.dk.assistant.Quiet.note(e) }
+    }
+
     private fun roleName(r: Role) = when (r) {
         Role.DIALER -> "android.app.role.DIALER"
         Role.SCREENING -> "android.app.role.CALL_SCREENING"

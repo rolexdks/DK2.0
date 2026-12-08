@@ -73,7 +73,7 @@ class DkPhoneActionReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val n = NotificationCompat.Builder(c, CallHub.CH_MISC).setSmallIcon(R.drawable.ic_dk)
                     .setContentTitle("याद दिलाना: $name को कॉल करें").setContentText(addr).setAutoCancel(true).setContentIntent(call).build()
-                runCatching { NotificationManagerCompat.from(c).notify(77300 + (addr.hashCode() and 0xff), n) }
+                PhoneRoles.notify(c, 77300 + (addr.hashCode() and 0xff), n)
             }
         }
     }

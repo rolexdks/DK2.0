@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.dk.assistant.R
 
@@ -70,7 +69,7 @@ class DkSmsReceiver : BroadcastReceiver() {
                     .addRemoteInput(ri).setAllowGeneratedReplies(true).build())
             }
             b.addAction(R.drawable.dkp_check, "पढ़ लिया", act(DkPhoneActionReceiver.SMS_READ, 3))
-            runCatching { NotificationManagerCompat.from(c).notify(nid, b.build()) }
+            PhoneRoles.notify(c, nid, b.build())
         }
     }
 }

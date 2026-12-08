@@ -274,12 +274,12 @@ class DkInCallActivity : Activity() {
                 }
                 override fun onError(error: Int) { toast("आवाज़ नहीं सुनी गई (कॉल के दौरान कुछ फ़ोन माइक नहीं देते)") }
                 override fun onReadyForSpeech(p: Bundle?) { toast("बोलिए: स्पीकर चालू करो / काटो / रिकॉर्ड शुरू करो") }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(v: Float) {}
-                override fun onBufferReceived(b: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(p: Bundle?) {}
-                override fun onEvent(t: Int, p: Bundle?) {}
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(v: Float) = Unit
+                override fun onBufferReceived(b: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+                override fun onPartialResults(p: Bundle?) = Unit
+                override fun onEvent(t: Int, p: Bundle?) = Unit
             })
             startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5))
