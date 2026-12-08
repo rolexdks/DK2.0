@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.os.Build
@@ -27,7 +28,8 @@ import com.dk.assistant.Quiet
  * 7 दिसंबर 2026 (v2, मालिक): 7 रंगों की चलती लकीर - आगे "Start Point" (सिर, सबसे तेज़), पीछे-पीछे "End Point" (पूँछ, धीरे से गायब)।
  *       दोनों घड़ी की दिशा में पूरे घेरे पर - चारों किनारे + गोल कोने, कभी उछाल/reset नहीं। हालत के हिसाब से चाल/रंग/तेज़ी
  *       ([EdgeGlowRules.look]); नया notification / कॉल / गड़बड़ = पूरे घेरे की झलक ([EdgeGlowPulse]), फिर वापस पिछली चमक।
- * चमक की परतें: बाहर चौड़ी हल्की धुंध -> अंदर पतली तेज़ रेखा (ठीक किनारे पर)।
+ * चमक की परतें: बाहर पतली नरम धुंध (~7 dp) -> अंदर तेज़ साफ़ रेखा (ठीक किनारे पर)।
+ * 8 दिसंबर 2026 (रात): ऊपर दो पूरी सफ़ेद, ~2.5 इंच लंबी पट्टियाँ, ठीक आमने-सामने - किनारे की असली लंबाई पर ([drawSparks])।
  * बैटरी: DK बंद/चुप = कुछ नहीं बनता; स्क्रीन बंद / view छिपा = frame रुकते हैं; Power saving = कम परतें, ~30 FPS।
  * Shader सिर्फ़ size/रंग-तरीका बदलने पर बनते हैं; हर frame सिर्फ़ matrix घूमती है - frame में कोई नया object नहीं।
  */
@@ -39,13 +41,20 @@ class EdgeGlowView(context: Context) : View(context) {
     private val path = Path()
     private val box = RectF()
     private val m = Matrix()
-    private val pt = FloatArray(2)
     private var corner = 0f
 
-    // shaders: पूरा रंगीन घेरा, सुनते समय वाला नीला/सियान घेरा, और दो सफ़ेद चलती पट्टियाँ (8 दिसंबर 2026)
+    // shaders: पूरा रंगीन घेरा और सुनते समय वाला नीला/सियान घेरा
     private var ringShader: SweepGradient? = null
     private var listenShader: SweepGradient? = null
-    private var sparkShader: SweepGradient? = null
+    // 8 दिसंबर 2026 (रात, मालिक): दो सफ़ेद पट्टियाँ किनारे की असली लंबाई पर (PathMeasure) - कोण वाले gradient से नहीं, इसलिए
+    // हर किनारे / कोने पर बराबर लंबी (~2.5 इंच) और पूरी सफ़ेद. टुकड़ों के Path पहले से बने (frame में कोई नया object नहीं)
+    private val measure = PathMeasure()
+    private var perimeter = 0f
+    private val pieces = EdgeGlowRules.sparkPieces()
+    private val piecePaths = Array(EdgeGlowRules.SPARK_COUNT * pieces.size) { Path() }
+    private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+        style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.BUTT; color = 0xFFFFFFFF.toInt()
+    }
     private var builtStyle = ""
 
     // चलती हालत
@@ -127,6 +136,7 @@ class EdgeGlowView(context: Context) : View(context) {
         val r = (corner - inset).coerceAtLeast(0f)
         corner = r
         path.addRoundRect(box, r, r, Path.Direction.CW)
+        measure.setPath(path, true); perimeter = measure.length
         builtStyle = ""                     // नए नाप पर shader फिर से
         buildShaders()
     }
@@ -158,8 +168,6 @@ class EdgeGlowView(context: Context) : View(context) {
         val p = EdgeGlowRules.palette(style)
         ringShader = SweepGradient(cx, cy, EdgeGlowRules.ringColors(p), null)
         listenShader = SweepGradient(cx, cy, EdgeGlowRules.ringColors(EdgeGlowRules.LISTEN), null)
-        val (sc, sp) = EdgeGlowRules.sparkStops()
-        sparkShader = SweepGradient(cx, cy, sc, sp)
     }
 
     private fun readPrefs(force: Boolean = false) {
@@ -219,12 +227,11 @@ class EdgeGlowView(context: Context) : View(context) {
         val target = EdgeGlowRules.brightness(look, DKState.level, voice, now / 1000f, reduced)
         bright = if (reduced) target else bright + (target - bright) * (dt * 10f).coerceAtMost(1f)
 
-        val spark = sparkShader; val ring = ringShader; val listen = listenShader
-        val drawTrail = shown > 0.001f && spark != null && ring != null && listen != null
+        val ring = ringShader; val listen = listenShader
+        val drawTrail = shown > 0.001f && ring != null && listen != null
         if (drawTrail || (pulseLive && ring != null)) {
             val user = EdgeGlowRules.intensityFactor(intenPct)
             val cx = width / 2f; val cy = height / 2f
-            val yScale = if (width > 0) height / width.toFloat() else 1f
             if (!reduced) {
                 head = EdgeGlowRules.advance(head, dt, EdgeGlowRules.lapSeconds(if (on) look else EdgeGlowRules.Look.READY, speedPct))
                 ringSpin = (ringSpin + 360f * dt / (if (pulseLive) 1.8f else 6f) * EdgeGlowRules.speedFactor(speedPct)) % 360f
@@ -243,13 +250,9 @@ class EdgeGlowView(context: Context) : View(context) {
                     setRing(ring!!, cx, cy); listen!!.setLocalMatrix(m)
                     if (listenW < 0.999f) layersOf(c, ring, a * EdgeGlowRules.RING_FULL * (1f - listenW), 1f)
                     if (listenW > 0.001f) layersOf(c, listen, a * EdgeGlowRules.RING_FULL * listenW, 1f)
-                    EdgeGlowRules.perimeterPoint(head, box.left, box.top, box.right, box.bottom, corner, pt)
-                    val ang = Math.toDegrees(kotlin.math.atan2(((pt[1] - cy) / yScale).toDouble(), (pt[0] - cx).toDouble())).toFloat()
-                    m.setRotate(ang, cx, cy)
-                    m.postScale(1f, yScale, cx, cy)
-                    spark!!.setLocalMatrix(m)
-                    val sparkA = shown * EdgeGlowRules.userLevel(user) * errDim * (0.85f + 0.15f * bright)
-                    layersOf(c, spark, (sparkA * (1f + 0.15f * ringW)).coerceAtMost(1f), 1f, sparkLayers)
+                    // दो पूरी सफ़ेद पट्टियाँ, ठीक आमने-सामने, सारे रंगों के ऊपर घूमतीं
+                    val sparkA = shown * EdgeGlowRules.userLevel(user) * errDim * (0.9f + 0.1f * bright)
+                    drawSparks(c, sparkA.coerceAtMost(1f))
                 }
             }
             if (pulseLive && pulse > 0.001f) {
@@ -271,6 +274,38 @@ class EdgeGlowView(context: Context) : View(context) {
             val gap = EdgeGlowRules.frameGapMs(powerSave)
             if (gap > 0) postInvalidateDelayed(gap) else postInvalidateOnAnimation()
         } else looping = false           // स्क्रीन बंद / छिपा / सब स्थिर - चालू होते ही kick()
+    }
+
+    /** दोनों सफ़ेद पट्टियाँ: हर एक [EdgeGlowRules.sparkLenPx] लंबी, पूँछ का छोटा हिस्सा नरम, बाकी पूरी सफ़ेद */
+    private fun drawSparks(c: Canvas, a: Float) {
+        if (a <= 0.003f || perimeter <= 0f) return
+        val len = EdgeGlowRules.sparkLenPx(dp, perimeter)
+        if (len <= 0f) return
+        for (k in 0 until EdgeGlowRules.SPARK_COUNT) {
+            val headD = EdgeGlowRules.sparkHead(head, k) * perimeter
+            for (j in pieces.indices) {
+                val pp = piecePaths[k * pieces.size + j]; pp.rewind()
+                segment(headD - len + len * pieces[j][0], headD - len + len * pieces[j][1], pp)
+            }
+        }
+        for (i in sparkLayers.indices) {
+            if (powerSave && !EdgeGlowRules.liteLayer(i, sparkLayers.size)) continue
+            val l = sparkLayers[i]
+            sparkPaint.strokeWidth = l[0] * dp
+            for (k in 0 until EdgeGlowRules.SPARK_COUNT) for (j in pieces.indices) {
+                sparkPaint.alpha = (255 * l[1] * pieces[j][2] * a).toInt().coerceIn(0, 255)
+                if (sparkPaint.alpha > 0) c.drawPath(piecePaths[k * pieces.size + j], sparkPaint)
+            }
+        }
+    }
+
+    /** घेरे पर [from]..[to] (px, घेरे की शुरुआत से; 0 से पहले / लंबाई के पार भी - चुपचाप लपेटो) का टुकड़ा [out] में */
+    private fun segment(from: Float, to: Float, out: Path) {
+        val total = perimeter
+        var a = from % total; if (a < 0) a += total
+        val b = a + (to - from)
+        if (b <= total) measure.getSegment(a, b, out, true)
+        else { measure.getSegment(a, total, out, true); measure.getSegment(0f, b - total, out, true) }
     }
 
     private fun pulseOk(kind: EdgeGlowRules.Pulse? = EdgeGlowPulse.kind) = EdgeGlowRules.pulseShown(kind, enabledCache, notifCache)
