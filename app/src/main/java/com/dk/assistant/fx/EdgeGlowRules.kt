@@ -197,65 +197,38 @@ object EdgeGlowRules {
     }
 
     // ------------------------------------------------------------------ notification / कॉल / गड़बड़ की झलक
-    /** v4.3: CALL duration increased to 24h (effectively infinite) as it's now manually stopped.
-     *  pulseLevel handles the looping animation for CALL. */
-    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(86400000L), ERROR(1300L), CALL_LEGACY(3600L) }
+    enum class Pulse(val ms: Long) {
+        NOTIF(2500L),
+        CALL(86400000L), // 24 hours max ring or until stopped
+        ERROR(2000L),
+        CALL_LEGACY(3600L)
+    }
 
     /** झलक कितनी तेज़ 0..1 (ms = शुरू हुए कितनी देर). 0 = ख़त्म, वापस पिछली चमक */
     fun pulseLevel(kind: Pulse, ms: Long): Float {
         if (ms < 0 || ms >= kind.ms) return 0f
-        val f = ms / kind.ms.toFloat()
-        return when (kind) {
-            // तेज़ चमक, फिर दूसरी हल्की लहर, फिर धीरे से वापस
-            Pulse.NOTIF -> {
-                val a = bump(f, 0f, 0.42f)
-                val b = 0.6f * bump(f, 0.36f, 0.92f)
-                maxOf(a, b)
-            }
-            // v4.3: दिल की धड़कन जैसी - लगातार धक-धक (looping)
-            Pulse.CALL, Pulse.CALL_LEGACY -> {
-                val loopMs = 3600f
-                val loopF = (ms % loopMs.toLong()) / loopMs
-                val strong = bump(loopF, 0f, 0.32f)
-                val soft = 0.7f * bump(loopF, 0.30f, 0.62f)
-                maxOf(strong, soft)
-            }
-            // दो छोटी लाल झपक
-            Pulse.ERROR -> maxOf(bump(f, 0f, 0.45f), 0.8f * bump(f, 0.45f, 1f))
-        }.coerceIn(0f, 1f)
+        return if (kind == Pulse.CALL || kind == Pulse.CALL_LEGACY) {
+            val t = (ms % 1500L) / 1500f
+            val alpha = if (t < 0.5f) t * 2f else (1f - t) * 2f
+            (0.3f + 0.7f * alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f)
+        } else {
+            val f = ms / kind.ms.toFloat()
+            when (kind) {
+                Pulse.NOTIF -> {
+                    val a = bump(f, 0f, 0.42f)
+                    val b = 0.6f * bump(f, 0.36f, 0.92f)
+                    maxOf(a, b)
+                }
+                Pulse.ERROR -> maxOf(bump(f, 0f, 0.45f), 0.8f * bump(f, 0.45f, 1f))
+                else -> 0f
+            }.coerceIn(0f, 1f)
+        }
     }
 
     const val NOTIF_GAP_MS = 700L
 
     /** v4.3: Notification Glow is now independent of Edge Glow switch */
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
-    
-    enum class Pulse(val ms: Long) {
-        NOTIF(2500L),
-        CALL(86400000L), // 24 hours max ring or until stopped
-        ERROR(2000L)
-    }
-
-    fun pulseWins(cur: Pulse?, curAge: Long, incoming: Pulse): Boolean {
-        if (cur == null) return true
-        if (incoming == Pulse.CALL) return true
-        if (cur == Pulse.CALL) return false // Call glow takes precedence over everything
-        if (incoming == Pulse.ERROR) return true
-        return incoming.ordinal >= cur.ordinal
-    }
-
-    fun pulseLevel(p: Pulse, age: Long): Float {
-        if (age < 0L || age >= p.ms) return 0f
-        return if (p == Pulse.CALL) {
-            // Loop smoothly for call ring: 0 -> 1 -> 0 every 1.5 seconds
-            val t = (age % 1500L) / 1500f
-            val alpha = if (t < 0.5f) t * 2f else (1f - t) * 2f
-            0.3f + 0.7f * alpha.coerceIn(0f, 1f)
-        } else {
-            val t = age.toFloat() / p.ms.toFloat()
-            if (t <= 0.3f) t / 0.3f else (1f - t) / 0.7f
-        }
-    }
 
     /** v4.3: Priority: CALL > ERROR > NOTIF */
     fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
