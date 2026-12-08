@@ -230,11 +230,11 @@ object EdgeGlowRules {
     /** v4.3: Notification Glow is now independent of Edge Glow switch */
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
 
-    /** v4.3: Priority: CALL > ERROR > NOTIF (Allow NOTIF over CALL after NOTIF_GAP_MS as expected by unit test) */
+    /** v4.3: Priority: CALL > ERROR > NOTIF */
     fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
         if (old == null || ms >= old.ms) return true
         if (next == Pulse.CALL) return true
-        if (old == Pulse.CALL) return (next == Pulse.NOTIF && ms >= NOTIF_GAP_MS) || next == Pulse.ERROR
+        if (old == Pulse.CALL) return false
         if (next == Pulse.ERROR) return true
         if (old == Pulse.ERROR) return false
         if (old == Pulse.NOTIF && next == Pulse.NOTIF && ms < NOTIF_GAP_MS) return false
