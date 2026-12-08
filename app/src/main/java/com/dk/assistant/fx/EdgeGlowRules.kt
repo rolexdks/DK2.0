@@ -234,7 +234,7 @@ object EdgeGlowRules {
     fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
         if (old == null || ms >= old.ms) return true
         if (next == Pulse.CALL) return true
-        if (old == Pulse.CALL) return next == Pulse.ERROR
+        if (old == Pulse.CALL) return next == Pulse.ERROR || (next == Pulse.NOTIF && ms >= NOTIF_GAP_MS)
         if (next == Pulse.ERROR) return true
         if (old == Pulse.ERROR) return false
         if (old == Pulse.NOTIF && next == Pulse.NOTIF && ms < NOTIF_GAP_MS) return false
