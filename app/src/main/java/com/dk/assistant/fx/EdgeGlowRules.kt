@@ -123,6 +123,32 @@ object EdgeGlowRules {
 
     /** लकीर = आधा घेरा. आधा = सिर और पूँछ हमेशा ठीक आमने-सामने (180°) - दोनों बराबर चाल से चलते हैं, कोनों पर भी */
     const val TRAIL = 0.5f
+    // ---------------------------------------------------------------- 8 दिसंबर 2026 (मालिक): पूरा रंग + दो सफ़ेद पट्टियाँ
+    /** सफ़ेद पट्टी की लंबाई (घेरे का हिस्सा) - "थोड़ी लंबी" */
+    const val SPARK_LEN = 0.085f
+    /** पूरे रंगीन घेरे की तेज़ी (पट्टियों से थोड़ा कम, ताकि सफ़ेद अलग दिखे) */
+    const val RING_FULL = 0.72f
+    /** पहली पट्टी कहाँ से शुरू (फ़ोन पर लगभग दाएँ-ऊपर कोना; दूसरी अपने आप बाएँ-नीचे) */
+    const val START_CORNER = 0.08f
+
+    /**
+     * pure: दो सफ़ेद चलती पट्टियाँ (SweepGradient, 0..1 = पूरा घेरा) - सिर 0 और 0.5 पर (ठीक आमने-सामने),
+     * हर एक के पीछे [len] लंबी नरम पूँछ, बाकी सब पारदर्शी (नीचे का पूरा रंगीन घेरा दिखता रहे).
+     */
+    fun sparkStops(len: Float = SPARK_LEN, steps: Int = 10): Pair<IntArray, FloatArray> {
+        val l = len.coerceIn(0.01f, 0.24f)
+        val c = ArrayList<Int>(); val p = ArrayList<Float>()
+        fun add(pos: Float, a: Float) { c.add(withAlpha(0xFFFFFFFF.toInt(), a)); p.add(pos) }
+        add(0f, 1f); add(HEAD_SOFT, 0f)
+        for (half in 0..1) {
+            val headAt = if (half == 0) 0.5f else 1f
+            add(headAt - l - 0.001f, 0f)
+            for (i in 0..steps) { val f = i / steps.toFloat(); add(headAt - l + l * f, f * f) }
+            if (half == 0) add(headAt + HEAD_SOFT, 0f)
+        }
+        return c.toIntArray() to p.toFloatArray()
+    }
+
     private const val HEAD_SOFT = 0.012f
 
     /** एक पूरे चक्कर में कितने सेकंड (speedPct 50..200, 100 = सामान्य) */
