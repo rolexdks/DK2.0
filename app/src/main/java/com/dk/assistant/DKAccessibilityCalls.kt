@@ -57,7 +57,8 @@ internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: St
     if (CallTune.ringMode(this) == CallTune.FULL) VolumeKeep.raiseForCall(this)   // मालिक (नवंबर 2026): रिंगटोन / कॉल की आवाज़ कम हो तो फुल, कभी कम नहीं
     else calls.tuneRinger()
     agent.stop()
-    calls.quietRinger()   // DK सुनते समय घंटी धीमी - ताकि "DK उठा लो" सुनाई दे (कॉल ख़त्म = पुरानी आवाज़)
+    // 8 दिसंबर 2026 (मालिक: "रिंगटोन बजता रहना चाहिए, यूज़र बोलेगा तभी कम हो"): कॉल आते ही घंटी अब धीमी नहीं - पूरी बजती है.
+    // आपकी बात शुरू होते ही ([Ear] / CallEar / Live caption) घंटी थोड़ी धीमी; कॉल ख़त्म = पुरानी आवाज़ (नीचे restoreRinger)
     delay(80)        // v3.156: 200 -> 80ms (मालिक: "जैसे ही फ़ोन बजे, तुरंत बोले")
     var who = who0
     if (who.isBlank() && ask == null) who = callerFromScreen()
@@ -240,9 +241,11 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
         callBargeAt = 0L
         if (!CallReply.bargeOk(heard, Prefs.wakeWords(this))) { DKLog.d("एलान के बीच की बात (DK नाम नहीं / गूँज) - छोड़ी: \"${heard.take(30)}\""); return false }
     }
+    // 8 दिसंबर 2026 (मालिक: "बिना कुछ बोले खुद 'घंटी चुप कर दी'"): DK की अपनी गूँज ("...काट दूँ") यूज़र की बात नहीं
+    if (CallReply.selfEcho(heard)) { DKLog.d("घंटी में DK की अपनी गूँज - छोड़ी: \"${heard.take(30)}\""); return false }
     DKState.user(heard)
-    // 8 दिसंबर 2026 (मालिक: "जैसे ही सुनाई दे, घंटी थोड़ी चुप"): आपकी बात आई = घंटी चुप, ताकि आगे की बात साफ़ सुनाई दे
-    if (ringingOnly()) calls.quietRinger(force = true)
+    // 8 दिसंबर 2026 (मालिक): आपकी बात आई = घंटी थोड़ी धीमी (चुप नहीं), ताकि आगे की बात साफ़ सुनाई दे
+    if (ringingOnly()) calls.quietRinger()
     // v4.1: काटकर मैसेज / तैयार मैसेज / म्यूट / कॉल काटो
     CallCmd.route(heard, System.currentTimeMillis())?.let { cc ->
         doCallCmd(cc)
@@ -253,8 +256,8 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
         (has("उठा", "uthao", "utha lo") && com.dk.assistant.template.TemplateStore.on(this, "call_answer"))
     val pick = has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "बात करा", "बात करनी", "जोड़ो", "जोड़ दो") ||
         Regex("(^| )(हाँ|हां|हा|हम्म|yes|yeah|ok|ओके|ठीक है|जी|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ)( |$)").containsMatchIn(l.trim())
-    val cut = has("काट", "कट ", "कट", "reject", "decline", "मना", "रख दो", "बाद में", "अभी नहीं", "नहीं उठा", "मत उठा", "बिज़ी", "busy") ||
-        Regex("(^| )(नहीं|नही|ना|no|nahi)( |$)").containsMatchIn(l.trim())
+    // 8 दिसंबर 2026 (मालिक): घंटी चुप सिर्फ़ साफ़ "काटो / कट करो / मत उठाओ" पर - अकेला "ना / नहीं" (शोर) = कुछ नहीं
+    val cut = CallReply.clearCut(heard)
     val quiet = has("चुप", "साइलेंट", "silent", "ringtone बंद", "रिंगटोन बंद", "घंटी बंद", "आवाज़ बंद", "आवाज बंद", "आवाज़ कम", "आवाज कम", "धीरे")
     val who = has("कौन", "किसका", "who")
     return when {

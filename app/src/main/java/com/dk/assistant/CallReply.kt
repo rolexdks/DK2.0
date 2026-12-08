@@ -113,7 +113,7 @@ object CallReply {
         val speaker = has("स्पीकर", "speaker", "लाउड", "loud")
         val pick = has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "बात करा", "बात करनी", "जोड़ो", "जोड़ दो", "utha") ||
             YES.containsMatchIn(l.trim())
-        val cut = has("काट", "कट ", "कट", "reject", "decline", "मना", "रख दो", "बाद में", "अभी नहीं", "नहीं उठा", "मत उठा",
+        val cut = has("काट", "कट ", "कट", "reject", "decline", "मना", "रख दो", "नको उचल", "उचलू नको", "बाद में", "अभी नहीं", "नहीं उठा", "मत उठा",
             "बिज़ी", "busy", "cut", "kaat") || NO.containsMatchIn(l.trim())
         val who = has("कौन", "किसका", "who")
         val noCut = has(*NO_CUT.toTypedArray())
@@ -132,6 +132,44 @@ object CallReply {
     }
 
     /** DK का अपना सवाल ("उठाऊँ या काट दूँ?") माइक में गूँज बनकर लौटा */
+    /**
+     * 8 दिसंबर 2026 (मालिक: "मैं कुछ नहीं बोलता फिर भी थोड़ी देर बाद खुद बोलता है 'घंटी चुप कर दी'"): जड़ - DK के अपने एलान
+     * ("...उठाऊँ या काट दूँ?") का आधा टुकड़ा माइक में लौटता (अकेला "काट दूँ"), [askEcho] दोनों शब्द माँगता था तो वह
+     * "काट दो" बन जाता. "उठाऊँ / काट दूँ" (मैं वाला रूप) यूज़र कभी नहीं बोलता, और "घंटी चुप कर दी" DK का अपना जवाब -
+     * इनमें से कुछ भी = DK की गूँज, यूज़र की बात नहीं.
+     */
+    fun selfEcho(heard: String): Boolean {
+        val l = heard.lowercase()
+        return askEcho(heard) || SELF_WORDS.any { l.contains(it) }
+    }
+    private val SELF_WORDS = listOf("उठाऊँ", "उठाऊं", "काट दूँ", "काट दूं", "काटूँ", "काटूं", "घंटी चुप कर दी", "कॉल कटी नहीं")
+
+    /**
+     * 8 दिसंबर 2026 (मालिक): घंटी चुप सिर्फ़ तब जब यूज़र ने साफ़ कहा - "काटो / कट करो / मत उठाओ / चुप / साइलेंट".
+     * अकेला "ना / नहीं / no / हम्म" (घंटी के शोर से भी बन जाता) = कुछ नहीं, घंटी बजती रहे.
+     */
+    fun clearCut(heard: String): Boolean {
+        if (heard.isBlank() || selfEcho(heard)) return false
+        val l = " " + hindi(heard).lowercase().replace(Regex("[,.!?।]"), " ").replace(Regex("\\s+"), " ").trim() + " "
+        val raw = " " + heard.lowercase() + " "
+        return CUT_WORDS.any { l.contains(it) || raw.contains(it) }
+    }
+    private val CUT_WORDS = listOf("काट", "कट कर", "कट करो", "कट दो", "कॉल कट", "फोन कट", "फ़ोन कट", "cut", "reject", "decline", "kaat", "katt",
+        "hang up", "मत उठा", "नहीं उठा", "ना उठा", "मत उठाना", "चुप", "साइलेंट", "silent", "घंटी बंद", "रिंगटोन बंद", "ringtone बंद",
+        "नको उचल", "उचलू नको", "बाद में", "अभी नहीं", "बिज़ी", "बिजी", "busy", "रख दो", "मना कर")
+
+    /**
+     * घंटी कब धीमी (चुप नहीं): यूज़र सच में DK से बोला - DK का नाम, या कॉल का साफ़ हुक्म. घंटी के शोर से बने बेमतलब शब्द
+     * या DK की अपनी गूँज = घंटी पूरी बजती रहे.
+     */
+    fun userSpoke(heard: String, names: List<String> = emptyList()): Boolean {
+        if (heard.isBlank() || selfEcho(heard)) return false
+        if (bargeOk(heard, names) || clearCut(heard)) return true
+        val l = hindi(heard).lowercase()
+        return DONE_WORDS.containsMatchIn(l) || listOf("उठा", "रिसीव", "स्पीकर", "कौन", "किसका", "pick", "answer", "receive", "speaker")
+            .any { l.contains(it) }
+    }
+
     fun askEcho(heard: String): Boolean {
         val l = heard.lowercase()
         return listOf("उठाऊँ", "उठाऊं").any { l.contains(it) } && listOf("काट दूँ", "काट दूं", "काटूँ", "काटूं").any { l.contains(it) }
@@ -149,7 +187,7 @@ object CallReply {
      * बीच में टोकने पर DK का नाम ज़रूरी: "डीके फोन उठा लो" = हाँ, अकेला "उठाऊँ" / "काट दूँ" (गूँज) = नहीं.
      */
     fun bargeOk(heard: String, names: List<String> = emptyList()): Boolean {
-        if (heard.isBlank() || askEcho(heard)) return false
+        if (heard.isBlank() || selfEcho(heard)) return false
         val l = " " + heard.lowercase().replace(Regex("[,.!?।]"), " ").replace(Regex("\\s+"), " ").trim() + " "
         return (names + DK_NAMES).map { it.trim().lowercase() }.filter { it.length >= 2 }.distinct()
             .any { n -> l.contains(" $n ") }
@@ -157,7 +195,17 @@ object CallReply {
 
     /** एलान चलते समय की बात -> काम (null = DK का नाम नहीं / गूँज / कॉल की बात नहीं) */
     fun barge(heard: String, names: List<String> = emptyList()): String? =
-        if (bargeOk(heard, names)) parse(heard)?.takeIf { it != WHO } else null
+        if (bargeOk(heard, names)) ringAct(heard)?.takeIf { it != WHO } else null
+
+    /**
+     * घंटी के समय पूरी बात -> काम. 8 दिसंबर 2026 (मालिक): DK की गूँज = कुछ नहीं; "काटो" वाला काम (घंटी चुप) सिर्फ़ साफ़
+     * "काटो / चुप / मत उठाओ" पर ([clearCut]) - अकेला "ना / नहीं" पर घंटी बजती रहे.
+     */
+    fun ringAct(heard: String): String? {
+        if (selfEcho(heard)) return null
+        val act = parse(heard) ?: return null
+        return act.takeIf { it != REJECT || clearCut(heard) }
+    }
 
     // नवंबर 2026 (मालिक): "उठा लो" / "काट दो" बोलते ही काम - पक्का text आने (बात खत्म) का इंतज़ार नहीं.
     // अधूरा text ("डीके उठा...") तभी माना जब पूरा हुक्म आख़िर में हो - "उठाना मत" जैसी बात आधी सुनकर कॉल न उठे.
@@ -172,7 +220,7 @@ object CallReply {
      * dkTalking = DK (Live या बैकअप आवाज़) अभी बोल रहा: तब गूँज से बचने को DK का नाम ज़रूरी ([barge]).
      */
     fun instant(heard: String, final: Boolean, dkTalking: Boolean, names: List<String> = emptyList()): String? {
-        if (askEcho(heard)) return null
+        if (selfEcho(heard)) return null
         val l = hindi(heard).trim('.', '।', '!', '?', ',')
         if (l.isEmpty()) return null
         // "मत काटो" अकेला = कुछ नहीं; "मत काटो, उठा लो" = उठाओ (नीचे parse)
@@ -182,6 +230,8 @@ object CallReply {
         val act = (if (dkTalking) barge(heard, names) else parse(heard)) ?: return null
         // अधूरे text पर काटना नहीं: "काट दो और मैसेज भेजो कि..." अभी पूरा बोला जा रहा हो सकता है (पक्का text आधे सेकंड में आता है)
         if (!final && act == REJECT) return null
+        // 8 दिसंबर 2026 (मालिक): अकेला "ना / नहीं" (शोर से भी बनता) पर घंटी चुप नहीं - साफ़ "काटो / चुप" चाहिए
+        if (act == REJECT && !clearCut(heard)) return null
         return act.takeIf { it != WHO }
     }
 
@@ -193,7 +243,7 @@ object CallReply {
             "(e.g. \"$name का कॉल आ रहा है, उठाऊँ या काट दूँ?\"). Then wait for the user. When the user decides, call the " +
             "phone_call tool: action=answer (pick up), answer_speaker (pick up and put it on loudspeaker), reject (user says cut/decline - " +
             "while it rings DK only SILENCES the ringer, the call is NOT cut), silence (just silence the ringer). The user may speak ANY language or " +
-            "dialect (Hindi, Bhojpuri, Awadhi, Marathi, Bengali, Punjabi, English...) - understand the meaning as Hindi; if unsure, use silence, never cut. " +
+            "dialect (Hindi, Bhojpuri, Awadhi, Marathi, Bengali, Punjabi, English...) - understand the meaning as Hindi; if unsure, do NOTHING and keep listening (never silence or cut on your own). " +
             "NEVER answer or reject the call on your own without the user's words."
     }
 
@@ -208,7 +258,7 @@ object CallReply {
             "Just listen. When the user decides, call the phone_call tool: action=answer (pick up), answer_speaker (pick up and put it " +
             "on loudspeaker), reject (user says cut/decline - while it rings DK only SILENCES the ringer, the call is NOT cut), silence (just " +
             "silence the ringer), who (who is calling). Understand any language or dialect (Bhojpuri, Awadhi, Marathi, Bengali, English...) as Hindi " +
-            "meaning; if unsure, use silence, never cut. NEVER answer or reject the call on your own without the user's words."
+            "meaning; if unsure, do NOTHING and keep listening (never silence or cut on your own). NEVER answer or reject the call on your own without the user's words."
     }
 
     /** tool के नतीजे को Gemini के लिए साफ़ अंग्रेज़ी में */

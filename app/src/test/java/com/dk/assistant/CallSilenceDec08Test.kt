@@ -83,10 +83,17 @@ class CallSilenceDec08Test {
         assertTrue(src("CallManager.kt").contains("fun silenceRinger()"))
     }
 
+    // 8 दिसंबर 2026 (मालिक, बाद में): "घंटी थोड़ी चुप" = धीमी, पूरी चुप नहीं; और सिर्फ़ यूज़र की असली बात पर (शोर / गूँज पर नहीं)
     @Test fun ringerQuietsWhenUserSpeaks() {
-        assertTrue(src("CallEar.kt").contains("if (!talking && !quieted) { quieted = true; svc.calls.quietRinger(force = true) }"))
-        assertTrue(src("GeminiLiveCaption.kt").contains("svc.calls.quietRinger(force = true)"))
-        assertTrue(src("DKAccessibilityCalls.kt").contains("if (ringingOnly()) calls.quietRinger(force = true)"))
+        val ear = src("CallEar.kt")
+        assertTrue(ear.contains("if (!quieted && CallEarRules.duck(text, talking, names)) { quieted = true; svc.calls.quietRinger() }"))
+        assertFalse(ear.contains("quietRinger(force = true)"))
+        val cap = src("GeminiLiveCaption.kt")
+        assertTrue(cap.contains("CallReply.userSpoke(t, Prefs.wakeWords(svc))) svc.calls.quietRinger()"))
+        assertFalse(cap.contains("quietRinger(force = true)"))
+        val calls = src("DKAccessibilityCalls.kt")
+        assertTrue(calls.contains("if (ringingOnly()) calls.quietRinger()"))
+        assertFalse(calls.contains("if (ringingOnly()) calls.quietRinger(force = true)"))
     }
 
     @Test fun answerAfterSilenceNotBlocked() {

@@ -183,7 +183,7 @@ internal fun GeminiLive.scheduleFast() {
         if (turnDet.inSpeech || isPlaying() || stopped) return@launch
         // v3.40: घंटी बज रही है -> "हाँ / उठाओ / स्पीकर पर / काट दो" फ़ोन तुरंत करे (Gemini के tool का इंतज़ार नहीं)
         if (svc.callRinging()) {
-            val act = CallReply.parse(b)
+            val act = CallReply.ringAct(b)
             if (act != null) { callTool(act, "फ़ोन ने सुना: \"${b.take(30)}\""); return@launch }
         }
         // नवंबर 2026: "फोन लॉक / अनलॉक करो" = अलग, न रुकने वाला काम (नीचे runLockNow) - 15s वाला दोहराव-रोक
