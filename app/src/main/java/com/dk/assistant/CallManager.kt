@@ -90,6 +90,8 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
                     onRinging(simCaller)
                 }
                 if (s == TelephonyManager.CALL_STATE_IDLE) { simCaller = ""; if (prev != s) CallCmd.markEnded(System.currentTimeMillis()) }
+                // 8 दिसंबर 2026 (मालिक): कॉल की चमक घंटी बजने तक लगातार - उठी (OFFHOOK) या कटी/missed (IDLE) = बंद
+                if (s != TelephonyManager.CALL_STATE_RINGING && prev == TelephonyManager.CALL_STATE_RINGING) com.dk.assistant.fx.EdgeGlowPulse.stopCall()
             }
         }
         try {

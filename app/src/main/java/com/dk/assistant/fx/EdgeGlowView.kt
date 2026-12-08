@@ -61,6 +61,8 @@ class EdgeGlowView(context: Context) : View(context) {
 
     // सेटिंग (हर 1.5 s ताज़ा - हर frame SharedPreferences नहीं)
     private var enabledCache = true
+    /** 8 दिसंबर 2026: Notification Glow स्विच (Edge Glow से अलग) */
+    private var notifCache = true
     private var speedPct = EdgeGlowRules.SPEED_DEF
     private var intenPct = EdgeGlowRules.INTENSITY_DEF
     private var style = EdgeGlowRules.STYLE_RAINBOW
@@ -165,6 +167,7 @@ class EdgeGlowView(context: Context) : View(context) {
         cacheT = now
         val c = context
         enabledCache = Prefs.edgeGlow(c)
+        notifCache = Prefs.edgeGlowNotif(c)
         speedPct = Prefs.edgeGlowSpeed(c)
         intenPct = Prefs.edgeGlowIntensity(c)
         style = Prefs.edgeGlowStyle(c)
@@ -185,7 +188,7 @@ class EdgeGlowView(context: Context) : View(context) {
     private fun kick() {
         readPrefs()
         val want = EdgeGlowRules.look(enabledCache, DKState.live, DKState.shownMode()) != EdgeGlowRules.Look.OFF ||
-            shown > 0f || (enabledCache && EdgeGlowPulse.active(SystemClock.uptimeMillis()))
+            shown > 0f || (pulseOk() && EdgeGlowPulse.active(SystemClock.uptimeMillis()))
         if (want && !looping) { looping = true; lastT = 0L; invalidate() }
     }
 
@@ -197,9 +200,12 @@ class EdgeGlowView(context: Context) : View(context) {
         lastT = now
         val look = EdgeGlowRules.look(enabledCache, DKState.live, DKState.shownMode())
         val on = look != EdgeGlowRules.Look.OFF
-        val pulse = if (enabledCache) EdgeGlowPulse.level(now) else 0f
-        val pulseLive = enabledCache && EdgeGlowPulse.active(now)
+        // 8 दिसंबर 2026 (मालिक): notification / कॉल की झलक Notification Glow स्विच से, गड़बड़ वाली Edge Glow से -
+        // पहले यहाँ हर झलक Edge Glow स्विच से बँधी थी (Edge Glow बंद = notification की चमक भी ग़ायब)
         val kind = EdgeGlowPulse.kind
+        val allowed = pulseOk(kind)
+        val pulse = if (allowed) EdgeGlowPulse.level(now) else 0f
+        val pulseLive = allowed && EdgeGlowPulse.active(now)
 
         // धीरे से आना-जाना (~250ms) + रंगों/धुंध का नरम बदलाव
         shown = if (reduced) (if (on) 1f else 0f) else approach(shown, if (on) 1f else 0f, dt * 4f)
@@ -263,6 +269,8 @@ class EdgeGlowView(context: Context) : View(context) {
             if (gap > 0) postInvalidateDelayed(gap) else postInvalidateOnAnimation()
         } else looping = false           // स्क्रीन बंद / छिपा / सब स्थिर - चालू होते ही kick()
     }
+
+    private fun pulseOk(kind: EdgeGlowRules.Pulse? = EdgeGlowPulse.kind) = EdgeGlowRules.pulseShown(kind, enabledCache, notifCache)
 
     private fun setRing(ring: SweepGradient, cx: Float, cy: Float) {
         m.setRotate(ringSpin, cx, cy); m.postScale(1f, if (width > 0) height / width.toFloat() else 1f, cx, cy)

@@ -131,11 +131,16 @@ object CodeGuard {
         for (ch in changes.filter { it.damaged }) {
             val b = baseOf(ch.path) ?: continue
             val names = if (ext(ch.path) in CODE_EXT) decls(ch.path, b).filter { it in missing } else emptyList()
-            val mentioned = log.contains(base(ch.path))
+            // 8 दिसंबर 2026 (मालिक का Edge Glow काम): test फ़ाइल का नाम log में आना = बस "यह test fail हुआ", जड़ नहीं.
+            // पहले यही देखकर EdgeGlowV2Test हर राउंड main से वापस आती थी - उसके पुराने assertion (जो user के कहे नए व्यवहार के
+            // उलट थे) लौट आते और वही test फिर fail: चक्कर कभी ख़त्म नहीं होता. test फ़ाइल सिर्फ़ तब वापस जब उसके नाम सच में गायब हों.
+            val mentioned = !isTest(ch.path) && log.contains(base(ch.path))
             if (names.isNotEmpty() || mentioned) out.add(Damage(ch.path, b, names.take(12), ch.removed))
         }
         return out
     }
+
+    private fun isTest(p: String) = p.contains("/src/test/") || p.contains("/src/androidTest/")
 
     /** डिबगर/कोडर के लिए साफ़ जड़ */
     fun damageNote(d: List<Damage>, base: String): String = if (d.isEmpty()) "" else buildString {

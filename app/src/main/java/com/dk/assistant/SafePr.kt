@@ -138,6 +138,21 @@ object SafePr {
         return removesOldFeature(task) || changeWords.any { low.contains(it) }
     }
 
+    /**
+     * 8 दिसंबर 2026 (मालिक का Edge Glow काम: "Notification Glow, Edge Glow स्विच से जुड़ी है - ऐसा नहीं होना चाहिए, दोनों अलग करो"):
+     * user ने किसी मौजूदा *व्यवहार* को बदलने को कहा (हटाना/बदलना/अलग करना/"ऐसा नहीं होना चाहिए"/"इसकी जगह").
+     * पहले सिर्फ़ "हटाओ/remove" पर छूट थी - तो पुराना test, जो ठीक वही पुराना व्यवहार माँगता था, बदल ही नहीं सकता था:
+     * एजेंट 24 commit तक code को पुराने और नए दोनों नियमों पर एक साथ पास कराने में घूमता रहा. इससे अकेले छूट नहीं मिलती -
+     * [oldAssertsChanged] में वही assertion बदल सकता है जिसका test इसी काम में बदले main code को जाँचता है.
+     */
+    private val behaviourWords = listOf("अलग कर", "अलग-अलग", "स्वतंत्र", "नहीं होना चाहिए", "नहीं चाहिए", "बाँट", "बांट",
+        "independent", "separate", "split", "decouple", "should not", "shouldn't", "instead", "alag kar", "nahi hona chahiye")
+
+    fun changesBehaviour(task: String): Boolean {
+        val low = task.lowercase(Locale.ROOT)
+        return changesOldFeature(task) || behaviourWords.any { low.contains(it) }
+    }
+
     /** Backup branch ka naam: backup/dk-<shabd>-<MMdd-HHmm> */
     fun backupName(task: String, now: Date = Date()): String = "backup/dk-" + branchName(task, now).removePrefix(PREFIX)
 
@@ -186,19 +201,72 @@ object SafePr {
      * test पास कराने के लिए पुराने test का अपेक्षित मान बदलना मना (AGENTS.md: पुराने tests कमज़ोर नहीं). नई test जोड़ना ठीक.
      * allowed = user ने खुद पुराना फ़ीचर बदलने/हटाने को कहा.
      */
-    fun oldAssertsChanged(staged: Map<String, String?>, original: Map<String, String?>, allowed: Boolean): List<String> {
+    fun oldAssertsChanged(staged: Map<String, String?>, original: Map<String, String?>, allowed: Boolean, behaviour: Boolean = false): List<String> {
         if (allowed) return emptyList()
+        val changed = if (behaviour) changedNames(staged, original) else emptySet()
         val out = mutableListOf<String>()
         staged.forEach { (p, now) ->
             if (!isTestFile(p) || now == null) return@forEach
             val before = original[p] ?: return@forEach
-            val nowLines = now.lines().map { it.trim() }.toHashSet()
-            val gone = before.lines().map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("//") && ASSERT_LINE.containsMatchIn(it) && it !in nowLines }
+            val gone = goneAsserts(before, now).filterNot { (_, body) -> changed.isNotEmpty() && usesAny(body, changed) }.map { it.first }
             if (gone.isNotEmpty()) out.add("$p: existing test assertion changed/removed - an old test must not be edited to make the build pass; " +
-                "fix the main code so the old test passes as it is (restore these lines): " + gone.take(4).joinToString(" | ") { it.take(140) })
+                "fix the main code so the old test passes as it is (restore these lines): " + gone.take(4).joinToString(" | ") { it.take(140) } +
+                if (behaviour) " (ONLY IF the user's task asks to change exactly the behaviour this assertion checks: first change the main code " +
+                    "that implements it - then the guard allows updating the assertions of tests that exercise that changed code)" else "")
         }
         return out
     }
+
+    /**
+     * user के कहे व्यवहार-बदलाव की वजह से बदले पुराने assertions (रोक नहीं, पर PR/रिपोर्ट में साफ़ लिखने के लिए).
+     * शर्त: काम व्यवहार बदलने का ([changesBehaviour]) और assertion वाला @Test इसी काम में बदला main code इस्तेमाल करता है.
+     */
+    fun intendedAssertChanges(staged: Map<String, String?>, original: Map<String, String?>, behaviour: Boolean): List<String> {
+        if (!behaviour) return emptyList()
+        val changed = changedNames(staged, original)
+        if (changed.isEmpty()) return emptyList()
+        return staged.flatMap { (p, now) ->
+            val before = original[p]
+            if (!isTestFile(p) || now == null || before == null) emptyList()
+            else goneAsserts(before, now).filter { (_, body) -> usesAny(body, changed) }.map { "$p: ${it.first.take(140)}" }
+        }
+    }
+
+    /** पुराने test की हटी/बदली assertion लाइनें + हर एक का पूरा @Test हिस्सा (main वाले test में) */
+    private fun goneAsserts(before: String, now: String): List<Pair<String, String>> {
+        val nowLines = now.lines().map { it.trim() }.toHashSet()
+        val lines = before.lines()
+        val out = ArrayList<Pair<String, String>>()
+        lines.forEachIndexed { i, raw ->
+            val t = raw.trim()
+            if (t.isBlank() || t.startsWith("//") || !ASSERT_LINE.containsMatchIn(t) || t in nowLines) return@forEachIndexed
+            // ऊपर सबसे पास का @Test से अगले @Test तक = इस assertion का test
+            val start = (i downTo 0).firstOrNull { lines[it].contains("@Test") } ?: 0
+            val end = ((i + 1) until lines.size).firstOrNull { lines[it].contains("@Test") } ?: lines.size
+            out.add(t to lines.subList(start, end).joinToString("\n"))
+        }
+        return out
+    }
+
+    private val DECL = Regex("""\b(?:fun|val|var|class|object|interface)\s+(?:<[^>]*>\s*)?(?:\w+\.)?(\w+)""")
+    private val WORD = Regex("""\w+""")
+
+    /** इसी काम में बदले main code (test नहीं) के नाम: फ़ाइल में घोषित वे नाम जो बदली/हटी/नई लाइनों में आते हैं */
+    private fun changedNames(staged: Map<String, String?>, original: Map<String, String?>): Set<String> {
+        val out = HashSet<String>()
+        staged.forEach { (p, now) ->
+            if (isTestFile(p) || !(p.endsWith(".kt") || p.endsWith(".java"))) return@forEach
+            val before = original[p] ?: return@forEach
+            val after = now.orEmpty()
+            val b = before.lines().map { it.trim() }.toHashSet(); val a = after.lines().map { it.trim() }.toHashSet()
+            val diffWords = ((a - b) + (b - a)).flatMap { l -> WORD.findAll(l).map { it.value }.toList() }.toHashSet()
+            val declared = (DECL.findAll(before) + DECL.findAll(after)).map { it.groupValues[1] }.filter { it.length >= 3 }.toHashSet()
+            out.addAll(declared.filter { it in diffWords })
+        }
+        return out
+    }
+
+    private fun usesAny(body: String, names: Set<String>): Boolean = WORD.findAll(body).any { it.value in names }
 
     private val LIMIT_NAME = Regex("""(?i)(min|max|threshold|limit|toleran|variance|timeout|confidence|score|margin|epsilon|eps\b|ratio|cap\b|attempt|retr|distance|similar)""")
     private val SECURE_FILE = Regex("""(?i)(guard|lock|liveness|face|auth|login|pin\b|password|secur|payment|otp|verif|biometric|permission|safe|alarm)""")

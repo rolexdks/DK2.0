@@ -197,7 +197,11 @@ object EdgeGlowRules {
     }
 
     // ------------------------------------------------------------------ notification / कॉल / गड़बड़ की झलक
-    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(3600L), ERROR(1300L) }
+    /**
+     * ms = झलक कितनी देर. 8 दिसंबर 2026 (मालिक): कॉल = एक बार नहीं, जब तक उठे/कटे नहीं तब तक धड़कन लगातार
+     * ([EdgeGlowPulse.stopCall] से बंद). CALL.ms = बस सुरक्षा सीमा (घंटी कभी 75 s से ज़्यादा नहीं बजती).
+     */
+    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(CALL_MAX_MS), ERROR(1300L) }
 
     /** झलक कितनी तेज़ 0..1 (ms = शुरू हुए कितनी देर). 0 = ख़त्म, वापस पिछली चमक */
     fun pulseLevel(kind: Pulse, ms: Long): Float {
@@ -210,12 +214,12 @@ object EdgeGlowRules {
                 val b = 0.6f * bump(f, 0.36f, 0.92f)
                 maxOf(a, b)
             }
-            // दिल की धड़कन जैसी - 3 जोड़ी धक-धक
+            // दिल की धड़कन जैसी धक-धक, हर CALL_BEAT_MS पर दोहराती - कॉल उठे/कटे तक (धीमी नहीं पड़ती)
             Pulse.CALL -> {
-                val beat = (f * 3f) - kotlin.math.floor(f * 3f)
+                val beat = (ms % CALL_BEAT_MS) / CALL_BEAT_MS.toFloat()
                 val strong = bump(beat, 0f, 0.32f)
                 val soft = 0.7f * bump(beat, 0.30f, 0.62f)
-                maxOf(strong, soft) * (1f - 0.25f * f)
+                maxOf(strong, soft)
             }
             // दो छोटी लाल झपक
             Pulse.ERROR -> maxOf(bump(f, 0f, 0.45f), 0.8f * bump(f, 0.45f, 1f))
@@ -231,8 +235,23 @@ object EdgeGlowRules {
     }
     const val NOTIF_GAP_MS = 700L
 
-    /** notification वाली चमक सिर्फ़ तब, जब दोनों स्विच चालू */
-    fun notifAllowed(glowOn: Boolean, notifOn: Boolean): Boolean = glowOn && notifOn
+    /** कॉल की एक धड़कन (धक-धक) कितनी देर */
+    const val CALL_BEAT_MS = 1200L
+    /** कॉल की चमक की सुरक्षा सीमा - [com.dk.assistant.AppCall] की घंटी भी 75 s पर ख़त्म मानी जाती है */
+    const val CALL_MAX_MS = 75_000L
+
+    /**
+     * 8 दिसंबर 2026 (मालिक): notification / कॉल की चमक सिर्फ़ Notification Glow स्विच से - Edge Glow स्विच से नहीं.
+     * Edge Glow = DK की बातचीत/काम की चमक; Notification Glow = notification + कॉल. दोनों अलग.
+     */
+    fun notifAllowed(notifOn: Boolean): Boolean = notifOn
+
+    /** झलक दिखे या नहीं: गड़बड़ (लाल) = Edge Glow का हिस्सा; notification / कॉल = Notification Glow का */
+    fun pulseShown(kind: Pulse?, glowOn: Boolean, notifOn: Boolean): Boolean = when (kind) {
+        null -> false
+        Pulse.ERROR -> glowOn
+        Pulse.NOTIF, Pulse.CALL -> notifOn
+    }
 
     /** कम बैटरी (Power saving) = कम परतें, ~30 FPS */
     fun frameGapMs(powerSave: Boolean): Long = if (powerSave) 33L else 0L

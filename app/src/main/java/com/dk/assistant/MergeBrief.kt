@@ -36,6 +36,8 @@ object MergeBrief {
         if (changes.size > 25) append("\n• …और ${changes.size - 25} फ़ाइल (PR में सब)")
         // 25 नवंबर 2026 (मालिक: "लास्ट में बताएगा क्या फाइल बदला है, क्या कैसे करना है"): काम करने वाले एजेंट की अपनी रिपोर्ट
         if (coder.isNotBlank()) append("\n\n🧠 एजेंट की रिपोर्ट (क्या बदला, कैसे इस्तेमाल करें, कैसे जाँचा):\n").append(clip(coder.trim(), 1_500))
+        // 8 दिसंबर 2026 (मालिक: एजेंट ने "यूनिट टेस्ट पूरी तरह पास" लिखा जबकि असली जाँच fail थी): असली नतीजे से उलटा दावा = साफ़ चेतावनी
+        if (testOk == false && claimsPass(coder)) append("\n⚠ ध्यान दें: ऊपर एजेंट ने \"पास\" लिखा है, पर असली build/test जाँच fail हुई — एजेंट की यह बात सही नहीं")
         val how = explain.trim().ifBlank { told.trim() }
         if (how.isNotEmpty()) append("\n\n⚙️ यह कैसे काम करेगा (आसान भाषा में):\n").append(clip(how, 5_000))
         append("\n\n🧪 जाँच: ").append(when (testOk) {
@@ -48,6 +50,12 @@ object MergeBrief {
         if (shots.isNotBlank()) append("\n").append(shots.trim())
         if (github && prUrl.isNotBlank()) append("\n🔗 PR: ").append(prUrl)
         if (asks) append("\n\n").append(ASK)
+    }
+
+    /** एजेंट की रिपोर्ट \"tests पास\" का दावा करती है? */
+    fun claimsPass(coder: String): Boolean {
+        val low = coder.lowercase()
+        return Regex("""(पास\s*(हो|हैं|है|किए)|tests?\s+pass|all\s+tests|passed)""").containsMatchIn(low)
     }
 
     private fun clip(s: String, max: Int) = if (s.length <= max) s else s.take(max).trimEnd() + "…"
