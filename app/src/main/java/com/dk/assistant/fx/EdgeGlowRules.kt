@@ -225,13 +225,6 @@ object EdgeGlowRules {
         }.coerceIn(0f, 1f)
     }
 
-    /** नई झलक पुरानी को हटाए? कॉल सबसे ऊपर; बहुत पास-पास आए notification एक ही बार */
-    fun pulseWins(cur: Pulse?, curMs: Long, next: Pulse): Boolean {
-        if (cur == null || curMs >= cur.ms) return true
-        if (cur == Pulse.CALL && next != Pulse.CALL) return false
-        if (cur == next && next == Pulse.NOTIF && curMs < NOTIF_GAP_MS) return false
-        return true
-    }
     const val NOTIF_GAP_MS = 700L
 
     /** v4.3: Notification Glow is now independent of Edge Glow switch */
@@ -239,7 +232,7 @@ object EdgeGlowRules {
 
     /** v4.3: Priority: CALL > ERROR > NOTIF */
     fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
-        if (old == null) return true
+        if (old == null || ms >= old.ms) return true
         if (next == Pulse.CALL) return true
         if (old == Pulse.CALL) return false
         if (next == Pulse.ERROR) return true
