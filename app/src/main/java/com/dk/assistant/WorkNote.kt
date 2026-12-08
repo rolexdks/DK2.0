@@ -25,6 +25,9 @@ class WorkNote(
     /** एक फ़ाइल का नोट. sig = पढ़ते समय फ़ाइल की पहचान (बदली या नहीं), ranges = पढ़ी गई लाइनें */
     data class FileNote(val sig: String, val lines: Int, val ranges: List<Pair<Int, Int>>, val about: String = "")
 
+    /** 8 दिसंबर 2026 (मालिक: "तालिका ... काम-कॉपी (WorkNote) में भी"): इस काम की हर AI कॉल का हिसाब ([CallLog.table]) */
+    var calls: String = ""
+
     val isEmpty get() = files.isEmpty() && done.isEmpty() && todo.isEmpty() && status.isBlank()
 
     /** फ़ाइल (या उसका हिस्सा from..to) पढ़ी गई. फ़ाइल नोट के बाद बदल गई थी = पुरानी पढ़ाई बेकार, नए सिरे से */
@@ -116,6 +119,7 @@ class WorkNote(
                 if (f.about.isNotBlank()) append(" — ").append(f.about)
                 append('\n') }
         }
+        if (calls.isNotBlank()) append("\n### 📊 AI कॉल (टोकन)\n").append(calls.take(8_000)).append('\n')
         append('\n').append(DATA).append(java.util.Base64.getEncoder().encodeToString(json().toString().toByteArray(Charsets.UTF_8))).append(" -->\n")
         append(END)
     }

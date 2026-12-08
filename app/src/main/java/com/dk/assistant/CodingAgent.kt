@@ -816,7 +816,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
             }
             val st = runs.joinToString { "${it.name}: " + if (it.status == "in_progress") "चल रहा" else "कतार में" }
             if (st != said) { said = st; onStep("Build: $st (${(System.currentTimeMillis() - t0) / 1000}s)") }
-            delay(12_000)
+            // 8 दिसंबर 2026 (किफ़ायती मोड): CI का नतीजा 8 → 15 → 30 सेकंड पर पूछो (पहले हमेशा 12)
+            delay(if (CoderEco.on) CoderEco.pollMs(System.currentTimeMillis() - t0) else 12_000)
         }
         null
     }

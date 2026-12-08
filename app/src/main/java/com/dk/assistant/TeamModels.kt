@@ -28,7 +28,7 @@ object TeamModels {
     val QUICK_TALK: Set<Seven.Agent> = setOf(Seven.Agent.MANAGER, Seven.Agent.PROMPT, Seven.Agent.EXPLAINER, Seven.Agent.GIT)
     /** इस एजेंट के लिए सोचने का स्तर: user ने खुद चुना हो तो वही, ऑटो हो तो बात वाले एजेंट = low */
     fun thinkFor(a: Seven.Agent, userLevel: String): String =
-        if (ThinkLevel.norm(userLevel) == ThinkLevel.AUTO && a in QUICK_TALK) ThinkLevel.LOW else userLevel
+        if (ThinkLevel.norm(userLevel) == ThinkLevel.AUTO && (a in QUICK_TALK || (CoderEco.on && CoderEco.small && a == Seven.Agent.CODER))) ThinkLevel.LOW else userLevel
 
     /**
      * नवंबर 2026 (मालिक: "कोई agent को कम वाला मॉडल दे सकते हो, जिसमें ज़्यादा request रहता है"): छोटे, बात/हिसाब वाले काम -

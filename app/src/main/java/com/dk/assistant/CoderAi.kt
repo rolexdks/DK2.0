@@ -266,6 +266,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                         lastResort: Boolean = true): String {
         val k = capKey()
         var (budget, maxTok) = sizeCap[k] ?: (CoderContext.budgetFor(provider.isGemini, model) to 16000)
+        // 8 दिसंबर 2026 (किफ़ायती मोड): एक request 1.5 लाख अक्षर तक; छोटे साफ़ काम पर जवाब की सीमा भी छोटी
+        budget = CoderEco.budget(budget)
+        if (CoderEco.on && CoderEco.small) maxTok = minOf(maxTok, CoderEco.SMALL_MAX_TOKENS)
         var shrinks = 0
         // फ़ोटो/वीडियो: Gemini = पूरा वीडियो (छोटा हो तो) या frames; बाकी = सिर्फ़ फ़ोटो/frames
         var parts = CoderMedia.allParts(media, provider.isGemini)
@@ -403,6 +406,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         if (CoderLive.active) (0 until p.length()).mapNotNull { p.optJSONObject(it) }.filter { it.optBoolean("thought") }
             .joinToString("\n") { it.optString("text") }.let { CoderLive.reasoning(it) }
         if (sb.isBlank()) throw AiException(EMPTY, "Gemini $m ने खाली जवाब दिया" + if (why.isNotBlank()) " ($why)" else "")
+        // 8 दिसंबर 2026 (मालिक: "असली गिनती"): API का usage (input / output / cache hit)
+        CoderUsage.gemini(o)?.let { CoderUsage.record(it); DKLog.d(CoderUsage.logLine(m, it)) }
         return sb.toString()
     }
 
@@ -431,6 +436,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             if (e.code == 400 && maxTok > 4000 && (e.message ?: "").contains("token", true)) return openAi(system, msgs, maxTok / 2, media, noThink)
             throw e
         }
+        // 8 दिसंबर 2026 (मालिक: "असली गिनती"): usage.prompt_tokens / completion_tokens / prompt_cache_hit_tokens या cached_tokens
+        try { CoderUsage.openAi(JSONObject(raw))?.let { CoderUsage.record(it); DKLog.d(CoderUsage.logLine(model, it)) } } catch (ex: Exception) { Quiet.note(ex) }
         val msg = JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")
             ?: throw AiException(0, "${provider.name} ने खाली जवाब दिया")
         // 6 दिसंबर 2026: reasoning_content / <think>…</think> = असली सोच-पाठ -> लाइव दृश्य में तभी "Thinking"

@@ -57,7 +57,9 @@ object CoderHistory {
         /** टीम कहाँ तक पहुँची (TeamProgress का JSON) - "आगे करो" पर पूरे हुए हिस्से दोबारा नहीं */
         val team: String = "",
         /** 7 दिसंबर 2026: फ़ोन के रिकॉर्ड ([CoderTasks]) में इस काम की id - कई अधूरे काम हों तो भी चौकी अपने काम में लिखी जाए */
-        val rec: String = ""
+        val rec: String = "",
+        /** 8 दिसंबर 2026 (किफ़ायती मोड): कोडर की छोटी याद - पढ़ी फ़ाइलें + सार, क्या बदला, क्या fail (पूरी बातचीत नहीं) */
+        val mem: String = ""
     )
 
     const val MAX_THREADS = 100
@@ -126,7 +128,7 @@ object CoderHistory {
             .put("stage", k.stage).put("normal", k.normal).put("repo", k.repo).put("base", k.base).put("branch", k.branch)
             .put("backup", k.backup).put("prNum", k.prNum).put("prUrl", k.prUrl)
             .put("staged", JSONObject().apply { k.staged.forEach { (p, c) -> put(p, c ?: JSONObject.NULL) } })
-            .put("last", k.last).put("at", k.at).put("tries", k.tries).put("team", k.team).put("rec", k.rec).toString()
+            .put("last", k.last).put("at", k.at).put("tries", k.tries).put("team", k.team).put("rec", k.rec).put("mem", k.mem).toString()
 
         fun ck(s: String?): Checkpoint? = if (s.isNullOrBlank()) null else try {
             val o = JSONObject(s)
@@ -135,7 +137,7 @@ object CoderHistory {
             st.keys().forEach { p -> staged[p] = if (st.isNull(p)) null else st.optString(p) }
             Checkpoint(o.optString("thread"), o.optString("task"), u(o.getJSONObject("u")), o.optString("stage"), o.optBoolean("normal"),
                 o.optString("repo"), o.optString("base"), o.optString("branch"), o.optString("backup"), o.optInt("prNum"),
-                o.optString("prUrl"), staged, o.optString("last"), o.optLong("at"), o.optInt("tries"), o.optString("team"), o.optString("rec"))
+                o.optString("prUrl"), staged, o.optString("last"), o.optLong("at"), o.optInt("tries"), o.optString("team"), o.optString("rec"), o.optString("mem"))
         } catch (_: Exception) { null }
 
         /** काम का नतीजा (आख़िरी संदेश) -> धागे का हाल */
