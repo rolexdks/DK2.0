@@ -51,6 +51,17 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
     fun quietRinger(force: Boolean = false) {
         if (ringing || force) CallTune.quiet(ctx, ctx.getSharedPreferences("dk_ring", Context.MODE_PRIVATE), force)
     }
+    /**
+     * 8 दिसंबर 2026 (मालिक: "'काट दो' सुना या गलत सुना = कॉल न कटे, घंटी चुप हो जाए"): कॉल चालू रहती है, सिर्फ़ घंटी चुप.
+     * पहले Android का अपना तरीका (कुछ फ़ोन पर ही चलता है), फिर घंटी की आवाज़ 0 - कॉल ख़त्म = पुरानी आवाज़ (RingGuard).
+     */
+    @SuppressLint("MissingPermission")
+    fun silenceRinger() {
+        if (simRinging) try { ctx.getSystemService(TelecomManager::class.java)?.silenceRinger() }
+            catch (e: SecurityException) { DKLog.d("silenceRinger: ${e.message}") }
+            catch (e: Exception) { Quiet.note(e) }
+        quietRinger(force = true)
+    }
     /** घंटी की चुनी तेज़ी (Settings → DK कॉलिंग) */
     fun tuneRinger() = CallTune.applyRing(ctx, ctx.getSharedPreferences("dk_ring", Context.MODE_PRIVATE))
     /** घंटी / बात ख़त्म = रिंग की पुरानी आवाज़ (बीच में नहीं - RingGuard) */

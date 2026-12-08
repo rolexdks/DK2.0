@@ -35,7 +35,9 @@ internal suspend fun GeminiLive.callTool(action: String, from: String): String {
     // v3.41: phone (caption) aur Gemini ek saath -> pehla jeete, doosra "ho gaya" (dono saath uthayein/kaatein nahi)
     synchronized(callLock) {
         callDone?.let { (d, at) ->
-            if (now - at < 15_000 && d in pick && a in pick) return "Already done ($d) a moment ago - do not repeat it."
+            // 8 दिसंबर 2026: घंटी के समय "काट दो" = सिर्फ़ घंटी चुप (कॉल बज रही) - उसके बाद "उठा लो" रुकना नहीं चाहिए
+            val silencedThenAnswer = d == CallReply.REJECT && a != CallReply.REJECT
+            if (now - at < 15_000 && d in pick && a in pick && !silencedThenAnswer) return "Already done ($d) a moment ago - do not repeat it."
         }
         if (a in pick) callDone = a to now
     }

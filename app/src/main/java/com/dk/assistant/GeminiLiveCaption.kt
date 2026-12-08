@@ -58,6 +58,8 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
     // नवंबर 2026 (मालिक): घंटी बजते ही "डीके कॉल उठा लो" / "काट दो" = तुरंत - DK (Live / बैकअप) बोल रहा हो, अभी बोलना शुरू
     // भी न किया हो, या बात का पक्का text अभी न आया हो. उठते / कटते ही DK की आवाज़ वहीं बंद (नाम-नंबर दोबारा नहीं).
     // (काटकर मैसेज / म्यूट जैसी कॉल कमांड नीचे वाला पुराना रास्ता ही करे)
+    // 8 दिसंबर 2026 (मालिक: "जैसे ही सुनाई दे, घंटी थोड़ी चुप"): घंटी के समय आपकी आवाज़ (DK की अपनी गूँज नहीं) = घंटी चुप, कॉल नहीं कटती
+    if (svc.callRinging() && t.isNotBlank() && !isPlaying() && !svc.callAnnouncing && !micMuted && !CallReply.askEcho(t)) svc.calls.quietRinger(force = true)
     if (svc.callRinging() && CallCmd.route(t, System.currentTimeMillis()) == null) CallReply.instant(t, final, isPlaying() || svc.callAnnouncing || micMuted, Prefs.wakeWords(svc))?.let { act ->
         svc.hushForCall()
         if (isPlaying()) flushPlayback()
