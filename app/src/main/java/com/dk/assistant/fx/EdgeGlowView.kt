@@ -85,8 +85,9 @@ class EdgeGlowView(context: Context) : View(context) {
     }
 
     /** परतें: चौड़ाई (dp), तेज़ी - बाहर से अंदर. Power saving में सिर्फ़ [LITE] वाली */
-    private val layers = arrayOf(floatArrayOf(30f, 0.10f), floatArrayOf(18f, 0.18f), floatArrayOf(9f, 0.34f), floatArrayOf(4f, 0.62f), floatArrayOf(1.8f, 1f))
-    private val lite = booleanArrayOf(true, false, true, false, true)
+    // 8 दिसंबर 2026 (मालिक: "एकदम पतला है, थोड़ा चौड़ा, अच्छा दिखे"): नरम परतें - घेरे की अलग, सफ़ेद पट्टियों की अलग
+    private val layers = EdgeGlowRules.RING_LAYERS
+    private val sparkLayers = EdgeGlowRules.SPARK_LAYERS
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -233,11 +234,12 @@ class EdgeGlowView(context: Context) : View(context) {
                 if (reduced) {
                     // फ़ोन में animation बंद = स्थिर पूरा घेरा (पहले जैसा)
                     m.setRotate(0f, cx, cy); ring!!.setLocalMatrix(m)
-                    layersOf(c, ring, shown * bright * user * errDim, 1f)
+                    layersOf(c, ring, shown * EdgeGlowRules.ringLevel(bright) * EdgeGlowRules.userLevel(user) * errDim * EdgeGlowRules.RING_FULL, 1f)
                 } else {
                     // 8 दिसंबर 2026 (मालिक): चारों ओर पूरा रंग हमेशा (धीरे घूमता), ऊपर दो सफ़ेद पट्टियाँ - ठीक आमने-सामने
                     // (एक कोने पर, दूसरी उसके सीधे उलटे कोने पर), घड़ी की दिशा में एक-दूसरे के पीछे-पीछे
-                    val a = shown * bright * user * errDim
+                    // रंग पूरा: हालत से फीका नहीं ([EdgeGlowRules.RING_MIN]); सफ़ेद पट्टियाँ हमेशा साफ़
+                    val a = shown * EdgeGlowRules.ringLevel(bright) * EdgeGlowRules.userLevel(user) * errDim
                     setRing(ring!!, cx, cy); listen!!.setLocalMatrix(m)
                     if (listenW < 0.999f) layersOf(c, ring, a * EdgeGlowRules.RING_FULL * (1f - listenW), 1f)
                     if (listenW > 0.001f) layersOf(c, listen, a * EdgeGlowRules.RING_FULL * listenW, 1f)
@@ -246,7 +248,8 @@ class EdgeGlowView(context: Context) : View(context) {
                     m.setRotate(ang, cx, cy)
                     m.postScale(1f, yScale, cx, cy)
                     spark!!.setLocalMatrix(m)
-                    layersOf(c, spark, (a * (1f + 0.15f * ringW)).coerceAtMost(1f), 1f)
+                    val sparkA = shown * EdgeGlowRules.userLevel(user) * errDim * (0.85f + 0.15f * bright)
+                    layersOf(c, spark, (sparkA * (1f + 0.15f * ringW)).coerceAtMost(1f), 1f, sparkLayers)
                 }
             }
             if (pulseLive && pulse > 0.001f) {
@@ -278,12 +281,12 @@ class EdgeGlowView(context: Context) : View(context) {
     }
 
     /** सारी परतें एक shader (null = paint का रंग) से. a = कुल तेज़ी 0..1, wide = चौड़ाई का गुणा */
-    private fun layersOf(c: Canvas, sh: SweepGradient?, a: Float, wide: Float) {
+    private fun layersOf(c: Canvas, sh: SweepGradient?, a: Float, wide: Float, set: Array<FloatArray> = layers) {
         if (a <= 0.003f) return
         if (sh != null) paint.shader = sh
-        for (i in layers.indices) {
-            if (powerSave && !lite[i]) continue
-            val l = layers[i]
+        for (i in set.indices) {
+            if (powerSave && !EdgeGlowRules.liteLayer(i, set.size)) continue
+            val l = set[i]
             paint.strokeWidth = l[0] * dp * wide
             paint.alpha = (255 * l[1] * a.coerceIn(0f, 1f) * (if (powerSave && i < 3) 1.4f else 1f)).toInt().coerceIn(0, 255)
             c.drawPath(path, paint)

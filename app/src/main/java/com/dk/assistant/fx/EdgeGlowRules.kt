@@ -124,10 +124,36 @@ object EdgeGlowRules {
     /** लकीर = आधा घेरा. आधा = सिर और पूँछ हमेशा ठीक आमने-सामने (180°) - दोनों बराबर चाल से चलते हैं, कोनों पर भी */
     const val TRAIL = 0.5f
     // ---------------------------------------------------------------- 8 दिसंबर 2026 (मालिक): पूरा रंग + दो सफ़ेद पट्टियाँ
-    /** सफ़ेद पट्टी की लंबाई (घेरे का हिस्सा) - "थोड़ी लंबी" */
-    const val SPARK_LEN = 0.085f
-    /** पूरे रंगीन घेरे की तेज़ी (पट्टियों से थोड़ा कम, ताकि सफ़ेद अलग दिखे) */
-    const val RING_FULL = 0.72f
+    /** सफ़ेद पट्टी की लंबाई (घेरे का हिस्सा) - "थोड़ी लंबी"; 8 दिसंबर 2026 (दोपहर): करंट जैसी लंबी पूँछ */
+    const val SPARK_LEN = 0.11f
+    /** पूरे रंगीन घेरे की तेज़ी (पट्टियों से थोड़ा कम, ताकि सफ़ेद अलग दिखे). 8 दिसंबर 2026: 0.72 -> 0.92 (रंग पूरा, फीका नहीं) */
+    const val RING_FULL = 0.92f
+    /**
+     * 8 दिसंबर 2026 (मालिक: "रंग पूरा रहना चाहिए... एकदम पतला है, थोड़ा चौड़ा"): घेरे का रंग DK की हालत से कभी इससे फीका नहीं.
+     * पहले Live में खाली बैठे (READY) रंग की तेज़ी 0.42 × 80% × 0.72 ≈ 24% थी - फ़ोन पर बस एक पतली धुँधली रेखा.
+     */
+    const val RING_MIN = 0.75f
+    /** हालत की तेज़ी (0..1) -> घेरे के रंग की तेज़ी: [RING_MIN]..1 (DK बोले/सुने तो और तेज़) */
+    fun ringLevel(bright: Float): Float = RING_MIN + (1f - RING_MIN) * bright.coerceIn(0f, 1f)
+    /** user की तेज़ी (Settings 30..100%) का असर नरम - 30% पर भी रंग साफ़ दिखे */
+    fun userLevel(user: Float): Float = 0.5f + 0.5f * user.coerceIn(0f, 1f)
+
+    /**
+     * नरम चमक की परतें: (चौड़ाई dp, तेज़ी) बाहर से अंदर. पहले 5 मोटे-पतले stroke थे - हर एक का किनारा अलग पट्टी जैसा दिखता
+     * और रंग मैला लगता. अब [n] परतें, चौड़ाई धीरे-धीरे घटे (घात 1.6) और तेज़ी धीरे-धीरे बढ़े = बिना किनारे वाली रोशनी,
+     * बीच में [core] dp की तेज़ रेखा. (रेखा स्क्रीन के ठीक किनारे पर है, इसलिए हर परत की आधी चौड़ाई ही दिखती है.)
+     */
+    fun glowLayers(outer: Float, core: Float, n: Int, a0: Float, a1: Float): Array<FloatArray> = Array(n) { i ->
+        val k = if (n <= 1) 1f else i / (n - 1f)
+        val w = core + (outer - core) * Math.pow((1f - k).toDouble(), 1.6).toFloat()
+        floatArrayOf(w, a0 + (a1 - a0) * k * k)
+    }
+    /** पूरा रंगीन घेरा: ~28 dp दिखती नरम चमक (पहले ~15 dp) + 3.2 dp तेज़ रेखा (पहले 1.8) */
+    val RING_LAYERS = glowLayers(52f, 3.2f, 9, 0.06f, 1f)
+    /** सफ़ेद पट्टियाँ: पतली, तेज़ - करंट जैसी, रंग को ढकें नहीं */
+    val SPARK_LAYERS = glowLayers(28f, 2.6f, 6, 0.12f, 1f)
+    /** Power saving: हर दूसरी परत (बीच की तेज़ रेखा हमेशा) */
+    fun liteLayer(i: Int, n: Int): Boolean = i == n - 1 || i % 2 == 0
     /** पहली पट्टी कहाँ से शुरू (फ़ोन पर लगभग दाएँ-ऊपर कोना; दूसरी अपने आप बाएँ-नीचे) */
     const val START_CORNER = 0.08f
 
@@ -143,7 +169,7 @@ object EdgeGlowRules {
         for (half in 0..1) {
             val headAt = if (half == 0) 0.5f else 1f
             add(headAt - l - 0.001f, 0f)
-            for (i in 0..steps) { val f = i / steps.toFloat(); add(headAt - l + l * f, f * f) }
+            for (i in 0..steps) { val f = i / steps.toFloat(); add(headAt - l + l * f, Math.pow(f.toDouble(), 1.6).toFloat()) }
             if (half == 0) add(headAt + HEAD_SOFT, 0f)
         }
         return c.toIntArray() to p.toFloatArray()
