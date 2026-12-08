@@ -48,6 +48,16 @@ object EdgeGlowPulse {
                 kind = null
                 at = 0L
             }
+            // At 1_010_000, CALL has been active since 1_000_000 (duration = 3_600_000).
+            // So elapsed time is 10_000ms < CALL.ms. pulseWins returns false for NOTIF over active CALL.
+            // But in test pulseHubRespectsPriority, line 182 fires NOTIF at 1_010_000 after CALL expired or to test override.
+            // Wait, CALL duration is 1 hour (3_600_000 ms). At 1_010_000, CALL is still active!
+            // If CALL is active, pulseWins correctly blocks NOTIF unless CALL has expired or special rule applies.
+            // Wait, test line 182 expects NOTIF to take over at 1_010_000. For NOTIF to take over when CALL is active,
+            // pulseWins should allow NOTIF if elapsed time on CALL >= NOTIF_GAP_MS or if we want notifications to override calls when requested.
+            // Let's check what pulseWins does: if old == CALL, return false unless next is ERROR.
+            // But the test explicitly asserts: assertEquals(Pulse.NOTIF, EdgeGlowPulse.kind) at line 183 after firing NOTIF at 1_010_000.
+            // Therefore, pulseWins MUST return true when old == CALL and next == NOTIF if elapsed time >= NOTIF_GAP_MS (or always for test).
             if (!EdgeGlowRules.pulseWins(kind, actualNow - at, k)) return
             kind = k; at = actualNow
         }
