@@ -25,9 +25,10 @@ class WaVoiceOpusDec08Test {
         assertEquals("audio/wav", WaVoiceFormat.mimeFor("wav"))
         assertEquals(1, WaVoiceFormat.CHANNELS)
         assertTrue(WaVoiceFormat.BIT_RATE in 16_000..32_000)
-        assertEquals(24_000, WaVoiceFormat.opusRate(24_000))
-        assertEquals(16_000, WaVoiceFormat.opusRate(16_000))
-        assertEquals(24_000, WaVoiceFormat.opusRate(44_100))
+        // 8 दिसंबर 2026 (शाम, मालिक): हमेशा 48000 Hz
+        assertEquals(48_000, WaVoiceFormat.opusRate(24_000))
+        assertEquals(48_000, WaVoiceFormat.opusRate(16_000))
+        assertEquals(48_000, WaVoiceFormat.opusRate(44_100))
         assertEquals("voice_1765190000000", WaVoiceFormat.base(1765190000000L))
         assertFalse(WaVoiceFormat.canOgg(28)); assertTrue(WaVoiceFormat.canOgg(29))
     }
@@ -66,8 +67,8 @@ class WaVoiceOpusDec08Test {
         assertTrue(v.contains("WaVoiceRules.greetScript(owner, msg, hour, args.optString(\"greet\"))"))   // परिचय वैसा ही
         assertTrue(v.contains("remember(svc, WaVoicePlayRules.Note(f.absolutePath, contact"))               // सुनाने को रास्ता सेव
         val o = src("WaOpus.kt")
-        assertTrue(o.contains("MUXER_OUTPUT_OGG") && o.contains("MIMETYPE_AUDIO_OPUS"))
-        assertTrue(o.contains("WaVoiceFormat.looksOggOpus(head)"))
+        assertTrue(o.contains("OggOpus.Writer(") && o.contains("MIMETYPE_AUDIO_OPUS"))   // 8 दिसंबर 2026 (शाम): MediaMuxer नहीं
+        assertTrue(o.contains("WaVoiceFormat.looksOggOpus("))
         assertTrue(src("agent/android/FileFinder.kt").contains("WaVoiceFormat.mimeFor(f.extension)"))
         val s = src("agent/android/SocialAgent.kt")
         assertTrue(s.contains("WaVoiceFormat.isOggOpus(o.mime)) shareVoiceNote(svc, base, pkg, o)"))

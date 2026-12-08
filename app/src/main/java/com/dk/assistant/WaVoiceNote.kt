@@ -61,8 +61,9 @@ object WaVoiceNote {
         val out = File(d, wav.nameWithoutExtension + ".ogg")
         return try {
             val (pcm, rate) = DkaiKit.wavPcm(wav.readBytes())
-            WaOpus.encode(pcm, rate, out)
-            DKLog.d("वॉइस मैसेज: OGG Opus बना (${out.name}, ${out.length() / 1024} KB, ${WaVoiceFormat.opusRate(rate)} Hz मोनो, ${WaVoiceFormat.BIT_RATE / 1000} kbps)")
+            val info = WaOpus.encode(pcm, rate, out)
+            DKLog.d("वॉइस मैसेज: OGG Opus बना और जाँचा (${out.name}, ${out.length() / 1024} KB, ${info.durationMs} ms, ${WaVoiceFormat.OPUS_RATE} Hz मोनो, " +
+                "${WaVoiceFormat.BIT_RATE / 1000} kbps, pre-skip ${info.preSkip}, ${info.pages} pages)")
             out
         } catch (e: Throwable) {
             out.delete()
