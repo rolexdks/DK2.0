@@ -30,6 +30,12 @@ object AppCall {
     private val rings = java.util.concurrent.ConcurrentHashMap<String, Ring>()
     /** बज रही कॉल ख़त्म (उठी / कटी / missed) - घंटी की आवाज़ वापस */
     @Volatile var onGone: (() -> Unit)? = null
+        set(v) {
+            field = {
+                v?.invoke()
+                com.dk.assistant.fx.EdgeGlowPulse.stop(callOnly = true)
+            }
+        }
 
     private const val RING_MAX_MS = 75_000L
 

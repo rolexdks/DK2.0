@@ -61,6 +61,7 @@ class EdgeGlowView(context: Context) : View(context) {
 
     // सेटिंग (हर 1.5 s ताज़ा - हर frame SharedPreferences नहीं)
     private var enabledCache = true
+    private var notifCache = true
     private var speedPct = EdgeGlowRules.SPEED_DEF
     private var intenPct = EdgeGlowRules.INTENSITY_DEF
     private var style = EdgeGlowRules.STYLE_RAINBOW
@@ -165,6 +166,7 @@ class EdgeGlowView(context: Context) : View(context) {
         cacheT = now
         val c = context
         enabledCache = Prefs.edgeGlow(c)
+        notifCache = Prefs.edgeGlowNotif(c)
         speedPct = Prefs.edgeGlowSpeed(c)
         intenPct = Prefs.edgeGlowIntensity(c)
         style = Prefs.edgeGlowStyle(c)
@@ -185,7 +187,7 @@ class EdgeGlowView(context: Context) : View(context) {
     private fun kick() {
         readPrefs()
         val want = EdgeGlowRules.look(enabledCache, DKState.live, DKState.shownMode()) != EdgeGlowRules.Look.OFF ||
-            shown > 0f || (enabledCache && EdgeGlowPulse.active(SystemClock.uptimeMillis()))
+            shown > 0f || (notifCache && EdgeGlowPulse.active(SystemClock.uptimeMillis()))
         if (want && !looping) { looping = true; lastT = 0L; invalidate() }
     }
 
@@ -197,8 +199,8 @@ class EdgeGlowView(context: Context) : View(context) {
         lastT = now
         val look = EdgeGlowRules.look(enabledCache, DKState.live, DKState.shownMode())
         val on = look != EdgeGlowRules.Look.OFF
-        val pulse = if (enabledCache) EdgeGlowPulse.level(now) else 0f
-        val pulseLive = enabledCache && EdgeGlowPulse.active(now)
+        val pulse = if (notifCache || EdgeGlowPulse.kind == EdgeGlowRules.Pulse.ERROR) EdgeGlowPulse.level(now) else 0f
+        val pulseLive = (notifCache || EdgeGlowPulse.kind == EdgeGlowRules.Pulse.ERROR) && EdgeGlowPulse.active(now)
         val kind = EdgeGlowPulse.kind
 
         // धीरे से आना-जाना (~250ms) + रंगों/धुंध का नरम बदलाव

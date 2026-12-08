@@ -18,10 +18,23 @@ object EdgeGlowPulse {
     /** चमक वाला view (एक ही) - झलक आते ही जागे */
     @Volatile var onFire: (() -> Unit)? = null
 
-    /** नया notification (true = कॉल). Edge Glow + Notification Glow दोनों चालू हों तभी */
+    /** नया notification (true = कॉल). Notification Glow चालू हो तभी (Edge Glow से स्वतंत्र) */
     fun notification(c: Context, call: Boolean = false) {
-        val ok = try { EdgeGlowRules.notifAllowed(Prefs.edgeGlow(c), Prefs.edgeGlowNotif(c)) } catch (_: Exception) { false }
-        if (ok) fire(if (call) EdgeGlowRules.Pulse.CALL else EdgeGlowRules.Pulse.NOTIF)
+        val ok = try { EdgeGlowRules.notifAllowed(Prefs.edgeGlowNotif(c)) } catch (_: Exception) { false }
+        if (ok) {
+            if (call) com.dk.assistant.DKLog.d("EdgeGlow: Call started")
+            fire(if (call) EdgeGlowRules.Pulse.CALL else EdgeGlowRules.Pulse.NOTIF)
+        }
+    }
+
+    /** v4.3: कॉल उठने या कटने पर चमक बंद */
+    fun stop(callOnly: Boolean = true) {
+        synchronized(this) {
+            if (callOnly && kind != EdgeGlowRules.Pulse.CALL) return
+            if (kind == EdgeGlowRules.Pulse.CALL) com.dk.assistant.DKLog.d("EdgeGlow: Stopped")
+            kind = null; at = 0L
+        }
+        try { onFire?.invoke() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 
     /** DK की गड़बड़ (जवाब नहीं आया वगैरह) - Edge Glow चालू हो तभी (view ख़ुद जाँचता है) */

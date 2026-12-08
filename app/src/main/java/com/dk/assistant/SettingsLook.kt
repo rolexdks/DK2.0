@@ -544,6 +544,12 @@ internal fun SettingsActivity.edgeGlowCard(box: LinearLayout) {
         .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean("edge_glow", on) }; DKState.refresh() }
     switch(box, "Notification Glow — नया notification या आती कॉल आए तो पूरे किनारे पर एक झलक", Prefs.edgeGlowNotif(this))
         .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(Prefs.EDGE_GLOW_NOTIF, on) } }
+    if (!granted(android.Manifest.permission.READ_PHONE_STATE)) {
+        hint(box, "कॉल की चमक के लिए \"Phone state\" की अनुमति चाहिए।")
+        row(box, button("Phone अनुमति दें") {
+            androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.READ_PHONE_STATE), 101)
+        })
+    }
     if (!DKNotifListener.enabled(this)) {
         hint(box, "Notification Glow के लिए DK को \"Notification access\" चाहिए (कॉल की झलक फ़ोन की इजाज़त से भी चलती है)।")
         row(box, button("Notification access खोलें") { DKNotifListener.openSettings(this) })
@@ -576,7 +582,8 @@ internal fun SettingsActivity.edgeGlowCard(box: LinearLayout) {
         Prefs.edit(this) { putString(Prefs.EDGE_GLOW_STYLE, v) }
     }
     row(box, button("झलक देखें (notification जैसी)") {
-        com.dk.assistant.fx.EdgeGlowPulse.notification(this)
+        // v4.3: Preview always works regardless of switch
+        com.dk.assistant.fx.EdgeGlowPulse.fire(com.dk.assistant.fx.EdgeGlowRules.Pulse.NOTIF)
         if (DKAccessibilityService.instance == null) android.widget.Toast.makeText(this, UiLang.s("चमक के लिए DK की Accessibility सेवा चालू होनी चाहिए"), android.widget.Toast.LENGTH_SHORT).show()
     })
     hint(box, "DK बंद = कोई चमक नहीं। तैयार = धीमी हल्की चमक, सुन रहा = नीली/सियान, सोच रहा = इंद्रधनुष, बोल रहा = आवाज़ के साथ, काम कर रहा = लगातार इंद्रधनुष, गड़बड़ = छोटी लाल झलक। चमक छूने पर कुछ नहीं करती — नीचे का ऐप वैसे ही चलता है। फ़ोन में animation बंद हों तो चमक स्थिर रहती है; बैटरी सेवर में हल्की।")

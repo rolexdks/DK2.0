@@ -197,7 +197,9 @@ object EdgeGlowRules {
     }
 
     // ------------------------------------------------------------------ notification / कॉल / गड़बड़ की झलक
-    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(3600L), ERROR(1300L) }
+    /** v4.3: CALL duration increased to 24h (effectively infinite) as it's now manually stopped.
+     *  pulseLevel handles the looping animation for CALL. */
+    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(86400000L), ERROR(1300L) }
 
     /** झलक कितनी तेज़ 0..1 (ms = शुरू हुए कितनी देर). 0 = ख़त्म, वापस पिछली चमक */
     fun pulseLevel(kind: Pulse, ms: Long): Float {
@@ -210,12 +212,13 @@ object EdgeGlowRules {
                 val b = 0.6f * bump(f, 0.36f, 0.92f)
                 maxOf(a, b)
             }
-            // दिल की धड़कन जैसी - 3 जोड़ी धक-धक
+            // v4.3: दिल की धड़कन जैसी - लगातार धक-धक (looping)
             Pulse.CALL -> {
-                val beat = (f * 3f) - kotlin.math.floor(f * 3f)
-                val strong = bump(beat, 0f, 0.32f)
-                val soft = 0.7f * bump(beat, 0.30f, 0.62f)
-                maxOf(strong, soft) * (1f - 0.25f * f)
+                val loopMs = 3600f
+                val loopF = (ms % loopMs.toLong()) / loopMs
+                val strong = bump(loopF, 0f, 0.32f)
+                val soft = 0.7f * bump(loopF, 0.30f, 0.62f)
+                maxOf(strong, soft)
             }
             // दो छोटी लाल झपक
             Pulse.ERROR -> maxOf(bump(f, 0f, 0.45f), 0.8f * bump(f, 0.45f, 1f))
@@ -231,8 +234,8 @@ object EdgeGlowRules {
     }
     const val NOTIF_GAP_MS = 700L
 
-    /** notification वाली चमक सिर्फ़ तब, जब दोनों स्विच चालू */
-    fun notifAllowed(glowOn: Boolean, notifOn: Boolean): Boolean = glowOn && notifOn
+    /** v4.3: Notification Glow is now independent of Edge Glow switch */
+    fun notifAllowed(notifOn: Boolean): Boolean = notifOn
 
     /** कम बैटरी (Power saving) = कम परतें, ~30 FPS */
     fun frameGapMs(powerSave: Boolean): Long = if (powerSave) 33L else 0L

@@ -410,7 +410,7 @@ object Prefs {
     /** v3.71: ORB की जगह क्या दिखे - "orb" (डिफ़ॉल्ट) या "girl" (लड़की अवतार) */
     /** v3.57: DK सुन/बोल रहा हो तो स्क्रीन के किनारों पर चमक */
     fun edgeGlow(c: Context) = sp(c).getBoolean("edge_glow", true)
-    /** 7 दिसंबर 2026: नया notification / आती कॉल = किनारों पर झलक (Edge Glow भी चालू हो तभी) */
+    /** 7 दिसंबर 2026: नया notification / आती कॉल = किनारों पर झलक */
     fun edgeGlowNotif(c: Context) = sp(c).getBoolean(EDGE_GLOW_NOTIF, true)
     fun edgeGlowSpeed(c: Context) = sp(c).getInt(EDGE_GLOW_SPEED, com.dk.assistant.fx.EdgeGlowRules.SPEED_DEF)
         .coerceIn(com.dk.assistant.fx.EdgeGlowRules.SPEED_MIN, com.dk.assistant.fx.EdgeGlowRules.SPEED_MAX)
