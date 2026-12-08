@@ -544,7 +544,8 @@ internal fun SettingsActivity.edgeGlowCard(box: LinearLayout) {
         .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean("edge_glow", on) }; DKState.refresh() }
     switch(box, "Notification Glow — नया notification या आती कॉल आए तो पूरे किनारे पर एक झलक", Prefs.edgeGlowNotif(this))
         .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(Prefs.EDGE_GLOW_NOTIF, on) } }
-    if (!granted(android.Manifest.permission.READ_PHONE_STATE)) {
+    val hasPhone = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.READ_PHONE_STATE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (!hasPhone) {
         hint(box, "कॉल की चमक के लिए \"Phone state\" की अनुमति चाहिए।")
         row(box, button("Phone अनुमति दें") {
             androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.READ_PHONE_STATE), 101)
