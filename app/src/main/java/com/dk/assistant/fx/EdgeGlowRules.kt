@@ -229,6 +229,33 @@ object EdgeGlowRules {
 
     /** v4.3: Notification Glow is now independent of Edge Glow switch */
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
+    
+    enum class Pulse(val ms: Long) {
+        NOTIF(2500L),
+        CALL(86400000L), // 24 hours max ring or until stopped
+        ERROR(2000L)
+    }
+
+    fun pulseWins(cur: Pulse?, curAge: Long, incoming: Pulse): Boolean {
+        if (cur == null) return true
+        if (incoming == Pulse.CALL) return true
+        if (cur == Pulse.CALL) return false // Call glow takes precedence over everything
+        if (incoming == Pulse.ERROR) return true
+        return incoming.ordinal >= cur.ordinal
+    }
+
+    fun pulseLevel(p: Pulse, age: Long): Float {
+        if (age < 0L || age >= p.ms) return 0f
+        return if (p == Pulse.CALL) {
+            // Loop smoothly for call ring: 0 -> 1 -> 0 every 1.5 seconds
+            val t = (age % 1500L) / 1500f
+            val alpha = if (t < 0.5f) t * 2f else (1f - t) * 2f
+            0.3f + 0.7f * alpha.coerceIn(0f, 1f)
+        } else {
+            val t = age.toFloat() / p.ms.toFloat()
+            if (t <= 0.3f) t / 0.3f else (1f - t) / 0.7f
+        }
+    }
 
     /** v4.3: Priority: CALL > ERROR > NOTIF */
     fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
