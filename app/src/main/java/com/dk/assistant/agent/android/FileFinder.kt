@@ -40,7 +40,8 @@ object FileFinder {
             if (!inside || !f.isFile) return Result.Ask("file_not_found", "वॉइस मैसेज की फ़ाइल नहीं बनी")
             val uri = try { FileProvider.getUriForFile(c, c.packageName + ".files", f).toString() } catch (_: Exception) { null }
                 ?: return Result.Ask("file_not_found", "वॉइस मैसेज की फ़ाइल नहीं बनी")
-            return Result.Found(SharedItem(uri, if (f.extension == "wav") "audio/wav" else "audio/mp4", f.lastModified(), ""))
+            // 8 दिसंबर 2026: .ogg = "audio/ogg; codecs=opus" (WhatsApp वॉइस नोट), .m4a = audio/mp4, .wav = audio/wav
+            return Result.Found(SharedItem(uri, com.dk.assistant.agent.social.WaVoiceFormat.mimeFor(f.extension), f.lastModified(), ""))
         }
         if (r.equals("latest_shared", true)) {
             return MediaPolicy.resolve("latest_shared", SharedMedia.all(c), null)?.let { Result.Found(it.copy(name = it.name.ifBlank { "shared" })) }

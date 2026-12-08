@@ -3,6 +3,7 @@ package com.dk.assistant
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.dk.assistant.agent.social.WaVoiceFormat
 import com.dk.assistant.agent.social.WaVoicePlayRules
 import com.dk.assistant.agent.social.WaVoiceRules
 import com.dk.assistant.dkai.DkaiCastTts
@@ -19,7 +20,7 @@ import kotlin.coroutines.resume
 /**
  * 6 दिसंबर 2026 (मालिक): "फलाने को WhatsApp पर वॉइस मैसेज भेजो" - DK अपनी आवाज़ में बोलकर (TTS) फ़ाइल बनाए
  * और उसी कॉन्टैक्ट की चैट में भेजे.
- * तरीका: TTS -> M4A ([com.dk.assistant.dkai.BroadcastM4a]) -> Android Share Intent + jid (सीधे उसी की चैट, कॉन्टैक्ट चुनना नहीं) ->
+ * तरीका: TTS -> OGG Opus ([WaOpus], 8 दिसंबर 2026; न बने तो M4A [com.dk.assistant.dkai.BroadcastM4a]) -> Android Share Intent + jid (सीधे उसी की चैट, कॉन्टैक्ट चुनना नहीं) ->
  * WhatsApp की Send स्क्रीन पर "भेजें" Accessibility से (पहले से चलता SEND_FILE रास्ता).
  * Accessibility से माइक बटन दबाकर रिकॉर्ड करना भरोसे का नहीं (बटन दबाए रखना + स्पीकर की आवाज़ माइक में) - इसलिए नहीं.
  * आवाज़: Gemini TTS (DK की चुनी Live आवाज़); key / limit न चले तो फ़ोन की अपनी TTS.
@@ -34,22 +35,56 @@ object WaVoiceNote {
 
     fun dir(c: Context) = File(c.cacheDir, DIR)
 
-    /** IO thread: आवाज़ की फ़ाइल (M4A; न बने तो WAV) या null */
+    /** IO thread: आवाज़ की फ़ाइल (OGG Opus = WhatsApp वॉइस नोट; न बने तो पुराना M4A; वह भी नहीं तो WAV) या null */
     suspend fun make(c: Context, script: String): File? {
         val d = dir(c).apply { mkdirs() }
         // 7 दिसंबर 2026 (मालिक: "भेजा हुआ वॉइस मैसेज प्ले करके सुनाओ"): भेजे गए आख़िरी [WaVoicePlayRules.KEEP] की फ़ाइल कभी नहीं मिटती;
         // सिर्फ़ बिना भेजी (अधूरी) 24 घंटे पुरानी फ़ाइलें
         prune(c)
         val stamp = System.currentTimeMillis()
-        val wav = File(d, "dk_voice_$stamp.wav")
+        // 8 दिसंबर 2026: सरल नाम voice_<समय> (.wav कच्ची, .ogg भेजने वाली, .m4a पुराना रास्ता)
+        val wav = File(d, WaVoiceFormat.base(stamp) + ".wav")
         // 6 दिसंबर 2026 (मालिक: "वॉइस मैसेज फ़ोन की ऑफलाइन आवाज़ में गया - Gemini TTS की आवाज़ जानी चाहिए"): जड़ - Gemini का
         // एक ही प्रयास (22 s की सीमा, सिर्फ़ Live वाली keys) न चले तो चुपचाप फ़ोन की TTS. अब: आवाज़ वाली key + Live keys, छोटा फिर
         // लंबी सीमा वाला रास्ता, 2 बार; फ़ोन की आवाज़ कभी नहीं ([VoicePolicy.PHONE_TTS_ALLOWED] = false) - न बने तो सच बताओ.
         val ok = withContext(Dispatchers.IO) { geminiWav(c, script, wav) } ||
             (VoicePolicy.PHONE_TTS_ALLOWED && phoneTts(c, script, wav))
         if (!ok || !wav.isFile || wav.length() < 1000) return null
-        return withContext(Dispatchers.IO) { DkaiCastTts.shareable(wav, d) }
+        return withContext(Dispatchers.IO) { ogg(wav, d) ?: DkaiCastTts.shareable(wav, d) }
     }
+
+    /**
+     * 8 दिसंबर 2026 (मालिक: "वॉइस मैसेज 'ऑडियो फ़ाइल' नहीं, माइक + वेवफ़ॉर्म वाला वॉइस नोट दिखे"): WAV -> OGG Opus ([WaOpus]).
+     * न बने (Android 10 से पुराना / encoder नहीं / फ़ाइल ग़लत) = null + लॉग में कारण -> पुराना M4A ताकि संदेश न छूटे.
+     */
+    private fun ogg(wav: File, d: File): File? {
+        val out = File(d, wav.nameWithoutExtension + ".ogg")
+        return try {
+            val (pcm, rate) = DkaiKit.wavPcm(wav.readBytes())
+            WaOpus.encode(pcm, rate, out)
+            DKLog.d("वॉइस मैसेज: OGG Opus बना (${out.name}, ${out.length() / 1024} KB, ${WaVoiceFormat.opusRate(rate)} Hz मोनो, ${WaVoiceFormat.BIT_RATE / 1000} kbps)")
+            out
+        } catch (e: Throwable) {
+            out.delete()
+            DKLog.d("वॉइस मैसेज: OGG Opus नहीं बना (${e.javaClass.simpleName}: ${e.message?.take(80)}) - पुराना M4A (ऑडियो) भेज रहा हूँ")
+            null
+        }
+    }
+
+    /**
+     * WhatsApp ने OGG Opus वाला share नहीं लिया (Intent नहीं खुला) = उसी आवाज़ की पुरानी M4A फ़ाइल (content:// uri, MIME) - SocialAgent.open
+     * दोबारा उसी चैट में भेजे. [uri] हमारी voice_notes की .ogg न हो = null.
+     */
+    fun m4aFallback(c: Context, uri: String): Pair<String, String>? = try {
+        val name = android.net.Uri.parse(uri).lastPathSegment.orEmpty().substringAfterLast('/')
+        val f = File(dir(c), name)
+        if (!name.endsWith(".ogg") || !f.isFile) null else {
+            val wav = File(dir(c), f.nameWithoutExtension + ".wav")
+            val m4a = if (wav.isFile) DkaiCastTts.shareable(wav, dir(c)) else null
+            if (m4a == null || m4a.extension != "m4a" || !m4a.isFile) null
+            else androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".files", m4a).toString() to WaVoiceFormat.M4A_MIME
+        }
+    } catch (e: Exception) { DKLog.d("वॉइस मैसेज: M4A fallback नहीं बना (${e.message?.take(60)})"); null }
 
     /** Gemini TTS (DK की चुनी आवाज़) -> [out]. सब keys, 2 तरीके, 2 बार */
     internal fun geminiKeys(c: Context): List<String> = (listOf(Prefs.ttsGeminiKey(c)) + DkaiCastTts.keys(c)).filter { it.isNotBlank() }.distinct()

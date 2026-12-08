@@ -26,6 +26,7 @@ import com.dk.assistant.agent.social.SocialTaskRunner
 import com.dk.assistant.agent.social.StoryAsk
 import com.dk.assistant.agent.social.TaskReport
 import com.dk.assistant.agent.social.TaskStatus
+import com.dk.assistant.agent.social.WaVoiceFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -313,7 +314,8 @@ object SocialAgent {
                     if (o.jid.isNotEmpty()) {
                         // WhatsApp: सीधे उसी की चैट (jid) - चुनने वाली सूची नहीं
                         val pkg = if (installedPkg(svc, o.pkg)) o.pkg else "com.whatsapp.w4b"
-                        svc.startActivity(Intent(base).setPackage(pkg).putExtra("jid", o.jid))
+                        if (list.size <= 1 && WaVoiceFormat.isOggOpus(o.mime)) shareVoiceNote(svc, base, pkg, o)
+                        else svc.startActivity(Intent(base).setPackage(pkg).putExtra("jid", o.jid))
                     } else svc.startActivity(pickTarget(svc, base, o.pkg, o.targetHints))
                     true
                 }
@@ -330,6 +332,29 @@ object SocialAgent {
                 OpenSpec.None -> true
             }
         } catch (e: Exception) { DKLog.d("Social: ऐप नहीं खुला ${e.javaClass.simpleName}"); false }
+    }
+
+    /**
+     * 8 दिसंबर 2026: DK का वॉइस नोट (OGG Opus) उसी चैट (jid) में. पहले "audio/ogg; codecs=opus", न खुले तो "audio/ogg";
+     * वह भी न खुले = उसी आवाज़ की पुरानी M4A (ऑडियो) ताकि संदेश न छूटे - हर बार लॉग में कारण.
+     */
+    private fun shareVoiceNote(svc: DKAccessibilityService, base: Intent, pkg: String, o: OpenSpec.ShareMedia) {
+        val uri = Uri.parse(o.uri)
+        var last: Exception? = null
+        for (type in WaVoiceFormat.shareTypes(o.mime)) {
+            try {
+                svc.startActivity(Intent(base).setType(type).setPackage(pkg).putExtra("jid", o.jid)
+                    .apply { clipData = android.content.ClipData.newRawUri("", uri) })
+                DKLog.d("वॉइस मैसेज share: $type ($pkg)")
+                return
+            } catch (e: Exception) { last = e; DKLog.d("वॉइस मैसेज share: \"$type\" नहीं खुला (${e.javaClass.simpleName})") }
+        }
+        val fb = com.dk.assistant.WaVoiceNote.m4aFallback(svc, o.uri) ?: throw (last ?: IllegalStateException("share नहीं खुला"))
+        DKLog.d("वॉइस मैसेज share: OGG Opus नहीं गया - पुराना M4A (ऑडियो) भेज रहा हूँ")
+        val u = Uri.parse(fb.first)
+        svc.startActivity(Intent(Intent.ACTION_SEND).setType(fb.second).putExtra(Intent.EXTRA_STREAM, u)
+            .apply { clipData = android.content.ClipData.newRawUri("", u); if (o.text.isNotEmpty()) putExtra(Intent.EXTRA_TEXT, o.text) }
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK).setPackage(pkg).putExtra("jid", o.jid))
     }
 
     private fun installedPkg(svc: DKAccessibilityService, pkg: String) = try { svc.packageManager.getPackageInfo(pkg, 0); true } catch (_: Exception) { false }
