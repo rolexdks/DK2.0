@@ -42,16 +42,14 @@ class EdgeGlowView(context: Context) : View(context) {
     private val pt = FloatArray(2)
     private var corner = 0f
 
-    // shaders: रंग-तरीके की लकीर + पूरा घेरा, और सुनते समय वाली नीली/सियान लकीर
-    private var trailShader: SweepGradient? = null
+    // shaders: पूरा रंगीन घेरा, सुनते समय वाला नीला/सियान घेरा, और दो सफ़ेद चलती पट्टियाँ (8 दिसंबर 2026)
     private var ringShader: SweepGradient? = null
     private var listenShader: SweepGradient? = null
+    private var sparkShader: SweepGradient? = null
     private var builtStyle = ""
-    private val stopC = IntArray(31)
-    private val stopP = FloatArray(31)
 
     // चलती हालत
-    private var head = 0f            // Start Point (घेरे पर 0..1)
+    private var head = EdgeGlowRules.START_CORNER   // पहली सफ़ेद पट्टी का सिर (घेरे पर 0..1) - दाएँ-ऊपर कोने से शुरू
     private var ringSpin = 0f        // पूरे घेरे का घुमाव (डिग्री)
     private var shown = 0f           // चमक आई कितनी (0..1, नरम आना-जाना)
     private var listenW = 0f         // सुनते समय वाले रंग कितने (नरम बदलाव)
@@ -155,11 +153,10 @@ class EdgeGlowView(context: Context) : View(context) {
         builtStyle = style
         val cx = width / 2f; val cy = height / 2f
         val p = EdgeGlowRules.palette(style)
-        EdgeGlowRules.trailStops(p, 28, stopC, stopP)
-        trailShader = SweepGradient(cx, cy, stopC.copyOf(), stopP.copyOf())
         ringShader = SweepGradient(cx, cy, EdgeGlowRules.ringColors(p), null)
-        EdgeGlowRules.trailStops(EdgeGlowRules.LISTEN, 28, stopC, stopP)
-        listenShader = SweepGradient(cx, cy, stopC.copyOf(), stopP.copyOf())
+        listenShader = SweepGradient(cx, cy, EdgeGlowRules.ringColors(EdgeGlowRules.LISTEN), null)
+        val (sc, sp) = EdgeGlowRules.sparkStops()
+        sparkShader = SweepGradient(cx, cy, sc, sp)
     }
 
     private fun readPrefs(force: Boolean = false) {
@@ -215,8 +212,8 @@ class EdgeGlowView(context: Context) : View(context) {
         val target = EdgeGlowRules.brightness(look, DKState.level, voice, now / 1000f, reduced)
         bright = if (reduced) target else bright + (target - bright) * (dt * 10f).coerceAtMost(1f)
 
-        val trail = trailShader; val ring = ringShader; val listen = listenShader
-        val drawTrail = shown > 0.001f && trail != null && ring != null && listen != null
+        val spark = sparkShader; val ring = ringShader; val listen = listenShader
+        val drawTrail = shown > 0.001f && spark != null && ring != null && listen != null
         if (drawTrail || (pulseLive && ring != null)) {
             val user = EdgeGlowRules.intensityFactor(intenPct)
             val cx = width / 2f; val cy = height / 2f
@@ -232,16 +229,18 @@ class EdgeGlowView(context: Context) : View(context) {
                     m.setRotate(0f, cx, cy); ring!!.setLocalMatrix(m)
                     layersOf(c, ring, shown * bright * user * errDim, 1f)
                 } else {
-                    // Start Point (सिर) कहाँ है -> उसी कोण पर लकीर का सबसे तेज़ हिस्सा। पूँछ ठीक आमने-सामने (आधा घेरा)
+                    // 8 दिसंबर 2026 (मालिक): चारों ओर पूरा रंग हमेशा (धीरे घूमता), ऊपर दो सफ़ेद पट्टियाँ - ठीक आमने-सामने
+                    // (एक कोने पर, दूसरी उसके सीधे उलटे कोने पर), घड़ी की दिशा में एक-दूसरे के पीछे-पीछे
+                    val a = shown * bright * user * errDim
+                    setRing(ring!!, cx, cy); listen!!.setLocalMatrix(m)
+                    if (listenW < 0.999f) layersOf(c, ring, a * EdgeGlowRules.RING_FULL * (1f - listenW), 1f)
+                    if (listenW > 0.001f) layersOf(c, listen, a * EdgeGlowRules.RING_FULL * listenW, 1f)
                     EdgeGlowRules.perimeterPoint(head, box.left, box.top, box.right, box.bottom, corner, pt)
                     val ang = Math.toDegrees(kotlin.math.atan2(((pt[1] - cy) / yScale).toDouble(), (pt[0] - cx).toDouble())).toFloat()
-                    m.setRotate(ang - 360f * EdgeGlowRules.TRAIL, cx, cy)
+                    m.setRotate(ang, cx, cy)
                     m.postScale(1f, yScale, cx, cy)
-                    val a = shown * bright * user * errDim
-                    if (ringW > 0.005f) { setRing(ring!!, cx, cy); layersOf(c, ring, a * ringW, 1f) }
-                    trail!!.setLocalMatrix(m); listen!!.setLocalMatrix(m)
-                    if (listenW < 0.999f) layersOf(c, trail, a * (1f - listenW), 1f)
-                    if (listenW > 0.001f) layersOf(c, listen, a * listenW, 1f)
+                    spark!!.setLocalMatrix(m)
+                    layersOf(c, spark, (a * (1f + 0.15f * ringW)).coerceAtMost(1f), 1f)
                 }
             }
             if (pulseLive && pulse > 0.001f) {

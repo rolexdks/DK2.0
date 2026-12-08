@@ -156,6 +156,8 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
 
         fun open(st: SurfaceTexture, w: Int, h: Int) {
             frame.w = scaled(w); frame.h = scaled(h)
+            // 8 दिसंबर 2026: नया surface (वापस आने पर) = नया GL context, कण फिर से भरो (पुराने buffer मिट चुके)
+            builtQ = null; builtCount = -1
             resized(st, w, h)
             CoreLook.of(CoreState.IDLE).copyInto(frame.look)
             val why = try { egl(st) } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.egl", e); e.message ?: "EGL" }
@@ -164,6 +166,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             detected = CoreQuality.detect(r.renderer, r.glesMajor, r.glesMinor, lowRam)
             com.dk.assistant.DKLog.d("DK Core: GPU \"${r.renderer}\" GLES ${r.glesMajor}.${r.glesMinor} → $detected (कम RAM: $lowRam, point ≤ ${r.maxPoint})")
             ready = true
+            if (gov != null) rebuild()      // दूसरी बार खुला (वापस आए) = कण नए context में फिर से
         }
 
         private fun egl(st: SurfaceTexture): String? {
@@ -226,6 +229,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
         private val pal = FloatArray(EnergyCore.PAL * 3)
         private val vp = IntArray(4)
         private val sc = FloatArray(3)
+        private val qs = IntArray(2)
         private val adapt = EnergyCore.Adapt()
         private var aMs = 0f; private var aN = 0; private var aSum = 0f; private var aWork = 0f
         private var surface: SurfaceTexture? = null
@@ -308,6 +312,7 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
             val st = forced ?: DKCoreStateManager.current(now)
             if (st != lastState) { target = CoreLook.of(st); lastState = st; shown = st }
             CoreLook.approach(frame.look, target, dt)
+            syncSize()
             if (en) energyLook() else if (erReady || frame.vw != 0) releaseEnergy()
             if (en != builtEnergy && gov != null) rebuild()
             // असली आवाज़: हालत के हिसाब से सिर्फ़ एक स्रोत; खुलना तेज़, बंद होना धीमा
@@ -341,6 +346,15 @@ class DKCoreView(c: Context) : TextureView(c), TextureView.SurfaceTextureListene
                     String.format(java.util.Locale.US, "%.0f FPS", fps) + " • ${st.name}" +
                     (if (en) " • Energy: ${er.streams()} धारा-कण, " + (if (adapt.half) "30 FPS" else "60 FPS") + (if (adapt.res < 1f) ", कम resolution" else "") else "")
             }
+        }
+
+        /**
+         * 8 दिसंबर 2026 (मालिक: "वापस आने पर ORB छोटा होकर एक साइड"): हर frame असली EGL surface का नाप पढ़ो - buffer का नाप
+         * बदला (वापस आना / layout / resolution) और हमारा पुराना नाप रह गया तो चित्र नीचे-बाएँ कोने में छोटा बनता. अब कभी नहीं.
+         */
+        private fun syncSize() {
+            if (!EGL14.eglQuerySurface(dpy, surf, EGL14.EGL_WIDTH, qs, 0) || !EGL14.eglQuerySurface(dpy, surf, EGL14.EGL_HEIGHT, qs, 1)) return
+            if (qs[0] > 0 && qs[1] > 0 && (qs[0] != frame.w || qs[1] != frame.h)) { frame.w = qs[0]; frame.h = qs[1] }
         }
 
         private fun safeMic(): Float = try { mic.get() } catch (e: Exception) { com.dk.assistant.DKLog.caught("DKCoreView.mic", e); 0f }
