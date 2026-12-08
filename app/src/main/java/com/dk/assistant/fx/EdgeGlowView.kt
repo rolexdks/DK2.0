@@ -199,9 +199,10 @@ class EdgeGlowView(context: Context) : View(context) {
         lastT = now
         val look = EdgeGlowRules.look(enabledCache, DKState.live, DKState.shownMode())
         val on = look != EdgeGlowRules.Look.OFF
-        val pulse = if (notifCache || EdgeGlowPulse.kind == EdgeGlowRules.Pulse.ERROR) EdgeGlowPulse.level(now) else 0f
-        val pulseLive = (notifCache || EdgeGlowPulse.kind == EdgeGlowRules.Pulse.ERROR) && EdgeGlowPulse.active(now)
         val kind = EdgeGlowPulse.kind
+        val pulseAllowed = notifCache || kind == EdgeGlowRules.Pulse.ERROR
+        val pulse = if (pulseAllowed) EdgeGlowPulse.level(now) else 0f
+        val pulseLive = pulseAllowed && EdgeGlowPulse.active(now)
 
         // धीरे से आना-जाना (~250ms) + रंगों/धुंध का नरम बदलाव
         shown = if (reduced) (if (on) 1f else 0f) else approach(shown, if (on) 1f else 0f, dt * 4f)

@@ -199,7 +199,7 @@ object EdgeGlowRules {
     // ------------------------------------------------------------------ notification / कॉल / गड़बड़ की झलक
     /** v4.3: CALL duration increased to 24h (effectively infinite) as it's now manually stopped.
      *  pulseLevel handles the looping animation for CALL. */
-    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(86400000L), ERROR(1300L) }
+    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(86400000L), ERROR(1300L), CALL_LEGACY(3600L) }
 
     /** झलक कितनी तेज़ 0..1 (ms = शुरू हुए कितनी देर). 0 = ख़त्म, वापस पिछली चमक */
     fun pulseLevel(kind: Pulse, ms: Long): Float {
@@ -234,8 +234,8 @@ object EdgeGlowRules {
     }
     const val NOTIF_GAP_MS = 700L
 
-    /** v4.3: Notification Glow is now independent of Edge Glow switch (glowOn parameter optional for backward compatibility in tests) */
-    fun notifAllowed(glowOn: Boolean = true, notifOn: Boolean): Boolean = notifOn
+    /** v4.3: Notification Glow is now independent of Edge Glow switch */
+    fun notifAllowed(glowOn: Boolean, notifOn: Boolean): Boolean = notifOn
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
 
     /** कम बैटरी (Power saving) = कम परतें, ~30 FPS */
