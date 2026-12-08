@@ -42,6 +42,11 @@ object EdgeGlowPulse {
 
     fun fire(k: EdgeGlowRules.Pulse, now: Long = SystemClock.uptimeMillis()) {
         synchronized(this) {
+            val cur = kind
+            if (cur != null && now - at >= cur.ms) {
+                kind = null
+                at = 0L
+            }
             if (!EdgeGlowRules.pulseWins(kind, now - at, k)) return
             kind = k; at = now
         }
