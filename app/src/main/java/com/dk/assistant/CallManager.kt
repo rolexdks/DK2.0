@@ -11,7 +11,6 @@ import android.os.Build
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.telephony.PhoneStateListener
-import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 
@@ -29,7 +28,7 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
     val caller: String get() = simCaller.ifBlank { if (AppCall.active()) AppCall.who() else "" }
     /** 13 नवंबर 2026: सिर्फ़ SIM कॉल वाले का नाम (island में हर कॉल अलग) */
     val simWho: String get() = simCaller
-    private var listener: Any? = null
+    private var listener: PhoneStateListener? = null
 
     private fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
 
@@ -78,56 +77,32 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
     fun start() {
         if (listener != null || !granted(Manifest.permission.READ_PHONE_STATE)) return
         val tm = ctx.getSystemService(TelephonyManager::class.java) ?: return
-        
-        fun updateState(s: Int, number: String?) {
-            val prev = state
-            state = s
-            if (s == TelephonyManager.CALL_STATE_RINGING && prev != s) {
-                DKLog.d("EdgeGlow: Call RINGING")
-                // 15 नवंबर 2026: ड्राइविंग मोड चालू = कॉल अपने-आप कटे + SMS जवाब (घोषणा नहीं)
-                if (try { com.dk.assistant.plus.DrivingMode.onRinging(ctx, number) } catch (_: Exception) { false }) return
-                simNumber = number.orEmpty()
-                simCaller = nameFor(number)
-                onRinging(simCaller)
-            }
-            if (s == TelephonyManager.CALL_STATE_OFFHOOK) {
-                DKLog.d("EdgeGlow: Call OFFHOOK")
-                com.dk.assistant.fx.EdgeGlowPulse.stop(callOnly = true)
-            }
-            if (s == TelephonyManager.CALL_STATE_IDLE) {
-                if (prev != TelephonyManager.CALL_STATE_IDLE) DKLog.d("EdgeGlow: Call IDLE")
-                simCaller = ""
-                if (prev != s) CallCmd.markEnded(System.currentTimeMillis())
-                com.dk.assistant.fx.EdgeGlowPulse.stop(callOnly = true)
+        val l = object : PhoneStateListener() {
+            @Deprecated("Deprecated in Java")
+            override fun onCallStateChanged(s: Int, number: String?) {
+                val prev = state
+                state = s
+                if (s == TelephonyManager.CALL_STATE_RINGING && prev != s) {
+                    // 15 नवंबर 2026: ड्राइविंग मोड चालू = कॉल अपने-आप कटे + SMS जवाब (घोषणा नहीं)
+                    if (try { com.dk.assistant.plus.DrivingMode.onRinging(ctx, number) } catch (_: Exception) { false }) return
+                    simNumber = number.orEmpty()
+                    simCaller = nameFor(number)
+                    onRinging(simCaller)
+                }
+                if (s == TelephonyManager.CALL_STATE_IDLE) { simCaller = ""; if (prev != s) CallCmd.markEnded(System.currentTimeMillis()) }
+                // 8 दिसंबर 2026 (मालिक): कॉल की चमक घंटी बजने तक लगातार - उठी (OFFHOOK) या कटी/missed (IDLE) = बंद
+                if (s != TelephonyManager.CALL_STATE_RINGING && prev == TelephonyManager.CALL_STATE_RINGING) com.dk.assistant.fx.EdgeGlowPulse.stopCall()
             }
         }
-
         try {
-            if (Build.VERSION.SDK_INT >= 31) {
-                val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
-                    override fun onCallStateChanged(s: Int) { updateState(s, null) }
-                }
-                tm.registerTelephonyCallback(ctx.mainExecutor, cb)
-                listener = cb
-            } else {
-                val l = object : PhoneStateListener() {
-                    override fun onCallStateChanged(s: Int, number: String?) { updateState(s, number) }
-                }
-                tm.listen(l, PhoneStateListener.LISTEN_CALL_STATE)
-                listener = l
-            }
+            tm.listen(l, PhoneStateListener.LISTEN_CALL_STATE)
+            listener = l
         } catch (e: Exception) { DKLog.d("Call listener: ${e.message}"); DKBug.report("call", e, "कॉल सुनने वाला शुरू करना") }
     }
 
     @Suppress("DEPRECATION")
     fun stop() {
-        val tm = ctx.getSystemService(TelephonyManager::class.java) ?: return
-        listener?.let {
-            try {
-                if (Build.VERSION.SDK_INT >= 31 && it is TelephonyCallback) tm.unregisterTelephonyCallback(it)
-                else if (it is PhoneStateListener) tm.listen(it, PhoneStateListener.LISTEN_NONE)
-            } catch (e: Exception) { Quiet.note(e) }
-        }
+        listener?.let { ctx.getSystemService(TelephonyManager::class.java)?.listen(it, PhoneStateListener.LISTEN_NONE) }
         listener = null
     }
 

@@ -143,10 +143,17 @@ class EdgeGlowV2Test {
             assertTrue("$k साफ़ दिखे", peak > 0.7f)
             assertTrue("$k में झटका नहीं", bigJump < 0.12f)
         }
-        // कॉल = looping
-        val v1 = EdgeGlowRules.pulseLevel(Pulse.CALL, 100L)
-        val v2 = EdgeGlowRules.pulseLevel(Pulse.CALL, 3600L + 100L)
-        assertEquals(v1, v2, 0.01f)
+        // 8 दिसंबर 2026 (मालिक): कॉल = उठने/कटने तक लगातार धड़कन - हर CALL_BEAT_MS पर एक धक-धक, धीमी नहीं पड़ती
+        val span = 10 * EdgeGlowRules.CALL_BEAT_MS
+        var beats = 0; var up = false
+        for (ms in 0 until span.toInt() step 10) {
+            val v = EdgeGlowRules.pulseLevel(Pulse.CALL, ms.toLong())
+            if (v > 0.75f && !up) { beats++; up = true } else if (v < 0.3f) up = false
+        }
+        assertEquals(10, beats)
+        val first = EdgeGlowRules.pulseLevel(Pulse.CALL, 200L)
+        assertEquals("धड़कन बाद में भी उतनी ही तेज़", first, EdgeGlowRules.pulseLevel(Pulse.CALL, 200L + 40 * EdgeGlowRules.CALL_BEAT_MS), 1e-4f)
+        assertTrue("कॉल की चमक घंटी जितनी देर टिके", Pulse.CALL.ms >= 60_000L)
     }
 
     @Test fun pulsePriorityAndNoRepeatsForBursts() {
@@ -159,9 +166,20 @@ class EdgeGlowV2Test {
         assertTrue("ख़त्म झलक की जगह नई", EdgeGlowRules.pulseWins(Pulse.CALL, Pulse.CALL.ms, Pulse.NOTIF))
     }
 
-    @Test fun notificationGlowIsIndependent() {
+    // 8 दिसंबर 2026 (मालिक): Notification Glow अब Edge Glow स्विच से बँधी नहीं - दोनों स्विच अलग
+    @Test fun notificationGlowIndependentOfEdgeGlow() {
         assertTrue(EdgeGlowRules.notifAllowed(true))
         assertFalse(EdgeGlowRules.notifAllowed(false))
+        // Edge Glow बंद + Notification Glow चालू = notification / कॉल की झलक दिखे
+        assertTrue(EdgeGlowRules.pulseShown(Pulse.NOTIF, glowOn = false, notifOn = true))
+        assertTrue(EdgeGlowRules.pulseShown(Pulse.CALL, glowOn = false, notifOn = true))
+        // Notification Glow बंद = Edge Glow चालू हो तब भी notification / कॉल की झलक नहीं
+        assertFalse(EdgeGlowRules.pulseShown(Pulse.NOTIF, glowOn = true, notifOn = false))
+        assertFalse(EdgeGlowRules.pulseShown(Pulse.CALL, glowOn = true, notifOn = false))
+        // DK की गड़बड़ वाली लाल झलक = Edge Glow का हिस्सा
+        assertTrue(EdgeGlowRules.pulseShown(Pulse.ERROR, glowOn = true, notifOn = false))
+        assertFalse(EdgeGlowRules.pulseShown(Pulse.ERROR, glowOn = false, notifOn = true))
+        assertFalse(EdgeGlowRules.pulseShown(null, glowOn = true, notifOn = true))
     }
 
     @Test fun stylesAndPowerSave() {
@@ -179,9 +197,16 @@ class EdgeGlowV2Test {
         assertEquals(Pulse.CALL, EdgeGlowPulse.kind)
         assertTrue(EdgeGlowPulse.active(1_001_000L))
         assertFalse(EdgeGlowPulse.active(1_000_000L + Pulse.CALL.ms))
-        EdgeGlowPulse.fire(Pulse.ERROR, now = 1_010_000L)
-        assertEquals(Pulse.ERROR, EdgeGlowPulse.kind)
+        // 8 दिसंबर 2026: कॉल अब उठने/कटने तक चलती है - 10 s बाद भी चालू, फिर कॉल उठी = बंद
+        assertTrue(EdgeGlowPulse.active(1_010_000L))
+        EdgeGlowPulse.stopCall()
+        assertFalse(EdgeGlowPulse.active(1_010_000L))
+        EdgeGlowPulse.fire(Pulse.NOTIF, now = 1_010_000L)
+        assertEquals(Pulse.NOTIF, EdgeGlowPulse.kind)
         assertTrue(EdgeGlowPulse.level(1_010_300L) > 0f)
-        assertEquals(0f, EdgeGlowPulse.level(1_010_000L + Pulse.ERROR.ms), 0f)
+        assertEquals(0f, EdgeGlowPulse.level(1_010_000L + Pulse.NOTIF.ms), 0f)
+        // stopCall सिर्फ़ कॉल वाली चमक बंद करे - notification की झलक नहीं
+        EdgeGlowPulse.stopCall()
+        assertEquals(Pulse.NOTIF, EdgeGlowPulse.kind)
     }
 }

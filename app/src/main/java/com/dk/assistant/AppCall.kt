@@ -30,12 +30,6 @@ object AppCall {
     private val rings = java.util.concurrent.ConcurrentHashMap<String, Ring>()
     /** बज रही कॉल ख़त्म (उठी / कटी / missed) - घंटी की आवाज़ वापस */
     @Volatile var onGone: (() -> Unit)? = null
-        set(v) {
-            field = {
-                v?.invoke()
-                com.dk.assistant.fx.EdgeGlowPulse.stop(callOnly = true)
-            }
-        }
 
     private const val RING_MAX_MS = 75_000L
 
@@ -122,6 +116,8 @@ object AppCall {
         if (state == State.RINGING && !TruthCheck.freshRing(postedAt, System.currentTimeMillis())) return false
         current = r
         rings[key] = r
+        // 8 दिसंबर 2026 (मालिक): ऐप कॉल उठ गई (अब "चल रही") = कॉल वाली लगातार चमक बंद
+        if (state == State.ONGOING && prev?.key == key && prev.state == State.RINGING) com.dk.assistant.fx.EdgeGlowPulse.stopCall()
         return state == State.RINGING && !(prev?.key == key && prev.state == State.RINGING)
     }
 
@@ -130,6 +126,8 @@ object AppCall {
         if (current?.key == key) {
             // दूसरी कॉल अभी चल रही हो तो वही अब current (पहली कटते ही दूसरी ग़ायब न हो)
             current = all().firstOrNull()
+            // 8 दिसंबर 2026: बजती ऐप कॉल कटी / missed = कॉल वाली चमक बंद (दूसरी कॉल अभी बज रही हो तो नहीं)
+            if (current?.state != State.RINGING) com.dk.assistant.fx.EdgeGlowPulse.stopCall()
             onGone?.invoke()
         }
     }

@@ -197,48 +197,60 @@ object EdgeGlowRules {
     }
 
     // ------------------------------------------------------------------ notification / कॉल / गड़बड़ की झलक
-    enum class Pulse(val ms: Long) {
-        NOTIF(2500L),
-        CALL(86400000L), // 24 hours max ring or until stopped
-        ERROR(2000L),
-        CALL_LEGACY(3600L)
-    }
+    /**
+     * ms = झलक कितनी देर. 8 दिसंबर 2026 (मालिक): कॉल = एक बार नहीं, जब तक उठे/कटे नहीं तब तक धड़कन लगातार
+     * ([EdgeGlowPulse.stopCall] से बंद). CALL.ms = बस सुरक्षा सीमा (घंटी कभी 75 s से ज़्यादा नहीं बजती).
+     */
+    enum class Pulse(val ms: Long) { NOTIF(1700L), CALL(CALL_MAX_MS), ERROR(1300L) }
 
     /** झलक कितनी तेज़ 0..1 (ms = शुरू हुए कितनी देर). 0 = ख़त्म, वापस पिछली चमक */
     fun pulseLevel(kind: Pulse, ms: Long): Float {
         if (ms < 0 || ms >= kind.ms) return 0f
-        return if (kind == Pulse.CALL || kind == Pulse.CALL_LEGACY) {
-            val t = (ms % 1500L) / 1500f
-            val alpha = if (t < 0.5f) t * 2f else (1f - t) * 2f
-            (0.3f + 0.7f * alpha.coerceIn(0f, 1f)).coerceIn(0f, 1f)
-        } else {
-            val f = ms / kind.ms.toFloat()
-            when (kind) {
-                Pulse.NOTIF -> {
-                    val a = bump(f, 0f, 0.42f)
-                    val b = 0.6f * bump(f, 0.36f, 0.92f)
-                    maxOf(a, b)
-                }
-                Pulse.ERROR -> maxOf(bump(f, 0f, 0.45f), 0.8f * bump(f, 0.45f, 1f))
-                else -> 0f
-            }.coerceIn(0f, 1f)
-        }
+        val f = ms / kind.ms.toFloat()
+        return when (kind) {
+            // तेज़ चमक, फिर दूसरी हल्की लहर, फिर धीरे से वापस
+            Pulse.NOTIF -> {
+                val a = bump(f, 0f, 0.42f)
+                val b = 0.6f * bump(f, 0.36f, 0.92f)
+                maxOf(a, b)
+            }
+            // दिल की धड़कन जैसी धक-धक, हर CALL_BEAT_MS पर दोहराती - कॉल उठे/कटे तक (धीमी नहीं पड़ती)
+            Pulse.CALL -> {
+                val beat = (ms % CALL_BEAT_MS) / CALL_BEAT_MS.toFloat()
+                val strong = bump(beat, 0f, 0.32f)
+                val soft = 0.7f * bump(beat, 0.30f, 0.62f)
+                maxOf(strong, soft)
+            }
+            // दो छोटी लाल झपक
+            Pulse.ERROR -> maxOf(bump(f, 0f, 0.45f), 0.8f * bump(f, 0.45f, 1f))
+        }.coerceIn(0f, 1f)
     }
 
+    /** नई झलक पुरानी को हटाए? कॉल सबसे ऊपर; बहुत पास-पास आए notification एक ही बार */
+    fun pulseWins(cur: Pulse?, curMs: Long, next: Pulse): Boolean {
+        if (cur == null || curMs >= cur.ms) return true
+        if (cur == Pulse.CALL && next != Pulse.CALL) return false
+        if (cur == next && next == Pulse.NOTIF && curMs < NOTIF_GAP_MS) return false
+        return true
+    }
     const val NOTIF_GAP_MS = 700L
 
-    /** v4.3: Notification Glow is now independent of Edge Glow switch */
+    /** कॉल की एक धड़कन (धक-धक) कितनी देर */
+    const val CALL_BEAT_MS = 1200L
+    /** कॉल की चमक की सुरक्षा सीमा - [com.dk.assistant.AppCall] की घंटी भी 75 s पर ख़त्म मानी जाती है */
+    const val CALL_MAX_MS = 75_000L
+
+    /**
+     * 8 दिसंबर 2026 (मालिक): notification / कॉल की चमक सिर्फ़ Notification Glow स्विच से - Edge Glow स्विच से नहीं.
+     * Edge Glow = DK की बातचीत/काम की चमक; Notification Glow = notification + कॉल. दोनों अलग.
+     */
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
 
-    /** v4.3: Priority: CALL > ERROR > NOTIF */
-    fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
-        if (old == null || ms >= old.ms) return true
-        if (next == Pulse.CALL) return true
-        if (old == Pulse.CALL) return next == Pulse.ERROR
-        if (next == Pulse.ERROR) return true
-        if (old == Pulse.ERROR) return false
-        if (old == Pulse.NOTIF && next == Pulse.NOTIF && ms < NOTIF_GAP_MS) return false
-        return true
+    /** झलक दिखे या नहीं: गड़बड़ (लाल) = Edge Glow का हिस्सा; notification / कॉल = Notification Glow का */
+    fun pulseShown(kind: Pulse?, glowOn: Boolean, notifOn: Boolean): Boolean = when (kind) {
+        null -> false
+        Pulse.ERROR -> glowOn
+        Pulse.NOTIF, Pulse.CALL -> notifOn
     }
 
     /** कम बैटरी (Power saving) = कम परतें, ~30 FPS */

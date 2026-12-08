@@ -1781,7 +1781,8 @@ class SevenTeam(
         val orig = staged.keys.associateWith { files.original(it) }
         stat.addAll(SafePr.testGuard(staged, orig, SafePr.removesOldFeature(task)))
         // नवंबर 2026: पुराने test का assertion बदलना / test fail होने पर सीमा ढीली करना (PR #249) = रोक, code ठीक करो
-        stat.addAll(SafePr.oldAssertsChanged(staged, orig, SafePr.removesOldFeature(task)))
+        // 8 दिसंबर 2026: user ने यही व्यवहार बदलने को कहा हो तो उस बदले code वाले test के assertion बदल सकते हैं (बाकी पर रोक वैसी ही)
+        stat.addAll(SafePr.oldAssertsChanged(staged, orig, SafePr.removesOldFeature(task), SafePr.changesBehaviour(task)))
         failBase?.let { stat.addAll(SafePr.goalposts(it, staged, task)) }
         // audit K2: आख़िरी पहरा - कोई सुरक्षित फ़ाइल किसी भी रास्ते से बदली हो (और माँगी न गई हो) तो push नहीं
         SafePr.blockedIn(staged.keys, task).forEach { stat.add("$it: PROTECTED FILE changed but the task did not ask for it — revert this file (AGENTS.md)") }
@@ -2043,7 +2044,11 @@ class SevenTeam(
     /** रुकना पड़ा (वही गलती 3 बार / 8 राउंड): क्या-क्या आज़माया + शक कहाँ है */
     private fun stuckNote(last: String): String = "\nक्या-क्या आज़माया:\n" +
         (tried.takeLast(10).ifEmpty { listOf("कोडर → रिव्यूअर → टेस्टर → डिबगर चक्र") }).joinToString("\n") { "• $it" } +
-        "\nशक: जड़ शायद वह नहीं जो अब तक मानी गई (या ज़रूरी code/फ़ाइल रिपो में नहीं) — एरर: ${last.take(200)}"
+        "\nशक: जड़ शायद वह नहीं जो अब तक मानी गई (या ज़रूरी code/फ़ाइल रिपो में नहीं) — एरर: ${last.take(200)}" +
+        // 8 दिसंबर 2026 (Edge Glow काम): पुराना unit test fail = अक्सर वह ठीक वही पुराना व्यवहार माँगता है जो आपने बदलने को कहा
+        (if (Regex("""Test\b.*\bFAILED|AssertionError""").containsMatchIn(last))
+            "\nसंभव वजह: कोई पुराना test अब भी वही पुराना व्यवहार माँग रहा है जो आपने बदलने को कहा था। ऐसा हो तो काम में साफ़ लिखें: " +
+                "\"पुराना test भी नए व्यवहार के हिसाब से बदलो\" — तब एजेंट सिर्फ़ उसी बदले code वाले test की शर्तें बदल सकेगा" else "")
 
     private suspend fun finish(testOk: Boolean?, problem: String, pr: String = git?.prUrl.orEmpty()): Outcome {
         if (problem.isNotBlank()) ev(Agent.MANAGER, (if (testOk == null) "⚠ " else "✗ ") + problem)
