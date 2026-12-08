@@ -144,8 +144,6 @@ internal fun DKAccessibilityService.currentTarget(): CallTarget? {
 }
 
 internal suspend fun DKAccessibilityService.muteCall(on: Boolean): String {
-    // 8 दिसंबर 2026: DK फ़ोन की कॉल = सीधे InCallService.setMuted (बिना स्क्रीन-क्लिक)
-    if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.DkPhoneApi.mute(on)) return if (on) "माइक बंद (mute)" else "माइक चालू (unmute)"
     if (!calls.inCall) return "सर, अभी कोई कॉल नहीं चल रही।"
     // पहले कॉल स्क्रीन का Mute बटन (हालत देखकर - वह toggle है), फिर सिस्टम तरीका
     val btn = allRoots().asSequence().flatMap { root ->
@@ -338,11 +336,6 @@ internal fun DKAccessibilityService.callerFromScreen(): String {
 }
 
 internal suspend fun DKAccessibilityService.answerCall(askedSpeaker: Boolean): String {
-    // 8 दिसंबर 2026: DK फ़ोन डिफ़ॉल्ट = Call.answer() (आधिकारिक API), स्पीकर CallAudioState से
-    if (com.dk.assistant.dkphone.DkPhoneApi.hasRinging() && com.dk.assistant.dkphone.DkPhoneApi.answer()) {
-        if (askedSpeaker && !CallRoute.btConnected(this)) scope.launch { delay(800); com.dk.assistant.dkphone.DkPhoneApi.speaker(true) }
-        return "call utha li (DK फ़ोन)"
-    }
     // 14 नवंबर 2026 (मालिक): Bluetooth जुड़ा = आवाज़ Bluetooth पर, नहीं = speaker पर ही
     val bt = CallRoute.btConnected(this)
     val speakerOn = CallRoute.wantSpeaker(bt)
@@ -406,7 +399,6 @@ internal fun DKAccessibilityService.isCallScreen(): Boolean {
 }
 
 internal suspend fun DKAccessibilityService.endCall(): String {
-    if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.DkPhoneApi.end()) { calls.restoreRinger(); return "call kaat di (DK फ़ोन)" }
     calls.restoreRinger()
     // 15 नवंबर 2026 (मालिक: "काम हुआ हो तभी हाँ"): पहले बटन दबते ही "कट गई" - अब देखते हैं कि घंटी / कॉल सच में बंद हुई
     val canSee = calls.known || AppCall.active()
@@ -425,7 +417,6 @@ internal suspend fun DKAccessibilityService.endCall(): String {
 }
 
 internal suspend fun DKAccessibilityService.setSpeaker(on: Boolean): String {
-    if (com.dk.assistant.dkphone.DkPhoneApi.hasCall() && com.dk.assistant.dkphone.DkPhoneApi.speaker(on)) return if (on) "speaker chalu" else "speaker band"
     // Pehle call screen ka "Speaker" button (sabse pakka), phir system tareeka
     // Button TOGGLE hai - bina haalat dekhe dabane se "speaker off" par speaker ON ho jaata tha
     val btn = speakerButton()

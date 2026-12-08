@@ -180,7 +180,6 @@ class SettingsActivity : AppCompatActivity() {
             Triple("computer", "DK कंप्यूटर", (if (Prefs.computerOn(this)) "✓ चालू" else "✗ बंद") + " • कोई भी काम: खोज, रिसर्च, फ़ाइल/PDF, हिसाब, फ़ोन, रिमाइंडर, मुफ़्त इमेज"),
             Triple("coder", "कोडिंग एजेंट", (if (Prefs.coderOn(this)) "✓ चालू" else "✗ बंद") + " • GitHub से जुड़ें • कोड लिखें/बदलें/हटाएँ • push • अलग AI key • Termux"),
             Triple("auto", "ऑटोनोमस मोड", (if (com.dk.assistant.auto.AutoPrefs.on(this)) "✓ चालू" else "✗ बंद") + " • DK खुद तय करे और खुद करे • API keys • आपातकालीन STOP"),
-            Triple("dkphone", "DK फ़ोन", (if (com.dk.assistant.dkphone.PhoneRoles.isHeld(this, com.dk.assistant.dkphone.PhoneRoles.Role.DIALER)) "✓ डिफ़ॉल्ट फ़ोन ऐप" else "✗ डिफ़ॉल्ट नहीं") + " • डायलर • कॉल स्क्रीन • रिकॉर्डिंग • मैसेज • स्पैम ब्लॉक"),
             Triple("templates", "टेम्पलेट कमांड", "बिना AI के तय साँचे • WhatsApp • अलार्म • मैप • कॉल"),
             Triple("autoreply", "ऑटो रिप्लाई", (if (com.dk.assistant.autoreply.AutoReply.on(this)) "✓ चालू" else "✗ बंद") + " • WhatsApp • WhatsApp Business • Telegram • Messenger — हर ऐप का अपना स्विच"),
             Triple("social", "सोशल रिव्यू", "इंस्टाग्राम • फेसबुक • यूट्यूब स्टूडियो — हर रील के व्यूज़, रीच क्यों गिरी, ट्रेंड • रिपोर्ट्स • YouTube चैनल जाँच"),
@@ -236,7 +235,6 @@ class SettingsActivity : AppCompatActivity() {
                     else if (id == "backup") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.backup.BackupActivity::class.java))
                     else if (id == "connectors") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.connect.ConnectorsActivity::class.java))
                     else if (id == "auto") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.auto.AutoSettingsActivity::class.java))
-                    else if (id == "dkphone") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.dkphone.DkPhoneSettingsActivity::class.java))
                     else if (id == "templates") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.template.TemplateSettingsActivity::class.java))
                     else if (searchHit != null) openHit(searchHit)
                     else startActivity(android.content.Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra("section", id))

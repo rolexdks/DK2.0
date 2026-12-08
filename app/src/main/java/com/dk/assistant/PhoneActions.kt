@@ -123,13 +123,10 @@ object PhoneActions {
                 "DIALER: $label का नंबर डायलर में भर दिया है - कॉल के लिए हरा बटन दबाइए। (सीधी कॉल के लिए सेटिंग्स में \"सीधी कॉल\" परमिशन दें)"
             } catch (e: Exception) { "ERROR_LAUNCH: डायलर नहीं खुला।" }
         }
-        // 8 दिसंबर 2026: DK फ़ोन - आधिकारिक TelecomManager.placeCall (DK डिफ़ॉल्ट हो तो DK की कॉल स्क्रीन); न चले तो पुराना ACTION_CALL
-        if (!com.dk.assistant.dkphone.DkPhoneApi.placeCall(svc, number.filter { it.isDigit() || it == '+' })) {
-            try {
-                svc.startActivity(Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
-                return "ERROR_LAUNCH: कॉल शुरू नहीं हो पाई।"
-            }
+        try {
+            svc.startActivity(Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            return "ERROR_LAUNCH: कॉल शुरू नहीं हो पाई।"
         }
         // जाँच: फ़ोन सच में कॉल पर गया? (READ_PHONE_STATE हो तभी पता चलता है)
         val t0 = System.currentTimeMillis()
