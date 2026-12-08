@@ -235,8 +235,18 @@ object EdgeGlowRules {
     const val NOTIF_GAP_MS = 700L
 
     /** v4.3: Notification Glow is now independent of Edge Glow switch */
-    fun notifAllowed(glowOn: Boolean, notifOn: Boolean): Boolean = notifOn
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
+
+    /** v4.3: Priority: CALL > ERROR > NOTIF */
+    fun pulseWins(old: Pulse?, ms: Long, next: Pulse): Boolean {
+        if (old == null) return true
+        if (next == Pulse.CALL) return true
+        if (old == Pulse.CALL) return false
+        if (next == Pulse.ERROR) return true
+        if (old == Pulse.ERROR) return false
+        if (old == Pulse.NOTIF && next == Pulse.NOTIF && ms < NOTIF_GAP_MS) return false
+        return true
+    }
 
     /** कम बैटरी (Power saving) = कम परतें, ~30 FPS */
     fun frameGapMs(powerSave: Boolean): Long = if (powerSave) 33L else 0L

@@ -143,13 +143,10 @@ class EdgeGlowV2Test {
             assertTrue("$k साफ़ दिखे", peak > 0.7f)
             assertTrue("$k में झटका नहीं", bigJump < 0.12f)
         }
-        // कॉल = 3 धड़कन (अलग पहचान)
-        var beats = 0; var up = false
-        for (ms in 0 until Pulse.CALL.ms.toInt() step 10) {
-            val v = EdgeGlowRules.pulseLevel(Pulse.CALL, ms.toLong())
-            if (v > 0.75f && !up) { beats++; up = true } else if (v < 0.3f) up = false
-        }
-        assertEquals(3, beats)
+        // कॉल = looping
+        val v1 = EdgeGlowRules.pulseLevel(Pulse.CALL, 100L)
+        val v2 = EdgeGlowRules.pulseLevel(Pulse.CALL, 3600L + 100L)
+        assertEquals(v1, v2, 0.01f)
     }
 
     @Test fun pulsePriorityAndNoRepeatsForBursts() {
@@ -163,10 +160,8 @@ class EdgeGlowV2Test {
     }
 
     @Test fun notificationGlowNeedsBothSwitches() {
-        assertTrue(EdgeGlowRules.notifAllowed(true, true))
-        assertFalse(EdgeGlowRules.notifAllowed(true, false))
-        assertFalse(EdgeGlowRules.notifAllowed(false, true))
-        assertFalse(EdgeGlowRules.notifAllowed(false, false))
+        assertTrue(EdgeGlowRules.notifAllowed(true))
+        assertFalse(EdgeGlowRules.notifAllowed(false))
     }
 
     @Test fun stylesAndPowerSave() {
