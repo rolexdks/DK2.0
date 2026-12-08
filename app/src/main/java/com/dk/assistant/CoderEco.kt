@@ -110,7 +110,11 @@ object CoderEco {
         var i = 0
         var file = ""
         var pairs = 0
-        fun flush() { if (file.isNotEmpty() && pairs > 0) out.add("FILE $file: $pairs FIND/REPLACE edit(s)"); file = ""; pairs = 0 }
+        fun flush() {
+            if (file.isNotEmpty() && pairs > 0) out.add("FILE $file: $pairs FIND/REPLACE edit(s)")
+            file = ""
+            pairs = 0
+        }
         while (i < lines.size) {
             val t = lines[i].trim()
             when {
@@ -211,7 +215,11 @@ object CoderUsage {
     @Volatile var last: U? = null; private set
     @Volatile var seq: Long = 0; private set
 
-    fun record(u: U?) { if (u == null) return; last = u; seq++ }
+    fun record(u: U?) {
+        if (u == null) return
+        last = u
+        seq++
+    }
 
     /** OpenAI जैसा: usage.prompt_tokens / completion_tokens; cache = prompt_cache_hit_tokens (DeepSeek) या prompt_tokens_details.cached_tokens */
     fun openAi(o: JSONObject?): U? {
