@@ -123,13 +123,39 @@ object EdgeGlowRules {
 
     /** लकीर = आधा घेरा. आधा = सिर और पूँछ हमेशा ठीक आमने-सामने (180°) - दोनों बराबर चाल से चलते हैं, कोनों पर भी */
     const val TRAIL = 0.5f
-    // ---------------------------------------------------------------- 8 दिसंबर 2026 (मालिक): पूरा रंग + दो सफ़ेद पट्टियाँ
-    /** सफ़ेद पट्टी की लंबाई (घेरे का हिस्सा) - "थोड़ी लंबी"; 8 दिसंबर 2026 (दोपहर): करंट जैसी लंबी पूँछ */
-    const val SPARK_LEN = 0.11f
-    /** पूरे रंगीन घेरे की तेज़ी (पट्टियों से थोड़ा कम, ताकि सफ़ेद अलग दिखे). 8 दिसंबर 2026: 0.72 -> 0.92 (रंग पूरा, फीका नहीं) */
+    // ---------------------------------------------------------------- 8 दिसंबर 2026 (रात, मालिक): दो सफ़ेद पट्टियाँ (आमने-सामने), हर एक पूरी सफ़ेद, 2-3 इंच लंबी, पतली साफ़ रोशनी
+    /**
+     * सफ़ेद पट्टी की लंबाई (dp) - किनारे के साथ असली लंबाई (कोण से नहीं, इसलिए हर किनारे पर बराबर).
+     * 1 इंच = 160 dp -> 400 dp ≈ 2.5 इंच (मालिक: "कम से कम 2-3 इंच").
+     */
+    const val SPARK_LEN_DP = 400f
+    /** छोटी स्क्रीन पर एक पट्टी घेरे के इस हिस्से से लंबी नहीं (दो पट्टियाँ हैं - बीच में रंग दिखता रहे) */
+    const val SPARK_MAX_FRAC = 0.22f
+    /** पट्टी की लंबाई (px): [SPARK_LEN_DP], पर घेरे के [SPARK_MAX_FRAC] से ज़्यादा नहीं */
+    fun sparkLenPx(density: Float, perimeterPx: Float): Float =
+        minOf(SPARK_LEN_DP * density, SPARK_MAX_FRAC * perimeterPx).coerceAtLeast(0f)
+    /** दो पट्टियाँ - ठीक आमने-सामने (घेरे पर आधे की दूरी), एक-दूसरे के पीछे-पीछे घड़ी की दिशा में */
+    const val SPARK_COUNT = 2
+    /** पट्टी नंबर [i] का सिर (0..1): पहली [head] पर, दूसरी ठीक सामने (+0.5) */
+    fun sparkHead(head: Float, i: Int): Float { val u = head + i.toFloat() / SPARK_COUNT; return u - kotlin.math.floor(u) }
+    /** सिर्फ़ पूँछ का आख़िरी इतना हिस्सा नरम होकर ग़ायब - बाकी पूरी पट्टी एकदम पूरी सफ़ेद */
+    const val SPARK_FADE = 0.14f
+    /**
+     * पट्टी के टुकड़े (पूँछ 0 -> सिर 1): (शुरू, अंत, तेज़ी). पूँछ के [SPARK_FADE] में [fadeSteps] छोटे टुकड़े धीरे-धीरे तेज़
+     * (smoothstep - सीढ़ी नहीं दिखती), फिर सिर तक एक ही टुकड़ा तेज़ी 1 = पूरी सफ़ेद.
+     */
+    fun sparkPieces(fadeSteps: Int = 7): Array<FloatArray> = Array(fadeSteps + 1) { i ->
+        if (i == fadeSteps) floatArrayOf(SPARK_FADE, 1f, 1f)
+        else {
+            val s = SPARK_FADE * i / fadeSteps; val e = SPARK_FADE * (i + 1) / fadeSteps
+            floatArrayOf(s, e, smooth(0f, 1f, (i + 0.5f) / fadeSteps))
+        }
+    }
+
+    /** पूरे रंगीन घेरे की तेज़ी. 8 दिसंबर 2026: 0.72 -> 0.92 (रंग पूरा, फीका नहीं) */
     const val RING_FULL = 0.92f
     /**
-     * 8 दिसंबर 2026 (मालिक: "रंग पूरा रहना चाहिए... एकदम पतला है, थोड़ा चौड़ा"): घेरे का रंग DK की हालत से कभी इससे फीका नहीं.
+     * 8 दिसंबर 2026 (मालिक: "रंग पूरा रहना चाहिए"): घेरे का रंग DK की हालत से कभी इससे फीका नहीं.
      * पहले Live में खाली बैठे (READY) रंग की तेज़ी 0.42 × 80% × 0.72 ≈ 24% थी - फ़ोन पर बस एक पतली धुँधली रेखा.
      */
     const val RING_MIN = 0.75f
@@ -139,41 +165,30 @@ object EdgeGlowRules {
     fun userLevel(user: Float): Float = 0.5f + 0.5f * user.coerceIn(0f, 1f)
 
     /**
-     * नरम चमक की परतें: (चौड़ाई dp, तेज़ी) बाहर से अंदर. पहले 5 मोटे-पतले stroke थे - हर एक का किनारा अलग पट्टी जैसा दिखता
-     * और रंग मैला लगता. अब [n] परतें, चौड़ाई धीरे-धीरे घटे (घात 1.6) और तेज़ी धीरे-धीरे बढ़े = बिना किनारे वाली रोशनी,
-     * बीच में [core] dp की तेज़ रेखा. (रेखा स्क्रीन के ठीक किनारे पर है, इसलिए हर परत की आधी चौड़ाई ही दिखती है.)
+     * नरम चमक की परतें: (चौड़ाई dp, तेज़ी) बाहर से अंदर. चौड़ाई धीरे-धीरे घटे (घात 1.6) और तेज़ी धीरे-धीरे बढ़े = बिना किनारे
+     * वाली रोशनी, बीच में [core] dp की तेज़ रेखा. (रेखा स्क्रीन के ठीक किनारे पर है, इसलिए हर परत की आधी चौड़ाई ही दिखती है.)
      */
     fun glowLayers(outer: Float, core: Float, n: Int, a0: Float, a1: Float): Array<FloatArray> = Array(n) { i ->
         val k = if (n <= 1) 1f else i / (n - 1f)
         val w = core + (outer - core) * Math.pow((1f - k).toDouble(), 1.6).toFloat()
         floatArrayOf(w, a0 + (a1 - a0) * k * k)
     }
-    /** पूरा रंगीन घेरा: ~28 dp दिखती नरम चमक (पहले ~15 dp) + 3.2 dp तेज़ रेखा (पहले 1.8) */
-    val RING_LAYERS = glowLayers(52f, 3.2f, 9, 0.06f, 1f)
-    /** सफ़ेद पट्टियाँ: पतली, तेज़ - करंट जैसी, रंग को ढकें नहीं */
-    val SPARK_LAYERS = glowLayers(28f, 2.6f, 6, 0.12f, 1f)
+    /**
+     * 8 दिसंबर 2026 (रात, मालिक: "बिखरा-बिखरा नहीं, AMOLED जैसी सख़्त साफ़ रोशनी, चौड़ा नहीं - पतला"):
+     * पहले 52 dp की धुंध (~26 dp दिखती) - रोशनी फैली/बिखरी लगती. अब 14 dp (~7 dp दिखती) + 2.6 dp की तेज़ साफ़ रेखा,
+     * 8 पास-पास परतें = पतली, कसी हुई, किनारा नरम.
+     */
+    const val GLOW_OUTER_DP = 14f
+    const val GLOW_CORE_DP = 2.6f
+    val RING_LAYERS = glowLayers(GLOW_OUTER_DP, GLOW_CORE_DP, 8, 0.07f, 1f)
+    /**
+     * सफ़ेद पट्टी: रंग जितनी ही चौड़ी, पर हर परत ज़्यादा तेज़ - नीचे का रंग ढक जाए, पट्टी "पूरी सफ़ेद" दिखे (रंग मिली नहीं)
+     */
+    val SPARK_LAYERS = glowLayers(GLOW_OUTER_DP, GLOW_CORE_DP, 8, 0.32f, 1f)
     /** Power saving: हर दूसरी परत (बीच की तेज़ रेखा हमेशा) */
     fun liteLayer(i: Int, n: Int): Boolean = i == n - 1 || i % 2 == 0
-    /** पहली पट्टी कहाँ से शुरू (फ़ोन पर लगभग दाएँ-ऊपर कोना; दूसरी अपने आप बाएँ-नीचे) */
+    /** पट्टी कहाँ से शुरू (घेरे पर 0..1, लगभग दाएँ-ऊपर कोना) */
     const val START_CORNER = 0.08f
-
-    /**
-     * pure: दो सफ़ेद चलती पट्टियाँ (SweepGradient, 0..1 = पूरा घेरा) - सिर 0 और 0.5 पर (ठीक आमने-सामने),
-     * हर एक के पीछे [len] लंबी नरम पूँछ, बाकी सब पारदर्शी (नीचे का पूरा रंगीन घेरा दिखता रहे).
-     */
-    fun sparkStops(len: Float = SPARK_LEN, steps: Int = 10): Pair<IntArray, FloatArray> {
-        val l = len.coerceIn(0.01f, 0.24f)
-        val c = ArrayList<Int>(); val p = ArrayList<Float>()
-        fun add(pos: Float, a: Float) { c.add(withAlpha(0xFFFFFFFF.toInt(), a)); p.add(pos) }
-        add(0f, 1f); add(HEAD_SOFT, 0f)
-        for (half in 0..1) {
-            val headAt = if (half == 0) 0.5f else 1f
-            add(headAt - l - 0.001f, 0f)
-            for (i in 0..steps) { val f = i / steps.toFloat(); add(headAt - l + l * f, Math.pow(f.toDouble(), 1.6).toFloat()) }
-            if (half == 0) add(headAt + HEAD_SOFT, 0f)
-        }
-        return c.toIntArray() to p.toFloatArray()
-    }
 
     private const val HEAD_SOFT = 0.012f
 
