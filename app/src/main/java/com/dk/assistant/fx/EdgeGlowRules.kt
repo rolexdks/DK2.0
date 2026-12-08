@@ -234,7 +234,8 @@ object EdgeGlowRules {
     }
     const val NOTIF_GAP_MS = 700L
 
-    /** v4.3: Notification Glow is now independent of Edge Glow switch */
+    /** v4.3: Notification Glow is now independent of Edge Glow switch (glowOn parameter optional for backward compatibility in tests) */
+    fun notifAllowed(glowOn: Boolean = true, notifOn: Boolean): Boolean = notifOn
     fun notifAllowed(notifOn: Boolean): Boolean = notifOn
 
     /** कम बैटरी (Power saving) = कम परतें, ~30 FPS */
