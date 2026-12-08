@@ -10,15 +10,26 @@ import com.dk.assistant.Prefs
  * झलक ख़त्म = चमक अपने-आप DK की पिछली हालत पर.
  */
 object EdgeGlowPulse {
-    @Volatile var kind: EdgeGlowRules.Pulse? = null
-        private set
-    /** SystemClock.uptimeMillis() - झलक कब शुरू हुई */
-    @Volatile var at: Long = 0L
-        private set
-    /** चमक वाला view (एक ही) - झलक आते ही जागे */
+    @Volatile private var _kind: EdgeGlowRules.Pulse? = null
+    @Volatile private var _at: Long = 0L
+    @Volatile private var _callAt: Long = 0L
+
+    val kind: EdgeGlowRules.Pulse? get() {
+        val k = _kind
+        if (k != null && SystemClock.uptimeMillis() - _at < k.ms) return k
+        if (_callAt > 0) return EdgeGlowRules.Pulse.CALL
+        return null
+    }
+
+    val at: Long get() {
+        val k = _kind
+        if (k != null && SystemClock.uptimeMillis() - _at < k.ms) return _at
+        if (_callAt > 0) return _callAt
+        return 0L
+    }
+
     @Volatile var onFire: (() -> Unit)? = null
 
-    /** नया notification (true = कॉल). Notification Glow चालू हो तभी (Edge Glow से स्वतंत्र) */
     fun notification(c: Context, call: Boolean = false) {
         val ok = try { EdgeGlowRules.notifAllowed(Prefs.edgeGlowNotif(c)) } catch (_: Exception) { false }
         if (ok) {
@@ -27,33 +38,54 @@ object EdgeGlowPulse {
         }
     }
 
-    /** v4.3: कॉल उठने या कटने पर चमक बंद */
     fun stop(callOnly: Boolean = true) {
         synchronized(this) {
-            if (callOnly && kind != EdgeGlowRules.Pulse.CALL) return
-            if (kind == EdgeGlowRules.Pulse.CALL) com.dk.assistant.DKLog.d("EdgeGlow: Stopped")
-            kind = null; at = 0L
+            if (callOnly) {
+                if (_callAt > 0) com.dk.assistant.DKLog.d("EdgeGlow: Stopped")
+                _callAt = 0L
+                if (_kind == EdgeGlowRules.Pulse.CALL) { _kind = null; _at = 0L }
+            } else {
+                if (_callAt > 0 || _kind == EdgeGlowRules.Pulse.CALL) com.dk.assistant.DKLog.d("EdgeGlow: Stopped")
+                _kind = null; _at = 0L; _callAt = 0L
+            }
         }
         try { onFire?.invoke() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 
-    /** DK की गड़बड़ (जवाब नहीं आया वगैरह) - Edge Glow चालू हो तभी (view ख़ुद जाँचता है) */
     fun error() = fire(EdgeGlowRules.Pulse.ERROR)
 
     fun fire(k: EdgeGlowRules.Pulse, now: Long = SystemClock.uptimeMillis()) {
         synchronized(this) {
-            val cur = kind
-            if (cur != null && now - at >= cur.ms) {
-                kind = null
-                at = 0L
+            if (k == EdgeGlowRules.Pulse.CALL) {
+                _callAt = now
+                _kind = k
+                _at = now
+            } else {
+                val cur = _kind
+                if (cur != null && now - _at >= cur.ms) { _kind = null; _at = 0L }
+                val ek = kind
+                val ea = at
+                if (!EdgeGlowRules.pulseWins(ek, now - ea, k)) return
+                _kind = k
+                _at = now
             }
-            if (!EdgeGlowRules.pulseWins(kind, now - at, k)) return
-            kind = k; at = now
         }
         try { onFire?.invoke() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 
-    /** अभी कितनी तेज़ (0 = कोई झलक नहीं) */
-    fun level(now: Long): Float { val k = kind ?: return 0f; return EdgeGlowRules.pulseLevel(k, now - at) }
-    fun active(now: Long): Boolean { val k = kind ?: return false; return now - at < k.ms }
+    fun level(now: Long): Float {
+        val k = _kind
+        if (k != null) {
+            val lvl = EdgeGlowRules.pulseLevel(k, now - _at)
+            if (lvl > 0f) return lvl
+        }
+        if (_callAt > 0) return EdgeGlowRules.pulseLevel(EdgeGlowRules.Pulse.CALL, now - _callAt)
+        return 0f
+    }
+
+    fun active(now: Long): Boolean {
+        val k = _kind
+        if (k != null && now - _at < k.ms) return true
+        return _callAt > 0
+    }
 }
