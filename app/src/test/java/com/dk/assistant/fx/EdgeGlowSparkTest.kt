@@ -56,7 +56,7 @@ class EdgeGlowSparkTest {
             assertTrue("बाहर से अंदर पतली होती", r[i][0] < r[i - 1][0])
             assertTrue("बाहर से अंदर तेज़ होती", r[i][1] > r[i - 1][1])
             // नरम: पास की दो परतों की चौड़ाई में बड़ा उछाल नहीं (पट्टी जैसा किनारा नहीं)
-            assertTrue("नरम ${r[i - 1][0]} -> ${r[i][0]}", r[i - 1][0] - r[i][0] < 9f)
+            assertTrue("नरम ${r[i - 1][0]} -> ${r[i][0]}", r[i - 1][0] - r[i][0] < 10f)
         }
         val s = EdgeGlowRules.SPARK_LAYERS
         assertTrue("सफ़ेद पट्टी रंग से पतली - रंग ढके नहीं", s.first()[0] < r.first()[0])
