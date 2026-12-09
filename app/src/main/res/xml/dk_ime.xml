@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 9 दिसंबर 2026: DK Voice Keyboard - Android की कीबोर्ड सूची में. भाषाएँ = KbLang (सिर्फ़ बनाई + जाँची हुई) -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.dk.assistant.keyboard.KbSettingsLink"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:label="@string/kb_sub_en"
+        android:imeSubtypeLocale="en_IN"
+        android:languageTag="en-IN"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="dk=en,AsciiCapable"
+        android:isAsciiCapable="true" />
+    <subtype
+        android:label="@string/kb_sub_hi"
+        android:imeSubtypeLocale="hi_IN"
+        android:languageTag="hi-IN"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="dk=hi" />
+    <subtype
+        android:label="@string/kb_sub_hinglish"
+        android:imeSubtypeLocale="hi_IN"
+        android:languageTag="hi-Latn"
+        android:imeSubtypeMode="keyboard"
+        android:imeSubtypeExtraValue="dk=hinglish,AsciiCapable"
+        android:isAsciiCapable="true" />
+</input-method>
