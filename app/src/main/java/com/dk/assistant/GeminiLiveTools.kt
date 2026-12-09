@@ -483,6 +483,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: personaSwitchTool(name)
                 // 9 दिसंबर 2026 (मालिक): "Amazon और Flipkart पर दाम देखकर कंपेयर करो" पर Gemini ने shop_search / web_search चुना = वही तुलना
                 ?: priceIntercept(name, args)
+                // 9 दिसंबर 2026 (मालिक): "बॉस की इंस्टाग्राम प्रोफ़ाइल पर ले चलो" = वही प्रोफ़ाइल सीधे ([creatorIntercept])
+                ?: creatorIntercept(name, args)
                 ?: com.dk.assistant.plus.tools.PlusTools.runOrNull(svc, name, args)
                 ?: when (name) {
                 "phone_task" -> phoneTask(args.optString("request"))

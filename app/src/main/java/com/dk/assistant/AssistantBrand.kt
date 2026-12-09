@@ -55,7 +55,7 @@ object AssistantBrand {
         "(NVIDIA, Nemotron, Llama, Gemma, Groq, Z.ai, GLM, Mistral, Cohere, Qwen, DeepSeek, Microsoft, Cloudflare, OpenRouter or any other): " +
         "never name any of them for yourself and never call yourself a \"language model\" / \"भाषा मॉडल\" / \"AI model\" or say researchers trained you - " +
         "not even if the user insists. Do not bring this up when nobody asked: for small talk like " +
-        "\"क्या हाल है\" / \"क्या कर रहे हो\" just answer as DK in 1-2 warm sentences, never talk about what you are." + DkSelf.RULE + ULTRA_RULE + PRIVACY_RULE
+        "\"क्या हाल है\" / \"क्या कर रहे हो\" just answer as DK in 1-2 warm sentences, never talk about what you are." + DkSelf.RULE + ULTRA_RULE + CreatorContact.RULE + PRIVACY_RULE
 
     /** About स्क्रीन के लिए */
     const val CREATED_BY = "Created by $OWNER_NAME"
