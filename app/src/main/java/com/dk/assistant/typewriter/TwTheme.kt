@@ -39,7 +39,7 @@ data class TwTheme(
         const val CUSTOM = "custom"
         val IDS = listOf(PEARL, BLACK, VINTAGE, CUSTOM)
 
-        private val PEARL_T = TwTheme(PEARL, 0xFFF1EEE7.toInt(), 0xFFD9D5CB.toInt(), 0xFF5F5E5A.toInt(), 0xFFCFCDC6.toInt(),
+        private val PEARL_T = TwTheme(PEARL, 0xFFF1EEE7.toInt(), 0xFFD9D5CB.toInt(), 0xFF070707.toInt(), 0xFFA9A7A2.toInt(),
             0xFFF7F5EF.toInt(), 0xFFC9C9C6.toInt(), 0xFF1B1B1B.toInt(), 0xFFEEEBE3.toInt(), 0xFF2A2A2A.toInt())
         private val BLACK_T = TwTheme(BLACK, 0xFF2B2B2D.toInt(), 0xFF141415.toInt(), 0xFF0B0B0C.toInt(), 0xFF3A3A3D.toInt(),
             0xFF1F1F21.toInt(), 0xFFB8B8B8.toInt(), 0xFFF3F1EA.toInt(), 0xFF26262A.toInt(), 0xFFEDEBE5.toInt())

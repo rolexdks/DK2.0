@@ -33,7 +33,8 @@ object TwPrefs {
     // ---- अंक / शब्द
     const val VOLUME = "volume"            // 0..100
     const val SOUND_STYLE = "soundstyle"   // typewriter / soft / none
-    const val VIBRATION = "vibration"      // 0..100 (0 = बंद)
+    const val VIBRATION = "vibration"      // 0..100 (0 = बंद) - पुराना; अब [HAPTIC]
+    const val HAPTIC = "haptic"            // off / light / medium / strong (9 दिसंबर 2026)
     const val KEY_SCALE = "keyscale"       // 60..95 (%)
     const val LONG_PRESS = "longpress"     // ms
     const val GHOST_SPEED = "ghostspeed"   // अक्षर / सेकंड
@@ -48,6 +49,7 @@ object TwPrefs {
     const val LANG = "lang"
     const val EMOJI_RECENT = "emojirecent"
     const val RESIZE_PENDING = "resizepending"
+    const val EMAILS = "emails"            // ईमेल-खानों में लिखे ईमेल (सुझाव के लिए, फ़ोन में ही)
 
     const val STYLE_TYPEWRITER = "typewriter"
     const val STYLE_SOFT = "soft"
@@ -70,6 +72,16 @@ object TwPrefs {
     fun set(c: Context, k: String, v: Int) = p(c).edit().putInt(k, v).apply()
     fun str(c: Context, k: String): String = p(c).getString(k, STRS[k] ?: "") ?: (STRS[k] ?: "")
     fun set(c: Context, k: String, v: String) = p(c).edit().putString(k, v).apply()
+
+    /** कंपन की ताक़त. पुरानी सेटिंग में 0 (बंद) चुना था तो बंद ही रहे */
+    fun haptic(c: Context): TwHaptic.Level {
+        val sp = p(c)
+        if (!sp.contains(HAPTIC) && sp.contains(VIBRATION)) return if (sp.getInt(VIBRATION, 35) <= 0) TwHaptic.Level.OFF else TwHaptic.Level.MEDIUM
+        return TwHaptic.Level.of(sp.getString(HAPTIC, null))
+    }
+
+    fun emails(c: Context): List<String> = p(c).getString(EMAILS, null).orEmpty().split('\n').filter { it.isNotBlank() }
+    fun rememberEmail(c: Context, e: String) = set(c, EMAILS, TwEmails.remember(emails(c), e).joinToString("\n"))
 
     fun langs(c: Context): List<TwLang> = TwLang.parse(p(c).getString(LANGS, null))
     fun setLangs(c: Context, l: List<TwLang>) = set(c, LANGS, TwLang.join(l.ifEmpty { listOf(TwLang.EN) }))
@@ -127,9 +139,15 @@ object TwPrefs {
         dictFile(c).delete()
     }
 
-    /** आम अंग्रेज़ी शब्द (assets/kb/en_words.txt) + Hinglish सूची के देवनागरी शब्द */
-    fun baseWords(c: Context): List<String> {
-        val en = runCatching { c.assets.open("kb/en_words.txt").bufferedReader().use { TwPredict.parseList(it.readText()) } }.getOrDefault(emptyList())
-        return en + TwTranslit.WORDS.values.distinct()
-    }
+    private fun asset(c: Context, name: String): List<String> =
+        runCatching { c.assets.open("kb/$name").bufferedReader().use { TwPredict.parseList(it.readText()) } }.getOrDefault(emptyList())
+
+    /** रोमन Hinglish के आम शब्द (assets/kb/hinglish_words.txt) */
+    fun hinglishWords(c: Context): List<String> = asset(c, "hinglish_words.txt")
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "हिंदी, इंग्लिश और हिंग्लिश सब के सही सुझाव"): सबसे आम अंग्रेज़ी शब्द -> रोमन Hinglish (kya, hai ...
+     * अब ऑटो-करेक्ट इन्हें नहीं बिगाड़ता) -> बाकी अंग्रेज़ी (SCOWL) -> आम हिंदी शब्द -> Hinglish सूची के देवनागरी शब्द.
+     */
+    fun baseWords(c: Context): List<String> = TwPredict.mergeBase(asset(c, "en_words.txt"), hinglishWords(c), asset(c, "hi_words.txt") + TwTranslit.WORDS.values.distinct())
 }

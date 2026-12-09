@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -87,6 +89,42 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     var ghostLevel = 0f
     var textTypeface: Typeface? = null
         set(v) { field = v; art.setTypeface(v); invalidate() }
+
+    // ---- 9 दिसंबर 2026 (मालिक: "टाइपिंग के समय सिर्फ़ सब-मिटाओ और भूत, रुकते ही बाकी बटन वापस")
+    /** अभी टाइपिंग चल रही (आख़िरी बटन [TYPING_IDLE_MS] के अंदर) */
+    var typing = false
+        private set
+    private var hideFrom = 0f
+    private var hideAt = 0L
+    // मुख्य Looper वाला Handler: View.postDelayed जुड़ने से पहले रुका रहता है, यह हमेशा चलता है
+    private val idleHandler = Handler(Looper.getMainLooper())
+    private val idle = Runnable { setTyping(false) }
+
+    /** बटन दबा = टाइपिंग; [TYPING_IDLE_MS] तक कुछ न दबे = पूरी पट्टी वापस */
+    fun noteTyping() {
+        setTyping(true)
+        idleHandler.removeCallbacks(idle)
+        idleHandler.postDelayed(idle, TYPING_IDLE_MS)
+    }
+
+    private fun setTyping(on: Boolean) {
+        if (typing == on) return
+        hideFrom = hideNow()
+        hideAt = SystemClock.uptimeMillis()
+        typing = on
+        invalidate()
+    }
+
+    /** पट्टी कितनी छिपी (0 पूरी .. 1 टाइपिंग) - [HIDE_MS] की चाल */
+    fun hideNow(): Float {
+        val target = if (typing) 1f else 0f
+        if (hideAt == 0L) return target
+        val u = ((SystemClock.uptimeMillis() - hideAt) / HIDE_MS.toFloat()).coerceIn(0f, 1f)
+        if (u >= 1f) return target
+        postInvalidateOnAnimation()
+        val e = 1f - (1f - u) * (1f - u)
+        return hideFrom + (target - hideFrom) * e
+    }
 
     // ---- अंदर
     private var geo: TwGeometry? = null
@@ -211,6 +249,8 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         }
         c.save()
         c.translate(kb.left, kb.top)
+        val hd = hideNow()
+        if (strip?.hide != hd || strip?.rect != g.strip) strip = TwStrip(g.strip, hd)
         art.draw(c, g, this)
         drawStrip(c, g)
         alts?.let { drawAlts(c, g, it) }
@@ -226,25 +266,30 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         val ink = t.stripInk
         val cy = s.rect.cy
         val ic = s.icon * 0.3f
-        art.keyboardIcon(c, s.keyboard.cx, cy, ic, t.accent)
-        // भाषा ▾
-        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-        paint.color = ink
-        paint.textAlign = Paint.Align.LEFT
-        paint.textSize = s.icon * 0.36f
-        val maxW = s.language.w - s.icon * 0.55f
-        var title = langTitle
-        while (title.length > 2 && paint.measureText(title) > maxW) title = title.dropLast(1)
-        val tw = paint.measureText(title)
-        c.drawText(title, s.language.l + s.icon * 0.05f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
-        art.caret(c, s.language.l + s.icon * 0.05f + tw + s.icon * 0.2f, cy, s.icon * 0.09f, ink)
-        paint.textAlign = Paint.Align.CENTER
+        val show = 1f - s.hide
+        if (show > 0.04f) {
+            // टाइपिंग में ⌨ / भाषा / ⚙ धीरे-धीरे गायब (चौड़ाई + रंग दोनों)
+            c.save()
+            c.clipRect(s.rect.l, s.rect.t, s.language.r, s.rect.b)
+            art.keyboardIcon(c, s.keyboard.cx, cy, ic * show, fade(t.accent, show))
+            paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            paint.color = fade(ink, show)
+            paint.textAlign = Paint.Align.LEFT
+            paint.textSize = s.icon * 0.36f
+            val maxW = s.icon * 2.5f - s.icon * 0.55f
+            var title = langTitle
+            while (title.length > 2 && paint.measureText(title) > maxW) title = title.dropLast(1)
+            val tw = paint.measureText(title)
+            c.drawText(title, s.language.l + s.icon * 0.05f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+            art.caret(c, s.language.l + s.icon * 0.05f + tw + s.icon * 0.2f, cy, s.icon * 0.09f, fade(ink, show))
+            c.restore()
+            paint.textAlign = Paint.Align.CENTER
+        }
         // बीच
         val ce = s.center
         when (center) {
-            Center.SUGGEST -> if (suggestions.isEmpty()) {
-                art.squiggle(c, ce.cx, cy, min(ce.w * 0.55f, s.icon * 4f), s.icon * 0.55f, ink)
-            } else {
+            // 9 दिसंबर 2026 (मालिक): लहर आम समय में बिल्कुल नहीं - सिर्फ़ भूत (आवाज़ से टाइपिंग) चालू होने पर
+            Center.SUGGEST -> if (suggestions.isNotEmpty()) {
                 paint.textSize = s.icon * 0.4f
                 for (i in 0 until 3) {
                     val r = s.slot(i)
@@ -256,17 +301,9 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
                 }
             }
             Center.GHOST -> {
+                // लहर हमेशा तस्वीर वाली जगह (बीच में), बोलते समय आवाज़ के साथ चलती. बोला हुआ अक्षर-अक्षर खाने में टाइप होता है.
                 val ph = (SystemClock.uptimeMillis() % 100000L) / 140f
-                if (centerText.isEmpty()) {
-                    art.squiggle(c, ce.cx, cy, min(ce.w * 0.7f, s.icon * 4.5f), s.icon * 0.6f, t.accent, ph, ghostLevel)
-                } else {
-                    art.squiggle(c, ce.l + ce.w * 0.16f, cy, ce.w * 0.26f, s.icon * 0.5f, t.accent, ph, ghostLevel)
-                    paint.color = ink
-                    paint.textSize = s.icon * 0.34f
-                    paint.textAlign = Paint.Align.LEFT
-                    c.drawText(ellipsizeStart(centerText, ce.w * 0.66f), ce.l + ce.w * 0.32f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
-                    paint.textAlign = Paint.Align.CENTER
-                }
+                art.squiggle(c, ce.cx, cy, min(ce.w * 0.55f, s.icon * 4f), s.icon * 0.6f, ink, ph, ghostLevel)
                 postInvalidateOnAnimation()
             }
             Center.CONFIRM, Center.UNDO, Center.MESSAGE -> {
@@ -277,7 +314,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
             }
         }
         art.selectAllDeleteIcon(c, s.clear.cx, cy, ic * 0.95f, ink)
-        art.gearIcon(c, s.settings.cx, cy, ic * 1.05f, ink)
+        if (show > 0.04f) art.gearIcon(c, s.settings.cx, cy, ic * 1.05f * show, fade(ink, show))
         if (ghostOn) {
             paint.color = (t.accent and 0xFFFFFF) or 0x33000000
             c.drawCircle(s.ghost.cx, cy, s.icon * 0.42f, paint)
@@ -292,12 +329,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         return "$s…"
     }
 
-    private fun ellipsizeStart(t: String, w: Float): String {
-        if (paint.measureText(t) <= w) return t
-        var s = t
-        while (s.length > 1 && paint.measureText("…$s") > w) s = s.drop(1)
-        return "…$s"
-    }
+    private fun fade(c: Int, a: Float): Int = (((c ushr 24) * a.coerceIn(0f, 1f)).toInt() shl 24) or (c and 0xFFFFFF)
 
     // ---- लंबा दबाना: दूसरे अक्षर
     private class Alts(val keyIndex: Int, val items: List<String>, val rect: RectF, var sel: Int)
@@ -626,6 +658,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
                 ptrs[id] = p
                 if (k >= 0) {
                     down(k)
+                    noteTyping()
                     val key = g.keys[k].key
                     cb.press(key)
                     if (key.letter) { p.lastLetter = k; p.path.append(key.text.lowercase()) }
@@ -746,6 +779,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        idleHandler.removeCallbacks(idle)
         ptrs.values.forEach { p -> p.longRun?.let { removeCallbacks(it) }; p.repeat?.let { removeCallbacks(it) } }
         ptrs.clear()
     }
@@ -758,5 +792,8 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         const val REPEAT_MS = 55L
         const val STRIP_LONG_MS = 450L
         const val ONE_HAND_FRAC = 0.8f
+        /** इतनी देर कुछ न दबे = टाइपिंग रुकी, ⌨ / भाषा / ⚙ वापस */
+        const val TYPING_IDLE_MS = 1600L
+        const val HIDE_MS = 180L
     }
 }
