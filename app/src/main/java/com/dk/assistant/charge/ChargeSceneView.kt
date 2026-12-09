@@ -73,8 +73,11 @@ class ChargeSceneView(context: Context) : View(context), Choreographer.FrameCall
     /** स्क्रीन की असली जगहें: दृश्य, डिब्बा (+ कोने), ⚡ का बीच, % का बीच (धार यहीं समाती है) */
     fun setGeometry(stageR: RectF, boxRect: RectF?, cornerPx: Float, boltC: PointF?, pctC: PointF) {
         stage.set(stageR); custom = true
-        hasBox = boxRect != null; if (boxRect != null) box.set(boxRect); boxR = cornerPx
-        hasBolt = boltC != null; if (boltC != null) bolt.set(boltC)
+        hasBox = boxRect != null
+        if (boxRect != null) box.set(boxRect)
+        boxR = cornerPx
+        hasBolt = boltC != null
+        if (boltC != null) bolt.set(boltC)
         target.set(pctC)
         builtW = -1; invalidate()
     }
