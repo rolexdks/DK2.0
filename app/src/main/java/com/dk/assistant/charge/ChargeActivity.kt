@@ -61,6 +61,8 @@ class ChargeActivity : Activity() {
     private var tA: TextView? = null
     private var tV: TextView? = null
     private var tEta: TextView? = null
+    private var tSpeed: TextView? = null
+    private var tCh: TextView? = null
     private val ui = Handler(Looper.getMainLooper())
     private val battFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
     private var preview = false
@@ -181,9 +183,14 @@ class ChargeActivity : Activity() {
         val stage = FrameLayout(this)
         val tc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         tc.addView(ImageView(this).apply { setImageResource(R.drawable.ic_dk); alpha = 0.95f }, LinearLayout.LayoutParams(dp(if (land) 34 else 46), dp(if (land) 34 else 46)))
-        tPct = txt(if (land) 32f else 46f, Color.WHITE, true).also { it.setShadowLayer(dp(10).toFloat(), 0f, 0f, accent); tc.addView(it) }
-        tStatus = txt(14f, lightAccent(accent)).also { tc.addView(it) }
-        stage.addView(tc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        // 9 दिसंबर 2026 (मालिक: "40% की जगह सिर्फ़ 4, Charging आधा"): पहले ये TextView बिना LayoutParams जुड़ते थे =
+        // LinearLayout का default MATCH_PARENT, और डिब्बा WRAP_CONTENT = चौड़ाई सिर्फ़ DK लोगो जितनी (138px) -> अक्षर कटते.
+        // अब हर लाइन WRAP_CONTENT + एक ही लाइन, और डिब्बा पूरी चौड़ाई का (बीच में).
+        fun line(v: TextView) = v.also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END; tc.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        tPct = line(txt(if (land) 32f else 46f, Color.WHITE, true).also { it.setShadowLayer(dp(10).toFloat(), 0f, 0f, accent) })
+        tStatus = line(txt(14f, lightAccent(accent)))
+        tSpeed = line(txt(13f, Color.WHITE, true).also { it.visibility = View.GONE; it.setPadding(0, dp(4), 0, 0) })
+        stage.addView(tc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         col.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         stageV = stage; textCol = tc
 
@@ -201,11 +208,12 @@ class ChargeActivity : Activity() {
         tW = cell(stats, UiLang.s("चार्जिंग पावर"))
         tA = cell(stats, UiLang.s("करंट"))
         tV = cell(stats, UiLang.s("वोल्टेज"))
+        tCh = cell(stats, UiLang.s("चार्जर"))
         box.addView(stats)
         tEta = txt(15f, Color.WHITE, true).also { it.setPadding(0, dp(6), 0, 0); box.addView(it) }
         col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10); rightMargin = dp(10) })
         boxV = box
-        col.addView(txt(9.5f, 0x66FFFFFF.toInt()).apply { text = UiLang.s("माप बैटरी की तरफ़ के हैं (BatteryManager), चार्जर की अधिकतम क्षमता नहीं"); setPadding(0, dp(6), 0, 0) })
+        col.addView(txt(9.5f, 0x66FFFFFF.toInt()).apply { text = UiLang.s("चार्जर = फ़ोन और चार्जर की तय की हुई पावर (Android). बाकी माप बैटरी से लिए गए हैं।"); setPadding(0, dp(6), 0, 0) })
         col.addView(pill(txt(11f, 0x99FFFFFF.toInt()).apply { text = "DK • ${look.tagline}"; letterSpacing = 0.12f }),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) })
         col.addView(pill(txt(11f, 0x99FFFFFF.toInt()).apply { text = "︿  " + UiLang.s("ऊपर स्वाइप करें") }),
@@ -282,6 +290,16 @@ class ChargeActivity : Activity() {
         set(tA, ChargeData.fmtA(a))
         set(tV, ChargeData.fmtV(vShow))
         set(tEta, etaText(pct, st, plugged))
+        // चार्जर के असली वॉट (फ़ोन बताए तो) + तेज़ / धीमी
+        val chW = if (plugged) ChargeData.chargerWatts(i.getIntExtra(ChargeData.X_MAX_CURRENT, -1), i.getIntExtra(ChargeData.X_MAX_VOLTAGE, -1)) else null
+        set(tCh, ChargeData.fmtCharger(chW))
+        val sp = if (plugged && pct in 0..99) ChargeData.speed(chW, ChargeData.watts(vShow, a)) else null
+        tSpeed?.let {
+            val want = if (sp == null) View.GONE else View.VISIBLE
+            if (it.visibility != want) it.visibility = want
+            it.setTextColor(if (sp == ChargeData.Speed.SLOW) 0xFFFFB74D.toInt() else 0xFF7CFFB2.toInt())
+        }
+        if (sp != null) set(tSpeed, "⚡ " + UiLang.s(sp.label) + if (chW != null) " • " + ChargeData.fmtCharger(chW) else "")
         particles.setLevel(if (pct < 0) -1f else pct / 100f)
         particles.setAmps(a)
         val s = pm?.isPowerSaveMode == true
