@@ -26,13 +26,21 @@ object Actions {
             "write" to "draft", "write_email" to "draft", "new_draft" to "draft", "drafts_create" to "draft",
             "list" to "search", "inbox" to "search", "find" to "search", "unread" to "search", "list_emails" to "search",
             "list_mails" to "search", "search_email" to "search", "search_mail" to "search", "get_emails" to "search", "messages" to "search",
-            "open" to "read", "get" to "read", "read_email" to "read", "read_mail" to "read", "get_message" to "read", "get_email" to "read"),
+            "open" to "read", "get" to "read", "read_email" to "read", "read_mail" to "read", "get_message" to "read", "get_email" to "read",
+            // 9 दिसंबर 2026: बना ड्राफ़्ट भेजना
+            "draft_send" to "send_draft", "send_drafts" to "send_draft", "drafts_send" to "send_draft", "send_saved_draft" to "send_draft"),
+        "calendar" to mapOf(
+            "events" to "list", "search" to "list", "find" to "list", "get" to "list", "show" to "list", "list_events" to "list",
+            "get_events" to "list", "search_events" to "list", "upcoming" to "list", "read" to "list", "day" to "list",
+            "create_event" to "create", "add" to "create", "add_event" to "create", "new_event" to "create", "insert" to "create",
+            "delete_event" to "delete", "remove" to "delete", "remove_event" to "delete"),
         "tasks" to mapOf(
             "list_tasks" to "list", "get_tasks" to "list", "show" to "list", "show_tasks" to "list", "read" to "list", "get" to "list",
             "all" to "list", "search" to "list", "open_tasks" to "list", "tasks" to "list",
             "create" to "add", "add_task" to "add", "create_task" to "add", "new" to "add", "new_task" to "add", "insert" to "add", "save" to "add",
             "complete" to "done", "finish" to "done", "mark_done" to "done", "complete_task" to "done", "mark_complete" to "done", "completed" to "done",
-            "list_lists" to "lists", "tasklists" to "lists", "task_lists" to "lists", "get_lists" to "lists"),
+            "list_lists" to "lists", "tasklists" to "lists", "task_lists" to "lists", "get_lists" to "lists",
+            "remove" to "delete", "delete_task" to "delete", "remove_task" to "delete", "erase" to "delete"),
         "sheets_docs" to mapOf(
             "create_sheet" to "sheet_create", "new_sheet" to "sheet_create", "sheet_new" to "sheet_create", "spreadsheet_create" to "sheet_create",
             "create_spreadsheet" to "sheet_create", "sheets_create" to "sheet_create",

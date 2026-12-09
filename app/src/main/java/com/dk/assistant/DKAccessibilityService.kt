@@ -1356,6 +1356,11 @@ class DKAccessibilityService : AccessibilityService() {
                 "delete_media" -> MediaDelete.run(this, MediaPick.fromJson(a))
                 "steps" -> performSteps(a.optJSONArray("steps"))
                 "web_search" -> AppLauncher.webSearch(this, a.optString("query"))
+                // 9 दिसंबर 2026 (मालिक: "कैलेंडर देखो / मेल भेजो पर सही टूल चले"): जुड़े Google खाते का असली काम ([com.dk.assistant.connect.ConnectorAgent])
+                com.dk.assistant.connect.ConnectorAgent.TYPE -> withContext(Dispatchers.IO) {
+                    com.dk.assistant.connect.ConnectorRunner.run(this@DKAccessibilityService, a.optString("connector"), a.optString("action"),
+                        a.opt("args"), a.optBoolean("confirmed", false))
+                }
                 "open_url" -> AppLauncher.openUrl(this, a.optString("url"))
                 // v3.75: Chrome/ब्राउज़र में सीधे वेबसाइट या Google खोज (पहले सिर्फ़ Chrome खुलता था)
                 "browser_search" -> verifySearch(AppLauncher.browserSearch(this, a.optString("query"), a.optString("browser", "chrome")))

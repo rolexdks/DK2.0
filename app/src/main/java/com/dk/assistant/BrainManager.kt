@@ -1261,7 +1261,8 @@ class BrainManager(private val ctx: Context) {
             append(AssistantBrand.IDENTITY_RULE).append("\n").append(NameRule.block(Prefs.userName(ctx), Prefs.assistantName(ctx))).append(OwnerProfile.block(ctx))
             append(DkPersona.sayRule(ctx)).append(DkAiStyle.sayRule(ctx))   // 25 नवंबर 2026: फ़ोन वाले काम में बोली जाने वाली लाइन भी दोस्ताना अंदाज़ में (offline आवाज़)
         }
-        return intro + BASE_PROMPT
+        // 9 दिसंबर 2026 (मालिक): जुड़े कनेक्टर (Gmail, Calendar, Tasks, Drive, Sheets...) इस एजेंट की action-सूची में भी
+        return intro + BASE_PROMPT + com.dk.assistant.connect.ConnectorAgent.prompt(ctx)
     }
 
     companion object {

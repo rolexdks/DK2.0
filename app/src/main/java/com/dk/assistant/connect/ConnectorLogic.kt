@@ -34,16 +34,25 @@ object Catalog {
         ToolSpec("share", listOf("file_id", "email", "role"), "share with an email (role reader/writer); empty email = anyone with link", risky = true),
         ToolSpec("trash", listOf("file_id"), "move a file to trash", risky = true)))
 
-    val GMAIL = ConnectorDef("gmail", "Gmail", "मेल खोजो, पढ़ो, ड्राफ़्ट, भेजो", Kind.GOOGLE, listOf(G + "gmail.modify"), listOf(
+    /**
+     * 9 दिसंबर 2026 (मालिक: "जीमेल में ड्राफ़्ट बनता है पर मेल भेजा नहीं जाता" + "gmail.readonly, compose, send, modify सब माँगो"):
+     * चारों इजाज़त एक साथ. पुराने token में नई इजाज़त नहीं = Play services "Allow" स्क्रीन माँगता है = एक बार फिर लॉगिन.
+     * send_draft = बना ड्राफ़्ट सच में भेजो (पहले ड्राफ़्ट बनकर वहीं रह जाता था).
+     */
+    val GMAIL_SCOPES = listOf(G + "gmail.readonly", G + "gmail.compose", G + "gmail.send", G + "gmail.modify")
+
+    val GMAIL = ConnectorDef("gmail", "Gmail", "मेल खोजो, पढ़ो, ड्राफ़्ट, भेजो", Kind.GOOGLE, GMAIL_SCOPES, listOf(
         ToolSpec("search", listOf("query", "max"), "search mail (Gmail search syntax, e.g. is:unread, from:x)"),
         ToolSpec("read", listOf("id"), "read one mail"),
-        ToolSpec("draft", listOf("to", "subject", "body"), "save a draft (not sent)"),
-        ToolSpec("send", listOf("to", "subject", "body"), "send a mail", risky = true)))
+        ToolSpec("draft", listOf("to", "subject", "body"), "save a draft only (NOT sent); to = email, name or me"),
+        ToolSpec("send", listOf("to", "subject", "body"), "really send a mail (to = email, contact name or me); result has Gmail message_id", risky = true),
+        ToolSpec("send_draft", listOf("draft_id"), "really send a saved draft (draft_id from draft); result has Gmail message_id", risky = true)))
 
-    val CALENDAR = ConnectorDef("calendar", "Google Calendar", "आने वाले इवेंट, नया इवेंट, इवेंट हटाओ", Kind.GOOGLE, listOf(G + "calendar"), listOf(
-        ToolSpec("list", listOf("days"), "upcoming events for the next N days (default 7)"),
+    /** 9 दिसंबर 2026 (मालिक: बर्थडे 16 तारीख को, DK बोला "कुछ नहीं") - सारे कैलेंडर, 365 दिन, तारीख से खोज ([GCal]) */
+    val CALENDAR = ConnectorDef("calendar", "Google Calendar", "सारे कैलेंडर (Birthdays भी) देखो, नया इवेंट, इवेंट हटाओ", Kind.GOOGLE, listOf(G + "calendar"), listOf(
+        ToolSpec("list", listOf("date", "days", "query"), "events on ALL calendars (Birthdays, shared, all-day, recurring); date = one day (2026-12-16 / 16 December / tomorrow); else next N days (default 365); query = text"),
         ToolSpec("create", listOf("title", "start", "end", "description"), "create event; start/end like 2026-10-26T15:00 (local) or 2026-10-26 for all-day"),
-        ToolSpec("delete", listOf("event_id"), "delete an event", risky = true)))
+        ToolSpec("delete", listOf("event_id", "calendar_id"), "delete an event (ids from list)", risky = true)))
 
     val CONTACTS = ConnectorDef("contacts", "Google Contacts", "नाम से नंबर/ईमेल खोजो", Kind.GOOGLE, listOf(G + "contacts.readonly"), listOf(
         ToolSpec("search", listOf("query"), "find a contact's phone/email")))
@@ -52,6 +61,7 @@ object Catalog {
         ToolSpec("list", listOf("list"), "open tasks (list = task list name; empty = default list)"),
         ToolSpec("add", listOf("title", "notes", "due", "list"), "add a task (due like 2026-10-26)"),
         ToolSpec("done", listOf("task_id", "title", "list"), "mark a task completed (task_id from list, or its title)"),
+        ToolSpec("delete", listOf("task_id", "title", "list"), "delete a task (also a completed one)", risky = true),
         // 9 दिसंबर 2026: सारी सूचियाँ (Google Tasks में कई list हो सकती हैं)
         ToolSpec("lists", emptyList(), "names of all the user's task lists")))
 
