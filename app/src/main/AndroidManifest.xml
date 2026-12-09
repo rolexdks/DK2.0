@@ -502,6 +502,19 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             tools:targetApi="27" />
 
+        <!-- 9 दिसंबर 2026: DK चार्जिंग एनिमेशन - लॉक स्क्रीन के ऊपर (लॉक नहीं हटाती), घुमाने पर नई नहीं बनती -->
+        <activity
+            android:name=".charge.ChargeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            tools:targetApi="27" />
         <!-- नवंबर 2026: "Hey DK किधर हो" - लॉक स्क्रीन के ऊपर "मैं इधर हूँ बॉस", छूते ही बजना बंद -->
         <activity
             android:name=".FindPhoneActivity"
