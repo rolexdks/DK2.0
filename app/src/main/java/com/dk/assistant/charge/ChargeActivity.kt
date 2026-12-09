@@ -213,7 +213,7 @@ class ChargeActivity : Activity() {
         tEta = txt(15f, Color.WHITE, true).also { it.setPadding(0, dp(6), 0, 0); box.addView(it) }
         col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10); rightMargin = dp(10) })
         boxV = box
-        col.addView(txt(9.5f, 0x66FFFFFF.toInt()).apply { text = UiLang.s("चार्जर = फ़ोन और चार्जर ने जो पावर तय की (Android). बाकी माप बैटरी की तरफ़ के"); setPadding(0, dp(6), 0, 0) })
+        col.addView(txt(9.5f, 0x66FFFFFF.toInt()).apply { text = UiLang.s("चार्जर = फ़ोन और चार्जर की तय की हुई पावर (Android). बाकी माप बैटरी से लिए गए हैं।"); setPadding(0, dp(6), 0, 0) })
         col.addView(pill(txt(11f, 0x99FFFFFF.toInt()).apply { text = "DK • ${look.tagline}"; letterSpacing = 0.12f }),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) })
         col.addView(pill(txt(11f, 0x99FFFFFF.toInt()).apply { text = "︿  " + UiLang.s("ऊपर स्वाइप करें") }),

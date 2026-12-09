@@ -1765,4 +1765,4 @@ DK चार्जिंग एनिमेशन	DK Charging Animation
 फ़ास्ट चार्जिंग	Fast charging
 सुपर फ़ास्ट चार्जिंग	Super fast charging
 चार्जर	Charger
-चार्जर = फ़ोन और चार्जर ने जो पावर तय की (Android). बाकी माप बैटरी की तरफ़ के	Charger = power agreed by phone and charger (Android). Other values are battery-side
+चार्जर = फ़ोन और चार्जर की तय की हुई पावर (Android). बाकी माप बैटरी से लिए गए हैं।	Charger = power agreed by phone and charger (Android). Other values are battery-side
