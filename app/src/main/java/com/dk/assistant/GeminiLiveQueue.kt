@@ -70,7 +70,14 @@ internal fun GeminiLive.multiRoute(name: String, args: JSONObject): Pair<String,
     }
     return when (p.act) {
         MultiGate.Act.PASS -> name to args
-        MultiGate.Act.DUP -> { log("कतार: $name उसी बात का काम - पहले से कतार में, दोबारा नहीं"); MultiGate.DUP_TOOL to JSONObject() }
+        MultiGate.Act.DUP -> {
+            // 9 दिसंबर 2026: कतार में यह काम है ही नहीं (बाँटते समय छूटा) = चुपचाप गायब नहीं - phone_task से कतार के आख़िर में
+            val req = args.optString("request").trim()
+            val q = taskQueue?.takeIf { it.running }
+            if (name == "phone_task" && req.isNotEmpty() && q != null && !MultiGate.covered(req, q.texts())) {
+                log("कतार: \"${req.take(30)}\" कतार में नहीं था - आख़िर में जोड़ रहा हूँ"); name to args
+            } else { log("कतार: $name उसी बात का काम - पहले से कतार में, दोबारा नहीं"); MultiGate.DUP_TOOL to JSONObject() }
+        }
         MultiGate.Act.LEAD -> {
             if (name != "phone_task" || p.request != args.optString("request").trim()) log("कतार: Gemini ने \"${args.optString("request").ifBlank { args.optString("action") }.take(30)}\" भेजा - आपकी पूरी बात (${MultiGate.userItems(user).size} काम) समझदार क्रम से")
             "phone_task" to JSONObject().put("request", p.request)
@@ -128,7 +135,8 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         TaskStatus.end(TaskQueue.STATUS_KEY, when { halted -> TaskStatus.State.CANCELLED; allOk -> TaskStatus.State.DONE; else -> TaskStatus.State.NOT_DONE }, summary)
         if (taskQueue === q) taskQueue = null
         log("कतार ख़त्म: $summary")
-        if (!waitQuiet(45_000)) { log("Gemini चुप नहीं हुआ (45s) - बीच बातचीत text नहीं भेजा"); return@launch }
+        // 9 दिसंबर 2026: लंबी कतार के बाद मालिक बात कर रहा हो तो सार गायब न हो (पहले 45s बाद छोड़ देता = Gemini अंदाज़े से "कर दिया")
+        if (!(waitQuiet(45_000) || waitQuiet(45_000) || waitQuiet(45_000))) { log("Gemini चुप नहीं हुआ (135s) - बीच बातचीत text नहीं भेजा; सार task_status में"); return@launch }
         if (stopped || !ready) return@launch
         visionNote(TaskQueueExtras.summaryNote(summary, TaskQueueExtras.details(q.results)), evidence = true)
     }

@@ -68,7 +68,18 @@ object TaskQueue {
         "wifi" to listOf("वाईफाई", "वाई-फाई", "वाईफ़ाई", "wifi", "wi-fi"),
         "bluetooth" to listOf("ब्लूटूथ", "bluetooth"),
         "hotspot" to listOf("हॉटस्पॉट", "hotspot"),
-        "settings" to listOf("सेटिंग", "setting")
+        "settings" to listOf("सेटिंग", "setting"),
+        // 9 दिसंबर 2026 (मालिक: "6-7 काम एक साथ दिए तो सब नहीं करता और बोलता है कर दिया"): ये काम पहचाने नहीं जाते थे =
+        // पिछले काम में चिपक जाते ("कैलकुलेटर खोलो, मौसम बताओ, ईमेल भेजो" = एक काम) - कैलकुलेटर खुला तो तीनों "हो गए".
+        // सूची के आख़िर में = ऊपर वाले नाम पहले की तरह ही जीतते हैं
+        "weather" to listOf("मौसम", "weather", "बारिश होगी", "तापमान", "temperature"),
+        "email" to listOf("ईमेल", "ई-मेल", "email", "e-mail", "जीमेल", "gmail", "मेल भेज", "mail kar", "mail bhej"),
+        "notes" to listOf("नोट्स", "नोट्स में", "नोट में", "नोटबुक", "notes", "note me", "keep notes"),
+        "news" to listOf("न्यूज़", "न्यूज", "ख़बर", "खबर", "समाचार", "news"),
+        "install" to listOf("इंस्टॉल", "इंस्टाल", "install", "प्ले स्टोर", "play store", "playstore", "डाउनलोड कर", "download kar"),
+        "gtasks" to listOf("google tasks", "गूगल टास्क", "टास्क लिस्ट", "task list", "to-do", "टू-डू", "todo"),
+        "gdocs" to listOf("गूगल शीट", "google sheet", "स्प्रेडशीट", "spreadsheet", "गूगल डॉक", "google doc", "गूगल ड्राइव", "google drive"),
+        "calendar" to listOf("कैलेंडर", "calendar", "मीटिंग", "meeting", "इवेंट", "event")
     )
     const val SHOP = "shop"
     private val IG_NAMES = listOf("इंस्टाग्राम", "इंस्टा", "instagram", "insta ")
@@ -132,6 +143,9 @@ object TaskQueue {
             val last = groups.lastOrNull()
             when {
                 last == null -> groups += (d ?: "other") to StringBuilder(p)
+                // 9 दिसंबर 2026: पहचान न हो पर अपने-आप में पूरा हुक्म ("कैलकुलेटर में 5 और 7 जोड़ो" नहीं - "टिकट बुक करो") = अलग काम.
+                // ऐप खोलने के ठीक बाद का क़दम, WhatsApp संदेश का हिस्सा, "उसे / वो …" = पहले की तरह उसी काम में
+                d == null && standalone(p, last.first, last.second.toString()) -> groups += "other" to StringBuilder(p)
                 d == null -> last.second.append(joint).append(p)           // उसी काम का अगला क़दम / संदेश का बाक़ी हिस्सा
                 d == last.first -> last.second.append(joint).append(p)
                 // "YouTube खोलो, फिर गाना सर्च करो" = एक ही काम
@@ -144,6 +158,22 @@ object TaskQueue {
         // "यार आज मूड ख़राब है, एक अलार्म लगा दो" - शुरू की आम बात काम नहीं है
         while (groups.size > 1 && groups[0].first == "other" && !isCommand(groups[0].second.toString())) groups.removeAt(0)
         return groups.map { (d, sb) -> build(sb.toString().trim(), d) }
+    }
+
+    /** "उसे / वो / फिर से / वहाँ …" - पिछले काम से जुड़ा क़दम */
+    private val STEP_LEAD = Regex("^(उसे|उसको|उसका|उसकी|उसके|उस|उसमें|उसमे|वो|वह|वहाँ|वहां|इसे|इसको|इसमें|इसमे|ये|यह|पहला|पहले\\s+वाला|दूसरा|it|that|this|there|first|second)(\\s|$)", RegexOption.IGNORE_CASE)
+
+    /**
+     * 9 दिसंबर 2026: पहचान न होने वाला हिस्सा अलग काम है? हाँ = साफ़ हुक्म (कम से कम 3 शब्द), पिछले से जुड़ा शब्द नहीं,
+     * और पिछला काम कोई ऐप खोलना (उसी ऐप का अगला क़दम) या WhatsApp संदेश (संदेश का बाक़ी हिस्सा) नहीं.
+     */
+    internal fun standalone(p: String, lastDomain: String, lastText: String): Boolean {
+        val t = p.trim()
+        if (t.split(Regex("\\s+")).size < 3 || !isCommand(t) || STEP_LEAD.containsMatchIn(t)) return false
+        if (lastDomain.startsWith("app:")) return false
+        if (lastDomain == "whatsapp" || lastDomain == "sms" || lastDomain == "email") return false
+        if (lastDomain == "other" && OPEN.containsMatchIn(lastText)) return false
+        return true
     }
 
     private fun sameApp(appDomain: String, d: String): Boolean {
@@ -542,6 +572,9 @@ class TaskRunQueue(
     fun add(items: List<TaskQueue.Item>): Int { val n = synchronized(this) { pending.addAll(items); pending.size }; saveLeft(); return n }
     @Synchronized private fun next(): TaskQueue.Item? = pending.removeFirstOrNull()
     @Synchronized fun left(): Int = pending.size
+
+    /** 9 दिसंबर 2026: कतार के सारे काम (हो चुके + चलता + बाक़ी) - Gemini की अलग call कहीं छूटा काम तो नहीं ([MultiGate.covered]) */
+    @Synchronized fun texts(): List<String> = results.map { it.item.text } + listOfNotNull(current?.text) + pending.map { it.text }
 
     /** "रुको" - तुरंत; चल रहा काम GeminiLive ख़ुद रोकता है */
     fun stop() { stopped = true }
