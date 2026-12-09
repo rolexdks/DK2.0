@@ -62,7 +62,7 @@ class ChargeEta {
         val inThis = (nowMs - lastChangeMs) / 60_000.0
         val curRate = if (lastPct >= 80) rate * slow else rate
         m += if (inThis <= curRate) -inThis else (inThis - curRate)
-        return kotlin.math.max(1L, kotlin.math.round(m))
+        return kotlin.math.max(1L, kotlin.math.round(m).toLong())
     }
 
     companion object {
