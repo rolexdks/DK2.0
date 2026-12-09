@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 9 दिसंबर 2026: Settings आइकन - DK Typewriter Keyboard (गोल टाइपराइटर बटनों की दो पंक्तियाँ + लंबा स्पेस, अपना बनाया) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFC084FC" android:pathData="M3,4h18a2,2 0,0 1,2 2v12a2,2 0,0 1,-2 2H3a2,2 0,0 1,-2 -2V6a2,2 0,0 1,2 -2zM3,6v12h18V6z" />
+    <path android:fillColor="#FFC084FC" android:pathData="M5.5,9m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M9.8,9m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M14.2,9m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M18.5,9m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M7.6,12.6m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M12,12.6m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M16.4,12.6m-1.3,0a1.3,1.3 0,1 1,2.6 0a1.3,1.3 0,1 1,-2.6 0M7.5,15.4h9a0.9,0.9 0,0 1,0 1.8h-9a0.9,0.9 0,0 1,0 -1.8z" />
+</vector>

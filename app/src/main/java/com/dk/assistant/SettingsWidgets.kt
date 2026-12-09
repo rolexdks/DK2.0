@@ -78,7 +78,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "about" -> R.drawable.ic_s_about
     "privacy" -> R.drawable.ic_s_privacy   // 29 नवंबर 2026: पूरा निजता पन्ना (ऐप के अंदर)
     "livewall" -> R.drawable.ic_s_wallpaper
-    "keyboard" -> R.drawable.ic_s_keyboard   // 9 दिसंबर 2026: DK Voice Keyboard
+    "keyboard" -> R.drawable.ic_s_typewriter   // 9 दिसंबर 2026: DK Typewriter Keyboard
     "charge" -> R.drawable.ic_s_charge   // 9 दिसंबर 2026: DK चार्जिंग एनिमेशन
     else -> if ('_' in id) settingsIcon(id.substringBefore('_')) else R.drawable.ic_s_debug
 }
