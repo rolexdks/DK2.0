@@ -1760,3 +1760,9 @@ DK चार्जिंग एनिमेशन	DK Charging Animation
 ज़्यादा (पूरी चमक)	High (full glow)
 चार्जर लगे रहने तक	Until the charger is removed
 थीम Cosmic Energy, तीव्रता मध्यम, चार्जर लगे रहने तक, सिर्फ़ लॉक पर	Theme Cosmic Energy, medium intensity, until the charger is removed, only on lock
+धीमी चार्जिंग	Slow charging
+सामान्य चार्जिंग	Normal charging
+फ़ास्ट चार्जिंग	Fast charging
+सुपर फ़ास्ट चार्जिंग	Super fast charging
+चार्जर	Charger
+चार्जर = फ़ोन और चार्जर ने जो पावर तय की (Android). बाकी माप बैटरी की तरफ़ के	Charger = power agreed by phone and charger (Android). Other values are battery-side

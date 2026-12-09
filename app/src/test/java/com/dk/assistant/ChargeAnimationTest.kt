@@ -144,4 +144,31 @@ class ChargeAnimationTest {
         assertTrue(src("java/com/dk/assistant/charge/ChargePrefs.kt").contains("getString(K_THEME, ChargeThemes.DEFAULT_ID)"))
         assertTrue(src("java/com/dk/assistant/DKApp.kt").contains("ChargeWatch.sync(this)"))
     }
+
+    // 9 दिसंबर 2026 (मालिक: "कितने वॉट का चार्जर लगा - असली; फ़ास्ट या धीमी")
+    @Test fun chargerWatts_fromAndroidExtras_noGuessing() {
+        assertEquals(18.0, (ChargeData.chargerWatts(2_000_000, 9_000_000) ?: -1.0), 0.001)      // µA × µV
+        assertEquals(18.0, (ChargeData.chargerWatts(2_000, 9_000) ?: -1.0), 0.001)              // mA × mV
+        assertEquals("वोल्टेज न बताए = USB 5 V (SystemUI जैसा)", 10.0, (ChargeData.chargerWatts(2_000_000, 0) ?: -1.0), 0.001)
+        assertNull("करंट न बताए = N/A", ChargeData.chargerWatts(0, 9_000_000))
+        assertNull(ChargeData.chargerWatts(-1, -1))
+        assertNull(ChargeData.chargerWatts(Int.MIN_VALUE, 9_000_000))
+        assertEquals("18 W", ChargeData.fmtCharger(18.0)); assertEquals("2.5 W", ChargeData.fmtCharger(2.5)); assertEquals("N/A", ChargeData.fmtCharger(null))
+    }
+
+    @Test fun chargingSpeed_thresholds() {
+        assertEquals(ChargeData.Speed.SLOW, ChargeData.speed(2.5, null))
+        assertEquals(ChargeData.Speed.NORMAL, ChargeData.speed(5.0, null))
+        assertEquals(ChargeData.Speed.FAST, ChargeData.speed(18.0, null))
+        assertEquals(ChargeData.Speed.SUPER, ChargeData.speed(67.0, null))
+        assertEquals("चार्जर न पता = बैटरी में जा रही पावर", ChargeData.Speed.FAST, ChargeData.speed(null, 9.0))
+        assertEquals("चार्जर वाला पहले", ChargeData.Speed.SLOW, ChargeData.speed(4.0, 30.0))
+        assertNull("कुछ न पता = रफ़्तार नहीं दिखती", ChargeData.speed(null, null))
+    }
+
+    @Test fun percentAndStatus_notSqueezedToLogoWidth() {
+        assertTrue(act.contains("fun line(v: TextView)") && act.contains("LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)"))
+        assertTrue(act.contains("stage.addView(tc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT"))
+        assertEquals(1, Regex(Regex.escape("cell(stats, UiLang.s(\"चार्जर\"))")).findAll(act).count())
+    }
 }

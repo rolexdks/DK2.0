@@ -82,5 +82,51 @@ object ChargeData {
         else -> "चार्जर नहीं लगा"
     }
 
+    // ------------------------------------------------------------------ चार्जर (9 दिसंबर 2026, मालिक: "कितने वॉट का चार्जर लगा - असली")
+    /** ACTION_BATTERY_CHANGED के छिपे extra - Android का अपना SystemUI इन्हीं से "तेज़ / धीमी चार्जिंग" तय करता है */
+    const val X_MAX_CURRENT = "max_charging_current"   // µA (कुछ फ़ोन mA)
+    const val X_MAX_VOLTAGE = "max_charging_voltage"   // µV (कुछ फ़ोन mV)
+    /** SystemUI जैसा: फ़ोन वोल्टेज न बताए तो USB का 5 V */
+    const val DEFAULT_CHARGER_V = 5.0
+
+    /**
+     * चार्जर की पावर (W) = फ़ोन और चार्जर ने आपस में जो तय की (max_charging_current × max_charging_voltage).
+     * करंट न मिले / 0 = फ़ोन नहीं बताता = null (कोई अंदाज़ा नहीं). 0.5 W से कम या 300 W से ज़्यादा = गलत = null.
+     */
+    fun chargerWatts(maxCurrentRaw: Int?, maxVoltageRaw: Int?): Double? {
+        val a = amps(maxCurrentRaw) ?: return null
+        val v = volts(maxVoltageRaw) ?: DEFAULT_CHARGER_V
+        val w = v * a
+        return if (w in 0.5..300.0) w else null
+    }
+
+    /** "18 W" / "7.5 W" (पूरे जैसा दिखे तो दशमलव नहीं) */
+    fun fmtCharger(w: Double?): String = when {
+        w == null -> NA
+        kotlin.math.abs(w - kotlin.math.round(w)) < 0.05 -> String.format(Locale.US, "%.0f W", w)
+        else -> String.format(Locale.US, "%.1f W", w)
+    }
+
+    enum class Speed(val label: String) { SLOW("धीमी चार्जिंग"), NORMAL("सामान्य चार्जिंग"), FAST("फ़ास्ट चार्जिंग"), SUPER("सुपर फ़ास्ट चार्जिंग") }
+
+    /** Android SystemUI की सीमा: 5 W से कम = धीमी, 7.5 W तक = सामान्य; उसके ऊपर फ़ास्ट; 20 W+ = सुपर फ़ास्ट */
+    const val SLOW_BELOW_W = 5.0
+    const val FAST_FROM_W = 7.5
+    const val SUPER_FROM_W = 20.0
+
+    /**
+     * चार्जिंग की रफ़्तार - पहले चार्जर की पावर (असली तय हुई), वो न मिले तो अभी बैटरी में जा रही पावर (V × A).
+     * दोनों न मिलें = null = स्क्रीन पर रफ़्तार नहीं दिखती (बनाकर नहीं).
+     */
+    fun speed(chargerW: Double?, liveW: Double?): Speed? {
+        val w = chargerW ?: liveW ?: return null
+        return when {
+            w < SLOW_BELOW_W -> Speed.SLOW
+            w < FAST_FROM_W -> Speed.NORMAL
+            w < SUPER_FROM_W -> Speed.FAST
+            else -> Speed.SUPER
+        }
+    }
+
     fun pct(level: Int, scale: Int): Int = if (level < 0 || scale <= 0) -1 else (level * 100 / scale).coerceIn(0, 100)
 }
