@@ -196,6 +196,8 @@ internal fun GeminiLive.scheduleFast() {
         // 22 नवंबर 2026 (मालिक): कई काम एक साथ = बोले गए क्रम में तुरंत नहीं (गाना पहले चला तो अगला काम उसे बंद कर देता) -
         // Gemini का phone_task पूरी बात की कतार बनाएगा ([MultiGate], [TaskQueue.plan])
         if (MultiGate.isMulti(b)) { log("${MultiGate.FAST_SKIP_LOG}: \"${b.take(40)}\""); return@launch }
+        // 9 दिसंबर 2026 (मालिक): दाम की तुलना / Instagram रिप्लाई = एक ऐप सीधे खोलना नहीं, Gemini के phone_task से एक-एक करके
+        if (PriceCompare.parse(b) != null || IgReply.count(b) != null) { log("तेज़ रास्ता नहीं: दाम-तुलना / Instagram रिप्लाई \"${b.take(40)}\""); return@launch }
         val tc = System.nanoTime()
         val q = LiveFast.pick(b, Prefs.wakeWords(svc), svc.currentPackage(), fast = true)
         val classMs = (System.nanoTime() - tc) / 1_000_000

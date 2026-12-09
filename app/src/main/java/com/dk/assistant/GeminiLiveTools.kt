@@ -481,6 +481,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                         com.dk.assistant.agent.master.ShowRules.isShowAsk(args.optString(if (name == "phone_task") "request" else "task"))) ShowPage.show(svc) else null)
                 // 30 नवंबर 2026 (मालिक: JARVIS में "डीके में स्विच करो" पर टच मोड / दूसरा काम): मालिक ने मोड बदलने को कहा = वही, Gemini का चुना tool नहीं
                 ?: personaSwitchTool(name)
+                // 9 दिसंबर 2026 (मालिक): "Amazon और Flipkart पर दाम देखकर कंपेयर करो" पर Gemini ने shop_search / web_search चुना = वही तुलना
+                ?: priceIntercept(name, args)
                 ?: com.dk.assistant.plus.tools.PlusTools.runOrNull(svc, name, args)
                 ?: when (name) {
                 "phone_task" -> phoneTask(args.optString("request"))
