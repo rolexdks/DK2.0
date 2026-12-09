@@ -46,6 +46,8 @@ class ConnectorsActivity : AppCompatActivity() {
     private val dp by lazy { resources.displayMetrics.density }
     private var openId: String? = null
     private var pendingGoogle: ConnectorDef? = null
+    /** 9 दिसंबर 2026: इस कनेक्टर के लिए popup से चुना Google ईमेल (इजाज़त मिलते ही इसी के साथ सहेजा जाता है) */
+    private var pendingEmail: String? = null
     // 24 नवंबर 2026: ऊपर की सूची (फ़ोटो जैसी) - खोज, चिप, पंक्तियाँ
     private var query = ""
     private var filter = ConnectorList.Filter.ALL
@@ -58,10 +60,18 @@ class ConnectorsActivity : AppCompatActivity() {
         pendingGoogle = null
         try {
             val r = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(res.data)
-            if (!r.accessToken.isNullOrBlank()) done(d) else toast("Google ने इजाज़त नहीं दी")
+            if (!r.accessToken.isNullOrBlank()) done(d, pendingEmail, r.accessToken) else toast("Google ने इजाज़त नहीं दी")
         } catch (e: Exception) {
             toast(GoogleAuth.explain(e))
         }
+    }
+
+    /** 9 दिसंबर 2026: कनेक्टर का खाता-चुनने वाला popup (फ़ोन के सारे Google खाते + "Add account") - चुना ईमेल = [authorizeFor] */
+    private val googlePick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val d = pendingGoogle ?: return@registerForActivityResult
+        val email = GoogleAuth.pickedAccount(res.data)
+        if (email == null) { pendingGoogle = null; toast("कोई खाता नहीं चुना"); return@registerForActivityResult }
+        authorizeFor(d, email)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,6 +181,10 @@ class ConnectorsActivity : AppCompatActivity() {
             textSize = 16f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
         })
         texts.addView(TextView(this).apply { text = UiLang.s(r.sub); textSize = 13f; setTextColor(0x99FFFFFF.toInt()); maxLines = 2 })
+        // 9 दिसंबर 2026: जुड़ा Google कनेक्टर = किस ईमेल से जुड़ा है
+        if (on && r.kind == Kind.GOOGLE) ConnectorStore.googleAccount(this, r.id).takeIf { it.isNotBlank() }?.let { em ->
+            texts.addView(TextView(this).apply { text = em; textSize = 12f; setTextColor(0xCCFFFFFF.toInt()); maxLines = 1 })
+        }
         box.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(ImageButton(this).apply {
             setImageResource(ConnectorList.actionIcon(on)); setBackgroundColor(0); scaleType = ImageView.ScaleType.CENTER
@@ -201,7 +215,7 @@ class ConnectorsActivity : AppCompatActivity() {
 
     private fun remove(r: ConnectorList.Row) {
         when (r.kind) {
-            Kind.GOOGLE -> ConnectorStore.setOn(this, r.id, false)
+            Kind.GOOGLE -> ConnectorStore.clearGoogle(this, r.id)   // सिर्फ़ इसी कनेक्टर का खाता + token
             Kind.GITHUB -> getSharedPreferences("dk_connect", MODE_PRIVATE).edit().putBoolean("on_github", false).apply()
             Kind.META -> {
                 ConnectorStore.setOn(this, r.id, false)
@@ -244,33 +258,63 @@ class ConnectorsActivity : AppCompatActivity() {
 
     private fun googleCard(d: ConnectorDef) {
         val on = ConnectorStore.isOn(this, d.id)
+        val email = ConnectorStore.googleAccount(this, d.id)
         section(d.id, d.title + "  •  " + status(on), d.sub) { box ->
+            // 9 दिसंबर 2026 (मालिक): कनेक्टर किस ईमेल से जुड़ा है + "अकाउंट बदलो" / "डिस्कनेक्ट"
+            if (on) {
+                label(box, "जुड़ा खाता")
+                if (email.isNotBlank()) value(box, email)
+                else hint(box, "ईमेल सहेजा नहीं (पहले का जुड़ाव) - \"अकाउंट बदलो\" दबाकर खाता चुनें")
+            }
             actions(box, d)
-            row(box,
-                button(if (on) "हटाओ" else "खाता जोड़ो") { if (on) { ConnectorStore.setOn(this, d.id, false); openId = d.id; build(); toast("हटा दिया - Google की इजाज़त पूरी तरह हटाने: myaccount.google.com/permissions") } else googleConnect(d) },
+            if (on) row(box,
+                button("अकाउंट बदलो") { googleConnect(d) },
+                button("डिस्कनेक्ट") { disconnectGoogle(d) },
                 button("जाँचो") { probe(d) })
+            else row(box,
+                button("खाता जोड़ो") { googleConnect(d) },
+                button("जाँचो") { probe(d) })
+            hint(box, "हर कनेक्टर अलग Google खाते से जुड़ सकता है - खाता चुनने की स्क्रीन में \"Add account\" से नया ईमेल जोड़ें.")
         }
     }
 
+    /** डिस्कनेक्ट = सिर्फ़ इसी कनेक्टर का खाता + token; बाकी कनेक्टर वैसे ही */
+    private fun disconnectGoogle(d: ConnectorDef) {
+        ConnectorStore.clearGoogle(this, d.id); openId = d.id; build()
+        toast(d.title + ": " + UiLang.s("डिस्कनेक्ट हो गया - Google की इजाज़त पूरी तरह हटाने: myaccount.google.com/permissions"))
+    }
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "कनेक्टर पर सिर्फ़ Drive वाला ईमेल, दूसरा खाता चुनने का मौका नहीं"):
+     * पहले Android का खाता-चुनने वाला popup (पहले से कोई खाता चुना नहीं, हर बार दिखे), फिर चुने खाते पर ही इजाज़त.
+     * अकाउंट बदलते समय पुराना खाता तभी हटता है जब नया जुड़ जाए (बीच में रद्द = पुराना वैसा ही).
+     */
     private fun googleConnect(d: ConnectorDef) {
         openId = d.id
+        pendingGoogle = d; pendingEmail = null
+        try { googlePick.launch(GoogleAuth.connectorPickIntent(d.title + " " + UiLang.s("किस Google खाते से जोड़ें?"))) }
+        catch (e: Exception) { DKLog.d("कनेक्टर Google: खाता popup नहीं खुला (${e.javaClass.simpleName})"); authorizeFor(d, null) }
+    }
+
+    private fun authorizeFor(d: ConnectorDef, email: String?) {
+        pendingGoogle = null; pendingEmail = email
         try {
-            Identity.getAuthorizationClient(this).authorize(GoogleAuth.request(d.scopes))
+            Identity.getAuthorizationClient(this).authorize(GoogleAuth.request(d.scopes, email))
                 .addOnSuccessListener { r ->
                     val pi = r.pendingIntent
                     if (r.hasResolution() && pi != null) {
                         pendingGoogle = d
                         try { googleUi.launch(IntentSenderRequest.Builder(pi.intentSender).build()) } catch (e: Exception) { pendingGoogle = null; toast(GoogleAuth.explain(e)) }
-                    } else if (!r.accessToken.isNullOrBlank()) done(d)
+                    } else if (!r.accessToken.isNullOrBlank()) done(d, email, r.accessToken)
                     else toast("Google ने token नहीं दिया")
                 }
                 .addOnFailureListener { e -> DKLog.d("कनेक्टर Google: ${e.message?.take(120)}"); toast(GoogleAuth.explain(e)) }
         } catch (e: Exception) { toast(GoogleAuth.explain(e)) }
     }
 
-    private fun done(d: ConnectorDef) {
-        ConnectorStore.setOn(this, d.id, true); openId = d.id; build()
-        toast(d.title + ": " + UiLang.s("जुड़ गया - अगली बार DK लाइव शुरू होने पर काम करेगा"))
+    private fun done(d: ConnectorDef, email: String?, token: String?) {
+        ConnectorStore.setGoogle(this, d.id, email, token); pendingEmail = null; openId = d.id; build()
+        toast(d.title + ": " + UiLang.s("जुड़ गया") + (email?.let { " ($it)" } ?: "") + " - " + UiLang.s("अगली बार DK लाइव शुरू होने पर काम करेगा"))
     }
 
     // ------------------------------------------------------------ GitHub

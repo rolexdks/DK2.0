@@ -16,7 +16,7 @@ import javax.crypto.spec.GCMParameterSpec
  * v3.72: कनेक्टर की हालत और token - सिर्फ़ इसी फ़ोन में.
  * Token (Meta Page token, MCP token, पेज टोकन) Android Keystore की AES-GCM key से बंद होकर SharedPreferences में;
  * key फ़ोन के सुरक्षित हिस्से में रहती है, बाहर नहीं निकलती. Worker या किसी server पर कुछ नहीं जाता.
- * Google का token हम रखते ही नहीं - Google Play services ज़रूरत पर खुद देता है (सिर्फ़ "जुड़ा है" का निशान यहाँ).
+ * Google: हर कनेक्टर का ईमेल + आख़िरी access token (Keystore से बंद) अलग - नया token Play services उसी ईमेल के लिए देता है.
  */
 object ConnectorStore {
     private const val FILE = "dk_connect"
@@ -39,6 +39,39 @@ object ConnectorStore {
             Kind.GOOGLE -> isOn(c, d.id)
             else -> false
         }
+    }
+
+    // ---------------------------------------------------------------- Google: हर कनेक्टर का अपना खाता
+    /**
+     * 9 दिसंबर 2026 (मालिक: "हर कनेक्टर अलग Google अकाउंट से - Drive एक ईमेल, YouTube दूसरा, Gmail तीसरा"):
+     * हर Google कनेक्टर का ईमेल + आख़िरी access token (Keystore से बंद) + समय अलग key में - [GKeys].
+     * एक कनेक्टर बदलो / हटाओ = सिर्फ़ उसी की keys; बाकी कनेक्टर वैसे ही.
+     * Refresh token: Android OAuth client (बिना client secret) में Google ऐप को refresh token देता ही नहीं -
+     * उसकी जगह Play services उसी ईमेल के लिए चुपचाप नया access token देता है ([GoogleAuth.tokenBlocking]).
+     */
+    fun googleAccount(c: Context, id: String): String = sp(c).getString(GKeys.account(id), "").orEmpty()
+
+    fun googleToken(c: Context, id: String, now: Long = System.currentTimeMillis()): String? {
+        val at = sp(c).getLong(GKeys.time(id), 0L)
+        if (!GKeys.fresh(at, now)) return null
+        return secret(c, GKeys.token(id)).ifBlank { null }
+    }
+
+    fun setGoogleToken(c: Context, id: String, token: String?) {
+        setSecret(c, GKeys.token(id), token)
+        sp(c).edit().apply { if (token.isNullOrBlank()) remove(GKeys.time(id)) else putLong(GKeys.time(id), System.currentTimeMillis()) }.apply()
+    }
+
+    /** जुड़ गया: इस कनेक्टर का खाता + token सहेजो, चालू करो */
+    fun setGoogle(c: Context, id: String, email: String?, token: String?) {
+        sp(c).edit().putString(GKeys.account(id), email.orEmpty()).putBoolean("on_$id", true).apply()
+        setGoogleToken(c, id, token)
+    }
+
+    /** डिस्कनेक्ट: सिर्फ़ इसी कनेक्टर का खाता / token / चालू-निशान मिटाओ */
+    fun clearGoogle(c: Context, id: String) {
+        setSecret(c, GKeys.token(id), null)
+        sp(c).edit().remove(GKeys.account(id)).remove(GKeys.time(id)).putBoolean("on_$id", false).apply()
     }
 
     // ---------------------------------------------------------------- बंद (encrypted) token
@@ -108,6 +141,16 @@ object ConnectorStore {
         val ci = Cipher.getInstance("AES/GCM/NoPadding"); ci.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
         String(ci.doFinal(ct), Charsets.UTF_8)
     } catch (e: Exception) { com.dk.assistant.DKLog.d("कनेक्टर: token खुला नहीं (${e.javaClass.simpleName})"); com.dk.assistant.DKBug.report("connector", e, "token खोलना"); null }
+}
+
+/** हर Google कनेक्टर की अलग keys (शुद्ध, test होता है) - नाम में कनेक्टर id, ताकि एक का असर दूसरे पर न हो */
+object GKeys {
+    /** Google का access token करीब 60 मिनट चलता है; 50 मिनट के बाद Play services से नया */
+    const val TOKEN_LIFE_MS = 50L * 60 * 1000
+    fun account(id: String) = "g_acct_$id"
+    fun token(id: String) = "g_tok_$id"
+    fun time(id: String) = "g_tok_at_$id"
+    fun fresh(savedAt: Long, now: Long) = savedAt > 0 && now >= savedAt && now - savedAt < TOKEN_LIFE_MS
 }
 
 /** [iv की लंबाई 1 byte][iv][ciphertext] - शुद्ध, test होता है */

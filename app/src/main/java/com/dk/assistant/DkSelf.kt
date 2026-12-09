@@ -101,7 +101,7 @@ object DkSelf {
 
     /** लिखी चैट के prompt में जोड़ने को: DK के बारे में सवाल या तस्वीर साथ = पूरी जानकारी, वरना कुछ नहीं */
     fun forQuestion(q: String, withImage: Boolean = false): String =
-        if (withImage || asksAboutSelf(q)) "\n" + full()
+        (if (withImage || asksAboutSelf(q)) "\n" + full()
         else if (asksAboutModels(q)) modelsText().let { if (it.isBlank()) "" else "\n$it" }
-        else ""
+        else "") + com.dk.assistant.connect.ConnectorHelp.forQuestion(q)   // 9 दिसंबर 2026: कनेक्टर जोड़ने / Google चेतावनी की मदद
 }

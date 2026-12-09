@@ -54,9 +54,10 @@ object ConnectorRunner {
                 else -> "This connector works through social_media_task."
             })
         } catch (e: NeedLogin) {
-            "FAILED: Google permission for ${def?.title} is needed again - tell the user to open सेटिंग्स → कनेक्टर → ${def?.title} → खाता जोड़ो."
+            "FAILED: Google permission for ${def?.title} is needed again - tell the user to open सेटिंग्स → कनेक्टर → ${def?.title} → अकाउंट बदलो (या डिस्कनेक्ट करके फिर खाता जोड़ो)."
         } catch (e: HttpErr) {
             DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action HTTP ${e.code}")
+            if (e.code == 401 && def?.kind == Kind.GOOGLE) ConnectorStore.setGoogleToken(c, def.id, null)   // सहेजा token बेकार = अगली बार नया
             "FAILED (HTTP ${e.code}): ${e.message}"
         } catch (e: Exception) {
             DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action fail: ${e.javaClass.simpleName}")
@@ -86,13 +87,20 @@ object ConnectorRunner {
     /** YouTube के आम काम पुरानी इजाज़त से ही (Analytics की नई इजाज़त सिर्फ़ रिव्यू में - पहले जुड़े लोगों का काम न टूटे) */
     private fun baseScopes(d: ConnectorDef): List<String> = if (d.id == Catalog.YOUTUBE.id) listOf(Catalog.YT_READ) else d.scopes
 
-    private fun gToken(c: Context, d: ConnectorDef): String = gTokenFor(c, baseScopes(d))
+    /**
+     * 9 दिसंबर 2026: हर कनेक्टर अपने ही चुने Google खाते से ([ConnectorStore.googleAccount]) - Drive एक ईमेल, YouTube दूसरा.
+     * पहले उसी कनेक्टर का सहेजा (50 मिनट से नया) token, नहीं तो Play services से उसी ईमेल का नया token (और सहेजो).
+     * पुराने जुड़े कनेक्टर (ईमेल सहेजा नहीं) = पहले जैसा (Play services का पिछला खाता).
+     */
+    private fun gToken(c: Context, d: ConnectorDef): String =
+        ConnectorStore.googleToken(c, d.id) ?: gTokenFor(c, baseScopes(d), d.id).also { ConnectorStore.setGoogleToken(c, d.id, it) }
 
-    private fun gTokenFor(c: Context, scopes: List<String>): String = when (val r = GoogleAuth.tokenBlocking(c, scopes)) {
-        is GoogleAuth.Res.Token -> r.value
-        is GoogleAuth.Res.NeedsUi -> throw NeedLogin()
-        is GoogleAuth.Res.Fail -> throw IllegalStateException(r.message)
-    }
+    private fun gTokenFor(c: Context, scopes: List<String>, id: String): String =
+        when (val r = GoogleAuth.tokenBlocking(c, scopes, ConnectorStore.googleAccount(c, id).ifBlank { null })) {
+            is GoogleAuth.Res.Token -> r.value
+            is GoogleAuth.Res.NeedsUi -> throw NeedLogin()
+            is GoogleAuth.Res.Fail -> throw IllegalStateException(r.message)
+        }
 
     private class G(val token: String) {
         fun req(url: String) = Request.Builder().url(url).header("Authorization", "Bearer $token")
@@ -376,7 +384,7 @@ object ConnectorRunner {
         if (Catalog.YOUTUBE !in ConnectorStore.connected(c)) return PlatformData(P, problems = listOf("YouTube कनेक्टर जुड़ा नहीं (सेटिंग्स → कनेक्टर → YouTube)"))
         val problems = mutableListOf<String>()
         return try {
-            val g = G(gTokenFor(c, listOf(Catalog.YT_READ)))
+            val g = G(gTokenFor(c, listOf(Catalog.YT_READ), Catalog.YOUTUBE.id))
             val ch = (g.get("$YT/channels?part=contentDetails,statistics,snippet&mine=true").optJSONArray("items") ?: JSONArray()).optJSONObject(0)
                 ?: return PlatformData(P, problems = listOf("इस Google खाते पर YouTube चैनल नहीं मिला"))
             val subs = ch.optJSONObject("statistics")?.optString("subscriberCount")?.toLongOrNull()
@@ -387,7 +395,7 @@ object ConnectorRunner {
             var acc = Account(period = "कुल", followers = subs, views = ch.optJSONObject("statistics")?.optString("viewCount")?.toLongOrNull())
             // Analytics: नई इजाज़त चाहिए (पहले जुड़े खातों में नहीं होगी)
             try {
-                val ga = G(gTokenFor(c, Catalog.YOUTUBE.scopes))
+                val ga = G(gTokenFor(c, Catalog.YOUTUBE.scopes, Catalog.YOUTUBE.id))
                 val m = "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares"
                 if (ids.isNotEmpty()) {
                     val by = ga.get("$YTA?ids=channel%3D%3DMINE&startDate=${day(365)}&endDate=${day(0)}&metrics=" + enc(m) +
