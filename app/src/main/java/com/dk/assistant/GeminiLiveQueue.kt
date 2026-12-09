@@ -26,7 +26,7 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
         // कतार ने सवाल पूछा था और Gemini ने जवाब phone_task में भेज दिया - वही जवाब
         if (running.asking) { queueAnswer?.complete(req); return "QUEUE_OK: the phone took this as the answer to its question. Say only \"ठीक है\" - no tool call." }
         // काम के बीच नया काम = कतार के आख़िर में
-        val n = running.add(TaskQueue.split(req).ifEmpty { listOf(TaskQueue.Item(req, "other")) })
+        val n = running.add(queueExpand(req).ifEmpty { listOf(TaskQueue.Item(req, "other")) })
         log("कतार: नया काम आख़िर में जोड़ा (\"${req.take(30)}\", अब $n बाक़ी)")
         return TaskQueue.addedNote(n)
     }
@@ -39,7 +39,15 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
             PrivacyGate.gate("camera", JSONObject().put("on", c.on))?.let { ask -> PrivacyGate.onTap = { _, _, yes -> pushNote(privacyTapNote("camera", yes)) }; return ask }
         return LiveVision.setCamera(svc, c.on, LensCmd.facing(c))
     }
-    val items = TaskQueue.split(req)
+    // 9 दिसंबर 2026: Gemini ने दाम-तुलना / Instagram रिप्लाई की बात छोटी कर दी (दुकान / गिनती छूटी) = आपकी अपनी बात से
+    val src = turnUser.trim().takeIf { u -> PriceCompare.parse(req) == null && IgReply.count(req) == null && TaskQueueExtras.onlyExtra(u) } ?: req
+    if (src != req) log("phone_task: दाम-तुलना / Instagram रिप्लाई - आपकी पूरी बात \"${src.take(40)}\" से")
+    val items = queueExpand(src)
+    // 9 दिसंबर 2026 (मालिक): अकेली "दाम की तुलना" (वेबसाइट / बैकएंड से) = कोई ऐप नहीं, इंटरनेट खोज से तुरंत
+    if (items.isNotEmpty() && items.all { PriceCompare.isWeb(it) }) return if (PriceGate.fresh(src)) priceWebNow(items) else "QUEUE_OK: already running. Say nothing more - no tool call."
+    // अकेली दाम-तुलना (ऐप से) / Instagram रिप्लाई = एक दुकान / एक कमेंट एक काम, कतार से एक-एक करके
+    if (items.isNotEmpty() && items.all { PriceCompare.isShopItem(it) || IgReply.isItem(it) })
+        return if (PriceGate.fresh(src)) startQueue(items) else "QUEUE_OK: already running. Say nothing more - no tool call."
     // 22 नवंबर 2026 (मालिक): 3, 5, 10, 20 - कितने भी काम; समझदारी वाला क्रम (तुरंत वाले पहले, गाना आख़िर में)
     if (items.size >= 2) return startQueue(TaskQueue.plan(items, req).also { p ->
         if (p != items) log("कतार क्रम बदला: " + p.joinToString(" > ") { it.domain })
@@ -115,14 +123,14 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         }
         val name = try { NameRule.bare(Prefs.userName(svc)).ifBlank { NameRule.bare(com.dk.assistant.dkai.ChatFresh.address(svc)) } } catch (e: Exception) { Quiet.note(e); "" }
         val halted = q.stopped || cut
-        val summary = TaskQueue.report(q.results, name, halted, q.left())
+        val summary = TaskQueueExtras.report(q.results, name, halted, q.left())   // 9 दिसंबर 2026: + दाम की तुलना / Instagram रिप्लाई (बाक़ी कतार = पुराना सार)
         val allOk = q.results.isNotEmpty() && q.results.all { it.ok } && !halted
         TaskStatus.end(TaskQueue.STATUS_KEY, when { halted -> TaskStatus.State.CANCELLED; allOk -> TaskStatus.State.DONE; else -> TaskStatus.State.NOT_DONE }, summary)
         if (taskQueue === q) taskQueue = null
         log("कतार ख़त्म: $summary")
         if (!waitQuiet(45_000)) { log("Gemini चुप नहीं हुआ (45s) - बीच बातचीत text नहीं भेजा"); return@launch }
         if (stopped || !ready) return@launch
-        visionNote(TaskQueue.summaryNote(summary), evidence = true)
+        visionNote(TaskQueueExtras.summaryNote(summary, TaskQueueExtras.details(q.results)), evidence = true)
     }
     return TaskQueue.startedNote(items)
 }
@@ -139,6 +147,8 @@ internal fun GeminiLive.stopQueue(why: String) {
 
 /** अगले काम से पहले फ़ोन ठीक हालत में: अगला काम स्क्रीन पर चलेगा (AI एजेंट) या पिछला अटका = होम */
 internal suspend fun GeminiLive.queuePrepare(prev: TaskQueue.Item, next: TaskQueue.Item, prevOk: Boolean) {
+    // 9 दिसंबर 2026: एक रिप्लाई के बाद अगला रिप्लाई = कमेंट वाली स्क्रीन वहीं (होम नहीं)
+    if (IgReply.keepScreen(prev, next, prevOk)) { delay(600); return }
     val direct = next.kind == TaskQueue.Kind.WHATSAPP_SEND || MediaPick.quick(next.text) is MediaPick.Out.Go ||
         LiveFast.pick(next.text, Prefs.wakeWords(svc), svc.currentPackage()) != null
     if (!prevOk || !direct) {
@@ -150,6 +160,8 @@ internal suspend fun GeminiLive.queuePrepare(prev: TaskQueue.Item, next: TaskQue
 
 /** कतार का एक काम - पूरा होने तक रुको (Gemini को 7 सेकंड वाला जवाब नहीं, यह पीछे चलता है) */
 internal suspend fun GeminiLive.runQueued(item: TaskQueue.Item): String {
+    if (PriceCompare.isShopItem(item)) return priceShop(item)
+    if (IgReply.isItem(item)) return igReplyOne(item)
     if (item.kind == TaskQueue.Kind.WHATSAPP_SEND) return queueWhatsApp(item)
     // कतार में WhatsApp मैसेज phone_task वाले redirect में न फँसे - सीधे भेजो
     if (com.dk.assistant.agent.social.WaRoute.isWhatsAppSend(item.text)) {

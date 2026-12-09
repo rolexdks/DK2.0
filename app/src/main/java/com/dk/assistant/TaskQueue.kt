@@ -70,6 +70,11 @@ object TaskQueue {
         "hotspot" to listOf("हॉटस्पॉट", "hotspot"),
         "settings" to listOf("सेटिंग", "setting")
     )
+    const val SHOP = "shop"
+    private val IG_NAMES = listOf("इंस्टाग्राम", "इंस्टा", "instagram", "insta ")
+    private val FB_NAMES = listOf("फेसबुक", "फ़ेसबुक", "facebook")
+    private val YT_NAMES = listOf("यूट्यूब", "youtube", "यू ट्यूब")
+    private val FOLLOW_WORDS = listOf("फॉलोअर्स", "फॉलोवर्स", "फ़ॉलोअर्स", "फॉलोअर", "followers", "subscriber", "सब्सक्राइबर")
     /** इनसे शब्द शुरू हो पर ये काम नहीं ("कॉलेज" ≠ कॉल) */
     private val FALSE_START = listOf("कॉलेज", "college", "मैपल", "callback")
 
@@ -83,6 +88,11 @@ object TaskQueue {
     fun domainOf(clause: String): String? {
         val t = norm(clause)
         if (FALSE_START.any { t.contains(it) } && DOMAINS.none { (d, ws) -> d != "call" && ws.any { t.contains(it) } }) return null
+        // 9 दिसंबर 2026 (मालिक): "फेसबुक / यूट्यूब के followers" = वही ऐप (followers शब्द Instagram की सूची में भी है)
+        if (IG_NAMES.none { t.contains(it) } && FOLLOW_WORDS.any { t.contains(it) }) {
+            if (FB_NAMES.any { t.contains(it) }) return "facebook"
+            if (YT_NAMES.any { t.contains(it) }) return "youtube"
+        }
         for ((d, words) in DOMAINS) if (words.any { t.contains(it) }) {
             return when (d) {
                 // "राहुल को मैसेज करो" = WhatsApp (DK का आम रास्ता); "SMS भेजो" = sms
@@ -95,6 +105,8 @@ object TaskQueue {
             val w = t.replace(OPEN, " ").split(Regex("\\s+")).firstOrNull { it.length > 1 && it !in FILLER }
             return "app:" + (w ?: "x")
         }
+        // 9 दिसंबर 2026: "Amazon पर ... और Flipkart पर ..." = दुकान वाला काम (दाम की तुलना [PriceCompare] इसी से जुड़ती है)
+        if (PriceCompare.shopsIn(t).isNotEmpty()) return SHOP
         return null
     }
 
@@ -329,7 +341,9 @@ object TaskQueue {
         "battery" -> "बैटरी"
         "instagram" -> "इंस्टाग्राम"
         "facebook" -> "फेसबुक"
-        else -> if (item.kind == Kind.DELETE) "डिलीट" else item.text.take(30)
+        // 9 दिसंबर 2026: दाम की तुलना (हर दुकान) / Instagram रिप्लाई
+        IgReply.DOMAIN -> "कमेंट ${IgReply.number(item)} का रिप्लाई"
+        else -> PriceCompare.shopOf(item)?.label ?: if (item.kind == Kind.DELETE) "डिलीट" else item.text.take(30)
     }
 
     fun doneLine(item: Item): String {
@@ -383,6 +397,8 @@ object TaskQueue {
     /** पिछले काम से जुड़ा ("वो फ़ोटो राहुल को भेजो") = उसके ठीक बाद ही */
     private val FOLLOW = Regex("^(उसे|उसको|उसका|उसकी|उसके|उस|वो|वह|इसे|इसको|इसका|इसकी|ये|यह|it|that|this)\\s", RegexOption.IGNORE_CASE)
     private val CHECK = Regex("(बता|चेक|check|देख|कितन|tell|how\\s*many|reach|रीच|insight|इनसाइट|followers|फॉलोअर|फ़ॉलोअर|views|व्यूज़|व्यूज|likes|लाइक)", RegexOption.IGNORE_CASE)
+    private val YT_COUNT = Regex("(followers|फॉलोअर|फ़ॉलोअर|फॉलोवर|subscriber|सब्सक्राइबर|सब्स्क्राइबर|views|व्यूज़|व्यूज|likes|लाइक्स|कमेंट|comment)", RegexOption.IGNORE_CASE)
+    private val YT_PLAY = Regex("(चला|बजा|play|सुना|लगा\\s*दो)", RegexOption.IGNORE_CASE)
     private val QUICK = setOf("battery", "torch", "volume", "brightness", "wifi", "bluetooth", "hotspot", "alarm", "timer", "reminder", "settings")
 
     /** छोटा = पहले. -1 = मालिक ने "सबसे पहले" कहा, 9 = "आख़िर में" */
@@ -396,6 +412,8 @@ object TaskQueue {
             item.domain == "call" || (item.domain == "whatsapp" && item.kind != Kind.WHATSAPP_SEND && WaCall.parse(t) != null) -> 3
             // 22 नवंबर 2026 (मालिक: "जो काम बाद में होगा, वह बाद में"): गाना / वीडियो पीछे नहीं चलता = सबसे आख़िर;
             // सिर्फ़ "X खोलो" / कैमरा = स्क्रीन पर रहना है, अगला काम उसे बंद कर देता - इसलिए गाने से ठीक पहले
+            // 9 दिसंबर 2026 (मालिक): "YouTube के followers / subscribers बताओ" = देखने वाला स्क्रीन काम (गाने जैसा आख़िर में नहीं)
+            item.domain == "youtube" && YT_COUNT.containsMatchIn(t) && !YT_PLAY.containsMatchIn(t) -> 2
             item.domain == "youtube" -> 5
             openOnly(item) -> 4
             else -> 2
@@ -426,7 +444,8 @@ object TaskQueue {
 
     /** काम ख़त्म होने पर होम पर लौटें? - देखने / बताने वाला स्क्रीन का काम हाँ; सिर्फ़ "X खोलो", गाना, नेविगेशन, कॉल, कैमरा नहीं */
     fun homeAfter(item: Item): Boolean {
-        val screen = item.domain in setOf("instagram", "facebook", "gallery", "settings", "other", "whatsapp", "sms", "battery") || item.domain.startsWith("app:")
+        val screen = item.domain in setOf("instagram", "facebook", "gallery", "settings", "other", "whatsapp", "sms", "battery") || item.domain.startsWith("app:") ||
+            item.domain.startsWith(PriceCompare.APP_DOMAIN)
         if (!screen || tier(item) == 3) return false
         if (item.domain == "battery") return false
         if (item.kind == Kind.WHATSAPP_SEND || item.kind == Kind.DELETE) return true

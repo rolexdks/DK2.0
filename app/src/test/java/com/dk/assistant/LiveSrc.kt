@@ -31,6 +31,7 @@ object LiveSrc {
         "GeminiLiveRepeat.kt",
         "GeminiLiveRescue.kt",
         "GeminiLiveHistory.kt",
+        "GeminiLivePrice.kt",
     )
 
     private fun dir(): File {
