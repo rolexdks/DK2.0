@@ -457,6 +457,10 @@ class AgentRunner(
         if (ComputerSession.ask != null) ComputerVoice.yesNo(goal)?.let { yes ->
             ComputerSession.answer(yes); say(if (yes) "ठीक है, कर रही हूँ।" else "ठीक है, नहीं करूँगी।"); return
         }
+        // 9 दिसंबर 2026 (मालिक): "चुप रहो" जैसा = आवाज़ बंद, कोई जवाब नहीं ("ठीक है" भी नहीं) ([HushCmd])
+        if (HushCmd.match(goal, Prefs.wakeWords(svc))) {
+            speaker.stop(); DKState.hint(""); DKLog.d("चुप कराया: \"${goal.take(30)}\" - जवाब नहीं"); return
+        }
         if (bare in listOf("stop", "रुको", "बस", "ruko", "cancel", "चुप", "चुप हो जाओ", "बस करो", "रुक जाओ", "ठीक है बस", "बस बस", "रहने दो", "chup")) {
             speaker.stop(); DKState.reply("ठीक है।"); return
         }
