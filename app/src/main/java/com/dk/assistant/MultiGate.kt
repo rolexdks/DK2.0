@@ -53,6 +53,22 @@ object MultiGate {
         return Pick(Act.LEAD, if (gi.size >= 2 && gi.size <= ui.size) req.trim() else u)
     }
 
+    private val WORD = Regex("[\\p{L}\\p{M}\\p{N}]+")
+    private val SMALL = setOf("करो", "कर", "दो", "को", "का", "की", "के", "में", "पर", "से", "और", "फिर", "भी", "है", "हैं", "मेरा", "मेरी",
+        "मेरे", "एक", "please", "the", "and", "to", "on", "in", "of", "my", "बताओ", "खोलो", "दिखाओ", "लगाओ", "चलाओ", "भेजो")
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "6-7 काम दिए, सब नहीं किए और बोला कर दिया"): उसी बात की दूसरी call पहले सीधे "कतार में पहले से"
+     * (कुछ नहीं चलता) - पर अगर कतार में वह काम है ही नहीं (बात बाँटते समय छूटा / पिछले में चिपका) तो वह काम चुपचाप गायब
+     * हो जाता. अब: [req] के ख़ास शब्दों में से आधे भी कतार के किसी एक काम में = पहले से है; नहीं = कतार के आख़िर में जोड़ो.
+     */
+    fun covered(req: String, queued: List<String>): Boolean {
+        fun words(s: String) = WORD.findAll(s.lowercase()).map { it.value }.filter { it.length > 1 && it !in SMALL }.toSet()
+        val w = words(req)
+        if (w.isEmpty()) return true
+        return queued.any { q -> val qw = words(q); w.count { it in qw } * 2 >= w.size }
+    }
+
     fun dupNote(): String =
         "QUEUE_OK: this task is ALREADY in the task list the phone is running from the user's own words (all his tasks, a smart order, one by one). " +
             "Do NOT call any tool for it again and do not add anything he did not ask. Say nothing more (or only \"ठीक है\")."
