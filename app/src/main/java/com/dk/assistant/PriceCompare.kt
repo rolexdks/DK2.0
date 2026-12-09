@@ -221,7 +221,10 @@ object PriceCompare {
         val sb = StringBuilder("दाम की तुलना: ")
         if (priced.size < 2) {
             sb.append(priced.joinToString(", ") { "${it.first.label} पर ${rupee(it.second)}" })
-            if (missing.isNotEmpty()) { if (priced.isNotEmpty()) sb.append("; "); sb.append(missing.joinToString(", ") + " पर दाम नहीं मिल पाया") }
+            if (missing.isNotEmpty()) {
+                if (priced.isNotEmpty()) sb.append("; ")
+                sb.append(missing.joinToString(", ") + " पर दाम नहीं मिल पाया")
+            }
             sb.append(", इसलिए पूरी तुलना नहीं हो पाई।")
             return sb.toString()
         }
