@@ -165,7 +165,7 @@ object LiveDiet {
         "build_website" to "build a new website (ask missing details first, then details_done=true)",
         "website_action" to "edit / open / link / share / deploy the website DK built (deploy only on his clear words)",
         "make_game" to "make an HTML5 game (change=true = change the last one)",
-        "dk_features" to "real list of DK's abilities, plans, models and facts about DK itself",
+        "dk_features" to "real list of DK's abilities, plans, models and facts about DK itself; connector help (Gmail / Drive / YouTube not connecting, Google warnings, another email)",
         "story_task" to "Story Mode: long Hindi story (minutes 10-30)",
         "teacher_mode" to "open / close Teacher Mode - ONLY when he asks",
         "teacher_draw" to "draw a diagram on the Teacher board",

@@ -54,6 +54,8 @@ object LiveConnect {
         appendLine("API key: " + (if (oneKey) "one all-rounder key runs ALL work: talking, chat, web search, phone tasks, image_task, coding_task, computer_task, story_task and build_website (the coding agent's key is used for websites). Just call the tool - the tool reply tells the truth (only if the key is missing it says so)." else "each part uses its own key from Settings (or the main key). build_website uses the coding agent's API key (Settings -> AI दिमाग -> कोडिंग एजेंट), or any other Gemini key the user entered."))
         // 29 नवंबर 2026 (मालिक): DK का नाम क्यों, कौन से लाइसेंस में क्या, DK कैसा दिखता है (लेंस में खुद को पहचाने)
         appendLine(DkSelf.full())
+        // 9 दिसंबर 2026 (मालिक): कनेक्टर जोड़ने की गाइड - "Google hasn't verified", "Access blocked", अलग ईमेल, अकाउंट बदलो
+        appendLine(com.dk.assistant.connect.ConnectorHelp.GUIDE)
         append("Tell the user only what is in this list. Never claim an ability that is not here.")
     }
 

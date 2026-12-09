@@ -36,9 +36,19 @@ object GoogleAuth {
 
     /** Android का अपना खाता चुनने वाला popup - फ़ोन के सारे Google खाते (एक ही हो तब भी दिखे, ताकि दूसरा जोड़ सकें) */
     @Suppress("DEPRECATION")
-    fun chooseAccountIntent(current: String? = null): android.content.Intent = android.accounts.AccountManager.newChooseAccountIntent(
+    fun chooseAccountIntent(current: String? = null, title: String = "DK में किस Google खाते से लॉगिन करें?"): android.content.Intent = android.accounts.AccountManager.newChooseAccountIntent(
         current?.takeIf { it.isNotBlank() }?.let { android.accounts.Account(it, GOOGLE_TYPE) }, null, arrayOf(GOOGLE_TYPE),
-        true, "DK में किस Google खाते से लॉगिन करें?", null, null, null)
+        true, title, null, null, null)
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "कनेक्टर पर सिर्फ़ Drive वाला ईमेल, 'DKAI wants additional access', दूसरा खाता चुनने का मौका नहीं"):
+     * जड़: कनेक्टर स्क्रीन [request] बिना खाते के बुलाती थी = Play services पिछला (Drive वाला) खाता लेकर उसी में नई इजाज़त जोड़ता था.
+     * अब हर कनेक्टर पर पहले यह popup - फ़ोन के सारे Google खाते + "Add account", पहले से कोई खाता चुना हुआ नहीं
+     * (selectedAccount = null, यानी login_hint जैसा कुछ नहीं), alwaysPrompt = true (select_account जैसा, हर बार) - फिर सिर्फ़ चुने
+     * खाते पर इजाज़त (consent). Android client में prompt / include_granted_scopes URL नहीं होते: चुना खाता [request] के
+     * setAccount से जाता है, इसलिए दूसरे खाते की पुरानी इजाज़त नए खाते में नहीं मिलती.
+     */
+    fun connectorPickIntent(title: String): android.content.Intent = chooseAccountIntent(null, title)
 
     /** popup से चुना खाता (ईमेल); रद्द = null */
     fun pickedAccount(data: android.content.Intent?): String? =

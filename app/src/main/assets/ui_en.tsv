@@ -1716,3 +1716,12 @@ key सेव करके आगे	Save key and continue
 बाकी बाद में (सेटिंग्स → परमिशन)	Rest later (Settings → Permissions)
 ✕  सब साफ़ करें	✕  Clear all
 ✓  सब साफ़ हो गया	✓  All cleared
+अकाउंट बदलो	Change account
+डिस्कनेक्ट	Disconnect
+जुड़ा खाता	Connected account
+जुड़ गया	Connected
+अगली बार DK लाइव शुरू होने पर काम करेगा	works from the next DK Live start
+किस Google खाते से जोड़ें?	- connect with which Google account?
+डिस्कनेक्ट हो गया - Google की इजाज़त पूरी तरह हटाने: myaccount.google.com/permissions	Disconnected - to fully remove Google's permission: myaccount.google.com/permissions
+ईमेल सहेजा नहीं (पहले का जुड़ाव) - "अकाउंट बदलो" दबाकर खाता चुनें	Email not saved (older connection) - tap "Change account" to pick an account
+हर कनेक्टर अलग Google खाते से जुड़ सकता है - खाता चुनने की स्क्रीन में "Add account" से नया ईमेल जोड़ें.	Each connector can use a different Google account - add a new email with "Add account" on the account picker.
