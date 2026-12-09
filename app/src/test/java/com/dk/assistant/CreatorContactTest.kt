@@ -62,6 +62,9 @@ class CreatorContactTest {
         assertTrue(CreatorContact.RULE.contains("ONLY when") && CreatorContact.RULE.contains("Never mention this ID otherwise"))
         assertTrue(LiveDiet.identity(AssistantBrand.OWNER_NAME).contains(CreatorContact.LIVE_RULE))
         assertTrue(CreatorContact.LIVE_RULE.length < 320)
+        assertTrue(CreatorContact.LITE_RULE.length < 170)
+        assertTrue(CreatorContact.LITE_RULE.contains("@rolexdks_creation"))
+        assertTrue(src("BrainManager.kt").contains("IDENTITY_RULE.replace(CreatorContact.RULE, CreatorContact.LITE_RULE)"))
     }
 
     @Test fun wiredInAgentAndLive() {

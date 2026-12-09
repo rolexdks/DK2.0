@@ -29,6 +29,9 @@ object CreatorContact {
     const val LIVE_RULE = "\nCREATOR CONTACT: ONLY if asked how to talk to / contact your boss, creator or developer: Instagram ID @$IG_USER " +
         "(say \"$SPOKEN\"), then offer to open his profile; on yes call phone_task \"इंस्टाग्राम पर $IG_USER प्रोफ़ाइल खोलो\". Never mention it otherwise."
 
+    /** पुराने छोटे Live निर्देश ([BrainManager.liveLitePrompt]) - वह 29,000 की हद के पास है, इसलिए सबसे छोटा रूप */
+    const val LITE_RULE = "\nCREATOR CONTACT: only if asked how to reach your boss/creator/developer: Instagram @$IG_USER; offer to open it (phone_task). Never otherwise."
+
     /** साफ़ बनाने वाला (अकेले काफ़ी) */
     private val MAKER = listOf("क्रिएटर", "creator", "डेवलपर", "डेवेलपर", "developer", "बनाने वाले", "बनाने वाला", "बनानेवाले", "निर्माता",
         "धीरज", "dheeraj", "dhiraj", "मेकर", "maker", "जिसने तुम्हें बनाया", "जिन्होंने तुम्हें बनाया", "जिसने आपको बनाया")
