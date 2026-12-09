@@ -63,6 +63,17 @@ object GoogleAuth {
         Res.Fail(explain(e))
     }
 
+    /**
+     * 9 दिसंबर 2026 (मालिक: "401 पर अपने आप नया टोकन"): Android client में refresh token ऐप को नहीं मिलता - Play services
+     * खुद उसी खाते का token नया करता है. 401 = Play services के cache का पुराना token हटाओ, ताकि अगली माँग पर सच में नया मिले.
+     * (background thread पर)
+     */
+    fun clearCached(c: Context, token: String) {
+        try { com.google.android.gms.auth.GoogleAuthUtil.clearToken(c, token) } catch (e: Exception) {
+            com.dk.assistant.DKLog.d("Google token cache साफ़ नहीं हुआ: ${e.javaClass.simpleName} ${e.message?.take(120)}")
+        }
+    }
+
     fun read(r: AuthorizationResult): Res = when {
         r.hasResolution() -> Res.NeedsUi(r.pendingIntent)
         !r.accessToken.isNullOrBlank() -> Res.Token(r.accessToken!!)

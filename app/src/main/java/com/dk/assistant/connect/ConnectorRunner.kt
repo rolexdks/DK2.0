@@ -29,7 +29,17 @@ object ConnectorRunner {
     class HttpErr(val code: Int, msg: String, val body: String = "") : java.io.IOException(msg)
 
     /** Live tool यहीं से (background thread) */
-    fun run(c: Context, connectorRaw: String, actionRaw: String, argsRaw: Any?, confirmed: Boolean): String {
+    fun run(c: Context, connectorRaw: String, actionRaw: String, argsRaw: Any?, confirmed: Boolean, card: Boolean = true): String {
+        val out = runInner(c, connectorRaw, actionRaw, argsRaw, confirmed)
+        // 9 दिसंबर 2026 (मालिक: "चलाए गए टूल का नाम और नतीजा स्क्रीन पर कार्ड में दिखे") - Settings की जाँच (probe) पर नहीं
+        if (card) try {
+            ToolCard.post(Catalog.resolve(connectorRaw), Actions.normalize(Catalog.resolve(connectorRaw),
+                Catalog.byId(Catalog.resolve(connectorRaw))?.tools.orEmpty(), actionRaw), out)
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        return out
+    }
+
+    private fun runInner(c: Context, connectorRaw: String, actionRaw: String, argsRaw: Any?, confirmed: Boolean): String {
         val id = Catalog.resolve(connectorRaw)
         val args = Args.parse(argsRaw)
         val mcp = ConnectorStore.mcpServers(c).firstOrNull { it.id == id || it.name.equals(connectorRaw.trim(), true) }
@@ -59,17 +69,20 @@ object ConnectorRunner {
         } catch (e: NeedFind) {
             "FAILED: to find a ${e.what} by its NAME, DK needs one new permission. Tell the user: सेटिंग्स → कनेक्टर → Google Sheets / Docs → डिस्कनेक्ट करके फिर खाता जोड़ें (या Google Drive कनेक्टर जोड़ें), या शीट/डॉक का लिंक बोलें / भेजें."
         } catch (e: NeedLogin) {
-            "FAILED: Google permission for ${def?.title} is needed again - tell the user to open सेटिंग्स → कनेक्टर → ${def?.title} → अकाउंट बदलो (या डिस्कनेक्ट करके फिर खाता जोड़ो)."
+            DKLog.d("कनेक्टर ${def?.id}.$action: Google ने नई इजाज़त (Allow स्क्रीन) माँगी - दोबारा लॉगिन ज़रूरी")
+            "FAILED: Google permission for ${def?.title} is needed again (new permissions were added) - tell the user to open सेटिंग्स → कनेक्टर → ${def?.title} → डिस्कनेक्ट, फिर खाता जोड़ो (एक बार दोबारा लॉगिन)."
         } catch (e: HttpErr) {
-            DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action HTTP ${e.code}")
+            // 9 दिसंबर 2026 (मालिक: "गूगल का असली जवाब और एरर लॉग में छापो, कोई एरर चुपचाप नहीं"): पूरा Google जवाब लॉग में
+            DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action HTTP ${e.code} | Google: ${GLog.body(e.body)}")
             if (e.code == 401 && def?.kind == Kind.GOOGLE) ConnectorStore.setGoogleToken(c, def.id, null)   // सहेजा token बेकार = अगली बार नया
             // 9 दिसंबर 2026: API बंद / इजाज़त कम = साफ़ बात (पहले सिर्फ़ अंग्रेज़ी 403)
             val info = if (def?.kind == Kind.GOOGLE) GErr.parse(e.code, e.body) else null
             if (info?.type == GErr.Type.SCOPE && def != null) ConnectorStore.setGoogleToken(c, def.id, null)
-            if (info != null && def != null) GErr.explain(info, def.title)
-            else "FAILED (HTTP ${e.code}): ${e.message}"
+            // असली Google गलती भी साथ (स्क्रीन के कार्ड में दिखती है)
+            (if (info != null && def != null) GErr.explain(info, def.title)
+            else "FAILED (HTTP ${e.code}): ${e.message}") + GLog.raw(e.code, e.body)
         } catch (e: Exception) {
-            DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action fail: ${e.javaClass.simpleName}")
+            DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action fail: ${e.javaClass.simpleName}: ${e.message?.take(300)}")
             com.dk.assistant.DKBug.report("connector", e, "कनेक्टर ${mcp?.id ?: id}.$action")
             "FAILED: ${e.message?.take(200) ?: e.javaClass.simpleName}"
         }
@@ -80,7 +93,17 @@ object ConnectorRunner {
     class NeedFind(val what: String) : Exception("find")
 
     // ================================================================ HTTP
+    /** सिर्फ़ JVM tests: नकली Google (URL/method/body -> code, जवाब) - असल ऐप में हमेशा null */
+    @Volatile internal var fakeHttp: ((Request) -> Pair<Int, String>)? = null
+    /** सिर्फ़ JVM tests: Play services की जगह token (बारी-बारी से) */
+    @Volatile internal var fakeTokens: ArrayDeque<String>? = null
+
     internal fun exec(b: Request.Builder, errParse: (String) -> String? = { null }): String {
+        fakeHttp?.let { f ->
+            val (code, body) = f(b.header("User-Agent", "DK-Assistant").build())
+            if (code !in 200..299) throw HttpErr(code, errParse(body) ?: googleErr(body) ?: body.take(200), body.take(4000))
+            return body
+        }
         http.newCall(b.header("User-Agent", "DK-Assistant").build()).execute().use { r ->
             val body = r.body?.string().orEmpty()
             if (!r.isSuccessful) {
@@ -111,8 +134,14 @@ object ConnectorRunner {
     private fun gToken(c: Context, d: ConnectorDef, scopes: List<String> = baseScopes(d)): String {
         // 9 दिसंबर 2026: [scopes] अलग (नाम से शीट खोजने की नई इजाज़त) = सहेजा token नहीं (उसमें वह इजाज़त नहीं), न सहेजो
         val base = scopes == baseScopes(d)
-        val saved = if (base) (ConnectorStore.googleToken(c, d.id) ?: "") else ""
-        return saved.ifBlank { null } ?: gTokenFor(c, scopes, d.id).also { if (base) ConnectorStore.setGoogleToken(c, d.id, it) }
+        // 9 दिसंबर 2026: नई इजाज़तें जुड़ीं (जैसे Gmail send) = पुराना सहेजा token नहीं, Play services से (न मिले = दोबारा लॉगिन)
+        val full = scopes == d.scopes
+        fakeTokens?.let { q -> return q.removeFirstOrNull() ?: throw NeedLogin() }
+        val saved = if (base && ConnectorStore.scopesOk(c, d.id)) (ConnectorStore.googleToken(c, d.id) ?: "") else ""
+        return saved.ifBlank { null } ?: gTokenFor(c, scopes, d.id).also {
+            if (base) ConnectorStore.setGoogleToken(c, d.id, it)
+            if (full) ConnectorStore.markScopes(c, d.id)
+        }
     }
 
     private fun gTokenFor(c: Context, scopes: List<String>, id: String): String =
@@ -122,24 +151,42 @@ object ConnectorRunner {
             is GoogleAuth.Res.Fail -> throw IllegalStateException(r.message)
         }
 
+    /** 9 दिसंबर 2026: हर Google कॉल का असली जवाब (छोटा, token कभी नहीं) DK लॉग में - [GLog] */
     private class G(val token: String) {
         fun req(url: String) = Request.Builder().url(url).header("Authorization", "Bearer $token")
-        fun get(url: String) = JSONObject(exec(req(url)))
-        fun getRaw(url: String) = exec(req(url))
-        fun post(url: String, body: JSONObject) = JSONObject(exec(req(url).post(body.toString().toRequestBody(JSON))).ifBlank { "{}" })
-        fun patch(url: String, body: JSONObject) = JSONObject(exec(req(url).patch(body.toString().toRequestBody(JSON))).ifBlank { "{}" })
-        fun delete(url: String) { exec(req(url).delete()) }
-        fun postBody(url: String, body: RequestBody) = JSONObject(exec(req(url).post(body)).ifBlank { "{}" })
+        private fun x(m: String, url: String, b: Request.Builder): String =
+            exec(b).also { DKLog.d("Google $m ${GLog.url(url)} -> ${GLog.body(it)}") }
+        fun get(url: String) = JSONObject(x("GET", url, req(url)))
+        fun getRaw(url: String) = x("GET", url, req(url))
+        fun post(url: String, body: JSONObject) = JSONObject(x("POST", url, req(url).post(body.toString().toRequestBody(JSON))).ifBlank { "{}" })
+        fun patch(url: String, body: JSONObject) = JSONObject(x("PATCH", url, req(url).patch(body.toString().toRequestBody(JSON))).ifBlank { "{}" })
+        fun delete(url: String) { x("DELETE", url, req(url).delete()) }
+        fun postBody(url: String, body: RequestBody) = JSONObject(x("POST", url, req(url).post(body)).ifBlank { "{}" })
     }
 
+    /**
+     * 9 दिसंबर 2026 (मालिक: "टोकन खत्म होने से पहले या 401 पर अपने आप नया टोकन लो और वही काम दोबारा"):
+     * सहेजा token 50 मिनट बाद अपने-आप नया ([GKeys.fresh]). 401 = सहेजा token + Play services का cache साफ़, नया token, वही काम एक बार फिर.
+     * (401 = Google ने काम किया ही नहीं, इसलिए दोबारा चलाना सुरक्षित - मेल दो बार नहीं जाता.)
+     */
     private fun google(c: Context, d: ConnectorDef, a: String, x: JSONObject): String {
         if (d.id == "youtube" && a == "insights") return insightsText(youtubeInsights(c))
-        val g = G(gToken(c, d))
+        val first = G(gToken(c, d))
+        return try { googleWith(c, d, first, a, x) } catch (e: HttpErr) {
+            if (e.code != 401) throw e
+            DKLog.d("कनेक्टर ${d.id}.$a: 401 - नया token लेकर दोबारा | Google: ${GLog.body(e.body)}")
+            ConnectorStore.setGoogleToken(c, d.id, null)
+            if (fakeTokens == null) GoogleAuth.clearCached(c, first.token)
+            googleWith(c, d, G(gToken(c, d)), a, x)
+        }
+    }
+
+    private fun googleWith(c: Context, d: ConnectorDef, g: G, a: String, x: JSONObject): String {
         return when (d.id) {
             "drive" -> drive(g, a, x)
             "calendar" -> calendar(g, a, x)
             "contacts" -> contacts(g, x)
-            "gmail" -> gmail(g, a, x.also { mailTo(c, it) })
+            "gmail" -> gmail(g, a, x.also { mailTo(c, it) }.also { selfTo(c, g, it) })
             "tasks" -> tasks(g, a, x)
             "sheets_docs" -> sheetsDocs(c, d, g, a, x)
             "youtube" -> youtube(g, a, x)
@@ -208,39 +255,68 @@ object ConnectorRunner {
             if (to.isNotEmpty() && "@" !in to) "Need a valid email address in 'to' for '$to' (ask the user for it, or use contacts.search)."
             else {
                 val o = g.post("$GM/drafts", JSONObject().put("message", JSONObject().put("raw", Gmail.raw(to, x.optString("subject"), x.optString("body")))))
-                "Draft saved (id=${o.optString("id")}). Not sent."
+                // 9 दिसंबर 2026 (मालिक: "ड्राफ़्ट बनता है पर मेल भेजा नहीं जाता"): साफ़ लिखो कि अभी गया नहीं + भेजने का अगला कदम
+                "Draft saved (draft_id=${o.optString("id")}, to=$to). NOT SENT yet. Ask the user once 'भेज दूँ?'; " +
+                    "only after a clear yes call gmail.send_draft with draft_id=${o.optString("id")} and confirmed=true."
             }
         }
         "send" -> {
             val to = x.optString("to").trim()
-            if ("@" !in to) "Need a valid email address in 'to' (use contacts.search to find it)."
-            else { val o = g.post("$GM/messages/send", JSONObject().put("raw", Gmail.raw(to, x.optString("subject"), x.optString("body")))); "Sent to $to (id=${o.optString("id")})." }
+            if ("@" !in to) "FAILED: need a valid email address in 'to' (use contacts.search to find it)."
+            else GmailSend.sent(to, g.post("$GM/messages/send", JSONObject().put("raw", Gmail.raw(to, x.optString("subject"), x.optString("body")))))
+        }
+        "send_draft" -> {
+            val id = x.optString("draft_id").ifBlank { x.optString("id") }.trim()
+            if (id.isEmpty()) "FAILED: draft_id missing - first make the draft (gmail.draft) or search drafts."
+            else GmailSend.sent("", g.post("$GM/drafts/send", JSONObject().put("id", id)))
         }
         else -> "unknown action"
     }
 
     private const val CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+    private const val CALS = "https://www.googleapis.com/calendar/v3/calendars"
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: बर्थडे 16 तारीख को डाला, DK बोला "कुछ नहीं"): सारे कैलेंडर (calendarList: primary, Birthdays,
+     * साझा), तारीख बोली = वही दिन, नहीं तो अगले 365 दिन, singleEvents=true, timeZone=Asia/Kolkata, पूरे दिन वाले भी ([GCal]).
+     */
+    private fun calendarList(g: G, x: JSONObject): String {
+        val today = java.time.LocalDate.now(GCal.ZONE)
+        val dateRaw = x.optString("date").ifBlank { x.optString("day") }
+        val date = GCal.dayOf(dateRaw, today)
+        if (dateRaw.isNotBlank() && date == null) return "FAILED: could not understand the date '$dateRaw' - use 2026-12-16."
+        val (from, to) = GCal.window(date, x.optInt("days", GCal.DEFAULT_DAYS), java.time.ZonedDateTime.now(GCal.ZONE))
+        val failed = mutableListOf<String>()
+        val cals = try { GCal.calendars(g.get("https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250")) } catch (e: HttpErr) {
+            failed += "calendar list: HTTP ${e.code} ${e.message}"; GCal.calendars(null)
+        }
+        val q = x.optString("query").trim()
+        val evs = cals.flatMap { cal ->
+            try {
+                GCal.events(g.get("$CALS/${enc(cal.id)}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeZone=" + enc(GCal.TZ) +
+                    "&timeMin=" + enc(from) + "&timeMax=" + enc(to) + (if (q.isNotEmpty()) "&q=" + enc(q) else "")), cal)
+            } catch (e: HttpErr) {
+                if (e.code == 401) throw e       // 401 = नया token लेकर पूरा काम दोबारा ([google])
+                DKLog.d("कैलेंडर ${cal.name}: HTTP ${e.code} | Google: ${GLog.body(e.body)}")
+                failed += "${cal.name}: HTTP ${e.code} ${e.message}"; emptyList()
+            }
+        }
+        return GCal.summary(evs, cals, from, to, date, failed)
+    }
 
     private fun calendar(g: G, a: String, x: JSONObject): String {
         return when (a) {
-        "list" -> {
-            val days = x.optInt("days", 7).coerceIn(1, 60)
-            val now = java.time.OffsetDateTime.now()
-            val o = g.get("$CAL?singleEvents=true&orderBy=startTime&maxResults=20&timeMin=" + enc(now.toString()) + "&timeMax=" + enc(now.plusDays(days.toLong()).toString()))
-            val it = o.optJSONArray("items") ?: JSONArray()
-            if (it.length() == 0) "No events in the next $days days." else (0 until it.length()).joinToString("\n") { i ->
-                val e = it.getJSONObject(i); val s = e.optJSONObject("start")
-                "${(s?.optString("dateTime")?.ifBlank { null } ?: s?.optString("date")).orEmpty().take(16).replace('T', ' ')} | ${e.optString("summary")} | id=${e.optString("id")}" +
-                    (e.optString("location").takeIf { l -> l.isNotBlank() }?.let { l -> " | $l" } ?: "")
-            }
-        }
+        "list" -> calendarList(g, x)
         "create" -> {
             val tz = java.util.TimeZone.getDefault().id
             val t = GTime.eventTimes(x.optString("start"), x.optString("end"), tz) ?: return "Bad start time - use 2026-10-26T15:00 or 2026-10-26."
             val o = g.post(CAL, JSONObject().put("summary", x.optString("title").ifBlank { "DK event" }).put("description", x.optString("description")).put("start", t.first).put("end", t.second))
             "Event created: ${o.optString("summary")} (id=${o.optString("id")}) ${o.optString("htmlLink")}"
         }
-        "delete" -> { g.delete("$CAL/${enc(x.optString("event_id"))}"); "Event deleted." }
+        "delete" -> {
+            val cal = x.optString("calendar_id").ifBlank { "primary" }
+            g.delete("$CALS/${enc(cal)}/events/${enc(x.optString("event_id"))}"); "Event deleted."
+        }
         else -> "unknown action"
         }
     }
@@ -294,7 +370,17 @@ object ConnectorRunner {
             val id = if (raw.isNotEmpty() && !raw.contains(' ') && raw.length >= 16) raw
                 else TaskLists.taskByTitle(g.get("$url?showCompleted=false&maxResults=100"), name)
             if (id.isNullOrBlank()) "FAILED: no open task matching '$name'. Use tasks.list first."
-            else { g.patch("$url/${enc(id)}", JSONObject().put("status", "completed")); "Marked done." }
+            else { val o = g.patch("$url/${enc(id)}", JSONObject().put("status", "completed")); "Marked done (id=$id, status=${o.optString("status").ifBlank { "completed" }})." }
+        }
+        // 9 दिसंबर 2026 (मालिक: "टेस्ट टास्क जोड़ो, पूरा करके हटाओ"): काम हटाना (पूरा हुआ भी) - पहले पूछकर ([Gate])
+        "delete" -> {
+            val url = tkUrl(g, x)
+            val raw = x.optString("task_id").trim()
+            val name = x.optString("title").ifBlank { raw }
+            val id = if (raw.isNotEmpty() && !raw.contains(' ') && raw.length >= 16) raw
+                else TaskLists.taskByTitle(g.get("$url?showCompleted=true&showHidden=true&maxResults=100"), name)
+            if (id.isNullOrBlank()) "FAILED: no task matching '$name'. Use tasks.list first."
+            else { g.delete("$url/${enc(id)}"); "Task deleted (id=$id)." }
         }
         else -> "unknown action"
     }
@@ -384,9 +470,20 @@ object ConnectorRunner {
      * 9 दिसंबर 2026: मेल में 'to' = नाम ("रमेश को मेल") -> Google Contacts जुड़ा हो तो वहीं से ईमेल. न मिले = वैसा ही
      * (send साफ़ बताएगा कि ईमेल चाहिए; draft में गलत To: नहीं जाता).
      */
+    /** 9 दिसंबर 2026: "खुद को / मुझे / me" = इसी Gmail खाते का पता (Gmail profile से) */
+    private fun selfTo(c: Context, g: G, x: JSONObject) {
+        if (!GmailSend.isSelf(x.optString("to"))) return
+        val mine = ConnectorStore.googleAccount(c, Catalog.GMAIL.id).takeIf { "@" in it }
+            ?: try { g.get("$GM/profile").optString("emailAddress") } catch (e: HttpErr) {
+                if (e.code == 401) throw e
+                DKLog.d("Gmail profile: HTTP ${e.code} | Google: ${GLog.body(e.body)}"); ""
+            }
+        if ("@" in mine) x.put("to", mine)
+    }
+
     private fun mailTo(c: Context, x: JSONObject) {
         val to = x.optString("to").trim()
-        if (to.isEmpty() || "@" in to) return
+        if (to.isEmpty() || "@" in to || GmailSend.isSelf(to)) return
         if (Catalog.CONTACTS !in ConnectorStore.connected(c)) return
         try {
             val r = G(gToken(c, Catalog.CONTACTS)).get("https://people.googleapis.com/v1/people:searchContacts?readMask=names,emailAddresses&pageSize=5&query=" + enc(to))
@@ -668,16 +765,16 @@ object ConnectorRunner {
     } catch (_: NeedLogin) { "Failed: Google permission needed again - खाता फिर जोड़ें." } catch (e: Exception) { "Failed: ${e.message}" }
 
     fun probe(c: Context, d: ConnectorDef): String = when (d.id) {
-        "drive" -> run(c, d.id, "search", "{\"query\":\"\"}", false)
-        "gmail" -> run(c, d.id, "search", "{\"query\":\"in:inbox\",\"max\":2}", false)
-        "calendar" -> run(c, d.id, "list", "{\"days\":3}", false)
-        "contacts" -> run(c, d.id, "search", "{\"query\":\"a\"}", false)
-        "tasks" -> run(c, d.id, "list", "{}", false)
+        "drive" -> run(c, d.id, "search", "{\"query\":\"\"}", false, card = false)
+        "gmail" -> run(c, d.id, "search", "{\"query\":\"in:inbox\",\"max\":2}", false, card = false)
+        "calendar" -> run(c, d.id, "list", "{\"days\":3}", false, card = false)
+        "contacts" -> run(c, d.id, "search", "{\"query\":\"a\"}", false, card = false)
+        "tasks" -> run(c, d.id, "list", "{}", false, card = false)
         "sheets_docs" -> probeSheetsDocs(c, d)
-        "youtube" -> run(c, d.id, "playlists", "{}", false)
-        "github" -> run(c, d.id, "repos", "{}", false)
-        "fb_page" -> run(c, d.id, "pages", "{}", false)
-        "instagram" -> run(c, d.id, "profile", "{}", false)
+        "youtube" -> run(c, d.id, "playlists", "{}", false, card = false)
+        "github" -> run(c, d.id, "repos", "{}", false, card = false)
+        "fb_page" -> run(c, d.id, "pages", "{}", false, card = false)
+        "instagram" -> run(c, d.id, "profile", "{}", false, card = false)
         else -> "—"
     }
 }

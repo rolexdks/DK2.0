@@ -1621,6 +1621,15 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         val lastImg = msgs.indexOfLast { it.role != "u" && com.dk.assistant.FluxImage.parse(it.text) != null }
         for ((i, m) in msgs.withIndex()) {
             // 20 नवंबर 2026 (मालिक): बनी इमेज चैट में ही दिखे (इतिहास में भी), डाउनलोड बटन के साथ
+            // 9 दिसंबर 2026 (मालिक): चलाया गया टूल (Gmail / Calendar / Tasks...) = नाम + असली नतीजा कार्ड में
+            val tool = if (m.role != "u") com.dk.assistant.connect.ToolCard.parse(m.text) else null
+            if (tool != null) {
+                chatList.addView(com.dk.assistant.connect.ToolCardView.build(c, tool, minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(560f))).apply {
+                    layoutParams = LinearLayout.LayoutParams(minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(560f)), -2).apply { gravity = Gravity.START; bottomMargin = d(10f) }
+                    setOnLongClickListener { msgMenu(m); true }
+                })
+                continue
+            }
             val img = if (m.role != "u") com.dk.assistant.FluxImage.parse(m.text) else null
             if (img != null) { chatList.addView(imageCard(m, img.first, img.second, i == lastImg)); continue }
             // 30 नवंबर 2026 (मालिक): लंबा जवाब = पूरा नहीं, डॉक / फ़ाइल वाला कार्ड (लंबा दबाओ = कॉपी / मिटाएँ पहले जैसा)

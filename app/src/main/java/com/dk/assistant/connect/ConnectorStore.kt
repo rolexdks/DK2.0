@@ -66,12 +66,28 @@ object ConnectorStore {
     fun setGoogle(c: Context, id: String, email: String?, token: String?) {
         sp(c).edit().putString(GKeys.account(id), email.orEmpty()).putBoolean("on_$id", true).apply()
         setGoogleToken(c, id, token)
+        if (!token.isNullOrBlank()) markScopes(c, id)
     }
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "पुराने टोकन में नए स्कोप नहीं होंगे - एक बार लॉगआउट करवाकर दोबारा लॉगिन"):
+     * किन इजाज़तों के साथ token मिला था ([GKeys.scopeSig]). अब की सूची से अलग = सहेजा token नहीं चलेगा, कनेक्टर स्क्रीन पर
+     * "एक बार दोबारा लॉगिन करें" ([needsRelogin]). पहले का जुड़ाव (निशान नहीं) = भी दोबारा.
+     */
+    fun scopesOk(c: Context, id: String): Boolean =
+        Catalog.byId(id)?.let { sp(c).getString(GKeys.scopes(id), "") == GKeys.scopeSig(it.scopes) } ?: true
+
+    fun markScopes(c: Context, id: String) {
+        Catalog.byId(id)?.let { sp(c).edit().putString(GKeys.scopes(id), GKeys.scopeSig(it.scopes)).apply() }
+    }
+
+    fun needsRelogin(c: Context, id: String): Boolean =
+        isOn(c, id) && Catalog.byId(id)?.kind == Kind.GOOGLE && !scopesOk(c, id)
 
     /** डिस्कनेक्ट: सिर्फ़ इसी कनेक्टर का खाता / token / चालू-निशान मिटाओ */
     fun clearGoogle(c: Context, id: String) {
         setSecret(c, GKeys.token(id), null)
-        sp(c).edit().remove(GKeys.account(id)).remove(GKeys.time(id)).putBoolean("on_$id", false).apply()
+        sp(c).edit().remove(GKeys.account(id)).remove(GKeys.time(id)).remove(GKeys.scopes(id)).putBoolean("on_$id", false).apply()
     }
 
     // ---------------------------------------------------------------- बंद (encrypted) token
@@ -150,6 +166,9 @@ object GKeys {
     fun account(id: String) = "g_acct_$id"
     fun token(id: String) = "g_tok_$id"
     fun time(id: String) = "g_tok_at_$id"
+    fun scopes(id: String) = "g_scopes_$id"
+    /** इजाज़तों की सूची का निशान (क्रम से फ़र्क नहीं) */
+    fun scopeSig(scopes: List<String>) = scopes.map { it.trim() }.filter { it.isNotEmpty() }.sorted().joinToString(" ")
     fun fresh(savedAt: Long, now: Long) = savedAt > 0 && now >= savedAt && now - savedAt < TOKEN_LIFE_MS
 }
 

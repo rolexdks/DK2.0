@@ -346,6 +346,14 @@ class ChatActivity : AppCompatActivity() {
             val m = msgs[idx]; lastShown = m
             placeholder?.let { list.removeView(it); placeholder = null }
             // 23 नवंबर 2026: Chat पर बनी इमेज भी वैसे ही दिखे जैसे पहले होम की चैट में (डाउनलोड बटन के साथ)
+            // 9 दिसंबर 2026 (मालिक): चलाया गया टूल = नाम + असली नतीजा कार्ड में ([com.dk.assistant.connect.ToolCard])
+            val tool = if (m.role != "u") com.dk.assistant.connect.ToolCard.parse(m.text) else null
+            if (tool != null) {
+                inline.drop()
+                list.addView(com.dk.assistant.connect.ToolCardView.build(this, tool, (resources.displayMetrics.widthPixels * 0.86).toInt()),
+                    LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.86).toInt(), -2).apply { gravity = Gravity.START; topMargin = (8 * dp).toInt() })
+                inline.keepLast(); continue
+            }
             val img = if (m.role != "u") FluxImage.parse(m.text) else null
             if (img != null) {
                 inline.drop(); list.addView(screen.imageCard(m, img.first, img.second, idx == msgs.lastIndex)); inline.keepLast(); continue

@@ -40,6 +40,9 @@ import java.security.MessageDigest
  * Facebook Page / Instagram Business = Page token चिपकाओ. MCP = कोई भी server URL (+ token).
  */
 class ConnectorsActivity : AppCompatActivity() {
+    companion object {
+        const val RELOGIN_HI = "नई इजाज़तें जुड़ी हैं (जैसे मेल भेजना) - एक बार \"डिस्कनेक्ट\" करके फिर \"खाता जोड़ो\" दबाएँ"
+    }
     /** 23 नवंबर 2026 (मालिक): टैबलेट पर पूरा UI स्क्रीन के अनुपात में बड़ा; फ़ोन पर कुछ नहीं बदलता ([UiFit.tablet]) */
     override fun attachBaseContext(newBase: android.content.Context) { super.attachBaseContext(com.dk.assistant.UiFit.tablet(newBase)) }
     private lateinit var container: LinearLayout
@@ -185,6 +188,10 @@ class ConnectorsActivity : AppCompatActivity() {
         if (on && r.kind == Kind.GOOGLE) ConnectorStore.googleAccount(this, r.id).takeIf { it.isNotBlank() }?.let { em ->
             texts.addView(TextView(this).apply { text = em; textSize = 12f; setTextColor(0xCCFFFFFF.toInt()); maxLines = 1 })
         }
+        // 9 दिसंबर 2026 (मालिक): नई इजाज़तें (Gmail भेजना आदि) = एक बार दोबारा लॉगिन, साफ़ दिखे
+        if (on && ConnectorStore.needsRelogin(this, r.id)) texts.addView(TextView(this).apply {
+            text = UiLang.s(RELOGIN_HI); textSize = 12f; setTextColor(0xFFF5B342.toInt()); maxLines = 3
+        })
         box.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(ImageButton(this).apply {
             setImageResource(ConnectorList.actionIcon(on)); setBackgroundColor(0); scaleType = ImageView.ScaleType.CENTER
@@ -263,6 +270,7 @@ class ConnectorsActivity : AppCompatActivity() {
             // 9 दिसंबर 2026 (मालिक): कनेक्टर किस ईमेल से जुड़ा है + "अकाउंट बदलो" / "डिस्कनेक्ट"
             if (on) {
                 label(box, "जुड़ा खाता")
+                if (ConnectorStore.needsRelogin(this, d.id)) hint(box, RELOGIN_HI)
                 if (email.isNotBlank()) value(box, email)
                 else hint(box, "ईमेल सहेजा नहीं (पहले का जुड़ाव) - \"अकाउंट बदलो\" दबाकर खाता चुनें")
             }
