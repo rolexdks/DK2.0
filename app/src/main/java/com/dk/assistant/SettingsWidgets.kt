@@ -78,6 +78,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "about" -> R.drawable.ic_s_about
     "privacy" -> R.drawable.ic_s_privacy   // 29 नवंबर 2026: पूरा निजता पन्ना (ऐप के अंदर)
     "livewall" -> R.drawable.ic_s_wallpaper
+    "keyboard" -> R.drawable.ic_s_keyboard   // 9 दिसंबर 2026: DK Voice Keyboard
     "charge" -> R.drawable.ic_s_charge   // 9 दिसंबर 2026: DK चार्जिंग एनिमेशन
     else -> if ('_' in id) settingsIcon(id.substringBefore('_')) else R.drawable.ic_s_debug
 }
@@ -106,6 +107,7 @@ internal fun settingsTint(id: String): Int = when (id) {
     "update", "story", "social", "license" -> 0xFFFBBF24.toInt()
     "debug" -> 0xFFF87171.toInt()
     "livewall" -> 0xFFF59E0B.toInt()
+    "keyboard" -> 0xFFA855F7.toInt()
     "charge" -> 0xFF22D3EE.toInt()
     else -> if ('_' in id && !id.startsWith("cat_")) settingsTint(id.substringBefore('_')) else 0xFF94A3B8.toInt()
 }

@@ -40,7 +40,9 @@ object SettingsSearch {
         // 22 नवंबर 2026 (मालिक): DK लाइव के अंदर लाइव वॉलपेपर
         "livewall" to "लाइव वॉलपेपर",
         // 9 दिसंबर 2026 (मालिक): चार्जर लगते ही DK की कणों वाली चार्जिंग एनिमेशन (10 थीम)
-        "charge" to "DK चार्जिंग एनिमेशन"
+        "charge" to "DK चार्जिंग एनिमेशन",
+        // 9 दिसंबर 2026 (मालिक): DK Voice Keyboard - पूरे फ़ोन का कीबोर्ड
+        "keyboard" to "DK Voice Keyboard"
     )
 
     /** नवंबर 2026: Control Center का मुख्य पेज = ये 6 कार्ड (id, नाम, छोटा विवरण, अंदर की पुरानी पंक्तियाँ - इसी क्रम में).
@@ -94,6 +96,7 @@ object SettingsSearch {
         "debug" to "debug log लॉग गलती error",
         "about" to "about privacy निजता version",
         "privacy" to "privacy प्राइवेसी निजता डेटा data कहाँ जाता सुरक्षित safe लीक leak server सर्वर पूरा पन्ना",
+        "keyboard" to "keyboard कीबोर्ड कीबोर्ड typing टाइपिंग voice typing बोलकर लिखें hinglish हिंग्लिश hindi हिंदी english translate अनुवाद emoji इमोजी clipboard क्लिपबोर्ड theme थीम photo फ़ोटो input इनपुट gboard",
         "charge" to "charging चार्जिंग charger चार्जर animation एनिमेशन battery बैटरी lock screen लॉक स्क्रीन theme थीम particle कण watt वाट",
         "livewall" to "live wallpaper लाइव वॉलपेपर wallpaper वॉलपेपर वालपेपर background बैकग्राउंड होम स्क्रीन लॉक स्क्रीन lock screen home sunrise sunset सूर्योदय सूर्यास्त सूरज चाँद चांद moon तारे stars आसमान sky",
         "st3" to "supertonic सुपरटोनिक आवाज़ें voices महिला female offline ऑफ़लाइन फ़ोन पर tts डाउनलोड download f1 टेस्ट वाक्य"
