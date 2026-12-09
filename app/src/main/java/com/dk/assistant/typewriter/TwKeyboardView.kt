@@ -2,9 +2,13 @@ package com.dk.assistant.typewriter
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -49,7 +53,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         RESIZE("Resize"), NEXT_LANG("अगली भाषा"), THEME("थीम बदलें"), SPLIT("Split कीबोर्ड"), ONE_HAND("एक-हाथ मोड"), UNDO("Undo")
     }
 
-    enum class Center { SUGGEST, GHOST, CONFIRM, UNDO, MESSAGE }
+    enum class Center { SUGGEST, GHOST, CONFIRM, UNDO, MESSAGE, OFFER }
 
     private val dp = resources.displayMetrics.density
     val art = TwArt(TwTheme.preset(TwTheme.PEARL), null)
@@ -87,6 +91,20 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     var ghostOn = false
         set(v) { field = v; if (v) center = Center.GHOST else if (center == Center.GHOST) center = Center.SUGGEST; invalidate() }
     var ghostLevel = 0f
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "Smart Clipboard + Screenshot"): पट्टी में सुझावों से पहले की चिप - कॉपी किया टेक्स्ट
+     * (📋 + serif टेक्स्ट) या स्क्रीनशॉट का छोटा चित्र. नई चिप बाएँ से फिसलकर आती है ([CHIP_IN_MS]).
+     */
+    class Chip(val id: Long, val text: String, val thumb: Bitmap?, val shot: Boolean)
+    var chip: Chip? = null
+        set(v) {
+            if (v?.id != field?.id) chipAt = SystemClock.uptimeMillis()
+            field = v
+            invalidate()
+        }
+    private var chipAt = 0L
+    private val chipPath = Path()
     var textTypeface: Typeface? = null
         set(v) { field = v; art.setTypeface(v); invalidate() }
 
@@ -129,6 +147,8 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     // ---- अंदर
     private var geo: TwGeometry? = null
     private var strip: TwStrip? = null
+    /** अभी की पट्टी (टेस्ट / चिप की जगह) */
+    fun stripNow(): TwStrip? = strip
     /** कीबोर्ड view में कहाँ (px) */
     val kb = RectF()
     private var downAt = LongArray(0)
@@ -250,7 +270,8 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         c.save()
         c.translate(kb.left, kb.top)
         val hd = hideNow()
-        if (strip?.hide != hd || strip?.rect != g.strip) strip = TwStrip(g.strip, hd)
+        val cw = chipWidth(g)
+        if (strip?.hide != hd || strip?.rect != g.strip || (strip?.chip?.w ?: 0f) != cw) strip = TwStrip(g.strip, hd, cw)
         art.draw(c, g, this)
         drawStrip(c, g)
         alts?.let { drawAlts(c, g, it) }
@@ -289,7 +310,8 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         val ce = s.center
         when (center) {
             // 9 दिसंबर 2026 (मालिक): लहर आम समय में बिल्कुल नहीं - सिर्फ़ भूत (आवाज़ से टाइपिंग) चालू होने पर
-            Center.SUGGEST -> if (suggestions.isNotEmpty()) {
+            Center.SUGGEST -> if (suggestions.isNotEmpty() || s.chip != null) {
+                chip?.let { drawChip(c, s, it) }
                 paint.textSize = s.icon * 0.4f
                 for (i in 0 until 3) {
                     val r = s.slot(i)
@@ -306,7 +328,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
                 art.squiggle(c, ce.cx, cy, min(ce.w * 0.55f, s.icon * 4f), s.icon * 0.6f, ink, ph, ghostLevel)
                 postInvalidateOnAnimation()
             }
-            Center.CONFIRM, Center.UNDO, Center.MESSAGE -> {
+            Center.CONFIRM, Center.UNDO, Center.MESSAGE, Center.OFFER -> {
                 paint.color = ink
                 paint.textSize = s.icon * 0.34f
                 paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -320,6 +342,73 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
             c.drawCircle(s.ghost.cx, cy, s.icon * 0.42f, paint)
         }
         art.ghostIcon(c, s.ghost.cx, cy, ic * 1.05f, if (ghostOn) t.accent else ink, ghostOn)
+    }
+
+    /** चिप की चौड़ाई (0 = नहीं): चित्र = छोटा चौकोर, टेक्स्ट = नाप के हिसाब से (बीच के आधे से ज़्यादा नहीं) */
+    private fun chipWidth(g: TwGeometry): Float {
+        val ch = chip ?: return 0f
+        if (center != Center.SUGGEST) return 0f
+        val h = g.strip.h
+        if (ch.thumb != null) return h * 1.7f
+        paint.typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        paint.textSize = h * 0.32f
+        return (paint.measureText(ch.text.take(24)) + h * 1.0f).coerceIn(h * 1.8f, h * 4.2f)
+    }
+
+    /** टाइपराइटर जैसी चिप: क्रीम भराव, चाँदी (क्रोम) किनारा, 📋 आइकन + serif टेक्स्ट, या स्क्रीनशॉट चित्र */
+    private fun drawChip(c: Canvas, s: TwStrip, ch: Chip) {
+        val r0 = s.chip ?: return
+        val t = theme
+        val u = ((SystemClock.uptimeMillis() - chipAt) / CHIP_IN_MS.toFloat()).coerceIn(0f, 1f)
+        if (u < 1f) postInvalidateOnAnimation()
+        val e = 1f - (1f - u) * (1f - u) * (1f - u)
+        val dx = -(r0.r - s.center.l) * (1f - e)
+        val padY = r0.h * 0.16f
+        val l = r0.l + r0.h * 0.08f + dx; val r = r0.r - r0.h * 0.12f + dx
+        val tp = r0.t + padY; val b = r0.b - padY
+        val rad = (b - tp) * 0.32f
+        c.save()
+        c.clipRect(s.center.l, s.rect.t, s.center.r, s.rect.b)
+        // छाया
+        paint.shader = null
+        paint.color = 0x30000000
+        c.drawRoundRect(l, tp + dp * 1.2f, r, b + dp * 1.2f, rad, rad, paint)
+        // क्रोम किनारा (छाया का हल्का alpha आगे न जाए)
+        paint.color = 0xFF000000.toInt()
+        paint.shader = LinearGradient(0f, tp, 0f, b, intArrayOf(0xFFFFFFFF.toInt(), 0xFFB9B9B6.toInt(), 0xFF6E6E6B.toInt(), 0xFFDADAD7.toInt()),
+            floatArrayOf(0f, 0.4f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(l, tp, r, b, rad, rad, paint)
+        paint.shader = null
+        val bw = max(1.5f, dp * 1.6f)
+        val x0 = l + bw; val y0 = tp + bw; val x1 = r - bw; val y1 = b - bw
+        if (ch.thumb != null) {
+            chipPath.reset()
+            chipPath.addRoundRect(RectF(x0, y0, x1, y1), rad * 0.8f, rad * 0.8f, Path.Direction.CW)
+            c.save()
+            c.clipPath(chipPath)
+            val bm = ch.thumb
+            // बीच से भरो (crop)
+            val sc = max((x1 - x0) / bm.width, (y1 - y0) / bm.height)
+            val w = bm.width * sc; val h = bm.height * sc
+            c.drawBitmap(bm, null, RectF((x0 + x1 - w) / 2f, (y0 + y1 - h) / 2f, (x0 + x1 + w) / 2f, (y0 + y1 + h) / 2f), paint)
+            c.restore()
+        } else {
+            paint.shader = LinearGradient(0f, y0, 0f, y1, intArrayOf(TwTheme.mix(t.strip, 0xFFFFFFFF.toInt(), 0.7f), TwTheme.mix(t.strip, 0xFF000000.toInt(), 0.04f)),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(x0, y0, x1, y1, rad * 0.8f, rad * 0.8f, paint)
+            paint.shader = null
+            val ih = y1 - y0
+            val iconX = x0 + ih * 0.5f
+            art.clipIcon(c, iconX, (y0 + y1) / 2f + ih * 0.03f, ih * 0.3f, t.stripInk)
+            paint.color = t.stripInk
+            paint.typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+            paint.textSize = s.rect.h * 0.32f
+            paint.textAlign = Paint.Align.LEFT
+            val tx = iconX + ih * 0.42f
+            c.drawText(ellipsize(ch.text.replace('\n', ' '), x1 - tx - ih * 0.25f), tx, (y0 + y1) / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
+            paint.textAlign = Paint.Align.CENTER
+        }
+        c.restore()
     }
 
     private fun ellipsize(t: String, w: Float): String {
@@ -791,6 +880,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         const val REPEAT_START_MS = 420L
         const val REPEAT_MS = 55L
         const val STRIP_LONG_MS = 450L
+        const val CHIP_IN_MS = 280L
         const val ONE_HAND_FRAC = 0.8f
         /** इतनी देर कुछ न दबे = टाइपिंग रुकी, ⌨ / भाषा / ⚙ वापस */
         const val TYPING_IDLE_MS = 1600L

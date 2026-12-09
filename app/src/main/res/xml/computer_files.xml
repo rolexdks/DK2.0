@@ -21,4 +21,6 @@
     <files-path name="guard_photos" path="guard/" />
     <!-- 20 नवंबर 2026: Cloudflare FLUX से बनी चैट की इमेज (filesDir/dk_images) - पूरी खोलने के लिए -->
     <files-path name="dk_images" path="dk_images/" />
+    <!-- 9 दिसंबर 2026: DK Typewriter Keyboard का क्लिपबोर्ड / स्क्रीनशॉट (filesDir/tw_clips) - दूसरे ऐप में इमेज चिपकाने के लिए -->
+    <files-path name="tw_clips" path="tw_clips/" />
 </paths>

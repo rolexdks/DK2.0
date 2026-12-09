@@ -787,6 +787,20 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         c.drawRect(cx - w * 0.45f, cy + h * 0.38f, cx + w * 0.45f, cy + h * 0.38f + dot * 1.4f, fill)
     }
 
+    /** 📋 क्लिपबोर्ड आइकन (चिप के लिए): तख़्ती + ऊपर की पकड़ + दो लाइनें. [s] = आधी ऊँचाई */
+    fun clipIcon(c: Canvas, cx: Float, cy: Float, s: Float, color: Int) {
+        stroke.shader = null
+        stroke.color = color
+        stroke.strokeWidth = max(1f, s * 0.16f)
+        val w = s * 0.72f
+        c.drawRoundRect(rf.set2(cx - w, cy - s * 0.82f, cx + w, cy + s), s * 0.18f, s * 0.18f, stroke)
+        fill.shader = null
+        fill.color = color
+        c.drawRoundRect(rf.set2(cx - w * 0.5f, cy - s * 1.05f, cx + w * 0.5f, cy - s * 0.6f), s * 0.12f, s * 0.12f, fill)
+        c.drawLine(cx - w * 0.5f, cy - s * 0.1f, cx + w * 0.5f, cy - s * 0.1f, stroke)
+        c.drawLine(cx - w * 0.5f, cy + s * 0.35f, cx + w * 0.25f, cy + s * 0.35f, stroke)
+    }
+
     /** हाथ से लिखी लहर (तस्वीर के बीच वाली). [phase]/[level] = सुनते समय हिलती */
     fun squiggle(c: Canvas, cx: Float, cy: Float, w: Float, h: Float, color: Int, phase: Float = 0f, level: Float = 0f) {
         stroke.shader = null

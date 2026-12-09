@@ -1,6 +1,7 @@
 package com.dk.assistant.typewriter
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -8,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -39,8 +41,10 @@ object TwPanels {
 
     /** इमोजी + क्लिपबोर्ड. tab = "clip" से सीधे क्लिपबोर्ड */
     fun emoji(
-        c: Context, theme: TwTheme, recent: List<String>, clips: List<String>?, startClip: Boolean,
-        onEmoji: (String) -> Unit, onClip: (String) -> Unit, onClearClips: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit,
+        c: Context, theme: TwTheme, recent: List<String>, clips: List<TwClip.Item>?, startClip: Boolean,
+        onEmoji: (String) -> Unit, onClip: (TwClip.Item) -> Unit, onClearClips: () -> Unit, onDelete: () -> Unit, onClose: () -> Unit,
+        onPin: (TwClip.Item) -> Unit = {}, onRemove: (TwClip.Item) -> Unit = {}, thumb: (String) -> Bitmap? = { null }, clearLabel: String = "1 घंटे",
+        refresh: () -> List<TwClip.Item> = { clips.orEmpty() },
     ): View {
         val d = c.resources.displayMetrics.density
         val root = frame(c, theme)
@@ -66,21 +70,38 @@ object TwPanels {
             val sc = ScrollView(c)
             if (cur == -1) {
                 val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding((8 * d).toInt(), 0, (8 * d).toInt(), (8 * d).toInt()) }
-                val list = clips.orEmpty()
+                // 9 दिसंबर 2026 (मालिक: "पिछले 20 कॉपी - टेक्स्ट और इमेज, नया पहले, पिन और हटाने के साथ")
+                val list = refresh().take(TwClip.PANEL_MAX)
                 if (list.isEmpty()) col.addView(TextView(c).apply {
-                    text = "क्लिपबोर्ड खाली है - कुछ कॉपी करें (30 मिनट तक यहाँ रहेगा, सिर्फ़ फ़ोन में)"
+                    text = "क्लिपबोर्ड खाली है - कुछ कॉपी करें ($clearLabel तक यहाँ रहेगा, 📌 पिन वाला हमेशा; सिर्फ़ फ़ोन में)"
                     setTextColor(theme.stripInk); textSize = 14f; setPadding(0, (12 * d).toInt(), 0, 0)
                 })
-                list.forEach { t ->
-                    col.addView(TextView(c).apply {
-                        text = t.take(160)
+                list.forEach { item ->
+                    val row = LinearLayout(c).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        background = bg(c, TwTheme.mix(theme.strip, 0xFF000000.toInt(), 0.06f), 10f)
+                        setPadding((10 * d).toInt(), (6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt())
+                        setOnClickListener { onClip(item) }
+                    }
+                    val img = item.image?.let { thumb(it) }
+                    if (img != null) row.addView(ImageView(c).apply {
+                        setImageBitmap(img); scaleType = ImageView.ScaleType.CENTER_CROP
+                        clipToOutline = true; background = bg(c, 0xFFDDD5C4.toInt(), 6f)
+                    }, LinearLayout.LayoutParams((56 * d).toInt(), (40 * d).toInt()).apply { rightMargin = (10 * d).toInt() })
+                    row.addView(TextView(c).apply {
+                        text = when {
+                            item.isImage && item.shot -> "स्क्रीनशॉट"
+                            item.isImage -> item.text.ifBlank { "इमेज" }
+                            else -> item.text.take(160)
+                        }
                         maxLines = 2
                         textSize = 15f
+                        typeface = Typeface.SERIF
                         setTextColor(theme.stripInk)
-                        background = bg(c, TwTheme.mix(theme.strip, 0xFF000000.toInt(), 0.06f), 10f)
-                        setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
-                        setOnClickListener { onClip(t) }
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (6 * d).toInt() })
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(chip(c, "📌", theme, item.pinned) { onPin(item); show() })
+                    row.addView(chip(c, "✕", theme, false) { onRemove(item); show() })
+                    col.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (6 * d).toInt() })
                 }
                 if (list.isNotEmpty()) col.addView(chip(c, "सब हटाएँ", theme, false) { onClearClips(); show() })
                 sc.addView(col)

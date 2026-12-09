@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import com.dk.assistant.typewriter.TwClipStore
 import com.dk.assistant.typewriter.TwHaptic
 import com.dk.assistant.typewriter.TwKey
 import com.dk.assistant.typewriter.TwKeyboardService
@@ -28,6 +29,9 @@ import com.dk.assistant.typewriter.TwZone
  * DK AI → Settings → DK Typewriter Keyboard. DK का अपना Clay रूप-रंग. चालू करना Android की अपनी स्क्रीन से
  * (DK खुद कभी चालू / default नहीं करता). हर बदलाव तुरंत सेव - कीबोर्ड अगली बार खुलते ही नया लेता है.
  */
+/** स्क्रीनशॉट इजाज़त का request code */
+private const val SHOT_PERM_REQ = 7_601
+
 internal fun SettingsActivity.secKeyboard() {
     val sound by lazy { TwSound(this) }
     var preview: TwKeyboardView? = null
@@ -47,6 +51,8 @@ internal fun SettingsActivity.secKeyboard() {
             "sans" -> android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
             else -> null
         }
+        // 9 दिसंबर 2026 (मालिक: "पहले preview स्क्रीन में दिखाओ"): क्लिपबोर्ड चालू = पट्टी में नमूना चिप
+        v.chip = if (TwPrefs.on(this, TwPrefs.CLIP_HISTORY)) TwKeyboardView.Chip(-1L, "कॉपी किया टेक्स्ट", null, false) else null
         sound.load(this)
     }
 
@@ -275,8 +281,31 @@ internal fun SettingsActivity.secKeyboard() {
     // ---------------- क्लिपबोर्ड / इमोजी / प्राइवेसी
     card("क्लिपबोर्ड, इमोजी, प्राइवेसी", "आपका लिखा आपका है") { box ->
         flag(box, "😊 बटन = इमोजी पैनल", TwPrefs.EMOJI)
-        flag(box, "क्लिपबोर्ड इतिहास (इमोजी पैनल में 📋, सिर्फ़ मेमोरी में, 30 मिनट)", TwPrefs.CLIP_HISTORY)
-        hint(box, "• पासवर्ड / PIN खानों में: कोई सुझाव नहीं, कुछ नहीं सीखता, भूत बंद.\n• ऐप \"incognito\" माँगे = कुछ नहीं सीखता.\n• OTP / पासवर्ड जैसा कॉपी किया टेक्स्ट क्लिपबोर्ड इतिहास में नहीं रखा जाता.\n• लिखा टेक्स्ट कभी लॉग, सेव या सर्वर पर नहीं जाता.")
+        // 9 दिसंबर 2026 (मालिक: "Smart Clipboard + Screenshot - Settings में toggles")
+        flag(box, "📋 क्लिपबोर्ड चिप: कॉपी किया टेक्स्ट पट्टी में पहली चिप (टैप = चिपकाओ, लंबा दबाना = पिछले 20)", TwPrefs.CLIP_HISTORY)
+        val shotSt = status(box)
+        fun showShot() {
+            val on = TwPrefs.on(this, TwPrefs.SHOTS)
+            val ok = TwClipStore.hasShotPermission(this)
+            shotSt.text = when {
+                !on -> "स्क्रीनशॉट चिप बंद"
+                ok -> "✓ स्क्रीनशॉट लेकर 2 मिनट में कीबोर्ड खोलें - वह पट्टी में दिखेगा (टैप = ऐप में इमेज). गैलरी पर पीछे से कोई नज़र नहीं."
+                else -> "✗ फ़ोटो पढ़ने की इजाज़त नहीं - स्क्रीनशॉट नहीं दिखेंगे"
+            }
+        }
+        switch(box, "🖼 स्क्रीनशॉट चिप (नया स्क्रीनशॉट पट्टी में)", TwPrefs.on(this, TwPrefs.SHOTS)).setOnCheckedChangeListener { _, v ->
+            TwPrefs.set(this, TwPrefs.SHOTS, v)
+            // इजाज़त सिर्फ़ तभी माँगी जाती है जब यह पहली बार चालू हो
+            if (v && !TwClipStore.hasShotPermission(this)) runCatching { requestPermissions(arrayOf(TwClipStore.shotPermission()), SHOT_PERM_REQ) }
+            showShot()
+        }
+        showShot()
+        label(box, "क्लिपबोर्ड अपने-आप साफ़ (📌 पिन वाले कभी नहीं)")
+        val clears = TwPrefs.CLIP_CLEAR_CHOICES.map { it.toString() to TwKeyboardService.clearLabel(it) }
+        radios(box, clears, TwPrefs.int(this, TwPrefs.CLIP_CLEAR_MIN).toString(), 7_500).setOnCheckedChangeListener { _, id ->
+            clears.getOrNull(id - 7_500)?.let { TwPrefs.set(this, TwPrefs.CLIP_CLEAR_MIN, it.first.toInt()) }
+        }
+        hint(box, "• पासवर्ड / PIN खानों में: कोई सुझाव नहीं, कुछ नहीं सीखता, भूत बंद.\n• ऐप \"incognito\" माँगे = कुछ नहीं सीखता.\n• OTP / पासवर्ड जैसा कॉपी किया टेक्स्ट क्लिपबोर्ड इतिहास में नहीं रखा जाता; पासवर्ड खाने में चिप नहीं.\n• क्लिपबोर्ड और स्क्रीनशॉट सिर्फ़ इसी फ़ोन में (backup / सर्वर पर नहीं).\n• लिखा टेक्स्ट कभी लॉग, सेव या सर्वर पर नहीं जाता.")
         val size = TextView(this).apply { textSize = 13f; setTextColor(com.dk.assistant.ui.ClayTheme.t.sub) }
         box.addView(size)
         size.text = "सीखे हुए शब्दों की फ़ाइल: " + (TwPrefs.dictFile(this).takeIf { it.exists() }?.let { "${it.length() / 1024} KB" } ?: "खाली")
