@@ -7,6 +7,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.PointF
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Build
@@ -35,14 +38,21 @@ import java.lang.ref.WeakReference
  *
  * - लॉक स्क्रीन के ऊपर दिखती है (showWhenLocked) पर लॉक कभी नहीं हटाती - ऊपर स्वाइप = यह स्क्रीन बंद,
  *   नीचे Android की अपनी लॉक स्क्रीन (PIN / फ़िंगरप्रिंट वैसे ही).
- * - स्क्रीन चुने हुए समय (default 30 s) तक जगी; फिर फ़ोन का अपना टाइमआउट. स्क्रीन बंद हुई = यह स्क्रीन ख़त्म,
- *   अगली बार सिर्फ़ नया चार्जर लगने पर (कोई बार-बार जगाना / Always-On नहीं).
+ * - 9 दिसंबर 2026 (मालिक: "जब तक चार्जिंग लगी, तब तक दिखती रहे; पावर बटन से फ़ोन बंद = एनिमेशन बंद,
+ *   पावर बटन दबाते ही फिर दिखे"): default = चार्जर लगे रहने तक स्क्रीन जगी (या चुना हुआ समय).
+ *   स्क्रीन बंद = इंजन पूरी तरह रुका (onStop) पर यह स्क्रीन ख़त्म नहीं होती - पावर बटन दबाते ही लॉक के ऊपर फिर दिखती है.
+ *   ऊपर स्वाइप करके हटा दी हो तो भी अगली बार स्क्रीन जागने पर (चार्जिंग चालू हो तो) ChargeWatch फिर खोलता है.
  * - चार्जर हटा = तुरंत बंद, इंजन और सारे receiver बंद.
- * - ऊपर: DK लोगो, घड़ी, तारीख, तापमान/सेहत. बीच: एनिमेशन, %, चार्जिंग की हालत, DK नाम.
- *   नीचे (हर एक सिर्फ़ एक बार): पावर, करंट, वोल्टेज, पूरा चार्ज होने का समय.
+ * - रूप (मालिक की 10 तस्वीरें): ऊपर घड़ी + तापमान, बीच में दृश्य और उसके अंदर DK लोगो, %, हालत;
+ *   फिर ⚡ और चमकता डिब्बा (हर एक सिर्फ़ एक बार): पावर, करंट, वोल्टेज, पूरा चार्ज होने का समय; नीचे "DK • पंक्ति".
+ *   चार्जर (नीचे) से करंट की धार डिब्बे के किनारों से होकर ⚡ से बैटरी (%) के अंदर जाकर गायब.
  */
 class ChargeActivity : Activity() {
-    private lateinit var particles: ChargeParticleView
+    private lateinit var particles: ChargeSceneView
+    private var stageV: FrameLayout? = null
+    private var textCol: LinearLayout? = null
+    private var boltV: View? = null
+    private var boxV: LinearLayout? = null
     private lateinit var root: FrameLayout
     private var tPct: TextView? = null
     private var tStatus: TextView? = null
@@ -77,14 +87,19 @@ class ChargeActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        ui.postDelayed(releaseScreen, ChargePrefs.showSec(this) * 1000L)
-        particles = ChargeParticleView(this)
+        val sec = ChargePrefs.showSec(this)
+        if (sec > 0) ui.postDelayed(releaseScreen, sec * 1000L)   // 0 = चार्जर लगे रहने तक जगी
+        particles = ChargeSceneView(this)
         build()
         immersive()
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                // फ़ोन लॉक / स्क्रीन बंद = यह स्क्रीन ख़त्म, फिर अपने-आप नहीं खुलती
-                if (System.currentTimeMillis() - createdAt > 1_000) finish()
+                // स्क्रीन बंद = एनिमेशन पूरी तरह रुकी; चार्जिंग चालू हो तो स्क्रीन बनी रहती है ताकि पावर बटन दबाते ही फिर दिखे.
+                // स्क्रीन दोबारा अपने-आप न जगे: turnScreenOn अब बंद.
+                if (System.currentTimeMillis() - createdAt <= 1_000) return
+                particles.stop()
+                if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(false) else window.clearFlags(WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+                if (preview || !ChargeWatch.isPlugged(this@ChargeActivity)) finish()
             }
         }
         try {
@@ -147,57 +162,95 @@ class ChargeActivity : Activity() {
         (particles.parent as? ViewGroup)?.removeView(particles)
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val accent = theme.palette[0]
+        val look = ChargeLooks.of(theme.id)
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(16)) }
+        // सबसे नीचे: पूरा दृश्य + करंट की धार (एक ही View)
+        root.addView(particles, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(18), dp(20), dp(8)) }
 
-        // ऊपर: DK लोगो + घड़ी + तारीख + तापमान / सेहत
+        // ऊपर: घड़ी (बाएँ) + तापमान / सेहत / चार्जर (दाएँ)
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(ImageView(this).apply { setImageResource(R.drawable.ic_dk) }, LinearLayout.LayoutParams(dp(30), dp(30)))
-        top.addView(txt(14f, Color.WHITE, true, Gravity.START).apply { text = "  DK"; letterSpacing = 0.15f },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        tInfo = txt(12f, 0xB3FFFFFF.toInt(), g = Gravity.END).also { top.addView(it) }
+        top.addView(TextClock(this).apply {
+            format12Hour = "h:mm a"; format24Hour = "HH:mm"
+            textSize = 15f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tInfo = txt(11.5f, 0xB3FFFFFF.toInt(), g = Gravity.END).also { top.addView(it) }
         col.addView(top)
-        col.addView(TextClock(this).apply {
-            format12Hour = "h:mm"; format24Hour = "HH:mm"
-            textSize = if (land) 40f else 60f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        col.addView(TextClock(this).apply {
-            format12Hour = "EEEE, d MMMM"; format24Hour = "EEEE, d MMMM"
-            textSize = 15f; setTextColor(0xCCFFFFFF.toInt()); gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // बीच: एनिमेशन (+ कुछ थीमों में बीच में DK लोगो), %, हालत, DK नाम
+        // बीच: दृश्य - उसके अंदर DK लोगो, %, हालत (थीम के हिसाब से थोड़ा नीचे)
         val stage = FrameLayout(this)
-        stage.addView(particles, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        if (theme.centerLogo) stage.addView(ImageView(this).apply { setImageResource(R.drawable.ic_dk); alpha = 0.92f },
-            FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER))
+        val tc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        tc.addView(ImageView(this).apply { setImageResource(R.drawable.ic_dk); alpha = 0.95f }, LinearLayout.LayoutParams(dp(if (land) 34 else 46), dp(if (land) 34 else 46)))
+        tPct = txt(if (land) 32f else 46f, Color.WHITE, true).also { it.setShadowLayer(dp(10).toFloat(), 0f, 0f, accent); tc.addView(it) }
+        tStatus = txt(14f, lightAccent(accent)).also { tc.addView(it) }
+        stage.addView(tc, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         col.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        tPct = txt(if (land) 34f else 48f, Color.WHITE, true).also { col.addView(it) }
-        tStatus = txt(15f, accent).also { col.addView(it) }
-        col.addView(txt(11f, 0x80FFFFFF.toInt()).apply { text = "DK • ${theme.title}"; letterSpacing = 0.12f })
+        stageV = stage; textCol = tc
 
-        // नीचे: पावर / करंट / वोल्टेज (हर एक एक ही बार) + बचा समय
-        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, dp(6)) }
+        // ⚡ (दृश्य View में बनता है - यहाँ सिर्फ़ उसकी जगह)
+        val bolt = View(this)
+        col.addView(bolt, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(if (land) 30 else 44)))
+        boltV = bolt
+
+        // चमकता डिब्बा: पावर / करंट / वोल्टेज (हर एक एक ही बार) + बचा समय
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply { cornerRadius = dp(BOX_CORNER_DP).toFloat(); setColor(0xCC05060F.toInt()) }
+        }
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tW = cell(stats, UiLang.s("चार्जिंग पावर"))
         tA = cell(stats, UiLang.s("करंट"))
         tV = cell(stats, UiLang.s("वोल्टेज"))
-        col.addView(stats)
-        tEta = txt(15f, Color.WHITE, true).also { col.addView(it) }
-        col.addView(txt(10f, 0x66FFFFFF.toInt()).apply { text = UiLang.s("माप बैटरी की तरफ़ के हैं (BatteryManager), चार्जर की अधिकतम क्षमता नहीं") })
-        col.addView(txt(12f, 0x99FFFFFF.toInt()).apply { text = "︿\n" + UiLang.s("ऊपर स्वाइप करें"); setPadding(0, dp(8), 0, 0) })
+        box.addView(stats)
+        tEta = txt(15f, Color.WHITE, true).also { it.setPadding(0, dp(6), 0, 0); box.addView(it) }
+        col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(10); rightMargin = dp(10) })
+        boxV = box
+        col.addView(txt(9.5f, 0x66FFFFFF.toInt()).apply { text = UiLang.s("माप बैटरी की तरफ़ के हैं (BatteryManager), चार्जर की अधिकतम क्षमता नहीं"); setPadding(0, dp(6), 0, 0) })
+        col.addView(pill(txt(11f, 0x99FFFFFF.toInt()).apply { text = "DK • ${look.tagline}"; letterSpacing = 0.12f }),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(8) })
+        col.addView(pill(txt(11f, 0x99FFFFFF.toInt()).apply { text = "︿  " + UiLang.s("ऊपर स्वाइप करें") }),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(4) })
 
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         particles.setTheme(theme)
         saver = pm?.isPowerSaveMode == true
         particles.configure(ChargePrefs.level(this), saver)
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { place() } }
+    }
+
+    /** काला गोल पीछा - करंट की धार लिखे शब्दों के पीछे से गुज़रे, ऊपर से नहीं */
+    private fun pill(v: TextView): TextView = v.apply {
+        setPadding(dp(10), dp(2), dp(10), dp(2))
+        background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(Color.BLACK) }
+    }
+
+    private fun lightAccent(c: Int) = Color.rgb((Color.red(c) + 255) / 2, (Color.green(c) + 255) / 2, (Color.blue(c) + 255) / 2)
+
+    /** लेआउट के बाद: % वाला हिस्सा थीम के हिसाब से सरकाओ, और दृश्य View को असली जगहें बताओ (धार का रास्ता) */
+    private fun place() {
+        val st = stageV ?: return; val tc = textCol ?: return; val bx = boxV ?: return; val bo = boltV ?: return
+        if (st.width == 0 || st.height == 0) return
+        val base = IntArray(2); particles.getLocationInWindow(base)
+        fun rectOf(v: View): RectF {
+            val l = IntArray(2); v.getLocationInWindow(l)
+            val x = (l[0] - base[0]).toFloat(); val y = (l[1] - base[1]).toFloat()
+            return RectF(x, y, x + v.width, y + v.height)
+        }
+        val sr = rectOf(st)
+        val r = ChargeSceneView.radius(sr.width(), sr.height())
+        val dy = ChargeLooks.of(theme.id).textDy * r
+        val maxDy = (sr.height() - tc.height) / 2f
+        tc.translationY = dy.coerceIn(-maxDy.coerceAtLeast(0f), maxDy.coerceAtLeast(0f))
+        val br = rectOf(bo)
+        particles.setGeometry(sr, rectOf(bx), dp(BOX_CORNER_DP).toFloat(), PointF(br.centerX(), br.centerY()),
+            PointF(sr.centerX(), sr.centerY() + tc.translationY))
     }
 
     private fun cell(row: LinearLayout, label: String): TextView {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        box.addView(txt(11f, 0x99FFFFFF.toInt()).apply { text = label })
-        val v = txt(18f, Color.WHITE, true).apply { text = ChargeData.NA }
+        box.addView(txt(10.5f, 0x99FFFFFF.toInt()).apply { text = label })
+        val v = txt(17f, Color.WHITE, true).apply { text = ChargeData.NA }
         box.addView(v)
         row.addView(box, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         return v
@@ -221,14 +274,16 @@ class ChargeActivity : Activity() {
         val vShow = if (plugged) v else null
         set(tPct, if (pct < 0) ChargeData.NA else "$pct%")
         val plugName = ChargeData.plug(plugCode)
-        set(tStatus, UiLang.s(ChargeData.status(st, pct, plugged)) + if (plugName.isNotEmpty()) " • $plugName" else "")
+        set(tStatus, UiLang.s(ChargeData.status(st, pct, plugged)))
         set(tInfo, ChargeData.fmtC(ChargeData.celsius(i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE))) +
-            " • " + UiLang.s("सेहत") + ": " + UiLang.s(ChargeData.health(i.getIntExtra(BatteryManager.EXTRA_HEALTH, 1))))
+            " • " + UiLang.s("सेहत") + ": " + UiLang.s(ChargeData.health(i.getIntExtra(BatteryManager.EXTRA_HEALTH, 1))) +
+            if (plugName.isNotEmpty()) " • $plugName" else "")
         set(tW, ChargeData.fmtW(ChargeData.watts(vShow, a)))
         set(tA, ChargeData.fmtA(a))
         set(tV, ChargeData.fmtV(vShow))
         set(tEta, etaText(pct, st, plugged))
         particles.setLevel(if (pct < 0) -1f else pct / 100f)
+        particles.setAmps(a)
         val s = pm?.isPowerSaveMode == true
         if (s != saver) { saver = s; particles.configure(ChargePrefs.level(this), saver) }
     }
@@ -274,6 +329,7 @@ class ChargeActivity : Activity() {
     companion object {
         private const val X_PREVIEW = "preview"
         private const val X_THEME = "theme"
+        private const val BOX_CORNER_DP = 18
         @Volatile private var current: WeakReference<ChargeActivity>? = null
 
         fun intent(c: Context, theme: String?, preview: Boolean = false): Intent =
@@ -288,6 +344,9 @@ class ChargeActivity : Activity() {
         fun preview(c: Context, theme: String) {
             try { c.startActivity(intent(c, theme, true)) } catch (e: Exception) { DKLog.d("प्रीव्यू नहीं खुला (${e.message})") }
         }
+
+        /** यह स्क्रीन अभी बनी हुई है (छिपी / स्क्रीन बंद में भी) - तब ChargeWatch नई नहीं खोलता */
+        fun alive(): Boolean = current?.get()?.let { !it.isFinishing && !it.isDestroyed } == true
 
         fun closeAll() {
             val a = current?.get() ?: return

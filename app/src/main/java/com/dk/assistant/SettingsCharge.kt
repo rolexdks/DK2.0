@@ -5,7 +5,8 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.dk.assistant.charge.ChargeActivity
-import com.dk.assistant.charge.ChargeParticleView
+import com.dk.assistant.charge.ChargeLooks
+import com.dk.assistant.charge.ChargeSceneView
 import com.dk.assistant.charge.ChargePrefs
 import com.dk.assistant.charge.ChargeThemes
 import com.dk.assistant.charge.ChargeWatch
@@ -15,7 +16,7 @@ import com.dk.assistant.charge.ChargeWatch
  * स्क्रीन कितनी देर जगी रहे, डिफ़ॉल्ट पर लौटाओ. सब सिर्फ़ फ़ोन में सेव (कोई लॉगिन / इंटरनेट नहीं), बदलते ही सेव.
  */
 internal fun SettingsActivity.secCharge() {
-    card("DK Charging Animation Settings", "चार्जर लगते ही लॉक स्क्रीन के ऊपर कणों वाली एनिमेशन • ऊपर स्वाइप = सामान्य लॉक स्क्रीन") { box ->
+    card("DK Charging Animation Settings", "चार्जर लगते ही लॉक स्क्रीन के ऊपर चमकती एनिमेशन और करंट की धार • ऊपर स्वाइप = सामान्य लॉक स्क्रीन") { box ->
         val on = switch(box, "चार्जिंग एनिमेशन चालू", ChargePrefs.on(this))
         val st = status(box)
         fun showStatus() {
@@ -30,11 +31,11 @@ internal fun SettingsActivity.secCharge() {
         showStatus()
         val inUse = switch(box, "फ़ोन इस्तेमाल करते समय भी दिखाओ (default: सिर्फ़ स्क्रीन बंद / लॉक पर)", ChargePrefs.inUse(this))
         inUse.setOnCheckedChangeListener { _, v -> ChargePrefs.setInUse(this, v) }
-        hint(box, "स्क्रीन बंद होते ही एनिमेशन पूरी तरह रुकती है और दोबारा अपने-आप नहीं खुलती - सिर्फ़ अगली बार चार्जर लगाने पर. Always-On Display नहीं, लॉक कभी नहीं हटता.")
+        hint(box, "पावर बटन से स्क्रीन बंद = एनिमेशन पूरी तरह रुकती है. चार्जिंग चालू रहते पावर बटन दबाते ही फिर दिखती है. चार्जर हटते ही बंद. Always-On Display नहीं, लॉक कभी नहीं हटता.")
     }
 
-    card("थीम चुनें (10)", "हर थीम की अपनी अलग कण-चाल • नीचे लाइव प्रीव्यू") { box ->
-        val pv = ChargeParticleView(this)
+    card("थीम चुनें (10)", "हर थीम का अपना अलग चमकता दृश्य • नीचे लाइव प्रीव्यू") { box ->
+        val pv = ChargeSceneView(this)
         pv.configure(ChargePrefs.level(this), false, small = true)
         pv.setTheme(ChargeThemes.byId(ChargePrefs.theme(this)))
         pv.setLevel(0.62f)
@@ -46,7 +47,7 @@ internal fun SettingsActivity.secCharge() {
         fun mark() {
             val cur = ChargePrefs.theme(this)
             ChargeThemes.ALL.forEachIndexed { i, t ->
-                rows[i].text = (if (t.id == cur) "● " else "○ ") + "${i + 1}. ${t.title}\n   ${t.about}"
+                rows[i].text = (if (t.id == cur) "● " else "○ ") + "${i + 1}. ${t.title}\n   ${ChargeLooks.of(t.id).about}"
                 rows[i].alpha = if (t.id == cur) 1f else 0.75f
             }
             name.text = "चुनी हुई: ${ChargeThemes.byId(cur).title}"
@@ -64,17 +65,17 @@ internal fun SettingsActivity.secCharge() {
             button("पूरी स्क्रीन पर देखें") { ChargeActivity.preview(this, ChargePrefs.theme(this)) })
     }
 
-    card("तीव्रता और बैटरी", "कम = कम कण + 30 fps • बैटरी सेवर में अपने-आप आधे कण") { box ->
-        val levels = listOf("0" to "कम (बैटरी सबसे कम)", "1" to "मध्यम (default)", "2" to "ज़्यादा (सबसे घनी चमक)")
+    card("तीव्रता और बैटरी", "कम = हल्की चमक + 30 fps • बैटरी सेवर में अपने-आप हल्की") { box ->
+        val levels = listOf("0" to "कम (बैटरी सबसे कम)", "1" to "मध्यम (default)", "2" to "ज़्यादा (पूरी चमक)")
         val g = radios(box, levels, ChargePrefs.level(this).toString(), 7_100)
         g.setOnCheckedChangeListener { _, id -> ChargePrefs.setLevel(this, (id - 7_100).coerceIn(0, 2)) }
         label(box, "स्क्रीन कितनी देर जगी रहे (फिर फ़ोन का अपना टाइमआउट)")
-        val secs = ChargePrefs.SHOW_SECS.map { it.toString() to (if (it < 60) "$it सेकंड" else "${it / 60} मिनट") + if (it == ChargePrefs.DEF_SHOW_SEC) " (default)" else "" }
+        val secs = ChargePrefs.SHOW_SECS.map { it.toString() to (if (it == 0) "चार्जर लगे रहने तक" else if (it < 60) "$it सेकंड" else "${it / 60} मिनट") + if (it == ChargePrefs.DEF_SHOW_SEC) " (default)" else "" }
         val g2 = radios(box, secs, ChargePrefs.showSec(this).toString(), 7_200)
         g2.setOnCheckedChangeListener { _, id -> ChargePrefs.SHOW_SECS.getOrNull(id - 7_200)?.let { ChargePrefs.setShowSec(this, it) } }
     }
 
-    card("डिफ़ॉल्ट पर लौटाओ", "थीम Cosmic Energy, तीव्रता मध्यम, 30 सेकंड, सिर्फ़ लॉक पर") { box ->
+    card("डिफ़ॉल्ट पर लौटाओ", "थीम Cosmic Energy, तीव्रता मध्यम, चार्जर लगे रहने तक, सिर्फ़ लॉक पर") { box ->
         row(box, button("डिफ़ॉल्ट पर लौटाओ") {
             ChargePrefs.restoreDefaults(this); toast("डिफ़ॉल्ट सेटिंग लौट आई")
             startActivity(intent); finish()        // पन्ना ताज़ा
