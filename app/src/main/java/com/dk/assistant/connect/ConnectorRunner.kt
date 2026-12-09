@@ -26,10 +26,10 @@ object ConnectorRunner {
     private val http = com.dk.assistant.NetFix.builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS).build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
-    class HttpErr(val code: Int, msg: String) : java.io.IOException(msg)
+    class HttpErr(val code: Int, msg: String, val body: String = "") : java.io.IOException(msg)
 
     /** Live tool यहीं से (background thread) */
-    fun run(c: Context, connectorRaw: String, action: String, argsRaw: Any?, confirmed: Boolean): String {
+    fun run(c: Context, connectorRaw: String, actionRaw: String, argsRaw: Any?, confirmed: Boolean): String {
         val id = Catalog.resolve(connectorRaw)
         val args = Args.parse(argsRaw)
         val mcp = ConnectorStore.mcpServers(c).firstOrNull { it.id == id || it.name.equals(connectorRaw.trim(), true) }
@@ -39,6 +39,9 @@ object ConnectorRunner {
             val names = ConnectorStore.connected(c).map { it.id } + ConnectorStore.mcpServers(c).map { it.id }
             return "FAILED: connector '$connectorRaw' is not connected. Connected: ${names.joinToString().ifBlank { "none" }}. Tell the user to connect it in सेटिंग्स → कनेक्टर."
         }
+        // 9 दिसंबर 2026: मॉडल के अंदाज़े वाले नाम (send_email, list_tasks, create_sheet) = असली action
+        val action = if (mcp != null) actionRaw else Actions.normalize(id, tools, actionRaw)
+        if (action != actionRaw) DKLog.d("कनेक्टर: action '$actionRaw' -> '$action'")
         when (val v = Gate.check(mcp?.id ?: id, tools, action, args, confirmed)) {
             is Gate.Verdict.Bad -> return v.message
             is Gate.Verdict.Ask -> return v.message
@@ -53,12 +56,18 @@ object ConnectorRunner {
                 def.kind == Kind.GITHUB -> github(c, action.trim().lowercase(), args)
                 else -> "This connector works through social_media_task."
             })
+        } catch (e: NeedFind) {
+            "FAILED: to find a ${e.what} by its NAME, DK needs one new permission. Tell the user: सेटिंग्स → कनेक्टर → Google Sheets / Docs → डिस्कनेक्ट करके फिर खाता जोड़ें (या Google Drive कनेक्टर जोड़ें), या शीट/डॉक का लिंक बोलें / भेजें."
         } catch (e: NeedLogin) {
             "FAILED: Google permission for ${def?.title} is needed again - tell the user to open सेटिंग्स → कनेक्टर → ${def?.title} → अकाउंट बदलो (या डिस्कनेक्ट करके फिर खाता जोड़ो)."
         } catch (e: HttpErr) {
             DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action HTTP ${e.code}")
             if (e.code == 401 && def?.kind == Kind.GOOGLE) ConnectorStore.setGoogleToken(c, def.id, null)   // सहेजा token बेकार = अगली बार नया
-            "FAILED (HTTP ${e.code}): ${e.message}"
+            // 9 दिसंबर 2026: API बंद / इजाज़त कम = साफ़ बात (पहले सिर्फ़ अंग्रेज़ी 403)
+            val info = if (def?.kind == Kind.GOOGLE) GErr.parse(e.code, e.body) else null
+            if (info?.type == GErr.Type.SCOPE && def != null) ConnectorStore.setGoogleToken(c, def.id, null)
+            if (info != null && def != null) GErr.explain(info, def.title)
+            else "FAILED (HTTP ${e.code}): ${e.message}"
         } catch (e: Exception) {
             DKLog.d("कनेक्टर ${mcp?.id ?: id}.$action fail: ${e.javaClass.simpleName}")
             com.dk.assistant.DKBug.report("connector", e, "कनेक्टर ${mcp?.id ?: id}.$action")
@@ -67,14 +76,16 @@ object ConnectorRunner {
     }
 
     class NeedLogin : Exception("login")
+    /** नाम से शीट/डॉक खोजने की इजाज़त (drive.metadata.readonly) अभी नहीं */
+    class NeedFind(val what: String) : Exception("find")
 
     // ================================================================ HTTP
     internal fun exec(b: Request.Builder, errParse: (String) -> String? = { null }): String {
         http.newCall(b.header("User-Agent", "DK-Assistant").build()).execute().use { r ->
             val body = r.body?.string().orEmpty()
             if (!r.isSuccessful) {
-                if (r.code == 401) throw HttpErr(401, errParse(body) ?: "login expired or token invalid")
-                throw HttpErr(r.code, errParse(body) ?: googleErr(body) ?: body.take(200))
+                if (r.code == 401) throw HttpErr(401, errParse(body) ?: "login expired or token invalid", body.take(4000))
+                throw HttpErr(r.code, errParse(body) ?: googleErr(body) ?: body.take(200), body.take(4000))
             }
             return body
         }
@@ -85,15 +96,24 @@ object ConnectorRunner {
 
     // ================================================================ Google
     /** YouTube के आम काम पुरानी इजाज़त से ही (Analytics की नई इजाज़त सिर्फ़ रिव्यू में - पहले जुड़े लोगों का काम न टूटे) */
-    private fun baseScopes(d: ConnectorDef): List<String> = if (d.id == Catalog.YOUTUBE.id) listOf(Catalog.YT_READ) else d.scopes
+    private fun baseScopes(d: ConnectorDef): List<String> = when (d.id) {
+        Catalog.YOUTUBE.id -> listOf(Catalog.YT_READ)
+        // 9 दिसंबर 2026: नाम से खोज की नई इजाज़त सिर्फ़ खोज पर ([findToken]) - पहले जुड़े खातों का पढ़ना/लिखना न टूटे
+        Catalog.SHEETS_DOCS.id -> d.scopes - Catalog.SD_FIND
+        else -> d.scopes
+    }
 
     /**
      * 9 दिसंबर 2026: हर कनेक्टर अपने ही चुने Google खाते से ([ConnectorStore.googleAccount]) - Drive एक ईमेल, YouTube दूसरा.
      * पहले उसी कनेक्टर का सहेजा (50 मिनट से नया) token, नहीं तो Play services से उसी ईमेल का नया token (और सहेजो).
      * पुराने जुड़े कनेक्टर (ईमेल सहेजा नहीं) = पहले जैसा (Play services का पिछला खाता).
      */
-    private fun gToken(c: Context, d: ConnectorDef): String =
-        ConnectorStore.googleToken(c, d.id) ?: gTokenFor(c, baseScopes(d), d.id).also { ConnectorStore.setGoogleToken(c, d.id, it) }
+    private fun gToken(c: Context, d: ConnectorDef, scopes: List<String> = baseScopes(d)): String {
+        // 9 दिसंबर 2026: [scopes] अलग (नाम से शीट खोजने की नई इजाज़त) = सहेजा token नहीं (उसमें वह इजाज़त नहीं), न सहेजो
+        val base = scopes == baseScopes(d)
+        val saved = if (base) (ConnectorStore.googleToken(c, d.id) ?: "") else ""
+        return saved.ifBlank { null } ?: gTokenFor(c, scopes, d.id).also { if (base) ConnectorStore.setGoogleToken(c, d.id, it) }
+    }
 
     private fun gTokenFor(c: Context, scopes: List<String>, id: String): String =
         when (val r = GoogleAuth.tokenBlocking(c, scopes, ConnectorStore.googleAccount(c, id).ifBlank { null })) {
@@ -117,11 +137,11 @@ object ConnectorRunner {
         val g = G(gToken(c, d))
         return when (d.id) {
             "drive" -> drive(g, a, x)
-            "gmail" -> gmail(g, a, x)
             "calendar" -> calendar(g, a, x)
             "contacts" -> contacts(g, x)
+            "gmail" -> gmail(g, a, x.also { mailTo(c, it) })
             "tasks" -> tasks(g, a, x)
-            "sheets_docs" -> sheetsDocs(g, a, x)
+            "sheets_docs" -> sheetsDocs(c, d, g, a, x)
             "youtube" -> youtube(g, a, x)
             else -> "unknown"
         }
@@ -184,8 +204,12 @@ object ConnectorRunner {
             "From: ${Gmail.headerOf(p, "From")}\nSubject: ${Gmail.headerOf(p, "Subject")}\nDate: ${Gmail.headerOf(p, "Date")}\n\n" + Gmail.bodyText(p).take(3000)
         }
         "draft" -> {
-            val o = g.post("$GM/drafts", JSONObject().put("message", JSONObject().put("raw", Gmail.raw(x.optString("to"), x.optString("subject"), x.optString("body")))))
-            "Draft saved (id=${o.optString("id")}). Not sent."
+            val to = x.optString("to").trim()
+            if (to.isNotEmpty() && "@" !in to) "Need a valid email address in 'to' for '$to' (ask the user for it, or use contacts.search)."
+            else {
+                val o = g.post("$GM/drafts", JSONObject().put("message", JSONObject().put("raw", Gmail.raw(to, x.optString("subject"), x.optString("body")))))
+                "Draft saved (id=${o.optString("id")}). Not sent."
+            }
         }
         "send" -> {
             val to = x.optString("to").trim()
@@ -233,49 +257,146 @@ object ConnectorRunner {
         }
     }
 
-    private const val TK = "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks"
+    private const val TL = "https://tasks.googleapis.com/tasks/v1"
+    private const val TK = "$TL/lists/@default/tasks"
+
+    /** 9 दिसंबर 2026: list का नाम = उसी सूची के काम (खाली = default) */
+    private fun tkUrl(g: G, x: JSONObject): String {
+        val name = x.optString("list").trim()
+        if (name.isEmpty() || name.equals("default", true) || name == "@default") return TK
+        val lists = g.get("$TL/users/@me/lists?maxResults=100")
+        val id = TaskLists.pick(lists, name)
+            ?: throw IllegalArgumentException("No task list named '$name'. Lists: " + TaskLists.titles(lists).joinToString().ifBlank { "none" })
+        return "$TL/lists/${enc(id)}/tasks"
+    }
 
     private fun tasks(g: G, a: String, x: JSONObject): String = when (a) {
         "list" -> {
-            val it = g.get("$TK?showCompleted=false&maxResults=30").optJSONArray("items") ?: JSONArray()
+            val it = g.get("${tkUrl(g, x)}?showCompleted=false&maxResults=50").optJSONArray("items") ?: JSONArray()
             if (it.length() == 0) "No open tasks." else (0 until it.length()).joinToString("\n") { i ->
                 val t = it.getJSONObject(i); "${t.optString("title")} | id=${t.optString("id")}" + (t.optString("due").takeIf { d -> d.isNotBlank() }?.let { d -> " | due ${d.take(10)}" } ?: "")
             }
         }
+        "lists" -> TaskLists.titles(g.get("$TL/users/@me/lists?maxResults=100")).joinToString("\n").ifBlank { "No task lists." }
         "add" -> {
-            val b = JSONObject().put("title", x.optString("title")).put("notes", x.optString("notes"))
-            GTime.taskDue(x.optString("due"))?.let { b.put("due", it) }
-            "Task added (id=${g.post(TK, b).optString("id")})."
+            val title = x.optString("title").ifBlank { x.optString("task").ifBlank { x.optString("query") } }
+            if (title.isBlank()) "FAILED: task title is empty - ask the user what to add."
+            else {
+                val b = JSONObject().put("title", title).put("notes", x.optString("notes"))
+                GTime.taskDue(x.optString("due"))?.let { b.put("due", it) }
+                "Task added: $title (id=${g.post(tkUrl(g, x), b).optString("id")})."
+            }
         }
-        "done" -> { g.patch("$TK/${enc(x.optString("task_id"))}", JSONObject().put("status", "completed")); "Marked done." }
+        "done" -> {
+            val url = tkUrl(g, x)
+            val raw = x.optString("task_id").trim()
+            val name = x.optString("title").ifBlank { raw }
+            val id = if (raw.isNotEmpty() && !raw.contains(' ') && raw.length >= 16) raw
+                else TaskLists.taskByTitle(g.get("$url?showCompleted=false&maxResults=100"), name)
+            if (id.isNullOrBlank()) "FAILED: no open task matching '$name'. Use tasks.list first."
+            else { g.patch("$url/${enc(id)}", JSONObject().put("status", "completed")); "Marked done." }
+        }
         else -> "unknown action"
     }
 
-    private fun sheetsDocs(g: G, a: String, x: JSONObject): String = when (a) {
+    private const val SH = "https://sheets.googleapis.com/v4/spreadsheets"
+    private const val DOCS = "https://docs.googleapis.com/v1/documents"
+
+    /**
+     * 9 दिसंबर 2026: नाम से शीट/डॉक (Drive में सिर्फ़ नाम). इजाज़त क्रम: इसी कनेक्टर की नई (drive.metadata.readonly) ->
+     * जुड़ा Google Drive कनेक्टर -> नहीं = [NeedFind] (user से एक बार फिर जोड़ने / लिंक भेजने को कहो).
+     */
+    private fun findFiles(c: Context, d: ConnectorDef, name: String, mime: String): JSONArray {
+        val token = try { gToken(c, d, d.scopes) } catch (_: NeedLogin) {
+            if (Catalog.DRIVE in ConnectorStore.connected(c)) try { gToken(c, Catalog.DRIVE) } catch (_: NeedLogin) { null } else null
+        } ?: throw NeedFind(if (mime == GoogleIds.SHEET_MIME) "sheet" else "doc")
+        val o = G(token).get("$DRV/files?pageSize=10&orderBy=modifiedTime%20desc&fields=" + enc("files(id,name,modifiedTime,webViewLink)") + "&q=" + enc(GoogleIds.query(name, mime)))
+        return o.optJSONArray("files") ?: JSONArray()
+    }
+
+    private fun fileList(f: JSONArray, none: String): String = if (f.length() == 0) none else (0 until f.length()).joinToString("\n") { i ->
+        val it = f.getJSONObject(i); "${it.optString("name")} | id=${it.optString("id")} | ${it.optString("modifiedTime").take(10)}"
+    }
+
+    /** id / लिंक / नाम -> id */
+    private fun fileId(c: Context, d: ConnectorDef, raw: String, mime: String): String {
+        GoogleIds.extract(raw)?.let { return it }
+        val what = if (mime == GoogleIds.SHEET_MIME) "sheet" else "doc"
+        if (raw.isBlank()) throw IllegalArgumentException("$what name or link is needed (use ${what}_find to list them)")
+        val f = findFiles(c, d, raw, mime)
+        if (f.length() == 0) throw IllegalArgumentException("no $what named '$raw' found")
+        return f.getJSONObject(0).optString("id")
+    }
+
+    private fun sheetsDocs(c: Context, d: ConnectorDef, g: G, a: String, x: JSONObject): String = when (a) {
         "sheet_read" -> {
             val range = x.optString("range").ifBlank { "A1:Z50" }
-            val v = g.get("https://sheets.googleapis.com/v4/spreadsheets/${enc(x.optString("sheet_id"))}/values/${enc(range)}").optJSONArray("values") ?: JSONArray()
+            val id = fileId(c, d, x.optString("sheet_id").ifBlank { x.optString("name").ifBlank { x.optString("query") } }, GoogleIds.SHEET_MIME)
+            val v = g.get("$SH/${enc(id)}/values/${enc(range)}").optJSONArray("values") ?: JSONArray()
             if (v.length() == 0) "Empty." else (0 until v.length()).joinToString("\n") { i -> v.optJSONArray(i)?.let { r -> (0 until r.length()).joinToString(" | ") { r.optString(it) } }.orEmpty() }
         }
         "sheet_append" -> {
             val range = x.optString("range").ifBlank { "A1" }
-            val o = g.post("https://sheets.googleapis.com/v4/spreadsheets/${enc(x.optString("sheet_id"))}/values/${enc(range)}:append?valueInputOption=USER_ENTERED",
-                JSONObject().put("values", JSONArray().put(Args.row(x.opt("values")))))
-            "Row added at ${o.optJSONObject("updates")?.optString("updatedRange").orEmpty()}."
+            val id = fileId(c, d, x.optString("sheet_id").ifBlank { x.optString("name") }, GoogleIds.SHEET_MIME)
+            val rows = Args2.rows(x.opt("values") ?: x.opt("row"))
+            if (rows.length() == 0) "FAILED: values are empty - ask the user what to add."
+            else {
+                val o = g.post("$SH/${enc(id)}/values/${enc(range)}:append?valueInputOption=USER_ENTERED", JSONObject().put("values", rows))
+                "Added ${rows.length()} row(s) at ${o.optJSONObject("updates")?.optString("updatedRange").orEmpty()}."
+            }
         }
+        "sheet_create" -> {
+            val o = g.post(SH, JSONObject().put("properties", JSONObject().put("title", x.optString("title").ifBlank { x.optString("name").ifBlank { "DK sheet" } })))
+            val id = o.optString("spreadsheetId")
+            val rows = Args2.rows(x.opt("values"))
+            if (id.isNotBlank() && rows.length() > 0) g.post("$SH/${enc(id)}/values/A1:append?valueInputOption=USER_ENTERED", JSONObject().put("values", rows))
+            "Sheet created: ${o.optJSONObject("properties")?.optString("title").orEmpty()} (id=$id) " + o.optString("spreadsheetUrl").ifBlank { "https://docs.google.com/spreadsheets/d/$id/edit" }
+        }
+        "sheet_find" -> fileList(findFiles(c, d, x.optString("query").ifBlank { x.optString("name") }, GoogleIds.SHEET_MIME), "No sheets found.")
+        "doc_find" -> fileList(findFiles(c, d, x.optString("query").ifBlank { x.optString("name") }, GoogleIds.DOC_MIME), "No docs found.")
         "doc_create" -> {
-            val o = g.post("https://docs.googleapis.com/v1/documents", JSONObject().put("title", x.optString("title").ifBlank { "DK document" }))
+            val o = g.post(DOCS, JSONObject().put("title", x.optString("title").ifBlank { "DK document" }))
             val id = o.optString("documentId")
-            val text = x.optString("text")
-            if (text.isNotBlank()) g.post("https://docs.googleapis.com/v1/documents/$id:batchUpdate", JSONObject().put("requests", JSONArray().put(
+            val text = x.optString("text").ifBlank { x.optString("body") }
+            if (text.isNotBlank()) g.post("$DOCS/$id:batchUpdate", JSONObject().put("requests", JSONArray().put(
                 JSONObject().put("insertText", JSONObject().put("location", JSONObject().put("index", 1)).put("text", text)))))
             "Doc created (id=$id) https://docs.google.com/document/d/$id/edit"
         }
         "doc_read" -> {
-            val o = g.get("https://docs.googleapis.com/v1/documents/${enc(x.optString("doc_id"))}")
+            val id = fileId(c, d, x.optString("doc_id").ifBlank { x.optString("name").ifBlank { x.optString("query") } }, GoogleIds.DOC_MIME)
+            val o = g.get("$DOCS/${enc(id)}")
             o.optString("title") + "\n\n" + GDocs.text(o).ifBlank { "(empty)" }
         }
+        "doc_append" -> {
+            val id = fileId(c, d, x.optString("doc_id").ifBlank { x.optString("name") }, GoogleIds.DOC_MIME)
+            val text = x.optString("text").ifBlank { x.optString("body") }
+            if (text.isBlank()) "FAILED: text is empty - ask the user what to write."
+            else {
+                g.post("$DOCS/${enc(id)}:batchUpdate", JSONObject().put("requests", JSONArray().put(
+                    JSONObject().put("insertText", JSONObject().put("endOfSegmentLocation", JSONObject()).put("text", "\n" + text)))))
+                "Text added to the doc. https://docs.google.com/document/d/$id/edit"
+            }
+        }
         else -> "unknown action"
+    }
+
+    /**
+     * 9 दिसंबर 2026: मेल में 'to' = नाम ("रमेश को मेल") -> Google Contacts जुड़ा हो तो वहीं से ईमेल. न मिले = वैसा ही
+     * (send साफ़ बताएगा कि ईमेल चाहिए; draft में गलत To: नहीं जाता).
+     */
+    private fun mailTo(c: Context, x: JSONObject) {
+        val to = x.optString("to").trim()
+        if (to.isEmpty() || "@" in to) return
+        if (Catalog.CONTACTS !in ConnectorStore.connected(c)) return
+        try {
+            val r = G(gToken(c, Catalog.CONTACTS)).get("https://people.googleapis.com/v1/people:searchContacts?readMask=names,emailAddresses&pageSize=5&query=" + enc(to))
+            val res = r.optJSONArray("results") ?: return
+            for (i in 0 until res.length()) {
+                val em = res.optJSONObject(i)?.optJSONObject("person")?.optJSONArray("emailAddresses") ?: continue
+                val v = em.optJSONObject(0)?.optString("value").orEmpty()
+                if ("@" in v) { x.put("to", v); return }
+            }
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 
     private const val YT = "https://www.googleapis.com/youtube/v3"
@@ -531,13 +652,28 @@ object ConnectorRunner {
 
     // ================================================================ Settings "जाँचो" बटन
     /** हर कनेक्टर का एक छोटा पढ़ने वाला काम - असली जुड़ाव की जाँच */
+    /**
+     * 9 दिसंबर 2026: पहले सिर्फ़ token लेकर "इजाज़त मिली हुई है" - API बंद हो तब भी. अब Sheets और Docs दोनों से
+     * एक असली (न होने वाली id) कॉल: 404 = API चालू + इजाज़त सही, 403 = साफ़ वजह.
+     */
+    private fun probeSheetsDocs(c: Context, d: ConnectorDef): String = try {
+        val g = G(gToken(c, d))
+        val out = listOf("Google Sheets" to "$SH/DK_PROBE_0000000000000000000000000", "Google Docs" to "$DOCS/DK_PROBE_0000000000000000000000000").map { (n, u) ->
+            try { g.get(u); "$n: चालू" } catch (e: HttpErr) {
+                if (e.code == 404 || e.code == 400) "$n: चालू"
+                else GErr.parse(e.code, e.body)?.let { GErr.explain(it, n) } ?: "$n: Failed (HTTP ${e.code}) ${e.message}"
+            }
+        }
+        out.joinToString("\n")
+    } catch (_: NeedLogin) { "Failed: Google permission needed again - खाता फिर जोड़ें." } catch (e: Exception) { "Failed: ${e.message}" }
+
     fun probe(c: Context, d: ConnectorDef): String = when (d.id) {
         "drive" -> run(c, d.id, "search", "{\"query\":\"\"}", false)
         "gmail" -> run(c, d.id, "search", "{\"query\":\"in:inbox\",\"max\":2}", false)
         "calendar" -> run(c, d.id, "list", "{\"days\":3}", false)
         "contacts" -> run(c, d.id, "search", "{\"query\":\"a\"}", false)
         "tasks" -> run(c, d.id, "list", "{}", false)
-        "sheets_docs" -> try { G(gToken(c, d)); "Google Sheets / Docs: इजाज़त मिली हुई है." } catch (e: Exception) { "Failed: ${e.message}" }
+        "sheets_docs" -> probeSheetsDocs(c, d)
         "youtube" -> run(c, d.id, "playlists", "{}", false)
         "github" -> run(c, d.id, "repos", "{}", false)
         "fb_page" -> run(c, d.id, "pages", "{}", false)

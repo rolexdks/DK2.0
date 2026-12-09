@@ -49,16 +49,26 @@ object Catalog {
         ToolSpec("search", listOf("query"), "find a contact's phone/email")))
 
     val TASKS = ConnectorDef("tasks", "Google Tasks", "काम की सूची, नया काम, काम पूरा", Kind.GOOGLE, listOf(G + "tasks"), listOf(
-        ToolSpec("list", emptyList(), "open tasks"),
-        ToolSpec("add", listOf("title", "notes", "due"), "add a task (due like 2026-10-26)"),
-        ToolSpec("done", listOf("task_id"), "mark a task completed")))
+        ToolSpec("list", listOf("list"), "open tasks (list = task list name; empty = default list)"),
+        ToolSpec("add", listOf("title", "notes", "due", "list"), "add a task (due like 2026-10-26)"),
+        ToolSpec("done", listOf("task_id", "title", "list"), "mark a task completed (task_id from list, or its title)"),
+        // 9 दिसंबर 2026: सारी सूचियाँ (Google Tasks में कई list हो सकती हैं)
+        ToolSpec("lists", emptyList(), "names of all the user's task lists")))
+
+    /** 9 दिसंबर 2026: सिर्फ़ Drive में फ़ाइलों के नाम (नाम से शीट/डॉक खोजना). पहले जुड़े खाते इसके बिना भी पहले जैसे चलते हैं */
+    const val SD_FIND = G + "drive.metadata.readonly"
 
     val SHEETS_DOCS = ConnectorDef("sheets_docs", "Google Sheets / Docs", "शीट पढ़ो/पंक्ति जोड़ो, डॉक बनाओ/पढ़ो", Kind.GOOGLE,
-        listOf(G + "spreadsheets", G + "documents"), listOf(
-        ToolSpec("sheet_read", listOf("sheet_id", "range"), "read cells (range like Sheet1!A1:D20)"),
-        ToolSpec("sheet_append", listOf("sheet_id", "range", "values"), "append one row; values = JSON array or comma separated"),
+        listOf(G + "spreadsheets", G + "documents", SD_FIND), listOf(
+        ToolSpec("sheet_read", listOf("sheet_id", "range"), "read cells (sheet_id = id, link OR the sheet's name; range like Sheet1!A1:D20, empty = A1:Z50)"),
+        ToolSpec("sheet_append", listOf("sheet_id", "range", "values"), "append row(s); values = JSON array, [[..],[..]] or comma separated"),
+        // 9 दिसंबर 2026 (मालिक: "Google Sheet में कोई create ... नहीं हो पा रहा"): नई शीट + नाम से खोज
+        ToolSpec("sheet_create", listOf("title", "values"), "create a new Google Sheet (optional first rows in values)"),
+        ToolSpec("sheet_find", listOf("query"), "find the user's sheets by name (empty = recent)"),
         ToolSpec("doc_create", listOf("title", "text"), "create a Google Doc"),
-        ToolSpec("doc_read", listOf("doc_id"), "read a Google Doc as text")))
+        ToolSpec("doc_read", listOf("doc_id"), "read a Google Doc as text (doc_id = id, link OR the doc's name)"),
+        ToolSpec("doc_append", listOf("doc_id", "text"), "add text at the end of a Google Doc"),
+        ToolSpec("doc_find", listOf("query"), "find the user's docs by name (empty = recent)")))
 
     /** नवंबर 2026: + YouTube Analytics (सोशल रिव्यू: watch time, औसत देखा, सब्सक्राइबर, कहाँ से व्यूज़) */
     const val YT_READ = G + "youtube.readonly"
@@ -144,7 +154,10 @@ object ToolText {
         sb.append("Call with connector, action and args (a JSON object as a string, e.g. {\"query\":\"invoice\"}). ")
         sb.append("Reading/searching/listing needs no permission - just do it. ")
         sb.append("Actions marked [ASK FIRST] send, post, share or delete something: first tell the user in one short line exactly what will happen (to whom / what text) and wait for a clear yes; only then call again with confirmed=true. Never set confirmed=true without that yes. ")
-        sb.append("Use ids returned by earlier search/list results. For the user's PERSONAL Facebook profile or personal Instagram use social_media_task instead. Connected: ")
+        sb.append("Use ids returned by earlier search/list results (sheet_id / doc_id may also be a link or the file's name). ")
+        sb.append("Mail 'to' must be an email address - give a name and DK looks it up in Google Contacts when connected. ")
+        sb.append("Say done ONLY when the result says it was done; a FAILED result = tell the user exactly that. ")
+        sb.append("For the user's PERSONAL Facebook profile or personal Instagram use social_media_task instead. Connected: ")
         withTools.forEach { sb.append(line(it.id, it.tools)).append(" | ") }
         mcp.forEach { (id, p) -> sb.append(line(id, p.second, 25)).append(" (MCP server '" + p.first.take(40) + "') | ") }
         return sb.toString().trimEnd(' ', '|').take(6000)
@@ -304,7 +317,8 @@ object Gmail {
 
     /** RFC 2822 संदेश (हिंदी subject/body भी) -> Gmail API का raw (base64url) */
     fun raw(to: String, subject: String, body: String): String {
-        val mime = "To: " + to.replace("\r", "").replace("\n", "") + "\r\n" +
+        // 9 दिसंबर 2026: बिना पते का ड्राफ़्ट = "To:" लाइन ही नहीं (खाली To Gmail ठुकरा देता)
+        val mime = (if (to.isBlank()) "" else "To: " + to.replace("\r", "").replace("\n", "") + "\r\n") +
             "Subject: " + header(subject.replace("\r", "").replace("\n", " ")) + "\r\n" +
             "MIME-Version: 1.0\r\n" +
             "Content-Type: text/plain; charset=UTF-8\r\n" +
