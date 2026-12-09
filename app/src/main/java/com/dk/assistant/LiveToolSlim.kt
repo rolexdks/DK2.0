@@ -33,6 +33,13 @@ object LiveToolSlim {
     )
 
     /**
+     * 9 दिसंबर 2026 (मालिक: "Gmail/Tasks/Sheets जोड़े पर काम नहीं करते"): router की एक लाइन में न जुड़े कनेक्टर दिखते थे
+     * न action के नाम -> मॉडल अंदाज़ा लगाता ("send_email") = काम नहीं. ये tools जब setup में हों (connector_task सिर्फ़
+     * तब जब कोई कनेक्टर जुड़ा हो) तो पूरे विवरण के साथ सीधे.
+     */
+    val KEEP_IF_PRESENT: Set<String> = setOf("connector_task")
+
+    /**
      * 15 नवंबर 2026 (Dynamic Tool Router): routed tools इससे ज़्यादा हों तो router में हर tool की पूरी लाइन नहीं,
      * सिर्फ़ नाम + एक [SEARCH] tool - मॉडल उससे पूछे "कौन सा tool, कौन से parameter" ([search]: keyword से top [TOP_K]).
      * आज (~35 tools) यह सीमा नहीं छूती = पहले जैसा ही; सैकड़ों tools जुड़ें तब भी Live setup हल्का रहे.
@@ -64,7 +71,7 @@ object LiveToolSlim {
             for (j in 0 until decls.length()) {
                 val d = decls.optJSONObject(j) ?: continue
                 val name = d.optString("name")
-                if (name in CORE || name == ROUTER) { keep.put(d); kept++ }
+                if (name in CORE || name in KEEP_IF_PRESENT || name == ROUTER) { keep.put(d); kept++ }
                 else { routed += name; val l = line(d); cat[name] = l; lines.append("\n- ").append(l); firstParamOf(d)?.let { fp[name] = it } }
             }
             if (routed.size > COMPACT_AT) {

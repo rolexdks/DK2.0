@@ -27,5 +27,5 @@ object ConnectorTool {
 
     /** GeminiLive.runTools से (IO thread पर बुलाओ) */
     fun run(c: Context, args: JSONObject): String =
-        ConnectorRunner.run(c, args.optString("connector"), args.optString("action"), args.opt("args"), args.optBoolean("confirmed", false))
+        ConnectorRunner.run(c, args.optString("connector"), args.optString("action"), Args2.merge(args), args.optBoolean("confirmed", false))
 }

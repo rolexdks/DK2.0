@@ -215,6 +215,8 @@ object LiveDiet {
                 when {
                     name == LiveToolSlim.ROUTER -> { d.put("description", routerDesc(d)); n++ }
                     SHORT.containsKey(name) -> { d.put("description", SHORT.getValue(name)); n++ }
+                    // 9 दिसंबर 2026: कनेक्टर की सूची (जुड़े कनेक्टर + हर action + parameter) ही इसका असली विवरण - छोटा नहीं
+                    name == com.dk.assistant.connect.ToolText.NAME -> {}
                     d.optString("description").length > 400 -> { d.put("description", LiveToolSlim.firstSentence(d.optString("description")).let { if (it.length < 60) d.optString("description").take(400) else it }); n++ }
                 }
                 trimParams(d)
