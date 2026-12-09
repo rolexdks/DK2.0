@@ -52,20 +52,24 @@ object ComputerTools {
     val SEARCH_CHAIN = listOf("gemini", "tavily", "openrouter", "exa")
 
     /** जिनकी key डली है, उन्हीं का क्रम. Settings में कोई एक चुना हो तो वह सबसे पहले, फिर बाकी इसी क्रम में */
-    fun searchChain(choice: String, hasGemini: Boolean, hasTavily: Boolean, hasOpenRouter: Boolean, hasExa: Boolean): List<String> {
+    /** 9 दिसंबर 2026 (मालिक): ऐप की सारी खोज-keys के बाद (या कोई key नहीं) = DK सर्वर की खोज (/search, keys सर्वर पर) */
+    const val SERVER = "dk"
+
+    fun searchChain(choice: String, hasGemini: Boolean, hasTavily: Boolean, hasOpenRouter: Boolean, hasExa: Boolean, hasServer: Boolean = false): List<String> {
         val have = mapOf("gemini" to hasGemini, "tavily" to hasTavily, "openrouter" to hasOpenRouter, "exa" to hasExa)
         val avail = SEARCH_CHAIN.filter { have[it] == true }
-        return if (choice in avail) listOf(choice) + avail.filter { it != choice } else avail
+        val own = if (choice in avail) listOf(choice) + avail.filter { it != choice } else avail
+        return if (hasServer) own + SERVER else own
     }
 
     fun searchChain(c: Context): List<String> = searchChain(Prefs.computerSearch(c),
         Prefs.scopeKey(c, ApiScopes.PC, "gemini").isNotBlank(), pcTavily(c).isNotBlank(),
-        Prefs.scopeKey(c, ApiScopes.PC, "openrouter").isNotBlank(), Prefs.exaSearchKey(c).isNotBlank())
+        Prefs.scopeKey(c, ApiScopes.PC, "openrouter").isNotBlank(), Prefs.exaSearchKey(c).isNotBlank(), AiRouter.backendReady())
 
     /** नवंबर 2026: DK कंप्यूटर की Tavily key खाली = Settings → इंटरनेट खोज वाली Tavily key (खोज बिना रुके चले) */
     fun pcTavily(c: Context): String = Prefs.tavilyKey(c).ifBlank { Prefs.tavilySearchKey(c) }
 
-    fun searchLabel(s: String) = when (s) { "gemini" -> "Google (Gemini)"; "tavily" -> "Tavily"; "openrouter" -> "OpenRouter"; "exa" -> "Exa"; else -> s }
+    fun searchLabel(s: String) = when (s) { "gemini" -> "Google (Gemini)"; "tavily" -> "Tavily"; "openrouter" -> "OpenRouter"; "exa" -> "Exa"; SERVER -> "DK सर्वर"; else -> s }
 
     /** Search; एक fail हो तो अगला. [onIssue] = सिर्फ़ अंदर की जानकारी (स्क्रीन पर गलती नहीं, बस कौन-सी खोज चली) */
     fun search(c: Context, query: String, n: Int, onIssue: (String, String) -> Unit): SearchOut {
@@ -77,6 +81,7 @@ object ComputerTools {
                 val out = when (s) {
                     "exa" -> exa(Prefs.exaSearchKey(c), query, n)
                     "tavily" -> tavily(pcTavily(c), query, n)
+                    SERVER -> server(c, query, n)
                     "openrouter" -> openRouter(Prefs.scopeKey(c, ApiScopes.PC, "openrouter"), Prefs.scopeModel(c, ApiScopes.PC, "openrouter"), query, n)
                     else -> gemini(c, query)
                 }
@@ -85,6 +90,18 @@ object ComputerTools {
             } catch (e: Exception) { last = e; DKLog.d("Computer: $s search fail ${e.message?.take(100)}") }
         }
         throw last ?: IllegalStateException("search fail")
+    }
+
+    /** DK सर्वर की खोज (Tavily/Exa/Google - keys सर्वर पर, ऐप में नहीं) */
+    fun server(c: Context, q: String, n: Int): SearchOut =
+        SearchOut("DK सर्वर", parseServer(com.dk.assistant.backend.BackendApi.search(c, q, deep = false)).take(n.coerceIn(1, 10)))
+
+    /** /search का जवाब: results[] = {title, url, snippet} */
+    fun parseServer(raw: String): List<Hit> {
+        val arr = JSONObject(raw).optJSONArray("results") ?: JSONArray()
+        return (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i) }.map {
+            Hit(it.optString("title"), it.optString("url"), it.optString("snippet").ifBlank { it.optString("content") }.take(600))
+        }.filter { it.url.isNotBlank() }
     }
 
     private fun short(e: Exception) = (e as? AiException)?.let { CoderAi.reason(it) } ?: (e.message ?: e.javaClass.simpleName).take(80)

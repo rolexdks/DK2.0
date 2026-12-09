@@ -46,7 +46,14 @@ object OneKeyGate {
     }
 
     /** UI/सर्विस: रोकना हो तो संदेश, वरना null */
-    fun check(c: Context, w: Work): String? = if (blocked(c, w)) message(w).also { DKLog.d("एक key मोड: ${w.hi} रोका") } else null
+    fun check(c: Context, w: Work): String? =
+        if (blocked(c, w) && !serverCovers(w, AiRouter.backendReady())) message(w).also { DKLog.d("एक key मोड: ${w.hi} रोका") } else null
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "DK कंप्यूटर में API न डली हो तो backend से जवाब"): एक key खाली पर DK सर्वर चालू =
+     * DK कंप्यूटर नहीं रुकता (CoderAi.forComputer आख़िर में DK सर्वर जोड़ता है). बाकी काम पहले जैसे.
+     */
+    fun serverCovers(w: Work, serverReady: Boolean): Boolean = serverReady && w == Work.COMPUTER
 
     /** 18 नवंबर 2026 (मालिक): कोडिंग / स्टोरी / DK कंप्यूटर / वेबसाइट = प्रीमियम लाइसेंस (या मालिक) - [com.dk.assistant.backend.Plan] */
     fun planWork(w: Work): com.dk.assistant.backend.Plan.Work = com.dk.assistant.backend.Plan.Work.valueOf(w.name)

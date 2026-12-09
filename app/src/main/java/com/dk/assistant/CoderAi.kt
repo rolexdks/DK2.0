@@ -41,6 +41,16 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             it.companyOnly = companyOnly; it.companyModels = companyModels; it.hop = hop
         }
     }
+    /** 9 दिसंबर 2026 (मालिक: DK कंप्यूटर backend से): chain में जुड़ा DK सर्वर इसी काम के नाम से (जैसे "computer") - बाकी chain वैसी ही */
+    internal fun serverAs(task: String): CoderAi {
+        if (provider.id == AiRouter.PROVIDER_ID) {
+            return if (model == task) this else CoderAi(provider, key, task, base, fallbacks, note, sink).also { it.waitOnLimit = waitOnLimit; it.think = think }
+        }
+        val i = fallbacks.indexOfLast { it.provider.id == AiRouter.PROVIDER_ID && it.model != task }
+        if (i < 0) return this
+        val list = fallbacks.toMutableList().also { it[i] = fallbacks[i].serverAs(task) }
+        return CoderAi(provider, key, model, base, list, note, sink).also { it.waitOnLimit = waitOnLimit; it.think = think }
+    }
     internal fun keyForChain(): String = key
     internal fun baseForChain(): String = base
     /** ऑटोनोमस मोड वाली key का निशान (खाली = आम कोडिंग एजेंट). key नहीं, सिर्फ़ आखिरी 4 अक्षर */
@@ -493,7 +503,9 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             val own = if (Prefs.oneKeyOn(c)) forScope(c, ApiScopes.PC, sink)
                 else forScopeChain(c, ApiScopes.PC, sink, PC_CHAIN) ?: forScope(c, ApiScopes.PC, sink)
             // मालिक: "जो भी key डाली है सब पर fallback, क्रम से" - DK कंप्यूटर की keys के बाद बाकी हिस्सों की keys
-            return withSpares(c, own, sink)?.also { it.waitOnLimit = false }?.applyThink(ThinkLevel.get(c, ApiScopes.PC))
+            // 9 दिसंबर 2026 (मालिक: "DK कंप्यूटर को backend से जोड़ो - ऐप में API न हो तो backend से जवाब"):
+            // सर्वर को काम "computer" नाम से (पहले "coder" जाता था) - बाकी keys के बाद / कोई key नहीं = सीधे DK सर्वर
+            return withSpares(c, own, sink)?.also { it.waitOnLimit = false }?.serverAs(AiRouter.Task.COMPUTER)?.applyThink(ThinkLevel.get(c, ApiScopes.PC))
         }
 
         /**
