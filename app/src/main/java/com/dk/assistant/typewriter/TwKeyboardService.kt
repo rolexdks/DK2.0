@@ -1,6 +1,8 @@
 package com.dk.assistant.typewriter
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -21,6 +23,10 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
+import androidx.core.view.inputmethod.InputContentInfoCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,7 +51,17 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
     private var predict = TwPredict(emptyList())
     private var dictLoaded = false
     private var dictDirty = false
-    private val clips = TwClip()
+    // 9 दिसंबर 2026 (मालिक: "Smart Clipboard + Screenshot"): पिछले 20 कॉपी (टेक्स्ट + इमेज), सिर्फ़ फ़ोन में
+    private val clips = TwClip(max = TwClip.PANEL_MAX)
+    private var clipsLoaded = false
+    /** आख़िरी देखा स्क्रीनशॉट (MediaStore id) - दोबारा चिप नहीं */
+    private var lastShotId = -1L
+    /** पट्टी की चिप वाला आइटम; स्क्रीनशॉट वाली चिप [SHOT_CHIP_MS] बाद छिपती है */
+    private var chipItem: TwClip.Item? = null
+    private var offerItem: TwClip.Item? = null
+    private var selfCopyAt = 0L
+    private val chipTimeout = Runnable { if (chipItem?.shot == true) setChip(null) }
+    private val offerTimeout = Runnable { if (view?.center == TwKeyboardView.Center.OFFER) { offerItem = null; view?.center = TwKeyboardView.Center.SUGGEST } }
     private var sound: TwSound? = null
 
     private var lang = TwLang.EN
@@ -93,6 +109,12 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
             updateSuggestions()
         }
         runCatching { getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener) }
+        clips.onDropped = { it.image?.let { p -> TwClipStore.delete(p) } }
+        clips.ttl = clearMs()
+        scope.launch {
+            withContext(Dispatchers.IO) { TwClipStore.load(this@TwKeyboardService, clips) }
+            clipsLoaded = true
+        }
     }
 
     override fun onDestroy() {
@@ -168,6 +190,8 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         v.capsLabels = TwPrefs.on(this, TwPrefs.CAPS_LABELS)
         v.textTypeface = font(TwPrefs.str(this, TwPrefs.FONT))
         sound?.load(this)
+        clips.ttl = clearMs()
+        refreshChip()
         refreshKeys()
         applySize()
     }
@@ -227,6 +251,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         view?.langTitle = lang.title
         autoShift()
         updateSuggestions()
+        checkShot()
         if (TwPrefs.on(this, TwPrefs.RESIZE_PENDING)) {
             TwPrefs.set(this, TwPrefs.RESIZE_PENDING, false)
             main.postDelayed({ view?.startResize() }, 250)
@@ -642,7 +667,10 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
                 TwKeyboardView.Center.UNDO -> undoClear()
                 TwKeyboardView.Center.GHOST -> stopGhost()
                 TwKeyboardView.Center.MESSAGE -> v.center = TwKeyboardView.Center.SUGGEST
+                TwKeyboardView.Center.OFFER -> offerItem?.let { copyImageToSystem(it) } ?: run { v.center = TwKeyboardView.Center.SUGGEST }
             }
+            // 9 दिसंबर 2026: चिप पर एक टैप = चिपकाओ; लंबा दबाना = क्लिपबोर्ड पैनल (पिछले 20)
+            TwZone.CHIP -> if (long) openEmoji(true) else chipItem?.let { pasteItem(it) }
             TwZone.CLEAR -> clearAll()
             TwZone.SETTINGS -> if (long) v.openQuick() else openSettings()
             TwZone.GHOST -> if (ghost?.running == true || ghostTyping) stopGhost() else startGhost()
@@ -764,16 +792,22 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         val v = view ?: return
         val recent = TwEmoji.parseRecent(TwPrefs.str(this, TwPrefs.EMOJI_RECENT))
         val clipsOn = TwPrefs.on(this, TwPrefs.CLIP_HISTORY) && !field.password
-        showPanel(TwPanels.emoji(this, v.theme, recent, if (clipsOn) clips.list() else null, clip,
+        val thumbs = HashMap<String, android.graphics.Bitmap?>()
+        showPanel(TwPanels.emoji(this, v.theme, recent, if (clipsOn) clips.items() else null, clip,
             onEmoji = { e ->
                 sound?.play(TwSound.Kind.LETTER); sound?.haptic(view)
                 ic()?.commitText(e, 1)
                 TwPrefs.set(this, TwPrefs.EMOJI_RECENT, TwEmoji.pushRecent(TwEmoji.parseRecent(TwPrefs.str(this, TwPrefs.EMOJI_RECENT)), e).joinToString(" "))
             },
-            onClip = { t -> ic()?.commitText(t, 1); closePanel() },
-            onClearClips = { clips.clear() },
+            onClip = { item -> closePanel(); pasteItem(item) },
+            onClearClips = { clips.clear(); refreshChip(); saveClips() },
             onDelete = { sound?.play(TwSound.Kind.DELETE); delete() },
-            onClose = { closePanel() }))
+            onClose = { closePanel() },
+            onPin = { item -> clips.pin(item.id, !item.pinned); saveClips() },
+            onRemove = { item -> clips.removeItem(item.id); refreshChip(); saveClips() },
+            thumb = { p -> thumbs.getOrPut(p) { TwClipStore.thumb(p, (64 * resources.displayMetrics.density).toInt()) } },
+            clearLabel = clearLabel(TwPrefs.int(this, TwPrefs.CLIP_CLEAR_MIN)),
+            refresh = { clips.items() }))
     }
 
     private fun openLanguages() {
@@ -809,11 +843,127 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
 
     private fun onClipChanged() {
         if (!TwPrefs.on(this, TwPrefs.CLIP_HISTORY) || field.password) return
+        // अपनी ही "इमेज कॉपी करें" वाली कॉपी दोबारा नहीं
+        if (android.os.SystemClock.uptimeMillis() - selfCopyAt < SELF_COPY_MS) return
         runCatching {
             val cm = getSystemService(ClipboardManager::class.java) ?: return
             val clip = cm.primaryClip ?: return
-            val sensitive = clip.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
-            clips.add(clip.getItemAt(0)?.text?.toString(), sensitive)
+            val desc = clip.description
+            val sensitive = desc?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
+            if (sensitive) return
+            val first = clip.getItemAt(0) ?: return
+            val uri = first.uri
+            if (uri != null && desc?.hasMimeType("image/*") == true) {
+                scope.launch {
+                    val f = withContext(Dispatchers.IO) { TwClipStore.copyImage(this@TwKeyboardService, uri, "copy") } ?: return@launch
+                    showNew(clips.addImage(f.absolutePath, shot = false, label = "इमेज"))
+                }
+                return
+            }
+            clips.add(first.text?.toString(), false)?.let { showNew(it) }
+        }
+    }
+
+    /** नया आइटम: पट्टी में चिप (फिसलकर) + छोटी "टन" + फ़ाइल में सेव */
+    private fun showNew(item: TwClip.Item) {
+        saveClips()
+        if (field.password || !TwPrefs.on(this, TwPrefs.CLIP_HISTORY)) return
+        setChip(item)
+        if (TwPrefs.on(this, TwPrefs.SOUND)) sound?.play(TwSound.Kind.DING)
+        main.removeCallbacks(chipTimeout)
+        if (item.shot) main.postDelayed(chipTimeout, SHOT_CHIP_MS)
+    }
+
+    private fun setChip(item: TwClip.Item?) {
+        chipItem = item
+        val v = view ?: return
+        v.chip = item?.let {
+            val thumb = it.image?.let { p -> TwClipStore.thumb(p, (96 * resources.displayMetrics.density).toInt()) }
+            if (it.isImage && thumb == null) null else TwKeyboardView.Chip(it.id, if (it.isImage) "" else it.text, thumb, it.shot)
+        }
+    }
+
+    /** खाना बदला / सेटिंग बदली: पासवर्ड खाने में चिप नहीं; पुराना (हटा हुआ / समय बीता) आइटम = चिप नहीं */
+    private fun refreshChip() {
+        val cur = chipItem
+        val alive = cur?.let { c -> clips.items().firstOrNull { it.id == c.id } }
+        val shotOld = cur?.shot == true && System.currentTimeMillis() - cur.at > SHOT_CHIP_MS
+        val ok = alive != null && !shotOld && !field.password && TwPrefs.on(this, TwPrefs.CLIP_HISTORY) &&
+            (!alive.shot || TwPrefs.on(this, TwPrefs.SHOTS))
+        if (!ok) { chipItem = null; view?.chip = null } else if (view?.chip?.id != alive?.id) setChip(alive)
+    }
+
+    private fun pasteItem(item: TwClip.Item) {
+        if (field.password) return
+        commitRoman(true)
+        val ic = ic() ?: return
+        if (!item.isImage) {
+            ic.commitText(item.text, 1)
+            if (chipItem?.id == item.id) setChip(null)
+            updateSuggestions()
+            return
+        }
+        val path = item.image ?: return
+        val mime = TwClipStore.mime(path)
+        val ei = currentInputEditorInfo
+        val accepts = ei != null && EditorInfoCompat.getContentMimeTypes(ei).any { ClipDescription.compareMimeTypes(mime, it) }
+        val ok = accepts && runCatching {
+            val uri = TwClipStore.uri(this, path)
+            val info = InputContentInfoCompat(uri, ClipDescription(if (item.shot) "स्क्रीनशॉट" else "इमेज", arrayOf(mime)), null)
+            InputConnectionCompat.commitContent(ic, ei!!, info, InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        }.getOrDefault(false)
+        if (ok) {
+            if (chipItem?.id == item.id) setChip(null)
+            return
+        }
+        // ऐप इमेज नहीं लेता: छोटा संदेश + पट्टी में "टैप = इमेज कॉपी करें"
+        runCatching { Toast.makeText(this, "यह ऐप इमेज नहीं लेता", Toast.LENGTH_SHORT).show() }
+        val v = view ?: return
+        offerItem = item
+        v.centerText = "यह ऐप इमेज नहीं लेता - टैप = इमेज कॉपी करें"
+        v.center = TwKeyboardView.Center.OFFER
+        main.removeCallbacks(offerTimeout)
+        main.postDelayed(offerTimeout, OFFER_MS)
+    }
+
+    private fun copyImageToSystem(item: TwClip.Item) {
+        offerItem = null
+        main.removeCallbacks(offerTimeout)
+        runCatching {
+            val uri = TwClipStore.uri(this, item.image ?: return)
+            selfCopyAt = android.os.SystemClock.uptimeMillis()
+            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newUri(contentResolver, "इमेज", uri))
+            message("इमेज कॉपी हो गई - ऐप में लंबा दबाकर चिपकाएँ")
+        }.onFailure { view?.center = TwKeyboardView.Center.SUGGEST }
+    }
+
+    private fun saveClips() {
+        if (!clipsLoaded) return
+        val json = clips.export()
+        scope.launch(Dispatchers.IO) { TwClipStore.write(this@TwKeyboardService, json) }
+    }
+
+    private fun clearMs(): Long = TwPrefs.int(this, TwPrefs.CLIP_CLEAR_MIN).coerceAtLeast(1) * 60_000L
+
+    /**
+     * कीबोर्ड खुला: पिछले ~2 मिनट में लिया नया स्क्रीनशॉट हो तो उसकी चिप. सेटिंग चालू + इजाज़त हो तभी, और सिर्फ़
+     * कीबोर्ड खुलने पर एक बार पूछना - पीछे से गैलरी पर कोई नज़र नहीं.
+     */
+    private fun checkShot() {
+        if (field.password || !TwPrefs.on(this, TwPrefs.SHOTS) || !TwPrefs.on(this, TwPrefs.CLIP_HISTORY)) return
+        if (!TwClipStore.hasShotPermission(this)) return
+        scope.launch {
+            val hit = withContext(Dispatchers.IO) { TwClipStore.latestShot(this@TwKeyboardService, SHOT_CHIP_MS / 1000) } ?: return@launch
+            if (hit.first == lastShotId) return@launch
+            lastShotId = hit.first
+            onShot(hit.second)
+        }
+    }
+
+    private fun onShot(uri: android.net.Uri) {
+        scope.launch {
+            val f = withContext(Dispatchers.IO) { TwClipStore.copyImage(this@TwKeyboardService, uri, "shot") } ?: return@launch
+            showNew(clips.addImage(f.absolutePath, shot = true, label = "स्क्रीनशॉट"))
         }
     }
 
@@ -900,6 +1050,16 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         /** सुझाव चुनने के बाद अपने-आप लगी खाली जगह (auto-punctuation इसे पहचानता है) */
         private const val AUTO_SPACE = -1L
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+        /** स्क्रीनशॉट चिप पट्टी में करीब 2 मिनट */
+        const val SHOT_CHIP_MS = 120_000L
+        const val OFFER_MS = 6000L
+        const val SELF_COPY_MS = 1500L
+
+        fun clearLabel(min: Int): String = when {
+            min < 60 -> "$min मिनट"
+            min % 60 == 0 -> "${min / 60} घंटे"
+            else -> "$min मिनट"
+        }
 
         fun enabled(c: Context): Boolean {
             val imm = c.getSystemService(InputMethodManager::class.java) ?: return false

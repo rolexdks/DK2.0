@@ -29,6 +29,7 @@ object TwPrefs {
     const val LEARN = "learn"
     const val PER_APP = "perapp"
     const val CAPS_LABELS = "capslabels"
+    const val SHOTS = "shots"              // 9 दिसंबर 2026: नया स्क्रीनशॉट = पट्टी में चिप (READ_MEDIA_IMAGES चाहिए)
 
     // ---- अंक / शब्द
     const val VOLUME = "volume"            // 0..100
@@ -38,6 +39,7 @@ object TwPrefs {
     const val KEY_SCALE = "keyscale"       // 60..95 (%)
     const val LONG_PRESS = "longpress"     // ms
     const val GHOST_SPEED = "ghostspeed"   // अक्षर / सेकंड
+    const val CLIP_CLEAR_MIN = "clipclearmin" // क्लिपबोर्ड अपने-आप साफ़ (मिनट): 15 / 60 / 360 / 1440
     const val THEME = "theme"
     const val CUSTOM_BODY = "custombody"
     const val CUSTOM_CAP = "customcap"
@@ -58,9 +60,11 @@ object TwPrefs {
     private val FLAGS = mapOf(
         SOUND to true, SUGGEST to true, AUTOCAP to true, AUTOCORRECT to true, AUTOPUNCT to true, SWIPE to true,
         NUMROW to false, ONE_HAND to false, SPLIT to false, CLIP_HISTORY to true, EMOJI to true, GHOST_SOUND to true,
-        LEARN to true, PER_APP to false, CAPS_LABELS to true,
+        LEARN to true, PER_APP to false, CAPS_LABELS to true, SHOTS to false,
     )
-    private val INTS = mapOf(VOLUME to 70, VIBRATION to 35, KEY_SCALE to 80, LONG_PRESS to 380, GHOST_SPEED to 14)
+    private val INTS = mapOf(VOLUME to 70, VIBRATION to 35, KEY_SCALE to 80, LONG_PRESS to 380, GHOST_SPEED to 14, CLIP_CLEAR_MIN to 60)
+    /** अपने-आप साफ़ होने के विकल्प (मिनट) */
+    val CLIP_CLEAR_CHOICES = listOf(15, 60, 360, 1440)
     private val STRS = mapOf(
         SOUND_STYLE to STYLE_TYPEWRITER, THEME to TwTheme.PEARL, FONT to "serif_bold", MODE to "light", ONE_HAND_SIDE to "right",
         CUSTOM_BODY to "#E9E5DC", CUSTOM_CAP to "#F7F5EF", CUSTOM_RING to "#C9C9C6",

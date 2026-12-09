@@ -14,7 +14,7 @@ import kotlin.random.Random
  * कंपन: [TwHaptic] (9 दिसंबर 2026: पुराना सिर्फ़-Vibrator वाला रास्ता कई फ़ोनों पर चुप रहता था - कारण वहीं लिखे हैं).
  */
 class TwSound(private val c: Context) {
-    enum class Kind { LETTER, SPACE, ENTER, DELETE }
+    enum class Kind { LETTER, SPACE, ENTER, DELETE, DING }
 
     private val pool: SoundPool = SoundPool.Builder().setMaxStreams(6)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -24,6 +24,7 @@ class TwSound(private val c: Context) {
     private var enter = 0
     private var back = 0
     private var soft = 0
+    private var ding = 0
     val haptics = TwHaptic(c)
     private var last = -1
 
@@ -40,6 +41,7 @@ class TwSound(private val c: Context) {
             enter = pool.load(c, R.raw.tw_return, 1)
             back = pool.load(c, R.raw.tw_back, 1)
             soft = pool.load(c, R.raw.tw_soft, 1)
+            ding = pool.load(c, R.raw.tw_ding, 1)  // 9 दिसंबर 2026: नई क्लिपबोर्ड / स्क्रीनशॉट चिप की छोटी "टन"
         }
     }
 
@@ -53,6 +55,7 @@ class TwSound(private val c: Context) {
     fun play(k: Kind, force: Boolean = false) {
         if ((!enabled && !force) || style == TwPrefs.STYLE_NONE || volume <= 0f) return
         val v = volume.coerceIn(0f, 1f)
+        if (k == Kind.DING) { pool.play(ding, v * 0.6f, v * 0.6f, 1, 0, 1f); return }
         if (style == TwPrefs.STYLE_SOFT) {
             pool.play(soft, v * 0.8f, v * 0.8f, 1, 0, if (k == Kind.SPACE) 0.85f else 1f + Random.nextFloat() * 0.06f)
             return
@@ -67,6 +70,7 @@ class TwSound(private val c: Context) {
             Kind.SPACE -> pool.play(space, v, v, 1, 0, 0.98f + Random.nextFloat() * 0.04f)
             Kind.ENTER -> pool.play(enter, v, v, 2, 0, 1f)
             Kind.DELETE -> pool.play(back, v * 0.85f, v * 0.85f, 1, 0, 1f)
+            Kind.DING -> Unit
         }
     }
 
