@@ -1,0 +1,762 @@
+package com.dk.assistant.typewriter
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * 9 दिसंबर 2026 (मालिक: "तस्वीर जैसा हूबहू + Gboard जैसा Resize"): DK Typewriter Keyboard का पूरा view.
+ *
+ * - कला [TwArt] से (vector, हर आकार में साफ़), जगहें [TwGeometry] से, ऊपर की इकलौती पट्टी [TwStrip].
+ * - दबाना: बटन लीवर समेत 45ms में नीचे (ease-out), छोड़ने पर ~170ms में spring जैसा वापस (हल्का उछाल), छाया छोटी / बड़ी.
+ * - Resize: view ऊपर तक लंबा, ऊपर धुँधला (dim) हिस्सा, कीबोर्ड के चारों ओर गोल चौखटा + गोल हैंडल (ऊपर / नीचे / बाएँ /
+ *   दाएँ / कोने), बीच से खींचो = पूरा कीबोर्ड खिसकाओ, "Reset" / "Done". खींचते समय हर frame नया [TwGeometry] = live preview.
+ * - नीचे navigation bar की जगह [navInset] छोड़ी जाती है (कीबोर्ड नीचे से कटे / दबे नहीं).
+ */
+@SuppressLint("ViewConstructor")
+class TwKeyboardView(context: Context, private val cb: Listener) : View(context), TwArt.Keys {
+    interface Listener {
+        fun onKey(k: TwKey)
+        fun onText(t: String)
+        fun onDeleteRepeat()
+        fun onCursor(steps: Int)
+        fun onSwipeWord(path: String)
+        fun onZone(z: TwZone, slot: Int, long: Boolean)
+        fun onSpaceLong()
+        fun onQuick(item: Quick)
+        fun onOneHand(action: Int)
+        fun onResizeDone(s: TwSize)
+        fun onResizeReset(): TwSize
+        fun press(k: TwKey)
+    }
+
+    enum class Quick(val title: String) {
+        RESIZE("Resize"), NEXT_LANG("अगली भाषा"), THEME("थीम बदलें"), SPLIT("Split कीबोर्ड"), ONE_HAND("एक-हाथ मोड"), UNDO("Undo")
+    }
+
+    enum class Center { SUGGEST, GHOST, CONFIRM, UNDO, MESSAGE }
+
+    private val dp = resources.displayMetrics.density
+    val art = TwArt(TwTheme.preset(TwTheme.PEARL), null)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val rf = RectF()
+
+    // ---- बाहर से
+    var rows: List<List<TwKey>> = TwLayouts.rows(TwLang.EN, TwPage.LETTERS, false)
+        set(v) { field = v; geo = null; invalidate() }
+    var theme: TwTheme = TwTheme.preset(TwTheme.PEARL)
+        set(v) { field = v; art.setTheme(v); invalidate() }
+    var keyScale = TwGeometry.DEFAULT_KEY_SCALE
+        set(v) { field = v; geo = null; invalidate() }
+    var split = false
+        set(v) { field = v; geo = null; invalidate() }
+    var size = TwSize(260f)
+        set(v) { field = v; geo = null; requestLayout(); invalidate() }
+    var limits = TwSize.Limits(150f, 500f, 0.4f, 200f)
+    var oneHand = 0 // 0 बंद, -1 बाएँ, 1 दाएँ
+        set(v) { field = v; geo = null; requestLayout(); invalidate() }
+    var navInset = 0
+        set(v) { if (field != v) { field = v; requestLayout() } }
+    var longPressMs = 380L
+    var swipeOn = true
+    override var shift = 0
+        set(v) { field = v; invalidate() }
+    override var capsLabels = true
+    var langTitle = "English"
+    var suggestions: List<String> = emptyList()
+        set(v) { field = v; invalidate() }
+    var center = Center.SUGGEST
+        set(v) { field = v; invalidate() }
+    var centerText = ""
+        set(v) { field = v; invalidate() }
+    var ghostOn = false
+        set(v) { field = v; if (v) center = Center.GHOST else if (center == Center.GHOST) center = Center.SUGGEST; invalidate() }
+    var ghostLevel = 0f
+    var textTypeface: Typeface? = null
+        set(v) { field = v; art.setTypeface(v); invalidate() }
+
+    // ---- अंदर
+    private var geo: TwGeometry? = null
+    private var strip: TwStrip? = null
+    /** कीबोर्ड view में कहाँ (px) */
+    val kb = RectF()
+    private var downAt = LongArray(0)
+    private var upAt = LongArray(0)
+    private var upFrom = FloatArray(0)
+    private var held = BooleanArray(0)
+
+    // ---------------- माप ----------------
+
+    private fun kbHeightPx(): Float = size.heightDp * dp
+    private fun bottomPx(): Float = size.bottomDp * dp
+
+    var resizing = false
+        private set
+    private var work = size
+    private var screenHdp = 800f
+
+    fun setScreen(hDp: Float) { screenHdp = hDp }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val s = if (resizing) work else size
+        val h = if (resizing) (screenHdp * TwSize.MAX_H_FRAC * dp + bottomExtraForResize() + navInset).toInt()
+        else (s.heightDp * dp + s.bottomDp * dp + navInset).toInt()
+        setMeasuredDimension(w, h)
+    }
+
+    private fun bottomExtraForResize() = 40f * dp
+
+    /** कीबोर्ड की जगह + geometry (बदलाव पर ही नई) */
+    private fun ensure(): TwGeometry {
+        val s = if (resizing) work else size
+        var wf = s.widthFrac
+        var ox = s.offsetX
+        if (oneHand != 0 && !resizing) { wf = min(wf, ONE_HAND_FRAC); ox = oneHand.toFloat() }
+        val W = width.toFloat()
+        val fw = W * wf
+        val left = TwSize(s.heightDp, wf, ox, s.bottomDp).leftPx(W)
+        val kh = s.heightDp * dp
+        val bottom = height - navInset - s.bottomDp * dp - (if (resizing) bottomExtraForResize() / 2f else 0f)
+        val top = bottom - kh
+        val changed = abs(kb.left - left) > 0.5f || abs(kb.top - top) > 0.5f || abs(kb.width() - fw) > 0.5f || abs(kb.height() - kh) > 0.5f
+        kb.set(left, top, left + fw, bottom)
+        var g = geo
+        if (g == null || changed) {
+            g = TwGeometry(fw, kh, dp, rows, keyScale, split)
+            geo = g
+            strip = TwStrip(g.strip)
+            if (downAt.size != g.keys.size) {
+                downAt = LongArray(g.keys.size); upAt = LongArray(g.keys.size); upFrom = FloatArray(g.keys.size); held = BooleanArray(g.keys.size)
+            }
+        }
+        return g
+    }
+
+    fun geometry(): TwGeometry = ensure()
+
+    // ---------------- दबने की चाल ----------------
+
+    override fun press(i: Int): Float {
+        if (i >= downAt.size) return 0f
+        val now = SystemClock.uptimeMillis()
+        return if (held[i]) {
+            val u = ((now - downAt[i]) / DOWN_MS.toFloat()).coerceIn(0f, 1f)
+            if (u < 1f) postInvalidateOnAnimation()
+            1f - (1f - u) * (1f - u)
+        } else {
+            if (upAt[i] == 0L) return 0f
+            val u = ((now - upAt[i]) / UP_MS.toFloat())
+            if (u >= 1f) { upAt[i] = 0L; return 0f }
+            postInvalidateOnAnimation()
+            // spring: घटता हुआ cos (हल्का ऊपर उछलकर ठहरता है)
+            upFrom[i] * (exp(-4.2f * u) * cos(u * PI.toFloat() * 1.35f)) * (1f - u * 0.15f)
+        }
+    }
+
+    private fun down(i: Int) {
+        if (i !in held.indices) return
+        held[i] = true
+        downAt[i] = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    private fun up(i: Int) {
+        if (i !in held.indices || !held[i]) return
+        upFrom[i] = press(i).coerceAtLeast(0.35f)
+        held[i] = false
+        upAt[i] = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    /** भूत: बिना छुए यह बटन दबाओ-छोड़ो (आवाज़ सेवा देती है). true = बटन मिला */
+    fun ghostTap(ch: String): Boolean {
+        val g = ensure()
+        val target = ch.lowercase()
+        val i = g.keys.indexOfFirst {
+            (it.key.letter && it.key.text.lowercase() == target) || (it.key.kind == TwKind.SPACE && ch == " ") || (it.key.kind == TwKind.ENTER && ch == "\n")
+        }
+        if (i < 0) return false
+        down(i)
+        postDelayed({ up(i) }, GHOST_HOLD_MS)
+        return true
+    }
+
+    // ---------------- चित्र ----------------
+
+    override fun onDraw(c: Canvas) {
+        val g = ensure()
+        val t = theme
+        if (resizing) {
+            paint.color = 0x99000000.toInt()
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        }
+        // नीचे navigation bar वाली जगह ढाँचे के रंग से (कीबोर्ड ज़मीन से जुड़ा दिखे)
+        if (navInset > 0 && !resizing && size.bottomDp <= 0f && oneHand == 0) {
+            paint.color = t.body2
+            c.drawRect(kb.left, height - navInset - g.corner, kb.right, height.toFloat(), paint)
+        }
+        c.save()
+        c.translate(kb.left, kb.top)
+        art.draw(c, g, this)
+        drawStrip(c, g)
+        alts?.let { drawAlts(c, g, it) }
+        if (quickOpen) drawQuick(c, g)
+        c.restore()
+        if (oneHand != 0 && !resizing) drawOneHand(c)
+        if (resizing) drawResize(c)
+    }
+
+    private fun drawStrip(c: Canvas, g: TwGeometry) {
+        val s = strip ?: return
+        val t = theme
+        val ink = t.stripInk
+        val cy = s.rect.cy
+        val ic = s.icon * 0.3f
+        art.keyboardIcon(c, s.keyboard.cx, cy, ic, t.accent)
+        // भाषा ▾
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.color = ink
+        paint.textAlign = Paint.Align.LEFT
+        paint.textSize = s.icon * 0.36f
+        val maxW = s.language.w - s.icon * 0.55f
+        var title = langTitle
+        while (title.length > 2 && paint.measureText(title) > maxW) title = title.dropLast(1)
+        val tw = paint.measureText(title)
+        c.drawText(title, s.language.l + s.icon * 0.05f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+        art.caret(c, s.language.l + s.icon * 0.05f + tw + s.icon * 0.2f, cy, s.icon * 0.09f, ink)
+        paint.textAlign = Paint.Align.CENTER
+        // बीच
+        val ce = s.center
+        when (center) {
+            Center.SUGGEST -> if (suggestions.isEmpty()) {
+                art.squiggle(c, ce.cx, cy, min(ce.w * 0.55f, s.icon * 4f), s.icon * 0.55f, ink)
+            } else {
+                paint.textSize = s.icon * 0.4f
+                for (i in 0 until 3) {
+                    val r = s.slot(i)
+                    if (i > 0) { paint.color = (ink and 0xFFFFFF) or 0x33000000; c.drawRect(r.l, r.t + r.h * 0.25f, r.l + max(1f, dp * 0.8f), r.b - r.h * 0.25f, paint) }
+                    val w = suggestions.getOrNull(i) ?: continue
+                    paint.color = ink
+                    paint.typeface = Typeface.create(Typeface.SANS_SERIF, if (i == 1) Typeface.BOLD else Typeface.NORMAL)
+                    c.drawText(ellipsize(w, r.w * 0.92f), r.cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+                }
+            }
+            Center.GHOST -> {
+                val ph = (SystemClock.uptimeMillis() % 100000L) / 140f
+                if (centerText.isEmpty()) {
+                    art.squiggle(c, ce.cx, cy, min(ce.w * 0.7f, s.icon * 4.5f), s.icon * 0.6f, t.accent, ph, ghostLevel)
+                } else {
+                    art.squiggle(c, ce.l + ce.w * 0.16f, cy, ce.w * 0.26f, s.icon * 0.5f, t.accent, ph, ghostLevel)
+                    paint.color = ink
+                    paint.textSize = s.icon * 0.34f
+                    paint.textAlign = Paint.Align.LEFT
+                    c.drawText(ellipsizeStart(centerText, ce.w * 0.66f), ce.l + ce.w * 0.32f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+                    paint.textAlign = Paint.Align.CENTER
+                }
+                postInvalidateOnAnimation()
+            }
+            Center.CONFIRM, Center.UNDO, Center.MESSAGE -> {
+                paint.color = ink
+                paint.textSize = s.icon * 0.34f
+                paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                c.drawText(ellipsize(centerText, ce.w * 0.95f), ce.cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+            }
+        }
+        art.selectAllDeleteIcon(c, s.clear.cx, cy, ic * 0.95f, ink)
+        art.gearIcon(c, s.settings.cx, cy, ic * 1.05f, ink)
+        if (ghostOn) {
+            paint.color = (t.accent and 0xFFFFFF) or 0x33000000
+            c.drawCircle(s.ghost.cx, cy, s.icon * 0.42f, paint)
+        }
+        art.ghostIcon(c, s.ghost.cx, cy, ic * 1.05f, if (ghostOn) t.accent else ink, ghostOn)
+    }
+
+    private fun ellipsize(t: String, w: Float): String {
+        if (paint.measureText(t) <= w) return t
+        var s = t
+        while (s.length > 1 && paint.measureText("$s…") > w) s = s.dropLast(1)
+        return "$s…"
+    }
+
+    private fun ellipsizeStart(t: String, w: Float): String {
+        if (paint.measureText(t) <= w) return t
+        var s = t
+        while (s.length > 1 && paint.measureText("…$s") > w) s = s.drop(1)
+        return "…$s"
+    }
+
+    // ---- लंबा दबाना: दूसरे अक्षर
+    private class Alts(val keyIndex: Int, val items: List<String>, val rect: RectF, var sel: Int)
+    private var alts: Alts? = null
+
+    private fun openAlts(i: Int) {
+        val g = ensure()
+        val k = g.keys[i]
+        val items = k.key.alts.map { if (k.key.letter && shift > 0) it.uppercase() else it }
+        if (items.isEmpty()) return
+        val cell = max(g.capD * 1.05f, 36f * dp)
+        val perRow = max(1, min(items.size, ((g.w * 0.95f) / cell).toInt()))
+        val rowsN = (items.size + perRow - 1) / perRow
+        val w = cell * min(items.size, perRow)
+        val h = cell * rowsN
+        var l = k.cap.cx - w / 2f
+        l = l.coerceIn(g.w * 0.02f, g.w * 0.98f - w)
+        val top = max(0f, k.cap.t - h - g.capD * 0.15f)
+        alts = Alts(i, items, RectF(l, top, l + w, top + h), 0)
+        invalidate()
+    }
+
+    private fun altAt(a: Alts, x: Float, y: Float): Int {
+        val cols = min(a.items.size, max(1, (a.rect.width() / cellW(a)).toInt()))
+        val cw = a.rect.width() / cols
+        val rowsN = (a.items.size + cols - 1) / cols
+        val ch = a.rect.height() / rowsN
+        val col = ((x - a.rect.left) / cw).toInt().coerceIn(0, cols - 1)
+        val row = ((y - a.rect.top) / ch).toInt().coerceIn(0, rowsN - 1)
+        return (row * cols + col).coerceIn(0, a.items.size - 1)
+    }
+
+    private fun cellW(a: Alts): Float {
+        val g = ensure()
+        return max(g.capD * 1.05f, 36f * dp).coerceAtMost(a.rect.width())
+    }
+
+    private fun drawAlts(c: Canvas, g: TwGeometry, a: Alts) {
+        val t = theme
+        val r = a.rect
+        paint.color = 0x55000000
+        c.drawRoundRect(r.left + dp, r.top + dp * 3, r.right + dp, r.bottom + dp * 3, dp * 14, dp * 14, paint)
+        paint.color = TwTheme.mix(t.strip, 0xFFFFFFFF.toInt(), 0.4f)
+        c.drawRoundRect(r, dp * 14, dp * 14, paint)
+        val cols = min(a.items.size, max(1, (r.width() / cellW(a)).toInt()))
+        val cw = r.width() / cols
+        val rowsN = (a.items.size + cols - 1) / cols
+        val ch = r.height() / rowsN
+        paint.typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        paint.textSize = min(cw, ch) * 0.5f
+        a.items.forEachIndexed { i, s ->
+            val cx = r.left + cw * (i % cols + 0.5f)
+            val cy = r.top + ch * (i / cols + 0.5f)
+            if (i == a.sel) { paint.color = t.accent; c.drawCircle(cx, cy, min(cw, ch) * 0.42f, paint) }
+            paint.color = if (i == a.sel) 0xFFFFFFFF.toInt() else t.stripInk
+            c.drawText(s, cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+        }
+    }
+
+    // ---- ⚙ लंबा दबाना: छोटा मेन्यू
+    var quickOpen = false
+        private set
+    private val quickRect = RectF()
+
+    fun openQuick() {
+        val g = ensure()
+        val w = min(g.w * 0.62f, 240f * dp)
+        val rowH = max(34f * dp, (g.h - g.strip.b) / (Quick.values().size + 0.6f)).coerceAtMost(46f * dp)
+        val h = rowH * Quick.values().size + dp * 8
+        val l = g.strip.r - w
+        val top = g.strip.b + dp * 4
+        quickRect.set(l, top, l + w, min(g.h - dp * 4, top + h))
+        quickOpen = true
+        invalidate()
+    }
+
+    fun closeQuick() { quickOpen = false; invalidate() }
+
+    private fun drawQuick(c: Canvas, g: TwGeometry) {
+        val t = theme
+        val r = quickRect
+        paint.color = 0x33000000
+        c.drawRect(0f, g.strip.b, g.w, g.h, paint)
+        paint.color = 0x66000000
+        c.drawRoundRect(r.left + dp, r.top + dp * 3, r.right + dp, r.bottom + dp * 3, dp * 16, dp * 16, paint)
+        paint.color = TwTheme.mix(t.strip, 0xFFFFFFFF.toInt(), 0.35f)
+        c.drawRoundRect(r, dp * 16, dp * 16, paint)
+        val items = Quick.values()
+        val rowH = (r.height() - dp * 8) / items.size
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        paint.textSize = min(rowH * 0.4f, 16f * dp)
+        paint.textAlign = Paint.Align.LEFT
+        items.forEachIndexed { i, q ->
+            val y = r.top + dp * 4 + rowH * (i + 0.5f)
+            if (i > 0) { paint.color = 0x1A000000; c.drawRect(r.left + dp * 14, y - rowH / 2f, r.right - dp * 14, y - rowH / 2f + max(1f, dp * 0.7f), paint) }
+            paint.color = t.stripInk
+            val label = when (q) {
+                Quick.SPLIT -> q.title + if (split) "  ✓" else ""
+                Quick.ONE_HAND -> q.title + if (oneHand != 0) "  ✓" else ""
+                else -> q.title
+            }
+            c.drawText(label, r.left + dp * 18, y - (paint.descent() + paint.ascent()) / 2f, paint)
+        }
+        paint.textAlign = Paint.Align.CENTER
+    }
+
+    // ---- एक-हाथ: खाली तरफ़ दो गोल बटन (तरफ़ बदलो / पूरा करो)
+    private val ohSwap = RectF()
+    private val ohFull = RectF()
+
+    private fun drawOneHand(c: Canvas) {
+        val free = if (oneHand > 0) RectF(0f, kb.top, kb.left, kb.bottom) else RectF(kb.right, kb.top, width.toFloat(), kb.bottom)
+        if (free.width() < 24f * dp) return
+        val r = min(free.width() * 0.36f, 22f * dp)
+        val cx = free.centerX()
+        ohSwap.set(cx - r, free.centerY() - r * 2.6f, cx + r, free.centerY() - r * 0.6f)
+        ohFull.set(cx - r, free.centerY() + r * 0.6f, cx + r, free.centerY() + r * 2.6f)
+        paint.color = TwTheme.mix(theme.body, 0xFF000000.toInt(), 0.06f)
+        c.drawRect(free, paint)
+        for ((i, rr) in listOf(ohSwap, ohFull).withIndex()) {
+            paint.color = theme.strip
+            c.drawCircle(rr.centerX(), rr.centerY(), r, paint)
+            paint.color = theme.stripInk
+            paint.textSize = r * 0.9f
+            paint.typeface = Typeface.DEFAULT_BOLD
+            c.drawText(if (i == 0) (if (oneHand > 0) "‹" else "›") else "⤢", rr.centerX(), rr.centerY() - (paint.descent() + paint.ascent()) / 2f, paint)
+        }
+    }
+
+    // ---------------- Resize ----------------
+
+    private enum class Handle { NONE, TOP, BOTTOM, LEFT, RIGHT, TL, TR, BL, BR, MOVE, RESET, DONE }
+    private var handle = Handle.NONE
+    private var hx = 0f
+    private var hy = 0f
+    private var startSize = size
+    private var startKb = RectF()
+    private val resetBtn = RectF()
+    private val doneBtn = RectF()
+
+    fun startResize() {
+        closeQuick()
+        alts = null
+        work = size
+        resizing = true
+        geo = null
+        requestLayout()
+        invalidate()
+    }
+
+    fun stopResize(save: Boolean) {
+        if (!resizing) return
+        resizing = false
+        if (save) { size = work; cb.onResizeDone(work) }
+        geo = null
+        requestLayout()
+        invalidate()
+    }
+
+    private fun drawResize(c: Canvas) {
+        val t = theme
+        val pad = 6f * dp
+        val fr = RectF(kb.left + pad * 0.5f, kb.top - pad, kb.right - pad * 0.5f, kb.bottom + pad)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 2.5f * dp
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(fr, 18f * dp, 18f * dp, paint)
+        paint.style = Paint.Style.FILL
+        val hr = 9f * dp
+        handles(fr).forEach { (_, x, y) ->
+            paint.color = 0x55000000
+            c.drawCircle(x, y + dp, hr + dp, paint)
+            paint.color = 0xFFFFFFFF.toInt()
+            c.drawCircle(x, y, hr, paint)
+            paint.color = t.accent
+            c.drawCircle(x, y, hr * 0.55f, paint)
+        }
+        // ऊपर: संकेत + Reset / Done
+        val bw = 104f * dp
+        val bh = 40f * dp
+        val by = max(bh * 0.6f, fr.top - bh - 22f * dp)
+        resetBtn.set(width / 2f - bw - 8 * dp, by, width / 2f - 8 * dp, by + bh)
+        doneBtn.set(width / 2f + 8 * dp, by, width / 2f + bw + 8 * dp, by + bh)
+        paint.textSize = 15f * dp
+        paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawRoundRect(resetBtn, bh / 2f, bh / 2f, paint)
+        paint.color = t.accent
+        c.drawRoundRect(doneBtn, bh / 2f, bh / 2f, paint)
+        paint.color = 0xFF1B1B1B.toInt()
+        c.drawText("Reset", resetBtn.centerX(), resetBtn.centerY() - (paint.descent() + paint.ascent()) / 2f, paint)
+        paint.color = 0xFFFFFFFF.toInt()
+        c.drawText("Done", doneBtn.centerX(), doneBtn.centerY() - (paint.descent() + paint.ascent()) / 2f, paint)
+        paint.typeface = Typeface.DEFAULT
+        paint.textSize = 13f * dp
+        val info = "हैंडल खींचें = आकार • बीच से खींचें = जगह   (${work.heightDp.toInt()}dp x ${(work.widthFrac * 100).toInt()}%)"
+        if (by - 26 * dp > 0) c.drawText(ellipsize(info, width * 0.94f), width / 2f, by - 12 * dp, paint)
+        else c.drawText(ellipsize(info, width * 0.94f), width / 2f, by + bh + 16 * dp, paint)
+    }
+
+    private fun handles(fr: RectF): List<Triple<Handle, Float, Float>> = listOf(
+        Triple(Handle.TOP, fr.centerX(), fr.top), Triple(Handle.BOTTOM, fr.centerX(), fr.bottom),
+        Triple(Handle.LEFT, fr.left, fr.centerY()), Triple(Handle.RIGHT, fr.right, fr.centerY()),
+        Triple(Handle.TL, fr.left, fr.top), Triple(Handle.TR, fr.right, fr.top), Triple(Handle.BL, fr.left, fr.bottom), Triple(Handle.BR, fr.right, fr.bottom),
+    )
+
+    private fun resizeTouch(e: MotionEvent): Boolean {
+        val x = e.x
+        val y = e.y
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val pad = 6f * dp
+                val fr = RectF(kb.left + pad * 0.5f, kb.top - pad, kb.right - pad * 0.5f, kb.bottom + pad)
+                val grab = 26f * dp
+                handle = when {
+                    resetBtn.contains(x, y) -> Handle.RESET
+                    doneBtn.contains(x, y) -> Handle.DONE
+                    else -> handles(fr).filter { hypot(it.second - x, it.third - y) < grab }.minByOrNull { hypot(it.second - x, it.third - y) }?.first
+                        ?: if (fr.contains(x, y)) Handle.MOVE else Handle.NONE
+                }
+                hx = x; hy = y
+                startSize = work
+                startKb.set(kb)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (x - hx) / dp
+                val dy = (y - hy) / dp
+                val W = width / dp
+                val s0 = startSize
+                var hgt = s0.heightDp
+                var bottom = s0.bottomDp
+                var l = startKb.left / dp
+                var r = startKb.right / dp
+                when (handle) {
+                    Handle.TOP -> hgt -= dy
+                    Handle.BOTTOM -> { hgt += dy; bottom -= dy }
+                    Handle.LEFT -> l += dx
+                    Handle.RIGHT -> r += dx
+                    Handle.TL -> { hgt -= dy; l += dx }
+                    Handle.TR -> { hgt -= dy; r += dx }
+                    Handle.BL -> { hgt += dy; bottom -= dy; l += dx }
+                    Handle.BR -> { hgt += dy; bottom -= dy; r += dx }
+                    Handle.MOVE -> { l += dx; r += dx; bottom -= dy }
+                    else -> return true
+                }
+                // चौड़ाई सीमा
+                val minW = limits.minWFrac * W
+                if (r - l < minW) { if (handle == Handle.LEFT || handle == Handle.TL || handle == Handle.BL) l = r - minW else r = l + minW }
+                if (handle == Handle.MOVE) {
+                    val w = r - l
+                    if (l < 0) { l = 0f; r = w }
+                    if (r > W) { r = W; l = W - w }
+                }
+                l = l.coerceAtLeast(0f); r = r.coerceAtMost(W)
+                val wf = ((r - l) / W).coerceIn(limits.minWFrac, 1f)
+                val free = W - (r - l)
+                val ox = if (free < 0.5f) 0f else ((l / (free / 2f)) - 1f).coerceIn(-1f, 1f)
+                hgt = hgt.coerceIn(limits.minH, limits.maxH)
+                if (handle == Handle.BOTTOM || handle == Handle.BL || handle == Handle.BR) bottom = s0.bottomDp + (s0.heightDp - hgt)
+                work = TwSize(hgt, wf, ox, bottom.coerceIn(0f, max(0f, limits.maxH - hgt) + 40f))
+                geo = null
+                invalidate()
+            }
+            MotionEvent.ACTION_UP -> {
+                when (handle) {
+                    Handle.RESET -> if (resetBtn.contains(x, y)) { work = cb.onResizeReset(); geo = null; invalidate() }
+                    Handle.DONE -> if (doneBtn.contains(x, y)) stopResize(true)
+                    else -> Unit
+                }
+                handle = Handle.NONE
+            }
+            MotionEvent.ACTION_CANCEL -> handle = Handle.NONE
+        }
+        return true
+    }
+
+    // ---------------- छूना ----------------
+
+    private class Ptr(val id: Int, var key: Int, val zone: TwZone?, val x0: Float, val y0: Float, val at: Long) {
+        var long = false
+        var cursor = false
+        var cursorX = 0f
+        var swipe = false
+        val path = StringBuilder()
+        var lastLetter = -1
+        var repeat: Runnable? = null
+        var longRun: Runnable? = null
+    }
+
+    private val ptrs = HashMap<Int, Ptr>()
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (resizing) return resizeTouch(e)
+        val g = ensure()
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = e.actionIndex
+                val id = e.getPointerId(i)
+                val x = e.getX(i)
+                val y = e.getY(i)
+                if (quickOpen) {
+                    val lx = x - kb.left; val ly = y - kb.top
+                    if (quickRect.contains(lx, ly)) {
+                        val items = Quick.values()
+                        val row = ((ly - quickRect.top - dp * 4) / ((quickRect.height() - dp * 8) / items.size)).toInt().coerceIn(0, items.size - 1)
+                        closeQuick()
+                        cb.onQuick(items[row])
+                    } else closeQuick()
+                    return true
+                }
+                if (oneHand != 0) {
+                    if (ohSwap.contains(x, y)) { cb.onOneHand(0); return true }
+                    if (ohFull.contains(x, y)) { cb.onOneHand(1); return true }
+                }
+                // दूसरी उँगली आई = पहली वाला अक्षर पक्का (तेज़ टाइपिंग)
+                if (e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) ptrs.values.toList().forEach { p ->
+                    if (!p.long && !p.cursor && !p.swipe && p.zone == null && p.key >= 0 && g.keys[p.key].key.kind != TwKind.SHIFT) finish(p, commit = true)
+                }
+                val lx = x - kb.left
+                val ly = y - kb.top
+                if (lx < 0 || lx > g.w || ly < 0 || ly > g.h) return true
+                val zone = strip?.takeIf { ly < g.strip.b + g.strip.h * 0.15f }?.zone(lx, ly)
+                val k = if (zone == null) g.keys.indexOf(g.hit(lx, ly) ?: return true) else -1
+                val p = Ptr(id, k, zone, x, y, SystemClock.uptimeMillis())
+                ptrs[id] = p
+                if (k >= 0) {
+                    down(k)
+                    val key = g.keys[k].key
+                    cb.press(key)
+                    if (key.letter) { p.lastLetter = k; p.path.append(key.text.lowercase()) }
+                    if (key.kind == TwKind.DELETE) {
+                        val r = object : Runnable { override fun run() { cb.onDeleteRepeat(); postDelayed(this, REPEAT_MS) } }
+                        p.repeat = r
+                        postDelayed(r, REPEAT_START_MS)
+                    }
+                }
+                val lr = Runnable { onLong(p) }
+                p.longRun = lr
+                postDelayed(lr, if (zone != null) STRIP_LONG_MS else longPressMs)
+            }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
+                val p = ptrs[e.getPointerId(i)] ?: continue
+                move(p, e.getX(i), e.getY(i), g)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val i = e.actionIndex
+                val p = ptrs[e.getPointerId(i)] ?: return true
+                move(p, e.getX(i), e.getY(i), g)
+                finish(p, commit = true)
+            }
+            MotionEvent.ACTION_CANCEL -> ptrs.values.toList().forEach { finish(it, commit = false) }
+        }
+        return true
+    }
+
+    private fun move(p: Ptr, x: Float, y: Float, g: TwGeometry) {
+        if (p.zone != null) return
+        if (p.key < 0) return
+        val key = g.keys[p.key].key
+        alts?.let { a ->
+            if (a.keyIndex == p.key) {
+                val s = altAt(a, x - kb.left, y - kb.top)
+                if (s != a.sel) { a.sel = s; invalidate() }
+            }
+            return
+        }
+        val dx = x - p.x0
+        // स्पेस पर बाएँ-दाएँ फिसलना = कर्सर
+        if (key.kind == TwKind.SPACE) {
+            if (!p.cursor && abs(dx) > g.pitch * 0.6f) { p.cursor = true; p.cursorX = x; p.longRun?.let { removeCallbacks(it) } }
+            if (p.cursor) {
+                val step = g.pitch * 0.45f
+                val n = ((x - p.cursorX) / step).toInt()
+                if (n != 0) { cb.onCursor(n); p.cursorX += n * step }
+            }
+            return
+        }
+        // swipe typing: अक्षर से अक्षर
+        if (swipeOn && key.letter && !p.long) {
+            val h = g.hit(x - kb.left, y - kb.top)
+            val hi = if (h == null) -1 else g.keys.indexOf(h)
+            if (hi >= 0 && hi != p.lastLetter && g.keys[hi].key.letter) {
+                if (!p.swipe && hypot(x - p.x0, y - p.y0) > g.pitch * 0.9f) {
+                    p.swipe = true
+                    p.longRun?.let { removeCallbacks(it) }
+                    up(p.key)
+                }
+                if (p.swipe) {
+                    p.lastLetter = hi
+                    p.path.append(g.keys[hi].key.text.lowercase())
+                    down(hi); postDelayed({ up(hi) }, 60)
+                }
+            }
+        }
+    }
+
+    private fun onLong(p: Ptr) {
+        if (ptrs[p.id] !== p || p.cursor || p.swipe) return
+        val g = geo ?: return
+        p.long = true
+        if (p.zone != null) {
+            val slot = strip?.slotAt(p.x0 - kb.left) ?: 0
+            cb.onZone(p.zone, slot, true)
+            return
+        }
+        if (p.key < 0) return
+        val k = g.keys[p.key].key
+        when {
+            k.kind == TwKind.SPACE -> cb.onSpaceLong()
+            k.kind == TwKind.DELETE -> Unit
+            k.alts.isNotEmpty() -> openAlts(p.key)
+            else -> p.long = false
+        }
+    }
+
+    private fun finish(p: Ptr, commit: Boolean) {
+        ptrs.remove(p.id)
+        p.longRun?.let { removeCallbacks(it) }
+        p.repeat?.let { removeCallbacks(it) }
+        val g = geo ?: return
+        if (p.zone != null) {
+            if (commit && !p.long) cb.onZone(p.zone, strip?.slotAt(p.x0 - kb.left) ?: 0, false)
+            return
+        }
+        if (p.key < 0) return
+        up(p.key)
+        if (!commit) { alts = null; return }
+        val key = g.keys[p.key].key
+        val a = alts
+        when {
+            a != null && a.keyIndex == p.key -> { alts = null; invalidate(); cb.onText(a.items[a.sel]) }
+            p.cursor -> Unit
+            p.swipe -> if (p.path.length >= 2) cb.onSwipeWord(p.path.toString())
+            p.long && key.kind == TwKind.SPACE -> Unit
+            key.kind == TwKind.DELETE && p.long -> Unit
+            else -> cb.onKey(key)
+        }
+    }
+
+    /** पैनल (इमोजी / क्लिपबोर्ड / भाषाएँ) किस जगह खुलें: पट्टी के नीचे से कीबोर्ड के नीचे तक */
+    fun panelRect(): RectF {
+        val g = ensure()
+        return RectF(kb.left + g.tray.l, kb.top + g.strip.b + g.strip.h * 0.1f, kb.left + g.tray.r, kb.top + g.tray.b)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        ptrs.values.forEach { p -> p.longRun?.let { removeCallbacks(it) }; p.repeat?.let { removeCallbacks(it) } }
+        ptrs.clear()
+    }
+
+    companion object {
+        const val DOWN_MS = 45L
+        const val UP_MS = 170L
+        const val GHOST_HOLD_MS = 70L
+        const val REPEAT_START_MS = 420L
+        const val REPEAT_MS = 55L
+        const val STRIP_LONG_MS = 450L
+        const val ONE_HAND_FRAC = 0.8f
+    }
+}

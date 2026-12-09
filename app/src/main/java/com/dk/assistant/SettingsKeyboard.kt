@@ -1,6 +1,7 @@
 package com.dk.assistant
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.text.InputType
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
@@ -9,236 +10,278 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
-import com.dk.assistant.keyboard.DkKeyboardService
-import com.dk.assistant.keyboard.KbLang
-import com.dk.assistant.keyboard.KbLayouts
-import com.dk.assistant.keyboard.KbPhotoActivity
-import com.dk.assistant.keyboard.KbRootLayout
-import com.dk.assistant.keyboard.KbStore
-import com.dk.assistant.keyboard.KbTheme
-import com.dk.assistant.keyboard.KbTranslate
-import com.dk.assistant.keyboard.KbView
-import com.dk.assistant.keyboard.Page
+import com.dk.assistant.typewriter.TwKey
+import com.dk.assistant.typewriter.TwKeyboardService
+import com.dk.assistant.typewriter.TwKeyboardView
+import com.dk.assistant.typewriter.TwLang
+import com.dk.assistant.typewriter.TwLayouts
+import com.dk.assistant.typewriter.TwPage
+import com.dk.assistant.typewriter.TwPrefs
+import com.dk.assistant.typewriter.TwSize
+import com.dk.assistant.typewriter.TwSound
+import com.dk.assistant.typewriter.TwTheme
+import com.dk.assistant.typewriter.TwZone
 
 /**
- * 9 दिसंबर 2026 (मालिक: "DK AI → Settings → DK Voice Keyboard"): चालू करना (Android की अपनी स्क्रीन - DK खुद कभी
- * चालू / default नहीं करता), हाल, भाषाएँ, टाइपिंग, बोलकर लिखना, अनुवाद, थीम + फ़ोटो, टूलबार, आवाज़ / कंपन, प्राइवेसी, रीसेट.
- * हर बदलाव तुरंत सेव (सिर्फ़ फ़ोन में). कीबोर्ड अगली बार खुलते ही नया लेता है.
+ * 9 दिसंबर 2026 (मालिक: "पुराना कीबोर्ड पूरा हटाओ, DK Typewriter Keyboard - Settings में बहुत सारे विकल्प"):
+ * DK AI → Settings → DK Typewriter Keyboard. DK का अपना Clay रूप-रंग. चालू करना Android की अपनी स्क्रीन से
+ * (DK खुद कभी चालू / default नहीं करता). हर बदलाव तुरंत सेव - कीबोर्ड अगली बार खुलते ही नया लेता है.
  */
 internal fun SettingsActivity.secKeyboard() {
-    var preview: KbView? = null
-    var previewRoot: KbRootLayout? = null
+    val sound by lazy { TwSound(this) }
+    var preview: TwKeyboardView? = null
+    var test: EditText? = null
+    fun night() = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     fun refreshPreview() {
-        val t = KbStore.theme(this)
-        previewRoot?.setTheme(t, if (t.photo) KbStore.bgFile(this) else null)
-        preview?.theme = t
-        preview?.overPhoto = t.photo && KbStore.bgFile(this).exists()
+        val v = preview ?: return
+        v.theme = TwPrefs.theme(this, night())
+        v.keyScale = TwPrefs.int(this, TwPrefs.KEY_SCALE) / 100f
+        v.split = TwPrefs.on(this, TwPrefs.SPLIT)
+        v.capsLabels = TwPrefs.on(this, TwPrefs.CAPS_LABELS)
+        v.rows = TwLayouts.rows(TwPrefs.lang(this), TwPage.LETTERS, false, TwPrefs.on(this, TwPrefs.NUMROW), v.split)
+        v.langTitle = TwPrefs.lang(this).title
+        v.textTypeface = when (TwPrefs.str(this, TwPrefs.FONT)) {
+            "serif" -> android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL)
+            "mono" -> android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+            "sans" -> android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            else -> null
+        }
+        sound.load(this)
     }
-    fun setTheme(t: KbTheme) { KbStore.setTheme(this, t); refreshPreview() }
 
-    card("DK Voice Keyboard", "पूरे फ़ोन का असली कीबोर्ड - WhatsApp, Instagram, Chrome, Gmail, हर ऐप में. हिंदी, English, Hinglish, बोलकर लिखें, अनुवाद.") { box ->
+    fun slider(box: LinearLayout, title: String, min: Int, max: Int, value: Int, unit: String = "", on: (Int) -> Unit): SeekBar {
+        val lab = TextView(this).apply { textSize = 14f; setTextColor(com.dk.assistant.ui.ClayTheme.t.text) }
+        fun show(v: Int) { lab.text = "$title: $v$unit" }
+        show(value.coerceIn(min, max))
+        box.addView(lab)
+        val sb = SeekBar(this).apply {
+            this.max = max - min; progress = value.coerceIn(min, max) - min
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { if (fromUser) { show(p + min); on(p + min) } }
+                override fun onStartTrackingTouch(s: SeekBar?) = Unit
+                override fun onStopTrackingTouch(s: SeekBar?) = Unit
+            })
+        }
+        box.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        return sb
+    }
+
+    fun flag(box: LinearLayout, t: String, k: String) =
+        switch(box, t, TwPrefs.on(this, k)).setOnCheckedChangeListener { _, v -> TwPrefs.set(this, k, v); refreshPreview() }
+
+    // ---------------- चालू करना
+    card("DK Typewriter Keyboard", "पूरे फ़ोन का असली कीबोर्ड - पुराने टाइपराइटर जैसे गोल मोती-बटन, खट-खट आवाज़, 👻 भूत-टाइपिंग. WhatsApp, Instagram, Chrome, Gmail - हर ऐप में.") { box ->
         val st = status(box)
         fun show() {
-            val en = DkKeyboardService.enabled(this)
-            val def = DkKeyboardService.isDefault(this)
+            val en = TwKeyboardService.enabled(this)
+            val def = TwKeyboardService.isDefault(this)
             st.text = when {
                 en && def -> "✓ चालू और अभी का कीबोर्ड (default)"
                 en -> "✓ चालू - पर अभी दूसरा कीबोर्ड चुना है. नीचे \"Select Default Keyboard\" दबाएँ."
-                else -> "✗ अभी चालू नहीं. \"Enable DK Voice Keyboard\" दबाएँ, सूची में DK Voice Keyboard चालू करें."
+                else -> "✗ अभी चालू नहीं. \"Enable DK Typewriter Keyboard\" दबाएँ, सूची में DK Typewriter Keyboard चालू करें."
             }
         }
         show()
         box.viewTreeObserver.addOnWindowFocusChangeListener { if (it) show() }
         row(box,
-            button("Enable DK Voice Keyboard") { runCatching { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) } },
+            button("Enable DK Typewriter Keyboard") { runCatching { startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)) } },
             button("Select Default Keyboard") {
-                if (!DkKeyboardService.enabled(this)) toast("पहले DK Voice Keyboard चालू करें")
+                if (!TwKeyboardService.enabled(this)) toast("पहले DK Typewriter Keyboard चालू करें")
                 getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             })
-        hint(box, "Android चालू करते समय एक चेतावनी दिखाता है (\"यह कीबोर्ड आपका लिखा देख सकता है\") - हर कीबोर्ड के लिए आती है. DK आपका लिखा टेक्स्ट न सेव करता है, न कहीं भेजता है (अनुवाद दबाने पर सिर्फ़ वही टेक्स्ट Gemini को).")
+        hint(box, "Android चालू करते समय एक चेतावनी दिखाता है (\"यह कीबोर्ड आपका लिखा देख सकता है\") - हर कीबोर्ड के लिए आती है. DK आपका लिखा टेक्स्ट न सेव करता है, न कहीं भेजता है.")
         label(box, "यहाँ लिखकर आज़माएँ:")
-        box.addView(EditText(this).apply {
-            hint = "जैसे: namaste aap kaise hain"
+        val e = EditText(this).apply {
+            hint = "जैसे: hello, namaste aap kaise hain"
             setTextColor(com.dk.assistant.ui.ClayTheme.t.text)
             setHintTextColor(com.dk.assistant.ui.ClayTheme.t.hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             background = com.dk.assistant.ui.Clay.inset(this@secKeyboard, 18f, 3f)
             val pd = (12 * dp).toInt(); setPadding(pd, pd, pd, pd)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        test = e
+        box.addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    card("प्रीव्यू", "अभी की थीम कैसी दिखेगी (बदलते ही यहाँ)") { box ->
-        val r = KbRootLayout(this)
-        val kv = KbView(this).apply { rows = KbLayouts.rows(KbLang.EN, Page.LETTERS, false); isEnabled = false }
-        r.addView(kv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.addView(r, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        preview = kv; previewRoot = r
+    // ---------------- प्रीव्यू (दबाकर देखें)
+    card("प्रीव्यू", "अभी की सेटिंग में कीबोर्ड - बटन दबाकर आवाज़ और चाल देखें") { box ->
+        val holder = FrameLayout(this)
+        val v = TwKeyboardView(this, object : TwKeyboardView.Listener {
+            override fun onKey(k: TwKey) = Unit
+            override fun onText(t: String) = Unit
+            override fun onDeleteRepeat() = Unit
+            override fun onCursor(steps: Int) = Unit
+            override fun onSwipeWord(path: String) = Unit
+            override fun onZone(z: TwZone, slot: Int, long: Boolean) = Unit
+            override fun onSpaceLong() = Unit
+            override fun onQuick(item: TwKeyboardView.Quick) = Unit
+            override fun onOneHand(action: Int) = Unit
+            override fun onResizeDone(s: TwSize) = Unit
+            override fun onResizeReset(): TwSize = TwSize(220f)
+            override fun press(k: TwKey) {
+                sound.haptic()
+                sound.play(when (k.kind) {
+                    com.dk.assistant.typewriter.TwKind.SPACE -> TwSound.Kind.SPACE
+                    com.dk.assistant.typewriter.TwKind.ENTER -> TwSound.Kind.ENTER
+                    com.dk.assistant.typewriter.TwKind.DELETE -> TwSound.Kind.DELETE
+                    else -> TwSound.Kind.LETTER
+                })
+            }
+        })
+        preview = v
+        holder.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        holder.post { if (holder.width > 0) v.size = TwSize(holder.width / dp * 0.66f) }
         refreshPreview()
     }
 
-    card("भाषाएँ", "कीबोर्ड पर 🌐 = अगली भाषा • लंबा दबाओ = दूसरा कीबोर्ड") { box ->
-        val on = KbStore.langs(this).toMutableList()
-        KbLang.values().forEach { l ->
+    // ---------------- आवाज़ और कंपन
+    card("आवाज़ और कंपन", "असली पुराने टाइपराइटर की खट-खट • स्पेस = भारी • ↵ = घंटी + carriage return • ⌫ = हल्का") { box ->
+        flag(box, "बटन की आवाज़", TwPrefs.SOUND)
+        slider(box, "आवाज़ (volume)", 0, 100, TwPrefs.int(this, TwPrefs.VOLUME), "%") { TwPrefs.set(this, TwPrefs.VOLUME, it); sound.load(this) }
+        label(box, "आवाज़ का प्रकार")
+        val styles = listOf(TwPrefs.STYLE_TYPEWRITER to "टाइपराइटर (खट-खट)", TwPrefs.STYLE_SOFT to "हल्की (soft)", TwPrefs.STYLE_NONE to "कोई नहीं")
+        radios(box, styles, TwPrefs.str(this, TwPrefs.SOUND_STYLE), 7_300).setOnCheckedChangeListener { _, id ->
+            styles.getOrNull(id - 7_300)?.let { TwPrefs.set(this, TwPrefs.SOUND_STYLE, it.first); sound.load(this); sound.play(TwSound.Kind.LETTER) }
+        }
+        row(box,
+            button("अक्षर") { sound.load(this); sound.play(TwSound.Kind.LETTER, true) },
+            button("स्पेस") { sound.play(TwSound.Kind.SPACE, true) },
+            button("↵") { sound.play(TwSound.Kind.ENTER, true) },
+            button("⌫") { sound.play(TwSound.Kind.DELETE, true) })
+        slider(box, "कंपन की ताक़त (0 = बंद)", 0, 100, TwPrefs.int(this, TwPrefs.VIBRATION), "%") { TwPrefs.set(this, TwPrefs.VIBRATION, it); sound.load(this); sound.haptic() }
+    }
+
+    // ---------------- आकार (Resize)
+    card("आकार (Resize)", "Gboard जैसा: कीबोर्ड पर चौखटा + हैंडल खींचें, या यहाँ के slider") { box ->
+        val tablet = resources.configuration.smallestScreenWidthDp >= 600
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val prof = TwSize.profile(tablet, land)
+        val dm = resources.displayMetrics
+        val wDp = dm.widthPixels / dm.density
+        val hDp = dm.heightPixels / dm.density
+        val rows = 4 + if (TwPrefs.on(this, TwPrefs.NUMROW)) 1 else 0
+        val lim = TwSize.limits(wDp, hDp, rows)
+        fun cur(): TwSize = (TwPrefs.size(this, prof, null) ?: TwSize.default(wDp, hDp, tablet, land, rows)).clamp(lim)
+        status(box).text = "अभी: ${if (tablet) "टैबलेट" else "फ़ोन"} • ${if (land) "लेटा (landscape)" else "खड़ा (portrait)"} - चारों (फ़ोन/टैबलेट x खड़ा/लेटा) का आकार अलग सेव होता है."
+        row(box, button("Resize (कीबोर्ड पर)") {
+            TwPrefs.set(this, TwPrefs.RESIZE_PENDING, true)
+            test?.let { e ->
+                e.requestFocus()
+                getSystemService(InputMethodManager::class.java)?.showSoftInput(e, 0)
+            }
+            if (!TwKeyboardService.isDefault(this)) toast("पहले DK Typewriter Keyboard चुनें - फिर किसी भी खाने में कीबोर्ड खुलते ही Resize")
+            else toast("कीबोर्ड पर चौखटा: हैंडल खींचें • बीच से खिसकाएँ • Done")
+        }, button("आकार Reset") { TwPrefs.clearSize(this, prof, null); toast("डिफ़ॉल्ट आकार") })
+        hint(box, "कीबोर्ड पर ⚙ लंबा दबाएँ = छोटा मेन्यू (Resize, अगली भाषा, थीम, Split, एक-हाथ, Undo).")
+        slider(box, "कीबोर्ड की ऊँचाई", lim.minH.toInt(), lim.maxH.toInt(), cur().heightDp.toInt(), "dp") { TwPrefs.setSize(this, prof, null, cur().copy(heightDp = it.toFloat()).clamp(lim)) }
+        slider(box, "कीबोर्ड की चौड़ाई", (lim.minWFrac * 100).toInt(), 100, (cur().widthFrac * 100).toInt(), "%") { TwPrefs.setSize(this, prof, null, cur().copy(widthFrac = it / 100f).clamp(lim)) }
+        slider(box, "बटन का आकार", 60, 95, TwPrefs.int(this, TwPrefs.KEY_SCALE), "%") { TwPrefs.set(this, TwPrefs.KEY_SCALE, it); refreshPreview() }
+        slider(box, "नीचे की जगह (bottom padding)", 0, (lim.maxH - lim.minH).toInt().coerceAtLeast(1), cur().bottomDp.toInt(), "dp") { TwPrefs.setSize(this, prof, null, cur().copy(bottomDp = it.toFloat()).clamp(lim)) }
+        flag(box, "हर ऐप के लिए अलग आकार याद रखें", TwPrefs.PER_APP)
+        hint(box, "छोटे से छोटा = हर बटन करीब 40dp (आराम से दबे) • बड़े से बड़ा = पूरी चौड़ाई और स्क्रीन की 60% ऊँचाई.")
+    }
+
+    // ---------------- दिखावट
+    card("दिखावट", "थीम, बटन / अँगूठी के रंग, अक्षर का फ़ॉन्ट, dark / light") { box ->
+        val names = listOf(TwTheme.PEARL to "मोती (Pearl - तस्वीर जैसा)", TwTheme.BLACK to "काला (Black)", TwTheme.VINTAGE to "पुराना भूरा (Vintage brown)", TwTheme.CUSTOM to "अपने रंग")
+        radios(box, names, TwPrefs.str(this, TwPrefs.THEME), 7_400).setOnCheckedChangeListener { _, id ->
+            names.getOrNull(id - 7_400)?.let { TwPrefs.set(this, TwPrefs.THEME, it.first); refreshPreview() }
+        }
+        label(box, "अपने रंग (#RRGGBB) - लगाते ही \"अपने रंग\" थीम")
+        val fBody = colorField(box, "ढाँचा (body)", TwPrefs.str(this, TwPrefs.CUSTOM_BODY))
+        val fCap = colorField(box, "बटन (keycap)", TwPrefs.str(this, TwPrefs.CUSTOM_CAP))
+        val fRing = colorField(box, "धातु की अँगूठी (ring)", TwPrefs.str(this, TwPrefs.CUSTOM_RING))
+        row(box, button("रंग लगाएँ") {
+            val b = TwTheme.color(fBody.text.toString()); val k = TwTheme.color(fCap.text.toString()); val r = TwTheme.color(fRing.text.toString())
+            if (b == null || k == null || r == null) { toast("रंग #RRGGBB जैसे लिखें"); return@button }
+            TwPrefs.set(this, TwPrefs.CUSTOM_BODY, TwTheme.hex(b)); TwPrefs.set(this, TwPrefs.CUSTOM_CAP, TwTheme.hex(k)); TwPrefs.set(this, TwPrefs.CUSTOM_RING, TwTheme.hex(r))
+            TwPrefs.set(this, TwPrefs.THEME, TwTheme.CUSTOM)
+            refreshPreview()
+            toast("अपने रंग लगे")
+        })
+        label(box, "Dark / Light")
+        val modes = listOf("light" to "Light", "dark" to "Dark", "system" to "फ़ोन जैसा (system)")
+        radios(box, modes, TwPrefs.str(this, TwPrefs.MODE), 7_500).setOnCheckedChangeListener { _, id -> modes.getOrNull(id - 7_500)?.let { TwPrefs.set(this, TwPrefs.MODE, it.first); refreshPreview() } }
+        label(box, "अक्षरों का फ़ॉन्ट")
+        val fonts = listOf("serif_bold" to "Serif मोटा (तस्वीर जैसा)", "serif" to "Serif सामान्य", "mono" to "Typewriter Mono", "sans" to "Sans")
+        radios(box, fonts, TwPrefs.str(this, TwPrefs.FONT), 7_600).setOnCheckedChangeListener { _, id -> fonts.getOrNull(id - 7_600)?.let { TwPrefs.set(this, TwPrefs.FONT, it.first); refreshPreview() } }
+        flag(box, "अंग्रेज़ी अक्षर हमेशा बड़े दिखें (असली टाइपराइटर जैसे)", TwPrefs.CAPS_LABELS)
+    }
+
+    // ---------------- लेआउट
+    card("लेआउट", "अंक-पंक्ति, एक-हाथ, split, लंबा दबाना") { box ->
+        flag(box, "ऊपर अंकों की पंक्ति (1-0)", TwPrefs.NUMROW)
+        flag(box, "एक-हाथ मोड", TwPrefs.ONE_HAND)
+        val sides = listOf("right" to "दायाँ हाथ", "left" to "बायाँ हाथ")
+        radios(box, sides, TwPrefs.str(this, TwPrefs.ONE_HAND_SIDE), 7_700).setOnCheckedChangeListener { _, id -> sides.getOrNull(id - 7_700)?.let { TwPrefs.set(this, TwPrefs.ONE_HAND_SIDE, it.first) } }
+        flag(box, "Split कीबोर्ड (बीच में खाली - टैबलेट / लेटे फ़ोन पर दोनों अँगूठे)", TwPrefs.SPLIT)
+        slider(box, "लंबा दबाने की देर", 200, 900, TwPrefs.int(this, TwPrefs.LONG_PRESS), " ms") { TwPrefs.set(this, TwPrefs.LONG_PRESS, it) }
+        hint(box, "स्पेस पर उँगली खिसकाएँ = कर्सर • स्पेस लंबा दबाएँ = दूसरा कीबोर्ड • ⌫ दबाए रखें = लगातार मिटे • बटन लंबा दबाएँ = दूसरे अक्षर • 😊 लंबा = , . ? ! • ⇧ दो बार = CAPS LOCK")
+    }
+
+    // ---------------- टाइपिंग
+    card("टाइपिंग", "सुझाव (पट्टी में 3 शब्द), ऑटो-करेक्ट, swipe") { box ->
+        flag(box, "शब्द-सुझाव और अगला शब्द", TwPrefs.SUGGEST)
+        flag(box, "वाक्य की शुरुआत में बड़ा अक्षर (auto-capitalization)", TwPrefs.AUTOCAP)
+        flag(box, "ऑटो-करेक्ट (स्पेस पर; तुरंत ⌫ = वापस वही)", TwPrefs.AUTOCORRECT)
+        flag(box, "ऑटो-विराम (दो बार स्पेस = \". \", सुझाव के बाद . , ? ! सही जगह)", TwPrefs.AUTOPUNCT)
+        flag(box, "Swipe typing (उँगली उठाए बिना अक्षरों पर फिसलें - English)", TwPrefs.SWIPE)
+        flag(box, "मेरे शब्द सीखो (सिर्फ़ इस फ़ोन में)", TwPrefs.LEARN)
+    }
+
+    // ---------------- भाषाएँ
+    card("भाषाएँ", "पट्टी पर भाषा टैप = अगली • लंबा दबाओ = पूरी सूची") { box ->
+        val on = TwPrefs.langs(this).toMutableList()
+        TwLang.values().forEach { l ->
             val s = switch(box, l.title + when (l) {
-                KbLang.HINGLISH -> "  (\"Namaste aap kaise hain?\" → \"नमस्ते आप कैसे हैं?\")"
-                KbLang.HI -> "  (देवनागरी बटन)"
-                KbLang.EN -> "  (QWERTY + सुझाव + ऑटो-करेक्ट)"
+                TwLang.HINGLISH -> "  (\"Namaste aap kaise hain?\" → \"नमस्ते आप कैसे हैं?\")"
+                TwLang.EN -> "  (QWERTY + सुझाव + ऑटो-करेक्ट + swipe)"
+                else -> "  (अपने अक्षरों के बटन)"
             }, l in on)
             s.setOnCheckedChangeListener { b, v ->
                 if (v) { if (l !in on) on.add(l) } else on.remove(l)
                 if (on.isEmpty()) { on.add(l); b.isChecked = true; toast("कम से कम एक भाषा चाहिए") }
-                KbStore.setLangs(this, KbLang.values().filter { it in on })
+                TwPrefs.setLangs(this, TwLang.values().filter { it in on })
+                refreshPreview()
             }
         }
-        hint(box, "अभी यही तीन भाषाएँ बनी और जाँची हुई हैं. बाकी भारतीय भाषाएँ बाद में (ढाँचा तैयार है).")
     }
 
-    card("टाइपिंग", "सुझाव, ऑटो-करेक्ट, बड़े अक्षर") { box ->
-        fun flag(t: String, k: String) = switch(box, t, KbStore.on(this, k)).setOnCheckedChangeListener { _, v -> KbStore.setFlag(this, k, v) }
-        flag("शब्द-सुझाव और अगला शब्द", KbStore.SUGGEST)
-        flag("ऑटो-करेक्ट (स्पेस पर; तुरंत ⌫ = वापस वही)", KbStore.AUTOCORRECT)
-        flag("वाक्य की शुरुआत में बड़ा अक्षर", KbStore.AUTOCAP)
-        flag("दो बार स्पेस = पूर्ण विराम (.)", KbStore.DOUBLE_SPACE)
-        flag("ऊपर अंकों की पंक्ति (1-0)", KbStore.NUMROW)
-        flag("दबाने पर बड़ा अक्षर दिखे (popup)", KbStore.POPUP)
-        hint(box, "स्पेस पर उँगली खिसकाएँ = कर्सर चले • ⌫ दबाए रखें = लगातार मिटे • बटन लंबा दबाएँ = दूसरे अक्षर • ⇧ दो बार = CAPS LOCK")
-    }
-
-    card("बोलकर लिखें", "फ़ोन का अपना बोली-इंजन (Android SpeechRecognizer)") { box ->
-        val langs = KbLang.values().map { it.id to it.title }
-        val cur = KbStore.str(this, KbStore.VOICE_LANG, KbStore.lang(this).id)
-        val g = radios(box, langs, cur, 7_300)
-        g.setOnCheckedChangeListener { _, id -> KbLang.values().getOrNull(id - 7_300)?.let { KbStore.setStr(this, KbStore.VOICE_LANG, it.id) } }
+    // ---------------- 👻 भूत
+    card("👻 भूत-टाइपिंग", "भूत दबाएँ, बोलें - शब्द अक्षर-अक्षर खुद टाइप होते हैं, हर अक्षर का बटन दबता दिखता है") { box ->
+        slider(box, "भूत की टाइपिंग रफ़्तार", 3, 40, TwPrefs.int(this, TwPrefs.GHOST_SPEED), " अक्षर/सेकंड") { TwPrefs.set(this, TwPrefs.GHOST_SPEED, it) }
+        flag(box, "भूत टाइप करे तब भी खट-खट आवाज़", TwPrefs.GHOST_SOUND)
+        val sherpa = runCatching { com.dk.assistant.stt.SherpaStt.ready(this) }.getOrDefault(false)
         val mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val avail = android.speech.SpeechRecognizer.isRecognitionAvailable(this)
-        status(box).text = (if (mic) "✓ माइक की इजाज़त है" else "✗ माइक की इजाज़त नहीं - कीबोर्ड पर माइक दबाने पर माँगी जाएगी") + "\n" +
-            (if (avail) "✓ फ़ोन में बोली-इंजन है" else "✗ फ़ोन में बोली-इंजन नहीं मिला (Google ऐप / Speech Services चालू करें)")
-        hint(box, "Hinglish चुनें = English में बोलें / रोमन में सुना जाए और हिंदी में लिखा जाए. ऑफ़लाइन सिर्फ़ तब जब फ़ोन के इंजन में उस भाषा का ऑफ़लाइन पैक हो - DK यह दावा खुद नहीं करता. बोलते समय DK का अपना माइक चुप रहता है.")
+        status(box).text = (if (sherpa) "✓ Sherpa-ONNX (ऑफ़लाइन) तैयार - हिंदी / मराठी / Hinglish बिना इंटरनेट" else "Sherpa-ONNX मॉडल नहीं - Android बोली-पहचान चलेगी (आवाज़ → Settings → बोली-पहचान से मॉडल डाउनलोड)") + "\n" +
+            (if (mic) "✓ माइक की इजाज़त है" else "✗ माइक की इजाज़त नहीं - 👻 दबाने पर माँगी जाएगी")
     }
 
-    card("अनुवाद", "DK ट्रांसलेटर से ही - लिखा या चुना टेक्स्ट") { box ->
-        switch(box, "ऑनलाइन अनुवाद (Gemini - टेक्स्ट तभी जाता है जब आप अनुवाद दबाएँ)", KbStore.on(this, KbStore.TR_NET))
-            .setOnCheckedChangeListener { _, v -> KbStore.setFlag(this, KbStore.TR_NET, v) }
-        label(box, "किस भाषा में (पहले से):")
-        val langs = KbTranslate.LANGS.map { it to KbTranslate.label(it) }
-        val g = radios(box, langs, KbStore.str(this, KbStore.TR_TO, "en"), 7_400)
-        g.setOnCheckedChangeListener { _, id -> KbTranslate.LANGS.getOrNull(id - 7_400)?.let { KbStore.setStr(this, KbStore.TR_TO, it) } }
-        val key = GeminiLive.key(this).isNotBlank()
-        val off = com.dk.assistant.translate.TrOfflineMt.downloaded(this)
-        status(box).text = (if (key) "✓ Gemini key है (ऑनलाइन अनुवाद)" else "✗ Gemini key नहीं - AI दिमाग → DK लाइव में डालें") + "\n" +
-            (if (off) "✓ ऑफ़लाइन भारतीय-भाषा मॉडल डाउनलोड है (हिंदी ↔ मराठी, तमिल … ; अंग्रेज़ी नहीं)" else "ऑफ़लाइन मॉडल नहीं (DK ट्रांसलेटर की सेटिंग से डाउनलोड)")
-    }
-
-    card("थीम", "Dark, Light, AMOLED, Futuristic DK, या अपने रंग") { box ->
-        val names = mapOf(KbTheme.DK to "DK (default - midnight navy + cyan)", KbTheme.DARK to "Dark", KbTheme.LIGHT to "Light",
-            KbTheme.AMOLED to "AMOLED (पूरा काला)", KbTheme.FUTURE to "Futuristic DK", KbTheme.CUSTOM to "अपने रंग")
-        val ids = names.keys.toList()
-        val g = radios(box, ids.map { it to (names[it] ?: it) }, KbStore.theme(this).preset, 7_500)
-        g.setOnCheckedChangeListener { _, id ->
-            val p = ids.getOrNull(id - 7_500) ?: return@setOnCheckedChangeListener
-            val cur = KbStore.theme(this)
-            setTheme(if (p == KbTheme.CUSTOM) cur.copy(preset = KbTheme.CUSTOM) else cur.withPreset(KbTheme.preset(p)))
-        }
-        label(box, "अपने रंग (#RRGGBB) - लगाते ही \"अपने रंग\" थीम")
-        val t0 = KbStore.theme(this)
-        val fBg = colorField(box, "कीबोर्ड पृष्ठभूमि", t0.bg)
-        val fKey = colorField(box, "बटन", t0.key)
-        val fText = colorField(box, "बटन के अक्षर", t0.text)
-        val fAcc = colorField(box, "चमक (accent)", t0.accent)
-        row(box, button("रंग लगाएँ") {
-            val cur = KbStore.theme(this)
-            val bg = KbTheme.color(fBg.text.toString()); val k = KbTheme.color(fKey.text.toString())
-            val tx = KbTheme.color(fText.text.toString()); val ac = KbTheme.color(fAcc.text.toString())
-            if (bg == null || k == null || tx == null || ac == null) { toast("रंग #RRGGBB जैसे लिखें"); return@button }
-            if (KbTheme.contrast(tx, k) < 3.0) toast("चेतावनी: अक्षर और बटन का रंग पास-पास है - पढ़ना मुश्किल होगा")
-            setTheme(cur.copy(preset = KbTheme.CUSTOM, bg = bg, bg2 = KbView.mix(bg, 0xFF000000.toInt(), 0.35f), key = k,
-                keySpecial = KbView.mix(k, bg, 0.4f), text = tx, accent = ac, border = (ac and 0x00FFFFFF) or 0x40000000))
-        })
-        fun slider(title: String, max: Int, v: Int, on: (Int) -> Unit) {
-            label(box, title)
-            box.addView(SeekBar(this).apply {
-                this.max = max; progress = v
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { if (fromUser) on(p) }
-                    override fun onStartTrackingTouch(s: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(s: SeekBar?) = Unit
-                })
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        slider("कीबोर्ड की ऊँचाई", 55, ((t0.height - 0.8f) * 100).toInt()) { setTheme(KbStore.theme(this).copy(height = 0.8f + it / 100f)) }
-        slider("अक्षर का आकार", 50, ((t0.textScale - 0.8f) * 100).toInt()) { setTheme(KbStore.theme(this).copy(textScale = 0.8f + it / 100f)) }
-        slider("बटन के कोने (गोलाई)", 24, t0.radiusDp.toInt()) { setTheme(KbStore.theme(this).copy(radiusDp = it.toFloat())) }
-        slider("बटन की किनारी", 30, (t0.borderDp * 10).toInt()) { setTheme(KbStore.theme(this).copy(borderDp = it / 10f)) }
-        slider("बटनों का पारदर्शीपन", 70, ((1f - t0.keyAlpha) * 100).toInt()) { setTheme(KbStore.theme(this).copy(keyAlpha = 1f - it / 100f)) }
-        label(box, "फ़ॉन्ट")
-        val fonts = KbTheme.FONTS.map { it to mapOf("normal" to "सामान्य", "bold" to "मोटा", "mono" to "Mono", "serif" to "Serif").getValue(it) }
-        val gf = radios(box, fonts, t0.font, 7_600)
-        gf.setOnCheckedChangeListener { _, id -> KbTheme.FONTS.getOrNull(id - 7_600)?.let { setTheme(KbStore.theme(this).copy(font = it)) } }
-    }
-
-    card("फ़ोटो पृष्ठभूमि", "अपनी फ़ोटो कीबोर्ड के पीछे - धुंधली / अँधेरी, हिस्सा चुनें") { box ->
-        row(box,
-            button("फ़ोटो चुनें / बदलें") { startActivity(Intent(this, KbPhotoActivity::class.java)) },
-            button("फ़ोटो हटाएँ") {
-                KbStore.bgFile(this).delete()
-                setTheme(KbStore.theme(this).copy(photo = false))
-                toast("फ़ोटो हटाई")
-            })
-        hint(box, "Android का Photo Picker - DK को पूरी गैलरी की इजाज़त नहीं चाहिए. फ़ोटो की छोटी कॉपी सिर्फ़ DK के अंदर रहती है.")
-    }
-
-    card("टूलबार", "कीबोर्ड के ऊपर के बटन - चालू / बंद, ऊपर-नीचे") { box ->
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(list)
-        fun draw() {
-            list.removeAllViews()
-            val tb = KbStore.toolbar(this)
-            tb.order.forEach { t ->
-                val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-                val sw = androidx.appcompat.widget.SwitchCompat(this).apply {
-                    text = t.title; isChecked = t !in tb.off; textSize = 14f; setTextColor(com.dk.assistant.ui.ClayTheme.t.text)
-                    setOnCheckedChangeListener { _, v -> KbStore.setToolbar(this@secKeyboard, KbStore.toolbar(this@secKeyboard).toggle(t, v)) }
-                }
-                r.addView(sw, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                r.addView(button("↑") { KbStore.setToolbar(this, KbStore.toolbar(this).move(t, -1)); draw() })
-                r.addView(button("↓") { KbStore.setToolbar(this, KbStore.toolbar(this).move(t, 1)); draw() })
-                list.addView(r)
-            }
-        }
-        draw()
-        hint(box, "DK का कणों वाला लोगो हमेशा बाएँ. पासवर्ड खाने में माइक, अनुवाद और क्लिपबोर्ड अपने-आप छिपते हैं.")
-    }
-
-    card("आवाज़ और कंपन", null) { box ->
-        switch(box, "बटन दबाने पर हल्का कंपन", KbStore.on(this, KbStore.VIBRATE)).setOnCheckedChangeListener { _, v -> KbStore.setFlag(this, KbStore.VIBRATE, v) }
-        switch(box, "बटन दबाने पर आवाज़", KbStore.on(this, KbStore.SOUND)).setOnCheckedChangeListener { _, v -> KbStore.setFlag(this, KbStore.SOUND, v) }
-    }
-
-    card("प्राइवेसी", "आपका लिखा आपका है") { box ->
-        switch(box, "मेरे शब्द सीखो (सिर्फ़ इस फ़ोन में, बेहतर सुझाव)", KbStore.on(this, KbStore.LEARN))
-            .setOnCheckedChangeListener { _, v -> KbStore.setFlag(this, KbStore.LEARN, v) }
-        switch(box, "क्लिपबोर्ड इतिहास (सिर्फ़ मेमोरी में, 30 मिनट)", KbStore.on(this, KbStore.CLIP_HISTORY))
-            .setOnCheckedChangeListener { _, v -> KbStore.setFlag(this, KbStore.CLIP_HISTORY, v) }
-        hint(box, "• पासवर्ड / PIN खानों में: कोई सुझाव नहीं, कुछ नहीं सीखता, माइक-अनुवाद नहीं.\n• ऐप \"incognito\" माँगे (जैसे Chrome Incognito) = कुछ नहीं सीखता.\n• लिखा टेक्स्ट कभी लॉग, सेव या सर्वर पर नहीं जाता. सिर्फ़ \"अनुवाद\" दबाने पर वही टेक्स्ट Gemini को (बंद कर सकते हैं), और \"बोलकर लिखें\" में आवाज़ फ़ोन के बोली-इंजन को.\n• OTP / पासवर्ड जैसा या \"sensitive\" कॉपी किया टेक्स्ट क्लिपबोर्ड इतिहास में नहीं रखा जाता.\n• कोई analytics नहीं.")
+    // ---------------- क्लिपबोर्ड / इमोजी / प्राइवेसी
+    card("क्लिपबोर्ड, इमोजी, प्राइवेसी", "आपका लिखा आपका है") { box ->
+        flag(box, "😊 बटन = इमोजी पैनल", TwPrefs.EMOJI)
+        flag(box, "क्लिपबोर्ड इतिहास (इमोजी पैनल में 📋, सिर्फ़ मेमोरी में, 30 मिनट)", TwPrefs.CLIP_HISTORY)
+        hint(box, "• पासवर्ड / PIN खानों में: कोई सुझाव नहीं, कुछ नहीं सीखता, भूत बंद.\n• ऐप \"incognito\" माँगे = कुछ नहीं सीखता.\n• OTP / पासवर्ड जैसा कॉपी किया टेक्स्ट क्लिपबोर्ड इतिहास में नहीं रखा जाता.\n• लिखा टेक्स्ट कभी लॉग, सेव या सर्वर पर नहीं जाता.")
         val size = TextView(this).apply { textSize = 13f; setTextColor(com.dk.assistant.ui.ClayTheme.t.sub) }
         box.addView(size)
-        size.text = "सीखे हुए शब्दों की फ़ाइल: " + (KbStore.dictFile(this).takeIf { it.exists() }?.let { "${it.length() / 1024} KB" } ?: "खाली")
-        row(box, button("सीखे हुए शब्द मिटाएँ") { KbStore.clearDict(this); size.text = "सीखे हुए शब्दों की फ़ाइल: खाली"; toast("मिटा दिया - कीबोर्ड अगली बार खुलने पर नया") })
+        size.text = "सीखे हुए शब्दों की फ़ाइल: " + (TwPrefs.dictFile(this).takeIf { it.exists() }?.let { "${it.length() / 1024} KB" } ?: "खाली")
+        row(box, button("सीखे हुए शब्द मिटाएँ") { TwPrefs.dictFile(this).delete(); size.text = "सीखे हुए शब्दों की फ़ाइल: खाली"; toast("मिटा दिया") })
     }
 
-    card("डिफ़ॉल्ट पर लौटाओ", "भाषा, थीम, फ़ोटो, टूलबार, सीखे शब्द - सब पहले जैसा") { box ->
+    card("डिफ़ॉल्ट पर लौटाओ", "आवाज़, आकार, थीम, भाषाएँ, सीखे शब्द - सब पहले जैसा") { box ->
         row(box, button("सब रीसेट करें") {
-            KbStore.reset(this)
-            toast("DK Voice Keyboard की सेटिंग डिफ़ॉल्ट")
+            TwPrefs.reset(this)
+            toast("DK Typewriter Keyboard की सेटिंग डिफ़ॉल्ट")
             startActivity(intent); finish()
         })
     }
 }
 
-private fun SettingsActivity.colorField(box: LinearLayout, title: String, c: Int): EditText {
+private fun SettingsActivity.colorField(box: LinearLayout, title: String, value: String): EditText {
     label(box, title)
     val e = EditText(this).apply {
-        setText(KbTheme.hex(c).let { "#" + it.substring(3) })
+        setText(value)
         isSingleLine = true
         textSize = 14f
         setTextColor(com.dk.assistant.ui.ClayTheme.t.text)

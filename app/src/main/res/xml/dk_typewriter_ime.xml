@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 9 दिसंबर 2026: DK Typewriter Keyboard - Android की कीबोर्ड सूची में. भाषाएँ = TwLang (हर भाषा का अपना बटन-लेआउट) -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.dk.assistant.typewriter.TwSettingsLink"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype android:label="@string/tw_sub_en" android:imeSubtypeLocale="en_IN" android:languageTag="en-IN"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=en,AsciiCapable" android:isAsciiCapable="true" />
+    <subtype android:label="@string/tw_sub_hi" android:imeSubtypeLocale="hi_IN" android:languageTag="hi-IN"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=hi" />
+    <subtype android:label="@string/tw_sub_mr" android:imeSubtypeLocale="mr_IN" android:languageTag="mr-IN"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=mr" />
+    <subtype android:label="@string/tw_sub_hinglish" android:imeSubtypeLocale="hi_IN" android:languageTag="hi-Latn"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=hinglish,AsciiCapable" android:isAsciiCapable="true" />
+    <subtype android:label="@string/tw_sub_gu" android:imeSubtypeLocale="gu_IN" android:languageTag="gu-IN"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=gu" />
+    <subtype android:label="@string/tw_sub_bn" android:imeSubtypeLocale="bn_IN" android:languageTag="bn-IN"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=bn" />
+    <subtype android:label="@string/tw_sub_pa" android:imeSubtypeLocale="pa_IN" android:languageTag="pa-IN"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=pa" />
+</input-method>

@@ -460,10 +460,11 @@
                 android:resource="@xml/computer_files" />
         </provider>
 
-        <!-- 9 दिसंबर 2026 (मालिक: "DK Voice Keyboard"): असली Android कीबोर्ड - Settings → भाषा और इनपुट में दिखे, खुद चालू नहीं होता -->
+        <!-- 9 दिसंबर 2026 (मालिक: "पुराना कीबोर्ड हटाओ, DK Typewriter Keyboard लगाओ"): असली Android कीबोर्ड -
+             Settings → भाषा और इनपुट में दिखे, खुद चालू नहीं होता. configChanges = घुमाने पर crash / दोबारा बनना नहीं -->
         <service
-            android:name=".keyboard.DkKeyboardService"
-            android:label="@string/kb_name"
+            android:name=".typewriter.TwKeyboardService"
+            android:label="@string/tw_name"
             android:icon="@mipmap/ic_launcher"
             android:permission="android.permission.BIND_INPUT_METHOD"
             android:exported="true">
@@ -472,24 +473,19 @@
             </intent-filter>
             <meta-data
                 android:name="android.view.im"
-                android:resource="@xml/dk_ime" />
+                android:resource="@xml/dk_typewriter_ime" />
         </service>
         <activity
-            android:name=".keyboard.KbSettingsLink"
-            android:label="@string/kb_name"
+            android:name=".typewriter.TwSettingsLink"
+            android:label="@string/tw_name"
             android:exported="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" />
         <activity
-            android:name=".keyboard.KbPermActivity"
+            android:name=".typewriter.TwPermActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <activity
-            android:name=".keyboard.KbPhotoActivity"
-            android:exported="false"
-            android:label="@string/kb_name"
-            android:theme="@style/Theme.DK" />
 
         <activity
             android:name=".SettingsActivity"
