@@ -118,6 +118,7 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
         duplex.onWords()
         speakerBarge.onWords()             // ऑडिट S2
         val u = synchronized(turnLock) { userText.append(t); userText.toString().trim() }
+        if (hushCheck(u, "Live का लिखा")) return@let     // 9 दिसंबर 2026: "चुप रहो" = तुरंत चुप, जवाब नहीं, वेक वर्ड
         liveHeard = u; liveHeardAt = System.currentTimeMillis()     // नवंबर 2026 (#4): caption न चले तो बात-खत्म इसी से
         com.dk.assistant.voice.UnlockGuard.said(u)   // 24 नवंबर 2026: लंबा / थोड़ा गलत सुना "फोन अनलॉक" भी इरादा (PIN फिर भी पूरी जाँच के बाद)
         Lang.noteUser(u)                   // DK AI: "Auto" भाषा - यूज़र की भाषा याद (तय लाइनें उसी में)
@@ -132,6 +133,7 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
     sc.optJSONObject("interimInputTranscription")?.optString("text")?.takeIf { it.isNotBlank() }?.let { t ->
         Ducker.duck(svc, "Live: user बोल रहा")
         val u = synchronized(turnLock) { userText.toString().trim() }
+        if (!muteTurn && !echoHeard(t) && hushCheck((if (turnActive) "$u $t" else t).trim(), "Live का अधूरा लिखा")) return@let
         showLiveUser((if (turnActive) "$u $t" else t).trim() + "…")
     }
     sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
