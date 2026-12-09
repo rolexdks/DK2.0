@@ -13,8 +13,9 @@ object ChargePrefs {
 
     /** तीव्रता: 0 = कम, 1 = मध्यम, 2 = ज़्यादा */
     const val DEF_LEVEL = 1
-    const val DEF_SHOW_SEC = 30
-    val SHOW_SECS = listOf(15, 30, 60, 120)
+    /** 0 = चार्जर लगे रहने तक स्क्रीन जगी (मालिक, 9 दिसंबर 2026: "जब तक चार्जिंग लगी, तब तक दिखती रहे") */
+    const val DEF_SHOW_SEC = 0
+    val SHOW_SECS = listOf(0, 15, 30, 60, 120)
 
     private fun p(c: Context) = c.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 

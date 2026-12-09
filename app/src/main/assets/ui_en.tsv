@@ -1751,3 +1751,12 @@ DK चार्जिंग एनिमेशन	DK Charging Animation
 तीव्रता और बैटरी	Intensity and battery
 डिफ़ॉल्ट पर लौटाओ	Restore default
 डिफ़ॉल्ट सेटिंग लौट आई	Default settings restored
+चार्जर लगते ही लॉक स्क्रीन के ऊपर चमकती एनिमेशन और करंट की धार • ऊपर स्वाइप = सामान्य लॉक स्क्रीन	Glowing animation and a current flow over the lock screen as soon as the charger is plugged in • swipe up = normal lock screen
+पावर बटन से स्क्रीन बंद = एनिमेशन पूरी तरह रुकती है. चार्जिंग चालू रहते पावर बटन दबाते ही फिर दिखती है. चार्जर हटते ही बंद. Always-On Display नहीं, लॉक कभी नहीं हटता.	Screen off with the power button = the animation stops completely. While charging, it shows again as soon as you press the power button. Closes when the charger is removed. Not Always-On Display, the lock is never removed.
+हर थीम का अपना अलग चमकता दृश्य • नीचे लाइव प्रीव्यू	Every theme has its own glowing scene • live preview below
+कम = हल्की चमक + 30 fps • बैटरी सेवर में अपने-आप हल्की	Low = lighter glow + 30 fps • lighter automatically in Battery Saver
+कम (बैटरी सबसे कम)	Low (least battery)
+मध्यम (default)	Medium (default)
+ज़्यादा (पूरी चमक)	High (full glow)
+चार्जर लगे रहने तक	Until the charger is removed
+थीम Cosmic Energy, तीव्रता मध्यम, चार्जर लगे रहने तक, सिर्फ़ लॉक पर	Theme Cosmic Energy, medium intensity, until the charger is removed, only on lock
