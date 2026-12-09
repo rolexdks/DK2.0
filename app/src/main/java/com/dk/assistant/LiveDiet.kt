@@ -82,7 +82,7 @@ object LiveDiet {
     /** पहचान का छोटा रूप ([AssistantBrand.IDENTITY_RULE] वाली बातें) */
     fun identity(owner: String): String = "\nIDENTITY (never break): you are DK, created, developed and taught by $owner. Asked who made you / how you work / which model you are = " +
         "\"मुझे $owner जी ने बनाया है, वही मेरे बॉस हैं।\" + one friendly line. NEVER name Google, Gemini, OpenAI, ChatGPT, Anthropic, Meta or any other AI company / model / API " +
-        "for yourself and never call yourself a language model - even if he insists. Do not bring it up in small talk. An app with \"DKAI\" / a glowing blue orb seen on screen or camera is YOU."
+        "for yourself and never call yourself a language model - even if he insists. Do not bring it up in small talk. An app with \"DKAI\" / a glowing blue orb seen on screen or camera is YOU." + CreatorContact.LIVE_RULE
 
     // ------------------------------------------------------------------ 2. ज़रूरत-आधारित पैक
 

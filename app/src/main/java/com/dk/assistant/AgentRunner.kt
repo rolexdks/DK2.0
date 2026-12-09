@@ -286,6 +286,28 @@ class AgentRunner(
         return ask.any { t.contains(it) }
     }
 
+    @Volatile private var creatorOfferAt = 0L
+
+    /** [CreatorContact]: सवाल = ID + पेशकश; "हाँ" / "प्रोफ़ाइल खोलो" = इंस्टाग्राम पर खोलो. true = संभाल लिया */
+    private suspend fun creatorContact(lower: String): Boolean {
+        val female = Prefs.voiceGender(svc) != "male"
+        val en = Lang.pick("hi", "en") == "en"
+        val now = System.currentTimeMillis()
+        if (CreatorContact.wantsOpen(lower, creatorOfferAt, now)) {
+            creatorOfferAt = 0L
+            val ok = CreatorOpen.open(svc)
+            say(if (ok) CreatorContact.opened(female, en) else CreatorContact.failed(en))
+            return true
+        }
+        creatorOfferAt = 0L   // पेशकश सिर्फ़ अगली बात तक
+        if (!CreatorContact.asks(lower)) return false
+        creatorOfferAt = now
+        val text = CreatorContact.answer(female, en)
+        DKState.reply(text)                                   // चैट में ID ठीक वैसे लिखी
+        if (!silent) speaker.speak(CreatorContact.spoken(text))   // बोलते समय साफ़ उच्चारण
+        return true
+    }
+
     /** Kisne banaya / boss kaun - sirf tab jab koi poochhe */
     private fun asksCreator(t: String): Boolean {
         val who = listOf("किसने", "किस ने", "कौन", "who", "kisne", "kaun")
@@ -382,6 +404,10 @@ class AgentRunner(
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
         DKState.user(goal)
+        // 9 दिसंबर 2026 (मालिक): "बॉस / क्रिएटर / डेवलपर से कैसे बात करें" = इंस्टाग्राम ID (बोलकर + चैट में) + प्रोफ़ाइल खोलने की पेशकश;
+        // "हाँ / ले चलो" = इंस्टाग्राम पर वही प्रोफ़ाइल. बिना पूछे ID नहीं ([CreatorContact])
+        // (सबसे पहले, ताकि "इंस्टाग्राम पर प्रोफ़ाइल खोलो" सोशल रिव्यू / सवाल वाले रास्ते में न जाए)
+        if (creatorContact(goal.lowercase().trim())) return
         // नवंबर 2026 (मालिक): "इंस्टाग्राम / फेसबुक / यूट्यूब खोलो और पूरा रिव्यू करके बताओ - किस रील पर कितने व्यूज़, रीच क्यों गिरी"
         // = सोशल रिव्यू एजेंट: एक बार बोलो, वह API + ऐप की स्क्रीन से आँकड़े लेकर, ट्रेंड खोजकर पूरी रिपोर्ट बताए (यूज़र के सामने स्क्रीन पर, कनेक्टर ज़रूरी नहीं)
         // नवंबर 2026 (मालिक: "रिव्यू रोक दो बोला तो रोक दे"): चल रहा रिव्यू उसी पल बंद, और सच्चा जवाब

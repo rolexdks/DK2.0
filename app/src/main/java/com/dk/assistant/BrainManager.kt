@@ -1153,7 +1153,8 @@ class BrainManager(private val ctx: Context) {
             append(personaLine(persona))
             append("\n").append(PrivacyGate.RULE)   // 23 नवंबर 2026 (मालिक): बिना पूछे गैलरी / स्क्रीन नहीं
             append(LivePromptLite.rules(f, Prefs.oneKeyOn(ctx)))
-            append("\n").append(AssistantBrand.IDENTITY_RULE).append("\n").append(NameRule.block(user, name)).append(OwnerProfile.block(ctx))
+            // 9 दिसंबर 2026: इंस्टाग्राम ID वाला नियम यहाँ सबसे छोटे रूप में (ये निर्देश 29,000 की हद के पास)
+            append("\n").append(AssistantBrand.IDENTITY_RULE.replace(CreatorContact.RULE, CreatorContact.LITE_RULE)).append("\n").append(NameRule.block(user, name)).append(OwnerProfile.block(ctx))
             append("\n" + NowClock.line())
             append(TalkStyle.FRIEND_HI)   // मालिक का लिखा "करीबी दोस्त" हिस्सा (शब्दशः)
             // 20 नवंबर 2026 (मालिक: context छोटा): गर्लफ्रेंड वाला स्वभाव FRIEND MODE से ऊपर है (उसी में लिखा) = छोटे निर्देशों में दोनों नहीं
