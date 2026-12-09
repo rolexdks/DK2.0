@@ -3,9 +3,7 @@ package com.dk.assistant.typewriter
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
+import android.view.View
 import com.dk.assistant.R
 import kotlin.random.Random
 
@@ -13,7 +11,7 @@ import kotlin.random.Random
  * 9 दिसंबर 2026 (मालिक: "असली पुराने टाइपराइटर की खट-खट"): SoundPool (कम देरी) में छोटी ogg फ़ाइलें (कुल ~45KB):
  * अक्षर = 3 अलग "clack" (बारी-बारी, थोड़ा सुर बदलकर - मशीन जैसा, एक जैसा नहीं), स्पेस = भारी clack,
  * ↵ = "ding + carriage return", ⌫ = हल्का clack. Style: typewriter / soft / none. आवाज़ = Settings का volume.
- * कंपन: Vibrator की ताक़त (0 = बंद) - हल्का "टिक".
+ * कंपन: [TwHaptic] (9 दिसंबर 2026: पुराना सिर्फ़-Vibrator वाला रास्ता कई फ़ोनों पर चुप रहता था - कारण वहीं लिखे हैं).
  */
 class TwSound(private val c: Context) {
     enum class Kind { LETTER, SPACE, ENTER, DELETE }
@@ -26,14 +24,12 @@ class TwSound(private val c: Context) {
     private var enter = 0
     private var back = 0
     private var soft = 0
-    private val vib: Vibrator? = runCatching { c.getSystemService(Vibrator::class.java) }.getOrNull()
+    val haptics = TwHaptic(c)
     private var last = -1
 
     var style: String = TwPrefs.STYLE_TYPEWRITER
     var volume: Float = 0.7f
     var enabled = true
-    /** 0..1 */
-    var vibration: Float = 0.35f
 
     init {
         runCatching {
@@ -51,7 +47,7 @@ class TwSound(private val c: Context) {
         enabled = TwPrefs.on(ctx, TwPrefs.SOUND)
         style = TwPrefs.str(ctx, TwPrefs.SOUND_STYLE)
         volume = TwPrefs.int(ctx, TwPrefs.VOLUME) / 100f
-        vibration = TwPrefs.int(ctx, TwPrefs.VIBRATION) / 100f
+        haptics.load(ctx)
     }
 
     fun play(k: Kind, force: Boolean = false) {
@@ -74,15 +70,8 @@ class TwSound(private val c: Context) {
         }
     }
 
-    fun haptic() {
-        val s = vibration
-        val vb = vib ?: return
-        if (s <= 0.01f || !vb.hasVibrator()) return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 26) vb.vibrate(VibrationEffect.createOneShot(12L + (s * 10).toLong(), (30 + s * 225).toInt().coerceIn(1, 255)))
-            else @Suppress("DEPRECATION") vb.vibrate(15L)
-        }
-    }
+    /** हर दबाने पर छोटा तेज़ झटका. [v] = कीबोर्ड का view (सिस्टम वाला haptic रास्ता) */
+    fun haptic(v: View? = null) = haptics.tap(v)
 
     fun release() = runCatching { pool.release() }
 }

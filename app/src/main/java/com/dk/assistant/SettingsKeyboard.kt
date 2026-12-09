@@ -10,6 +10,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import com.dk.assistant.typewriter.TwHaptic
 import com.dk.assistant.typewriter.TwKey
 import com.dk.assistant.typewriter.TwKeyboardService
 import com.dk.assistant.typewriter.TwKeyboardView
@@ -119,7 +120,7 @@ internal fun SettingsActivity.secKeyboard() {
             override fun onResizeDone(s: TwSize) = Unit
             override fun onResizeReset(): TwSize = TwSize(220f)
             override fun press(k: TwKey) {
-                sound.haptic()
+                sound.haptic(preview)
                 sound.play(when (k.kind) {
                     com.dk.assistant.typewriter.TwKind.SPACE -> TwSound.Kind.SPACE
                     com.dk.assistant.typewriter.TwKind.ENTER -> TwSound.Kind.ENTER
@@ -149,7 +150,20 @@ internal fun SettingsActivity.secKeyboard() {
             button("स्पेस") { sound.play(TwSound.Kind.SPACE, true) },
             button("↵") { sound.play(TwSound.Kind.ENTER, true) },
             button("⌫") { sound.play(TwSound.Kind.DELETE, true) })
-        slider(box, "कंपन की ताक़त (0 = बंद)", 0, 100, TwPrefs.int(this, TwPrefs.VIBRATION), "%") { TwPrefs.set(this, TwPrefs.VIBRATION, it); sound.load(this); sound.haptic() }
+        // 9 दिसंबर 2026 (मालिक: "हल्का, मध्यम, तेज़ चुनने का विकल्प + बताओ कंपन कहाँ रुक रहा था")
+        label(box, "कंपन (हर बटन पर छोटा तेज़ झटका)")
+        val levels = TwHaptic.Level.values().map { it.id to it.title }
+        val why = status(box)
+        fun check() {
+            val r = sound.haptics.diagnose()
+            why.text = if (r.isEmpty()) "कंपन ठीक: सिस्टम haptic + सीधी मोटर, दोनों चालू" else r.joinToString("\n") { "• $it" }
+        }
+        radios(box, levels, TwPrefs.haptic(this).id, 7_400).setOnCheckedChangeListener { g, id ->
+            levels.getOrNull(id - 7_400)?.let { TwPrefs.set(this, TwPrefs.HAPTIC, it.first); sound.load(this); sound.haptic(g); check() }
+        }
+        row(box, button("कंपन जाँचें") { b -> sound.load(this); sound.haptic(b); check() },
+            button("फ़ोन की Touch feedback सेटिंग") { runCatching { startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS)) } })
+        check()
     }
 
     // ---------------- आकार (Resize)

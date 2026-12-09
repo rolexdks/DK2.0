@@ -58,9 +58,33 @@ class TwPredict(base: List<String>) {
         after?.forEach { (w, c) -> add(w, score(w) + c * 120.0) }
         val out = cand.entries.sortedByDescending { it.value }.map { likeCase(prefix, special(it.key)) }
             .filter { it.lowercase() != p || it != prefix }.distinct().take(n).toMutableList()
-        // जो लिखा वही (अगर जाना-पहचाना नहीं) सबसे पहले - टैप = वैसा ही रखो
-        correction(prefix)?.let { c -> if (c !in out) out.add(0, c) }
+        // सुधार (अगर पक्का हो) सबसे पहले. 9 दिसंबर 2026: अधूरे शब्द का बेतुका सुधार नहीं ("wor" -> "for" नहीं, "work" आए)
+        fix(prefix)?.let { c -> if (c !in out) out.add(0, c) }
         return out.take(n)
+    }
+
+    /**
+     * 9 दिसंबर 2026 (मालिक: "सुझाव सही और अर्थपूर्ण, बेतुके शब्द नहीं"): [correction] तभी जब लिखा हुआ किसी जाने शब्द की
+     * शुरुआत भी न हो, या गलती पक्की हो (पास वाला बटन / उलटे अक्षर / don't जैसे). वरना null - पूरा होने वाले शब्द ही दिखें.
+     */
+    fun fix(word: String): String? {
+        val c = correction(word) ?: return null
+        val l = word.lowercase()
+        if (CONTRACT.containsKey(l) || l == "i") return c
+        val completes = words.any { it.length > l.length && it.lowercase().startsWith(l) } || user.keys.any { it.length > l.length && it.startsWith(l) }
+        return if (!completes || near(l, c.lowercase()) >= 1.5) c else null
+    }
+
+    /**
+     * Hinglish (रोमन लिखते समय): [exact] = लिखे का देवनागरी (बीच में), फिर आम Hinglish शब्द जो इसी से शुरू (पूरा शब्द),
+     * आख़िर में लिखा हुआ वैसा ही ("\"kya\""). [hinglish] क्रम-सूची, [toDev] = रोमन -> देवनागरी.
+     */
+    fun hinglish(roman: String, exact: List<String>, hinglish: List<String>, toDev: (String) -> String): List<String> {
+        val r = roman.lowercase()
+        val more = (user.entries.sortedByDescending { it.value }.map { it.key } + hinglish)
+            .filter { it.length > r.length && it.startsWith(r) && it.all { ch -> ch in 'a'..'z' } }
+            .map(toDev).filter { it !in exact }.distinct()
+        return (listOfNotNull(exact.firstOrNull(), more.firstOrNull() ?: exact.getOrNull(1)) + "\"$roman\"").distinct().take(3)
     }
 
     /** अगला शब्द: पिछले के बाद आप क्या लिखते हैं */
@@ -176,6 +200,12 @@ class TwPredict(base: List<String>) {
             val xb = ROWS[rb].indexOf(b) + rb * 0.5
             return kotlin.math.abs(xa - xb) <= 1.0
         }
+
+        /** सबसे आम अंग्रेज़ी पहले, फिर रोमन Hinglish, फिर बाकी अंग्रेज़ी, फिर हिंदी (क्रम = सुझाव की प्राथमिकता) */
+        fun mergeBase(en: List<String>, hinglish: List<String>, hindi: List<String>, top: Int = TOP_EN): List<String> =
+            en.take(top) + hinglish + en.drop(top) + hindi
+
+        const val TOP_EN = 600
 
         /** सूची वाली फ़ाइल पढ़ो (# = टिप्पणी) */
         fun parseList(s: String): List<String> = s.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()

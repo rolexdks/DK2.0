@@ -65,6 +65,11 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
     private val ghostQueue = ArrayDeque<String>()
     private var ghostTyping = false
     private var sugList: List<String> = emptyList()
+    // 9 दिसंबर 2026 (मालिक: ईमेल + Hinglish के सही सुझाव)
+    private var hinglishList: List<String> = emptyList()
+    private var emails: List<String> = emptyList()
+    private var emailField = false
+    private var emailPicks: Set<String> = emptySet()
     private var swipeRest: List<String> = emptyList()
 
     // सब-मिटाओ का Undo
@@ -80,6 +85,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         sound = TwSound(this)
         scope.launch {
             val words = withContext(Dispatchers.IO) { TwPrefs.baseWords(this@TwKeyboardService) }
+            hinglishList = withContext(Dispatchers.IO) { TwPrefs.hinglishWords(this@TwKeyboardService) }
             val p = TwPredict(words)
             withContext(Dispatchers.IO) { TwPrefs.loadDict(this@TwKeyboardService, p) }
             predict = p
@@ -208,6 +214,12 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
             fromSubtype(currentSubtype())?.let { if (it in TwPrefs.langs(this)) lang = it }
         }
         field = TwPrivacy.field(ei.inputType, ei.imeOptions, TwPrefs.on(this, TwPrefs.SUGGEST), TwPrefs.on(this, TwPrefs.AUTOCORRECT))
+        emailField = (ei.inputType and TwPrivacy.CLASS_MASK) == TwPrivacy.CLASS_TEXT &&
+            (ei.inputType and TwPrivacy.VAR_MASK).let { it == TwPrivacy.VAR_EMAIL || it == TwPrivacy.VAR_WEB_EMAIL }
+        if (field.suggest) scope.launch {
+            emails = withContext(Dispatchers.IO) { runCatching { TwEmailSource.load(this@TwKeyboardService) }.getOrDefault(emptyList()) }
+            updateSuggestions()
+        }
         page = if (field.numeric) TwPage.PHONE else TwPage.LETTERS
         capsLock = false
         closePanel()
@@ -222,6 +234,10 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // ईमेल-खाने में लिखा ईमेल अगली बार सुझाव के लिए (सिर्फ़ फ़ोन में; पासवर्ड / incognito में नहीं)
+        if (emailField && field.learn && TwPrefs.on(this, TwPrefs.LEARN)) runCatching {
+            ic()?.let { fieldText(it) }?.trim()?.takeIf { TwEmails.isEmail(it) }?.let { TwPrefs.rememberEmail(this, it) }
+        }
         stopGhost()
         commitRoman(convert = true)
         currentInputConnection?.finishComposingText()
@@ -259,7 +275,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
     // ------------------------------------------------------------ बटन
 
     override fun press(k: TwKey) {
-        sound?.haptic()
+        sound?.haptic(view)
         sound?.play(when (k.kind) {
             TwKind.SPACE -> TwSound.Kind.SPACE
             TwKind.ENTER -> TwSound.Kind.ENTER
@@ -441,7 +457,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
             }
         }
         val word = currentWord(ic)
-        val fixed = if (field.autocorrect && lang == TwLang.EN && word.isNotEmpty() && dictLoaded) predict.correction(word) else null
+        val fixed = if (field.autocorrect && lang == TwLang.EN && word.isNotEmpty() && dictLoaded) predict.fix(word) else null
         if (fixed != null && fixed != word) {
             ic.beginBatchEdit()
             ic.deleteSurroundingText(word.length, 0)
@@ -531,16 +547,30 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         if (ic == null || !field.suggest || page == TwPage.PHONE || !TwPrefs.on(this, TwPrefs.SUGGEST)) {
             sugList = emptyList(); v.suggestions = emptyList(); return
         }
+        // ईमेल: सेव ईमेल पूरे (एक टैप में भरें)
+        emailPicks = emptySet()
+        if (roman.isEmpty() && (emailField || field.suggest)) {
+            val tok = TwEmails.token(ic.getTextBeforeCursor(96, 0)?.toString().orEmpty())
+            if (emailField || tok.contains('@')) {
+                val es = TwEmails.suggest(tok, emails, emailField)
+                if (es.isNotEmpty()) {
+                    emailPicks = es.toSet()
+                    sugList = TwEmails.arrange(es)
+                    v.suggestions = sugList
+                    return
+                }
+            }
+        }
         val out: List<String> = if (roman.isNotEmpty()) {
             val w = roman.toString()
-            (TwTranslit.options(w) + "\"$w\"").distinct().take(3)
+            predict.hinglish(w, TwTranslit.options(w), hinglishList) { TwTranslit.word(it) }
         } else {
             val word = currentWord(ic)
             when {
                 !dictLoaded -> emptyList()
                 word.isEmpty() -> predict.next(prevWord(ic, 0), 3)
                 else -> {
-                    val fix = if (field.autocorrect && lang == TwLang.EN) predict.correction(word) else null
+                    val fix = if (field.autocorrect && lang == TwLang.EN) predict.fix(word) else null
                     val list = predict.suggest(word, prevWord(ic, word.length), 3).toMutableList()
                     if (fix != null) { list.remove(fix); list.add(0, fix) }
                     if (fix != null && fix != word) (list.take(2) + "\"$word\"").distinct() else list.take(3)
@@ -548,7 +578,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
             }
         }
         // बीच वाले खाने में सबसे अच्छा (Gboard जैसा): [2, 1, 3]
-        sugList = if (out.size >= 2) listOfNotNull(out.getOrNull(1), out[0], out.getOrNull(2)) else out.let { if (it.size == 1) listOf("", it[0]) else it }
+        sugList = TwEmails.arrange(out)
         v.suggestions = sugList
     }
 
@@ -559,6 +589,17 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         val pick = if (literal) s0.substring(1, s0.length - 1) else s0
         undoFix = null
         sound?.play(TwSound.Kind.LETTER)
+        if (pick in emailPicks) {
+            // ईमेल: लिखा टुकड़ा हटाकर पूरा ईमेल (ईमेल-खाने में बाद में खाली जगह नहीं)
+            val tok = TwEmails.token(ic.getTextBeforeCursor(96, 0)?.toString().orEmpty())
+            ic.beginBatchEdit()
+            if (tok.isNotEmpty()) ic.deleteSurroundingText(tok.length, 0)
+            ic.commitText(if (emailField) pick else "$pick ", 1)
+            ic.endBatchEdit()
+            emailPicks = emptySet()
+            updateSuggestions()
+            return
+        }
         if (swipeRest.isNotEmpty()) {
             // swipe का दूसरा शब्द: पिछला swipe वाला शब्द बदलो
             val b = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
@@ -587,7 +628,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
 
     override fun onZone(z: TwZone, slot: Int, long: Boolean) {
         val v = view ?: return
-        sound?.haptic()
+        sound?.haptic(view)
         when (z) {
             TwZone.KEYBOARD -> if (long) getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
                 else if (panel != null) closePanel() else requestHideSelf(0)
@@ -725,7 +766,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         val clipsOn = TwPrefs.on(this, TwPrefs.CLIP_HISTORY) && !field.password
         showPanel(TwPanels.emoji(this, v.theme, recent, if (clipsOn) clips.list() else null, clip,
             onEmoji = { e ->
-                sound?.play(TwSound.Kind.LETTER); sound?.haptic()
+                sound?.play(TwSound.Kind.LETTER); sound?.haptic(view)
                 ic()?.commitText(e, 1)
                 TwPrefs.set(this, TwPrefs.EMOJI_RECENT, TwEmoji.pushRecent(TwEmoji.parseRecent(TwPrefs.str(this, TwPrefs.EMOJI_RECENT)), e).joinToString(" "))
             },
@@ -835,7 +876,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         if (TwPrefs.on(this, TwPrefs.GHOST_SOUND) && (ch.isNotBlank() || ch == " ")) {
             sound?.play(if (ch == " ") TwSound.Kind.SPACE else TwSound.Kind.LETTER, force = true)
         }
-        if (hit) sound?.haptic()
+        if (hit) sound?.haptic(view)
         val cps = TwPrefs.int(this, TwPrefs.GHOST_SPEED).coerceIn(3, 40)
         main.postDelayed(ghostRun, (1000L / cps).coerceAtLeast(25L))
         if (ghostQueue.isEmpty()) main.postDelayed({ updateSuggestions(); autoShift() }, 1000L / cps + 10)
