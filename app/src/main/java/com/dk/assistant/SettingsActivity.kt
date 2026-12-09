@@ -128,6 +128,7 @@ class SettingsActivity : AppCompatActivity() {
             "memory" -> { title.text = "याददाश्त और सच्चा दोस्त"; secDkMemory() }
             // 22 नवंबर 2026 (मालिक): DK लाइव के अंदर लाइव वॉलपेपर (होम + लॉक स्क्रीन, इंटरनेट से डाउनलोड)
             "livewall" -> { title.text = "लाइव वॉलपेपर"; secLiveWall() }
+            "charge" -> { title.text = "DK चार्जिंग एनिमेशन"; secCharge() }   // 9 दिसंबर 2026 (मालिक): चार्जर लगते ही कणों वाली एनिमेशन
             "st3" -> { title.text = "आवाज़ें (Supertonic 3)"; secSt3() }
             "orb" -> { title.text = "ओर्ब और चेहरा"; secOrb(); secIsland() }   // 29 नवंबर 2026: DK Core की अलग सेटिंग हटी - Core ORB "ओर्ब का आकार" में
             "ui" -> { title.text = "दिखावट"; secTheme(); secUi() }   // 25 नवंबर 2026: Theme भी यहीं (सबसे ऊपर)
@@ -215,6 +216,8 @@ class SettingsActivity : AppCompatActivity() {
         items.filter { it.first in ids }.sortedBy { ids.indexOf(it.first) }.forEach { (id, t, sub) -> menuRow(id, t, sub) }
         // 22 नवंबर 2026 (मालिक: "जो डीके लाइव है ना, उसी के अंदर इसको सेट करने का ऑप्शन"): लाइव वॉलपेपर
         if (cat == "cat_live") menuRow("livewall", "लाइव वॉलपेपर", "सूर्योदय-सूर्यास्त • असली सूरज, चाँद, तारे • होम + लॉक स्क्रीन")
+        // 9 दिसंबर 2026 (मालिक): DK चार्जिंग एनिमेशन - प्रोफ़ाइल (दिखावट वाली श्रेणी) के अंदर
+        if (cat == "cat_dk") menuRow("charge", "DK चार्जिंग एनिमेशन", (if (com.dk.assistant.charge.ChargePrefs.on(this)) "✓ चालू" else "✗ बंद") + " • चार्जर लगते ही कणों वाली एनिमेशन • 10 थीम")
         // 6 दिसंबर 2026 (मालिक): DK आयरन लॉक - सुरक्षा के अंदर
         if (cat == "cat_security") menuRow("ironlock", "DK आयरन लॉक", (if (com.dk.assistant.ironlock.IronLock.active(this)) "✓ चालू" else "✗ बंद") + " • टाइमर के बाद तय समय तक फ़ोन लॉक • सिर्फ़ कॉल • इमरजेंसी • सीक्रेट पिन")
     }

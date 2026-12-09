@@ -59,6 +59,8 @@ class DKApp : Application() {
         }
         // 15 नवंबर 2026: DK AI Plus - ऑटो इवेंट ट्रिगर (default बंद = कोई receiver नहीं)
         try { com.dk.assistant.plus.PlusBoot.init(this) } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate/2", ex) }
+        // 9 दिसंबर 2026 (मालिक): DK चार्जिंग एनिमेशन - चालू हो तभी चार्जर का receiver (default बंद = कुछ नहीं)
+        try { com.dk.assistant.charge.ChargeWatch.sync(this) } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate/charge", ex) }
         UpdateJob.schedule(this)        // v3.6: हर 6 घंटे अपडेट जाँच + नोटिफ़िकेशन (ऐप बंद हो तब भी)
         OfflineQueue.install(this)
         AiRouter.install(this)          // 17 नवंबर 2026: DK सर्वर (keys के बाद) - ऐप का context
