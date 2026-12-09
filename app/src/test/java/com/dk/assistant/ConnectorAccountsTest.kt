@@ -59,7 +59,9 @@ class ConnectorAccountsTest {
         val r = src("connect/ConnectorRunner.kt")
         assertTrue(r.contains("GoogleAuth.tokenBlocking(c, scopes, ConnectorStore.googleAccount(c, id).ifBlank { null })"))
         assertTrue(r.contains("ConnectorStore.googleToken(c, d.id) ?:"))
-        assertFalse("हर token-कॉल में कनेक्टर id", Regex("""gTokenFor\(c, [^)]*\)\)""").containsMatchIn(r.replace("Catalog.YOUTUBE.id))", "")))
+        val calls = Regex("""gTokenFor\(c, [^\n]*""").findAll(r).map { it.value }.toList()
+        assertEquals("3 token-कॉल", 3, calls.size)
+        calls.forEach { assertTrue("हर token-कॉल में कनेक्टर id: $it", it.contains(", d.id)") || it.contains(", Catalog.YOUTUBE.id)")) }
         val s = src("connect/ConnectorStore.kt")
         assertTrue("token Keystore से बंद", s.contains("setSecret(c, GKeys.token(id), token)"))
     }
