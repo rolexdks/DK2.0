@@ -582,7 +582,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         // 12 दिसंबर 2026 (मालिक: "कॉपी किया OTP सुझाव में आए, टैप पर अपने-आप भर जाए"): नंबर कीबोर्ड की पट्टी में कोड
         if (page == TwPage.PHONE) {
             val code = copiedCode()
-            sugList = if (code == null) emptyList() else listOf(code)
+            sugList = if (code == null) listOf("123", "456", "789") else listOf(code)
             v.suggestions = sugList
             return
         }

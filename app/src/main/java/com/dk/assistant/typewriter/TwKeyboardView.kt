@@ -325,12 +325,25 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
             Center.SUGGEST -> if (suggestions.isNotEmpty() || s.chip != null) {
                 chip?.let { drawChip(c, s, it) }
                 paint.textSize = s.icon * 0.4f
+                val isPhone = rows.any { r -> r.any { k -> k.out.contains("1") || k.out.contains("ABC") } }
                 for (i in 0 until 3) {
                     val r = s.slot(i)
-                    if (i > 0) { paint.color = (ink and 0xFFFFFF) or 0x33000000; c.drawRect(r.l, r.t + r.h * 0.25f, r.l + max(1f, dp * 0.8f), r.b - r.h * 0.25f, paint) }
+                    if (isPhone) {
+                        // फोटो 2: टिकट/स्टाम्प जैसा बॉडर्र वाले डिब्बे
+                        paint.color = 0x22000000
+                        c.drawRoundRect(rf.set2(r.l + dp * 2, r.t + dp * 2, r.r - dp * 2, r.b - dp * 2), dp * 4, dp * 4, paint)
+                        paint.style = Paint.Style.STROKE
+                        paint.strokeWidth = max(1f, dp * 1.2f)
+                        paint.color = (ink and 0xFFFFFF) or 0x66000000
+                        c.drawRoundRect(rf.set2(r.l + dp * 2, r.t + dp * 2, r.r - dp * 2, r.b - dp * 2), dp * 4, dp * 4, paint)
+                        paint.style = Paint.Style.FILL
+                    } else if (i > 0) {
+                        paint.color = (ink and 0xFFFFFF) or 0x33000000
+                        c.drawRect(r.l, r.t + r.h * 0.25f, r.l + max(1f, dp * 0.8f), r.b - r.h * 0.25f, paint)
+                    }
                     val w = suggestions.getOrNull(i) ?: continue
                     paint.color = ink
-                    paint.typeface = Typeface.create(Typeface.SANS_SERIF, if (i == 1) Typeface.BOLD else Typeface.NORMAL)
+                    paint.typeface = Typeface.create(if (isPhone) Typeface.MONOSPACE else Typeface.SANS_SERIF, if (i == 1 || isPhone) Typeface.BOLD else Typeface.NORMAL)
                     c.drawText(ellipsize(w, r.w * 0.92f), r.cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
                 }
             }
