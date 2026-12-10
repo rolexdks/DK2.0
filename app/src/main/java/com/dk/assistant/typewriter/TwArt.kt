@@ -159,8 +159,8 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         val dy = if (pressed) travel(k, 1f) else 0f
         val cx = k.cap.cx
         val cy = k.cap.cy + dy
-        val rx = k.cap.rx
-        val ry = k.cap.ry
+        val rx = k.cap.w / 2f
+        val ry = k.cap.h / 2f
 
         val isRound = k.key.kind == TwKind.LETTER || k.key.kind == TwKind.EMOJI || k.key.kind == TwKind.SYMBOLS || k.key.kind == TwKind.MORE
         val isDanger = k.key.kind == TwKind.DELETE
