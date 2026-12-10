@@ -89,16 +89,160 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
             photo(c, g, s, drawKeys, sk)
             return
         }
-        body(c, g)
-        mechanismBack(c, g, if (drawKeys) s else null)
+        
+        // Photo 1 Final Design Layout & Styling
+        // 1. Behind keys: Deep black background + beige bottom plate
+        plate(c, g)
+
+        // 2. Typebars (Wires): Clean thin silver wires from top rail to top edge of keys, behind keys
+        val railY = g.strip.b + g.body.height() * 0.04f
         if (drawKeys) {
-            // पिछली पंक्ति पहले, ताकि आगे वाली पंक्ति के लीवर पीछे वाले बटनों के बीच से दिखें (तस्वीर जैसे)
-            for (pass in 0..1) g.keys.forEachIndexed { i, k ->
-                val p = s.press(i)
-                if (pass == 0) lever(c, g, k, p) else key(c, g, k, p, s)
+            g.keys.forEachIndexed { i, k ->
+                if (k.key.kind != TwKind.SPACE) {
+                    val p = s.press(i)
+                    val dy = p * g.pressDy
+                    val cx = k.cap.cx
+                    val topY = k.cap.cy - k.cap.ry + dy
+                    stem(c, cx, railY, topY, theme, p > 0.01f)
+                }
             }
         }
-        mechanismFront(c, g)
+
+        // 3. Top Silver Rail with Bolts at both ends
+        val railL = g.body.left + g.body.width() * 0.03f
+        val railR = g.body.right - g.body.width() * 0.03f
+        val railThickness = g.body.height() * 0.024f
+        steelRod(c, railL, railR, railY, railThickness)
+        bolt(c, g.body.left + g.body.width() * 0.05f, railY, g.body.height() * 0.018f)
+        bolt(c, g.body.right - g.body.width() * 0.05f, railY, g.body.height() * 0.018f)
+
+        // 4. Keys (Round Ivory, Oval Shift/Space/123/Enter, Glossy Red Backspace)
+        if (drawKeys) {
+            g.keys.forEachIndexed { i, k ->
+                val p = s.press(i)
+                photoKeyNew(c, g, k, p > 0.01f, s)
+            }
+        }
+
+        // 5. Decorative Rollers under Space key (no heavy rods or springs)
+        g.keys.firstOrNull { it.key.kind == TwKind.SPACE }?.let { sp ->
+            val rx1 = sp.cap.cx - sp.cap.rx * 0.6f
+            val rx2 = sp.cap.cx + sp.cap.rx * 0.6f
+            val ry = sp.cap.cy + sp.cap.ry + (g.body.bottom - (sp.cap.cy + sp.cap.ry)) * 0.35f
+            roller(c, rx1, ry, g.body.height() * 0.022f)
+            roller(c, rx2, ry, g.body.height() * 0.022f)
+        }
+
+        // 6. Outer Cream / Ivory Casing with smooth rounded corners
+        body(c, g)
+    }
+
+    private fun plate(c: Canvas, geo: TwGeometry) {
+        val r = geo.body
+        val cr = r.h * 0.06f
+
+        // 1. deep black top area for typebars (wires)
+        rf.set(r.l + 4f, r.t + 4f, r.r - 4f, r.b - 4f)
+        fill.shader = lin(r.l, r.t, r.l, r.b, 0xFF08080A.toInt(), 0xFF121215.toInt())
+        c.drawRoundRect(rf, cr, cr, fill)
+
+        // 2. light beige-cream plate behind bottom two key rows (Shift and Space rows)
+        val beigeTop = r.t + r.h * 0.50f
+        rf.set(r.l + 6f, beigeTop, r.r - 6f, r.b - 6f)
+        fill.shader = lin(r.l, beigeTop, r.l, r.b, 0xFFD8D0BE.toInt(), 0xFFC7BDAB.toInt())
+        c.drawRoundRect(rf, cr * 0.5f, cr * 0.5f, fill)
+
+        // beige plate top subtle border
+        stroke.shader = lin(r.l, beigeTop, r.r, beigeTop, 0x40FFFFFF, 0x20000000)
+        stroke.strokeWidth = 2f
+        c.drawLine(r.l + 8f, beigeTop, r.r - 8f, beigeTop, stroke)
+    }
+
+    private fun photoKeyNew(c: Canvas, geo: TwGeometry, k: TwKeyPos, pressed: Boolean, s: Keys) {
+        val dy = if (pressed) geo.pressDy else 0f
+        val cx = k.cap.cx
+        val cy = k.cap.cy + dy
+        val rx = k.cap.rx
+        val ry = k.cap.ry
+
+        val isRound = k.key.kind == TwKind.LETTER || k.key.kind == TwKind.EMOJI || k.key.kind == TwKind.SYMBOLS || k.key.kind == TwKind.MORE
+        val isDanger = k.key.kind == TwKind.DELETE
+
+        if (isRound) {
+            val r = min(rx, ry)
+            // shadow under key (decreases when pressed)
+            fill.shader = null
+            fill.color = if (pressed) 0x25000000 else 0x50000000
+            val shadowOff = if (pressed) r * 0.04f else r * 0.12f
+            c.drawCircle(cx, cy + shadowOff, r * 0.98f, fill)
+
+            // thick silver outer ring
+            stroke.shader = lin(cx - r, cy - r, cx + r, cy + r, 0xFFFFFFFF.toInt(), 0xFF7A7A80.toInt())
+            stroke.strokeWidth = r * 0.22f
+            c.drawCircle(cx, cy, r, stroke)
+
+            // inner silver bezel edge
+            stroke.shader = lin(cx - r, cy - r, cx + r, cy + r, 0xFF555555.toInt(), 0xFFD0D0D0.toInt())
+            stroke.strokeWidth = r * 0.05f
+            c.drawCircle(cx, cy, r * 0.88f, stroke)
+
+            // 3D ivory cap face
+            fill.shader = lin(cx - r, cy - r, cx + r, cy + r, 0xFFFFFFFF.toInt(), 0xFFEAE3D2.toInt())
+            c.drawCircle(cx, cy, r * 0.84f, fill)
+
+            // glossy top highlight
+            rf.set(cx - r * 0.7f, cy - r * 0.78f, cx + r * 0.7f, cy - r * 0.15f)
+            fill.shader = lin(cx, cy - r * 0.78f, cx, cy - r * 0.15f, 0x90FFFFFF.toInt(), 0x00FFFFFF)
+            c.drawOval(rf, fill)
+
+            // label or icon
+            if (k.key.kind == TwKind.EMOJI) {
+                smiley(c, cx, cy, r * 0.52f, 0xFF1B1B1B.toInt())
+            } else {
+                label(c, displayLabel(k.key, s), cx, cy, r, 0xFF1B1B1B.toInt(), k.key.hint)
+            }
+        } else {
+            // oval key (Shift, 123, Space, Enter, Backspace)
+            rf.set(cx - rx, cy - ry, cx + rx, cy + ry)
+            val cr = ry
+
+            // shadow under key
+            fill.shader = null
+            fill.color = if (pressed) 0x25000000 else 0x50000000
+            val shadowOff = if (pressed) ry * 0.04f else ry * 0.12f
+            rf.offset(0f, shadowOff)
+            c.drawRoundRect(rf, cr, cr, fill)
+            rf.offset(0f, -shadowOff)
+
+            // thick silver outer ring
+            stroke.shader = lin(cx - rx, cy - ry, cx + rx, cy + ry, 0xFFFFFFFF.toInt(), 0xFF7A7A80.toInt())
+            stroke.strokeWidth = ry * 0.22f
+            c.drawRoundRect(rf, cr, cr, stroke)
+
+            // key cap face
+            if (isDanger) {
+                fill.shader = lin(cx - rx, cy - ry, cx + rx, cy + ry, 0xFFFF2A2A.toInt(), 0xFFB30000.toInt())
+            } else {
+                fill.shader = lin(cx - rx, cy - ry, cx + rx, cy + ry, 0xFFFFFFFF.toInt(), 0xFFEAE3D2.toInt())
+            }
+            rf.inset(ry * 0.08f, ry * 0.08f)
+            c.drawRoundRect(rf, cr * 0.88f, cr * 0.88f, fill)
+
+            // glossy top highlight
+            rf.set(cx - rx * 0.85f, cy - ry * 0.85f, cx + rx * 0.85f, cy - ry * 0.1f)
+            fill.shader = lin(cx, cy - ry * 0.85f, cx, cy - ry * 0.1f, 0x80FFFFFF.toInt(), 0x00FFFFFF)
+            c.drawRoundRect(rf, cr * 0.5f, cr * 0.5f, fill)
+
+            // label / icon
+            val ink = if (isDanger) WHITE else 0xFF1B1B1B.toInt()
+            when (k.key.kind) {
+                TwKind.DELETE -> backspaceIcon(c, cx, cy, ry * 0.65f, WHITE)
+                TwKind.SHIFT -> shiftIcon(c, cx, cy, ry * 0.70f, ink, s.shift)
+                TwKind.ENTER -> enterIcon(c, cx, cy, ry * 0.65f, ink)
+                TwKind.SPACE -> Unit
+                else -> label(c, displayLabel(k.key, s), cx, cy, ry, ink, k.key.hint)
+            }
+        }
     }
 
     /**
