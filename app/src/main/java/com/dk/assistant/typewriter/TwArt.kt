@@ -107,9 +107,10 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         val railL = g.body.l + g.body.w * 0.03f
         val railR = g.body.r - g.body.w * 0.03f
         val railThickness = g.body.h * 0.024f
-        steelRod(c, railL, railR, railY, railThickness)
-        bolt(c, g.body.l + g.body.w * 0.05f, railY, g.body.h * 0.018f)
-        bolt(c, g.body.r - g.body.w * 0.05f, railY, g.body.h * 0.018f)
+        val railYPos = g.rodY
+        steelRod(c, railL, railR, railYPos, railThickness)
+        bolt(c, g.body.l + g.body.w * 0.05f, railYPos, g.body.h * 0.018f)
+        bolt(c, g.body.r - g.body.w * 0.05f, railYPos, g.body.h * 0.018f)
 
         // 4. Keys (Round Ivory, Oval Shift/Space/123/Enter, Glossy Red Backspace)
         if (drawKeys) {
@@ -154,8 +155,8 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         c.drawLine(r.l + 8f, beigeTop, r.r - 8f, beigeTop, stroke)
     }
 
-    private fun photoKeyNew(c: Canvas, geo: TwGeometry, k: TwKeyPos, pressed: Boolean, s: Keys) {
-        val dy = if (pressed) geo.pressDy else 0f
+    private fun photoKeyNew(c: Canvas, geo: TwGeometry, k: TwKeyGeo, pressed: Boolean, s: Keys) {
+        val dy = if (pressed) travel(k, 1f) else 0f
         val cx = k.cap.cx
         val cy = k.cap.cy + dy
         val rx = k.cap.rx
@@ -275,6 +276,12 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
 
     private fun lin(y0: Float, y1: Float, colors: IntArray, stops: FloatArray): Shader =
         LinearGradient(0f, y0, 0f, y1, colors, stops, Shader.TileMode.CLAMP)
+
+    private fun lin(x0: Float, y0: Float, x1: Float, y1: Float, c0: Int, c1: Int): Shader =
+        LinearGradient(x0, y0, x1, y1, c0, c1, Shader.TileMode.CLAMP)
+
+    private fun lin(x0: Float, y0: Float, x1: Float, y1: Float, colors: IntArray, stops: FloatArray): Shader =
+        LinearGradient(x0, y0, x1, y1, colors, stops, Shader.TileMode.CLAMP)
 
     private fun linX(x0: Float, x1: Float, colors: IntArray, stops: FloatArray): Shader =
         LinearGradient(x0, 0f, x1, 0f, colors, stops, Shader.TileMode.CLAMP)
