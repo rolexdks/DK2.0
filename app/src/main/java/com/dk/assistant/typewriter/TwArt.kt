@@ -95,15 +95,10 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         plate(c, g)
 
         // 2. Typebars (Wires): Clean thin silver wires from top rail to top edge of keys, behind keys
-        val railY = g.strip.b + g.body.h * 0.04f
         if (drawKeys) {
             g.keys.forEachIndexed { i, k ->
                 if (k.key.kind != TwKind.SPACE) {
-                    val p = s.press(i)
-                    val dy = travel(k, p)
-                    val cx = k.cap.cx
-                    val topY = k.cap.cy - k.cap.h / 2f + dy
-                    stem(c, cx, railY, topY, theme, p > 0.01f)
+                    stem(c, g, k, s.press(i))
                 }
             }
         }
@@ -128,9 +123,10 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         g.keys.firstOrNull { it.key.kind == TwKind.SPACE }?.let { sp ->
             val rx1 = sp.cap.cx - sp.cap.w * 0.3f
             val rx2 = sp.cap.cx + sp.cap.w * 0.3f
-            val ry = sp.cap.cy + sp.cap.h / 2f + (g.body.b - (sp.cap.cy + sp.cap.h / 2f)) * 0.35f
-            roller(c, rx1, ry, g.body.h * 0.022f)
-            roller(c, rx2, ry, g.body.h * 0.022f)
+            val ry = sp.cap.cy + sp.cap.h / 2f
+            val rail = g.body.b - g.corner * 0.5f
+            roller(c, g, rx1, ry, rail, sp.cap.h)
+            roller(c, g, rx2, ry, rail, sp.cap.h)
         }
 
         // 6. Outer Cream / Ivory Casing with smooth rounded corners
