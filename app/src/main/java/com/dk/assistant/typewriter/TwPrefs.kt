@@ -41,6 +41,8 @@ object TwPrefs {
     const val GHOST_SPEED = "ghostspeed"   // अक्षर / सेकंड
     const val CLIP_CLEAR_MIN = "clipclearmin" // क्लिपबोर्ड अपने-आप साफ़ (मिनट): 15 / 60 / 360 / 1440
     const val THEME = "theme"
+    /** 10 दिसंबर 2026 (मालिक: "render जैसा हूबहू"): मोती-सफ़ेद रंग पर असली फ़ोटो-skin */
+    const val PHOTO = "photoskin"
     const val CUSTOM_BODY = "custombody"
     const val CUSTOM_CAP = "customcap"
     const val CUSTOM_RING = "customring"
@@ -60,7 +62,7 @@ object TwPrefs {
     private val FLAGS = mapOf(
         SOUND to true, SUGGEST to true, AUTOCAP to true, AUTOCORRECT to true, AUTOPUNCT to true, SWIPE to true,
         NUMROW to false, ONE_HAND to false, SPLIT to false, CLIP_HISTORY to true, EMOJI to true, GHOST_SOUND to true,
-        LEARN to true, PER_APP to false, CAPS_LABELS to true, SHOTS to false,
+        LEARN to true, PER_APP to false, CAPS_LABELS to true, SHOTS to false, PHOTO to true,
     )
     private val INTS = mapOf(VOLUME to 70, VIBRATION to 35, KEY_SCALE to 80, LONG_PRESS to 380, GHOST_SPEED to 14, CLIP_CLEAR_MIN to 60)
     /** अपने-आप साफ़ होने के विकल्प (मिनट) */

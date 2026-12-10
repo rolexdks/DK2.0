@@ -40,6 +40,7 @@ internal fun SettingsActivity.secKeyboard() {
     fun refreshPreview() {
         val v = preview ?: return
         v.theme = TwPrefs.theme(this, night())
+        v.photoSkin = TwPrefs.on(this, TwPrefs.PHOTO)
         v.keyScale = TwPrefs.int(this, TwPrefs.KEY_SCALE) / 100f
         v.split = TwPrefs.on(this, TwPrefs.SPLIT)
         v.capsLabels = TwPrefs.on(this, TwPrefs.CAPS_LABELS)
@@ -227,6 +228,8 @@ internal fun SettingsActivity.secKeyboard() {
         val fonts = listOf("serif_bold" to "Serif मोटा (तस्वीर जैसा)", "serif" to "Serif सामान्य", "mono" to "Typewriter Mono", "sans" to "Sans")
         radios(box, fonts, TwPrefs.str(this, TwPrefs.FONT), 7_600).setOnCheckedChangeListener { _, id -> fonts.getOrNull(id - 7_600)?.let { TwPrefs.set(this, TwPrefs.FONT, it.first); refreshPreview() } }
         flag(box, "अंग्रेज़ी अक्षर हमेशा बड़े दिखें (असली टाइपराइटर जैसे)", TwPrefs.CAPS_LABELS)
+        // 10 दिसंबर 2026 (मालिक: "chrome render जैसा हूबहू"): मोती-सफ़ेद रंग पर असली फ़ोटो जैसा रूप
+        flag(box, "असली फ़ोटो जैसा रूप (मोती-सफ़ेद रंग पर)", TwPrefs.PHOTO)
     }
 
     // ---------------- लेआउट

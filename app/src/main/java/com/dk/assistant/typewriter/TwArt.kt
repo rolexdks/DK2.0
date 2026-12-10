@@ -3,11 +3,13 @@ package com.dk.assistant.typewriter
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
+import android.graphics.LightingColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -82,6 +84,11 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
     // ---------------- पूरा कीबोर्ड ----------------
 
     fun draw(c: Canvas, g: TwGeometry, s: Keys, drawKeys: Boolean = true) {
+        val sk = skin
+        if (sk != null && g.photo) {
+            photo(c, g, s, drawKeys, sk)
+            return
+        }
         body(c, g)
         mechanismBack(c, g, if (drawKeys) s else null)
         if (drawKeys) {
@@ -198,7 +205,12 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         stroke.color = 0x99000000.toInt()
         c.drawRoundRect(rf.set2(tr.l, tr.t, tr.r, tr.b), tc, tc, stroke)
 
-        // पट्टी की प्लेट (उठी हुई, नीचे छाया, ऊपर चमक)
+        stripPlate(c, g)
+    }
+
+    /** पट्टी की प्लेट (उठी हुई, नीचे छाया, ऊपर चमक) */
+    private fun stripPlate(c: Canvas, g: TwGeometry) {
+        val t = theme
         val st = g.strip
         val sr = st.h * 0.16f
         fill.color = 0x55000000
@@ -214,6 +226,129 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         c.drawRoundRect(rf.set2(st.l, st.t, st.r, st.b), sr, sr, stroke)
         stroke.color = 0xDDFFFFFF.toInt()
         c.drawLine(st.l + sr, st.t + stroke.strokeWidth, st.r - sr, st.t + stroke.strokeWidth, stroke)
+    }
+
+    // ---------------- 10 दिसंबर 2026: असली फ़ोटो-skin (chrome render जैसा) ----------------
+
+    /** render से बनी तस्वीरें; null = पुराना vector रूप */
+    var skin: TwSkin? = null
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val src = Rect()
+
+    private fun photo(c: Canvas, g: TwGeometry, s: Keys, drawKeys: Boolean, sk: TwSkin) {
+        plate(c, g, sk)
+        stripPlate(c, g)
+        if (!drawKeys) return
+        g.keys.forEachIndexed { i, k -> stem(c, g, k, s.press(i)) }
+        g.keys.forEachIndexed { i, k -> photoKey(c, g, k, s.press(i), s, sk) }
+    }
+
+    /** प्लेट तीन आड़े हिस्सों में: ऊपर (पंखा + छड़) -> बटनों से ऊपर, बीच का खाली स्टील -> बटनों के पीछे, नीचे (स्प्रिंग) -> नीचे */
+    private fun plate(c: Canvas, g: TwGeometry, sk: TwSkin) {
+        val b = sk.plate
+        val ph = b.height.toFloat()
+        val a = (ph * TwSkin.PLATE_TOP).toInt()
+        val z = (ph * TwSkin.PLATE_BOTTOM).toInt()
+        fill.shader = null
+        fill.color = 0x40000000
+        c.drawRoundRect(rf.set2(0f, g.corner * 0.15f, g.w, g.h), g.corner, g.corner, fill)
+        bmpPaint.colorFilter = null
+        src.set(0, 0, b.width, a)
+        c.drawBitmap(b, src, rf.set2(0f, 0f, g.w, g.keysTop), bmpPaint)
+        src.set(0, a, b.width, z)
+        c.drawBitmap(b, src, rf.set2(0f, g.keysTop, g.w, g.keysBottom), bmpPaint)
+        src.set(0, z, b.width, b.height)
+        c.drawBitmap(b, src, rf.set2(0f, g.keysBottom, g.w, g.h), bmpPaint)
+    }
+
+    /** प्लेट पर छड़ का y (हुक इसी से लटकते हैं) */
+    fun photoRailY(g: TwGeometry): Float = g.keysTop * TwSkin.PLATE_RAIL / TwSkin.PLATE_TOP
+
+    /** हर बटन से ऊपर हुक तक पतली स्टील की टाँग (render जैसी) - बटन इसे ढक लेते हैं */
+    private fun stem(c: Canvas, g: TwGeometry, k: TwKeyGeo, p: Float) {
+        val d = travel(k, p)
+        val w = max(g.dp * 1.1f, k.cap.h * 0.07f)
+        val top = g.keysTop - g.rowPitch * 0.08f
+        val xs = if (k.round) listOf(k.cap.cx) else listOf(k.cap.l + k.cap.h * 0.5f, k.cap.r - k.cap.h * 0.5f)
+        xs.forEach { x ->
+            stroke.shader = null
+            stroke.strokeWidth = w * 1.4f
+            stroke.color = 0x66000000
+            c.drawLine(x + w * 0.6f, k.cap.cy + d, x + w * 0.6f, top, stroke)
+            m.reset(); m.setScale(w / 2f, 1f); m.postTranslate(x, 0f)
+            steelV.setLocalMatrix(m)
+            stroke.strokeWidth = w
+            stroke.color = 0xFF000000.toInt()
+            stroke.shader = steelV
+            c.drawLine(x, k.cap.cy + d, x, top, stroke)
+            stroke.shader = null
+        }
+    }
+
+    private fun photoKey(c: Canvas, g: TwGeometry, k: TwKeyGeo, p: Float, s: Keys, sk: TwSkin) {
+        val t = theme
+        val d = travel(k, p)
+        val cap = k.cap
+        val l = cap.l
+        val tp = cap.t + d
+        val r = cap.r
+        val b = cap.b + d
+        val h = b - tp
+        val lift = 1f - p
+        // नीचे की नरम छाया (दबने पर छोटी)
+        val shY = (tp + b) / 2f + h * (0.06f + 0.14f * lift)
+        val rx = (r - l) / 2f * (1.08f - 0.06f * p)
+        val ry = h / 2f * (1.04f - 0.06f * p)
+        m.reset(); m.setScale(rx, ry); m.postTranslate((l + r) / 2f + h * 0.04f * lift, shY)
+        shadowSh.setLocalMatrix(m)
+        fill.color = 0xFF000000.toInt()
+        fill.shader = shadowSh
+        if (k.round) c.drawCircle((l + r) / 2f + h * 0.04f * lift, shY, rx * 1.15f, fill)
+        else c.drawRoundRect(rf.set2(l - h * 0.08f, shY - ry * 1.1f, r + h * 0.12f, shY + ry * 1.1f), ry, ry, fill)
+        fill.shader = null
+        val f = 1f - 0.16f * p
+        bmpPaint.colorFilter = if (p > 0.01f) LightingColorFilter(TwTheme.mix(WHITE, BLACK, 1f - f), 0) else null
+        val red = k.key.kind == TwKind.DELETE
+        if (k.round) {
+            src.set(0, 0, sk.round.width, sk.round.height)
+            c.drawBitmap(sk.round, src, rf.set2(l, tp, r, b), bmpPaint)
+        } else slice3(c, if (red) sk.red else sk.pill, l, tp, r, b)
+        bmpPaint.colorFilter = null
+        val cx = (l + r) / 2f
+        val cy = (tp + b) / 2f
+        if (k.round) {
+            val fr = h / 2f * 0.8f
+            when (k.key.kind) {
+                TwKind.EMOJI -> smiley(c, cx, cy, fr * 0.62f, t.ink)
+                else -> label(c, displayLabel(k.key, s), cx, cy, fr, t.ink, "")
+            }
+            return
+        }
+        val ih = h * 0.76f
+        when (k.key.kind) {
+            TwKind.DELETE -> backspaceIcon(c, cx, cy, ih * 0.5f, WHITE)
+            TwKind.SHIFT -> shiftIcon(c, cx, cy, ih * 0.52f, t.ink, s.shift)
+            TwKind.ENTER -> enterIcon(c, cx, cy, ih * 0.5f, t.ink)
+            TwKind.SPACE -> Unit
+            else -> label(c, k.key.label, cx, cy, ih * 0.62f, t.ink, "")
+        }
+    }
+
+    /** गोली की तस्वीर: दोनों गोल सिरे वैसे ही, सिर्फ़ बीच का हिस्सा खिंचता है (कभी अंडाकार नहीं) */
+    private fun slice3(c: Canvas, b: Bitmap, l: Float, tp: Float, r: Float, bt: Float) {
+        val h = bt - tp
+        val sh = b.height
+        val capS = min((sh * 0.62f).toInt(), b.width / 2)
+        val capD = min(h * 0.62f, (r - l) / 2f)
+        src.set(0, 0, capS, sh)
+        c.drawBitmap(b, src, rf.set2(l, tp, l + capD, bt), bmpPaint)
+        // बीच: सिरे के ठीक पास की पतली पट्टी खिंचती है (तस्वीर बाएँ-दाएँ एक जैसी) -> जोड़ पर कोई रेखा नहीं
+        if (r - l > capD * 2f) {
+            src.set(capS, 0, capS + 2, sh)
+            c.drawBitmap(b, src, rf.set2(l + capD - 0.5f, tp, r - capD + 0.5f, bt), bmpPaint)
+        }
+        src.set(b.width - capS, 0, b.width, sh)
+        c.drawBitmap(b, src, rf.set2(r - capD, tp, r, bt), bmpPaint)
     }
 
     /** टाइपबार की x जगहें (हर आधे खाने पर एक) */

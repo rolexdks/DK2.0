@@ -182,6 +182,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         val on = TwPrefs.langs(this)
         if (lang !in on) lang = TwPrefs.lang(this)
         v.theme = TwPrefs.theme(this, nightUi())
+        v.photoSkin = TwPrefs.on(this, TwPrefs.PHOTO)
         v.keyScale = TwPrefs.int(this, TwPrefs.KEY_SCALE) / 100f
         v.split = TwPrefs.on(this, TwPrefs.SPLIT)
         v.oneHand = if (TwPrefs.on(this, TwPrefs.ONE_HAND)) (if (TwPrefs.str(this, TwPrefs.ONE_HAND_SIDE) == "left") -1 else 1) else 0
