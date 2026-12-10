@@ -556,9 +556,9 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
 
     private fun refreshKeys() {
         val v = view ?: return
-        val numRow = TwPrefs.on(this, TwPrefs.NUMROW)
         val before = v.rows.size
-        v.rows = TwLayouts.rows(lang, page, shifted || capsLock, numRow, TwPrefs.on(this, TwPrefs.SPLIT))
+        // 12 दिसंबर 2026 (मालिक: "तस्वीर में ऊपर 1-0 की पंक्ति नहीं है"): अंक सिर्फ़ 123 वाले नंबर कीबोर्ड में
+        v.rows = TwLayouts.rows(lang, page, shifted || capsLock, false, TwPrefs.on(this, TwPrefs.SPLIT))
         v.shift = if (capsLock) 2 else if (shifted) 1 else 0
         v.langTitle = lang.title
         if (before != v.rows.size) applySize()
@@ -566,11 +566,27 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
 
     // ------------------------------------------------------------ सुझाव
 
+    /** क्लिपबोर्ड में रखा 4-8 अंकों का कोड (OTP) - नहीं तो null */
+    private fun copiedCode(): String? {
+        val cm = getSystemService(android.content.ClipboardManager::class.java) ?: return null
+        val clip = cm.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+        val t = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
+        return if (t.length in 4..8 && t.all { it.isDigit() }) t else null
+    }
+
     private fun updateSuggestions() {
         val v = view ?: return
         if (swipeRest.isNotEmpty()) return
         val ic = ic()
-        if (ic == null || !field.suggest || page == TwPage.PHONE || !TwPrefs.on(this, TwPrefs.SUGGEST)) {
+        // 12 दिसंबर 2026 (मालिक: "कॉपी किया OTP सुझाव में आए, टैप पर अपने-आप भर जाए"): नंबर कीबोर्ड की पट्टी में कोड
+        if (page == TwPage.PHONE) {
+            val code = copiedCode()
+            sugList = if (code == null) emptyList() else listOf(code)
+            v.suggestions = sugList
+            return
+        }
+        if (ic == null || !field.suggest || !TwPrefs.on(this, TwPrefs.SUGGEST)) {
             sugList = emptyList(); v.suggestions = emptyList(); return
         }
         // ईमेल: सेव ईमेल पूरे (एक टैप में भरें)

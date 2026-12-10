@@ -154,11 +154,23 @@ object TwLayouts {
         listOf(TwKey("123", TwKind.SYMBOLS, width = 1.45f)) + row("% © ® ™ ✓ [ ] ,") + TwKey("⌫", TwKind.DELETE, width = 1.45f),
     )
 
-    /** फ़ोन नंबर / अंक वाले खाने: बड़े गोल बटन */
+    /**
+     * 12 दिसंबर 2026 (मालिक: "नंबर कीबोर्ड तस्वीर जैसा - पूरी चौड़ाई, बाएँ 3×4 पैड, दाएँ लंबी चाबियाँ"):
+     * बाएँ 1-9, * 0 # का पैड; दाएँ − + , . की कतार, लंबी स्पेसबार, लंबी लाल ⌫, नीचे ABC + ↵.
+     * हर पंक्ति की चौड़ाई 10 खाने (बाकी पन्नों जैसी) = चाबियाँ बीच में नहीं सिमटतीं.
+     */
     fun phone(): List<List<TwKey>> = listOf(
-        row("1 2 3 -"), row("4 5 6 +"), row("7 8 9 ,"),
-        listOf(TwKey("ABC", TwKind.LETTERS, width = 1.45f), TwKey("*"), TwKey("0", alts = listOf("+")), TwKey("#"), TwKey(".")),
-        listOf(TwKey(" ", TwKind.SPACE, width = 2.4f), TwKey("⌫", TwKind.DELETE, width = 1.45f), TwKey("↵", TwKind.ENTER, width = 1.8f)),
+        listOf(
+            TwKey("1", width = 1.5f), TwKey("2", width = 1.5f), TwKey("3", width = 1.5f),
+            TwKey("−", out = "-", width = 1.375f), TwKey("+", width = 1.375f),
+            TwKey(",", width = 1.375f), TwKey(".", width = 1.375f),
+        ),
+        listOf(TwKey("4", width = 1.5f), TwKey("5", width = 1.5f), TwKey("6", width = 1.5f), TwKey(" ", TwKind.SPACE, width = 5.5f)),
+        listOf(TwKey("7", width = 1.5f), TwKey("8", width = 1.5f), TwKey("9", width = 1.5f), TwKey("⌫", TwKind.DELETE, width = 5.5f)),
+        listOf(
+            TwKey("*", width = 1.5f), TwKey("0", width = 1.5f), TwKey("#", width = 1.5f),
+            TwKey("ABC", TwKind.LETTERS, width = 2.75f), TwKey("↵", TwKind.ENTER, width = 2.75f),
+        ),
     )
 
     private val NUM_ROW = row("1 2 3 4 5 6 7 8 9 0")
