@@ -91,10 +91,13 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         }
         
         // Photo 1 Final Design Layout & Styling
-        // 1. Behind keys: Deep black background + beige bottom plate
+        // 1. Outer Cream / Ivory Casing & Tray Background
+        body(c, g)
+
+        // 2. Behind keys: Deep black background + beige bottom plate
         plate(c, g)
 
-        // 2. Typebars (Wires): Clean thin silver wires from top rail to top edge of keys, behind keys
+        // 3. Typebars (Wires): Clean thin silver wires from top rail to top edge of keys, behind keys
         if (drawKeys) {
             g.keys.forEachIndexed { i, k ->
                 if (k.key.kind != TwKind.SPACE) {
@@ -103,7 +106,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
             }
         }
 
-        // 3. Top Silver Rail with Bolts at both ends
+        // 4. Top Silver Rail with Bolts at both ends
         val railL = g.body.l + g.body.w * 0.03f
         val railR = g.body.r - g.body.w * 0.03f
         val railThickness = g.body.h * 0.024f
@@ -112,7 +115,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         bolt(c, g.body.l + g.body.w * 0.05f, railYPos, g.body.h * 0.018f)
         bolt(c, g.body.r - g.body.w * 0.05f, railYPos, g.body.h * 0.018f)
 
-        // 4. Keys (Round Ivory, Oval Shift/Space/123/Enter, Glossy Red Backspace)
+        // 5. Keys (Round Ivory, Oval Shift/Space/123/Enter, Glossy Red Backspace)
         if (drawKeys) {
             g.keys.forEachIndexed { i, k ->
                 val p = s.press(i)
@@ -120,7 +123,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
             }
         }
 
-        // 5. Decorative Rollers under Space key (no heavy rods or springs)
+        // 6. Decorative Rollers under Space key (no heavy rods or springs)
         g.keys.firstOrNull { it.key.kind == TwKind.SPACE }?.let { sp ->
             val rx1 = sp.cap.cx - sp.cap.w * 0.3f
             val rx2 = sp.cap.cx + sp.cap.w * 0.3f
@@ -129,9 +132,6 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
             roller(c, g, rx1, ry, rail, sp.cap.h)
             roller(c, g, rx2, ry, rail, sp.cap.h)
         }
-
-        // 6. Outer Cream / Ivory Casing with smooth rounded corners
-        body(c, g)
     }
 
     private fun plate(c: Canvas, geo: TwGeometry) {
