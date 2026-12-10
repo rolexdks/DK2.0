@@ -330,12 +330,13 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
                     val r = s.slot(i)
                     if (isPhone) {
                         // फोटो 2: टिकट/स्टाम्प जैसा बॉडर्र वाले डिब्बे
+                        rf.set(r.l + dp * 2, r.t + dp * 2, r.r - dp * 2, r.b - dp * 2)
                         paint.color = 0x22000000
-                        c.drawRoundRect(rf.set2(r.l + dp * 2, r.t + dp * 2, r.r - dp * 2, r.b - dp * 2), dp * 4, dp * 4, paint)
+                        c.drawRoundRect(rf, dp * 4, dp * 4, paint)
                         paint.style = Paint.Style.STROKE
                         paint.strokeWidth = max(1f, dp * 1.2f)
                         paint.color = (ink and 0xFFFFFF) or 0x66000000
-                        c.drawRoundRect(rf.set2(r.l + dp * 2, r.t + dp * 2, r.r - dp * 2, r.b - dp * 2), dp * 4, dp * 4, paint)
+                        c.drawRoundRect(rf, dp * 4, dp * 4, paint)
                         paint.style = Paint.Style.FILL
                     } else if (i > 0) {
                         paint.color = (ink and 0xFFFFFF) or 0x33000000
