@@ -159,14 +159,14 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         val dy = if (pressed) travel(k, 1f) else 0f
         val cx = k.cap.cx
         val cy = k.cap.cy + dy
-        val rx = k.cap.w / 2f
-        val ry = k.cap.h / 2f
+        val rx = (k.cap.r - k.cap.l) / 2f
+        val ry = (k.cap.b - k.cap.t) / 2f
 
         val isRound = k.key.kind == TwKind.LETTER || k.key.kind == TwKind.EMOJI || k.key.kind == TwKind.SYMBOLS || k.key.kind == TwKind.MORE
         val isDanger = k.key.kind == TwKind.DELETE
 
         if (isRound) {
-            val r = kotlin.math.min(rx, ry)
+            val r = min(rx, ry)
             // shadow under key (decreases when pressed)
             fill.shader = null
             fill.color = if (pressed) 0x25000000 else 0x50000000
