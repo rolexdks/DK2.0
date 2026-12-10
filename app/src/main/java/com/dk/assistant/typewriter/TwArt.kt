@@ -166,7 +166,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         val isDanger = k.key.kind == TwKind.DELETE
 
         if (isRound) {
-            val r = min(rx, ry)
+            val r = kotlin.math.min(rx, ry)
             // shadow under key (decreases when pressed)
             fill.shader = null
             fill.color = if (pressed) 0x25000000 else 0x50000000
