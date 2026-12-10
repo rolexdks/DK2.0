@@ -95,26 +95,26 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         plate(c, g)
 
         // 2. Typebars (Wires): Clean thin silver wires from top rail to top edge of keys, behind keys
-        val railY = g.strip.b + g.body.height() * 0.04f
+        val railY = g.strip.b + g.body.h * 0.04f
         if (drawKeys) {
             g.keys.forEachIndexed { i, k ->
                 if (k.key.kind != TwKind.SPACE) {
                     val p = s.press(i)
-                    val dy = p * g.pressDy
+                    val dy = travel(k, p)
                     val cx = k.cap.cx
-                    val topY = k.cap.cy - k.cap.ry + dy
+                    val topY = k.cap.cy - k.cap.h / 2f + dy
                     stem(c, cx, railY, topY, theme, p > 0.01f)
                 }
             }
         }
 
         // 3. Top Silver Rail with Bolts at both ends
-        val railL = g.body.left + g.body.width() * 0.03f
-        val railR = g.body.right - g.body.width() * 0.03f
-        val railThickness = g.body.height() * 0.024f
+        val railL = g.body.l + g.body.w * 0.03f
+        val railR = g.body.r - g.body.w * 0.03f
+        val railThickness = g.body.h * 0.024f
         steelRod(c, railL, railR, railY, railThickness)
-        bolt(c, g.body.left + g.body.width() * 0.05f, railY, g.body.height() * 0.018f)
-        bolt(c, g.body.right - g.body.width() * 0.05f, railY, g.body.height() * 0.018f)
+        bolt(c, g.body.l + g.body.w * 0.05f, railY, g.body.h * 0.018f)
+        bolt(c, g.body.r - g.body.w * 0.05f, railY, g.body.h * 0.018f)
 
         // 4. Keys (Round Ivory, Oval Shift/Space/123/Enter, Glossy Red Backspace)
         if (drawKeys) {
@@ -126,11 +126,11 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
 
         // 5. Decorative Rollers under Space key (no heavy rods or springs)
         g.keys.firstOrNull { it.key.kind == TwKind.SPACE }?.let { sp ->
-            val rx1 = sp.cap.cx - sp.cap.rx * 0.6f
-            val rx2 = sp.cap.cx + sp.cap.rx * 0.6f
-            val ry = sp.cap.cy + sp.cap.ry + (g.body.bottom - (sp.cap.cy + sp.cap.ry)) * 0.35f
-            roller(c, rx1, ry, g.body.height() * 0.022f)
-            roller(c, rx2, ry, g.body.height() * 0.022f)
+            val rx1 = sp.cap.cx - sp.cap.w * 0.3f
+            val rx2 = sp.cap.cx + sp.cap.w * 0.3f
+            val ry = sp.cap.cy + sp.cap.h / 2f + (g.body.b - (sp.cap.cy + sp.cap.h / 2f)) * 0.35f
+            roller(c, rx1, ry, g.body.h * 0.022f)
+            roller(c, rx2, ry, g.body.h * 0.022f)
         }
 
         // 6. Outer Cream / Ivory Casing with smooth rounded corners
