@@ -86,7 +86,7 @@ class Dk2SwitchTest {
         val m = File("src/main/AndroidManifest.xml").readText()
         assertTrue(m.contains("android:appComponentFactory=\".dk2kb.Dk2ComponentFactory\""))
         assertTrue(m.contains("tools:replace=\"android:appComponentFactory\""))
-        assertTrue(androidx.core.app.CoreComponentFactory::class.java.isAssignableFrom(Dk2ComponentFactory::class.java))
+        assertTrue(android.app.AppComponentFactory::class.java.isAssignableFrom(Dk2ComponentFactory::class.java))
         assertEquals("com.dk.assistant.typewriter.TwKeyboardService", Dk2ComponentFactory.KB1_SERVICE)
         assertEquals(TwKeyboardService::class.java.name, Dk2ComponentFactory.KB1_SERVICE)
         // KB1 के वो field जिन्हें KB2 null करता है, सच में मौजूद हैं
