@@ -226,145 +226,6 @@ def pill(name, face_col=None, red=False, base=False, ring_only=False):
 
 
 # ------------------------------------------------------------------ typebar (vertical 3-slice)
-def typebar():
-    W = 40 * SS
-    H = 400 * SS
-    x, y = grid(W, H)
-    cx = W / 2
-    bw = W * 0.30          # bar half... full width = 0.6W? keep bar narrow
-    half = W * 0.17
-    # flat bar with beveled edges
-    u = (x - cx) / half
-    bar_a = aa((np.abs(x - cx) - half), 1.0 * SS)
-    v = 0.62 + 0.30 * np.exp(-((u + 0.25) / 0.45) ** 2) - 0.30 * smoothstep(0.55, 1.0, u) - 0.12 * smoothstep(-0.55, -1.0, u)
-    # soft gloss top -> bottom
-    yy = y / H
-    v = v * (1.02 - 0.12 * yy)
-    rgb = metal_rgb(v, 0.1)
-    a = bar_a.copy()
-    # top collar: clamp around the rod (y 0..60)
-    ct, cb = 6 * SS, 58 * SS
-    ch = W * 0.46
-    in_c = (y > ct) & (y < cb)
-    cu = (x - cx) / ch
-    cy_ = (y - (ct + cb) / 2) / ((cb - ct) / 2)
-    ca = aa(np.abs(x - cx) - ch, SS) * aa(np.abs(y - (ct + cb) / 2) - (cb - ct) / 2, SS)
-    # collar is a short cylinder (horizontal axis) -> shade by y
-    cv = chrome_env(np.clip(cy_, -1, 1) * 0.95 - 0.05) - 0.18 * np.abs(cu) ** 4
-    crgb = metal_rgb(cv, 0.2)
-    # dark seam lines
-    seam = np.exp(-((np.abs(cy_) - 0.92) / 0.06) ** 2)
-    crgb = crgb * (1 - 0.6 * seam[..., None])
-    rgb = np.where(ca[..., None] > 0, crgb * ca[..., None] + rgb * (1 - ca[..., None]), rgb)
-    a = np.maximum(a, ca)
-    # bottom knuckle: round joint (y H-70 .. H)
-    ky = H - 34 * SS
-    kr = W * 0.42
-    d = np.sqrt((x - cx) ** 2 + (y - ky) ** 2)
-    ka = aa(d - kr, SS)
-    kdx, kdy = (x - cx) / kr, (y - ky) / kr
-    knz = np.sqrt(np.clip(1 - kdx ** 2 - kdy ** 2, 0, 1))
-    kv = chrome_env(kdy * 0.9 - 0.15 * knz) + 0.25 * np.exp(-(((kdx + 0.3) / 0.3) ** 2 + ((kdy + 0.4) / 0.25) ** 2))
-    krgb = metal_rgb(kv, 0.2)
-    ring = np.exp(-((d / kr - 0.92) / 0.07) ** 2)
-    krgb = krgb * (1 - 0.55 * ring[..., None])
-    pin = np.exp(-((d / kr) / 0.22) ** 2)
-    krgb = krgb * (1 - 0.35 * pin[..., None])
-    rgb = np.where(ka[..., None] > 0, krgb * ka[..., None] + rgb * (1 - ka[..., None]), rgb)
-    a = np.maximum(a, ka)
-    # stop the plain bar under the knuckle bottom
-    a = np.where(y > ky, np.maximum(ka, 0), a)
-    save("typebar.webp", np.concatenate([rgb, a[..., None]], -1))
-
-
-# ------------------------------------------------------------------ rod (horizontal 3-slice), screw
-def rod():
-    H = 40 * SS
-    W = 320 * SS
-    x, y = grid(W, H)
-    cy = H / 2
-    half = H * 0.42
-    u = (y - cy) / half
-    end = H * 0.5
-    # rounded ends
-    qx = np.clip(x, end, W - end)
-    d = np.sqrt(((x - qx) * 0.9) ** 2 + (y - cy) ** 2)
-    a = aa(d - half, SS)
-    uc = np.clip(u, -1, 1)
-    # bright white band along top, mid-grey middle, dark lower edge
-    streak = 0.05 * np.sin(x / (W * 0.013) + 0.7 * np.sin(x / (W * 0.07))) * (1 - uc ** 2)
-    streak += gaussian_filter(rng.standard_normal((H, W)), (0.4 * SS, 12 * SS)) * 0.35
-    v = chrome_env(uc * 0.98, streak)
-    v = v + 0.25 * np.exp(-((uc + 0.48) / 0.13) ** 2)
-    v = v - 0.10 * smoothstep(0.6, 1.0, uc)
-    rgb = metal_rgb(v, 0.05)
-    edge = np.exp(-((np.abs(uc) - 0.97) / 0.05) ** 2)
-    rgb = rgb * (1 - 0.5 * edge[..., None])
-    save("rod.webp", np.concatenate([rgb, a[..., None]], -1))
-
-
-def screw():
-    S = 96 * SS
-    x, y = grid(S, S)
-    c = S / 2
-    dx, dy = (x - c) / c, (y - c) / c
-    r = np.sqrt(dx ** 2 + dy ** 2)
-    a = aa((r - 0.96) * c, SS)
-    nz = np.sqrt(np.clip(1 - (r * 0.75) ** 2, 0, 1))
-    v = chrome_env(dy * 0.75 - 0.2 * nz)
-    v = v + 0.30 * np.exp(-(((dx + 0.3) / 0.35) ** 2 + ((dy + 0.45) / 0.25) ** 2))
-    rim = np.exp(-((r - 0.9) / 0.06) ** 2)
-    v = v * (1 - 0.45 * rim)
-    rgb = metal_rgb(v, 0.15)
-    # slot (slightly tilted)
-    ang = np.deg2rad(-8)
-    sx = dx * np.cos(ang) + dy * np.sin(ang)
-    sy = -dx * np.sin(ang) + dy * np.cos(ang)
-    slot = aa((np.abs(sy) - 0.09) * c, SS) * aa((np.abs(sx) - 0.72) * c, SS)
-    slot_rgb = metal_rgb(0.16 + 0.25 * smoothstep(-0.09, 0.09, sy), 0.1)
-    rgb = rgb * (1 - slot[..., None]) + slot_rgb * slot[..., None]
-    save("screw.webp", np.concatenate([rgb, a[..., None]], -1))
-
-
-def roller():
-    """small bracket + spool roller under the spacebar (W 64 x H 76)"""
-    W, H = 64 * SS, 76 * SS
-    x, y = grid(W, H)
-    cx = W / 2
-    rgb = np.zeros((H, W, 3)); a = np.zeros((H, W))
-
-    def put(mask, col):
-        nonlocal rgb, a
-        rgb = rgb * (1 - mask[..., None]) + col * mask[..., None]
-        a = np.maximum(a, mask)
-
-    # mounting plate (top)
-    pt, pb, pw = 0, 16 * SS, W * 0.30
-    m = aa(np.abs(x - cx) - pw, SS) * aa(np.abs(y - (pt + pb) / 2) - (pb - pt) / 2, SS)
-    u = (y - (pt + pb) / 2) / ((pb - pt) / 2)
-    put(m, metal_rgb(chrome_env(np.clip(u, -1, 1) * 0.9) * 0.9 - 0.1 * np.abs((x - cx) / pw) ** 4, 0.2))
-    # stem
-    sw = W * 0.10
-    m = aa(np.abs(x - cx) - sw, SS) * aa(np.abs(y - 24 * SS) - 10 * SS, SS)
-    su = (x - cx) / sw
-    put(m, metal_rgb(0.55 + 0.35 * np.exp(-((su + 0.3) / 0.5) ** 2) - 0.25 * smoothstep(0.4, 1, su), 0.1))
-    # spool roller: horizontal axis cylinder with ridges
-    rt, rb = 30 * SS, 74 * SS
-    rw = W * 0.42
-    yy = (y - (rt + rb) / 2) / ((rb - rt) / 2)
-    xx = (x - cx) / rw
-    m = aa(np.abs(x - cx) - rw, SS) * aa(np.abs(y - (rt + rb) / 2) - (rb - rt) / 2, SS)
-    # cylinder along vertical axis? (photo: spool seen from front, vertical axis) -> shade by x
-    v = chrome_env(np.clip(xx, -1, 1) * 0.6 - 0.25) + 0.25 * np.exp(-((xx + 0.35) / 0.25) ** 2) - 0.35 * smoothstep(0.5, 1, np.abs(xx))
-    ridges = 0.5 + 0.5 * np.cos(yy * np.pi * 3.5)
-    v = v * (0.75 + 0.25 * ridges)
-    groove = np.exp(-((np.abs(yy) - 0.45) / 0.06) ** 2) + np.exp(-((yy) / 0.05) ** 2)
-    v = v * (1 - 0.5 * groove)
-    # flanges a bit wider at the ends
-    put(m, metal_rgb(v, 0.15))
-    save("roller.webp", np.concatenate([rgb, a[..., None]], -1))
-
-
 # ------------------------------------------------------------------ textures / panels
 def leather():
     S = 256 * SS // 2   # tile 128px -> enough
@@ -436,18 +297,17 @@ def main():
     pill("pill_face.webp")
     pill("pill_red.webp", red=True)
     pill("pill_base.webp", base=True)
-    typebar()
-    rod()
-    screw()
-    roller()
     leather()
     # outer cream frame (polished, glossy; corners 56px)
     panel("frame.webp", 256, 256, 56, (0.975, 0.958, 0.905), (0.86, 0.83, 0.76), edge_hi=0.10, edge_dark=0.10, grain=0.006)
     # single top bar (cream strip)
     panel("strip.webp", 256, 96, 22, (0.985, 0.972, 0.935), (0.925, 0.905, 0.85), edge_hi=0.06, edge_dark=0.05, grain=0.004)
     # sloped beige base plate with dark grey side strips + soft dark recess at the bottom edge
-    panel("base.webp", 384, 192, 20, (0.80, 0.745, 0.65), (0.62, 0.555, 0.46), edge_hi=0.10, edge_dark=0.08,
+    panel("base.webp", 384, 192, 20, (0.76, 0.70, 0.61), (0.56, 0.50, 0.41), edge_hi=0.10, edge_dark=0.08,
           side_strip=(16, (0.30, 0.30, 0.31)), grain=0.010)
+    # धातु वाले हिस्से (अँगूठी, चेहरा, अंडाकार, लाल, रॉड, टाइपबार, पेंच, रोलर) फोटो से - ऊपर वालों को बदल देता है
+    import extract
+    extract.main()
 
 
 if __name__ == "__main__":
