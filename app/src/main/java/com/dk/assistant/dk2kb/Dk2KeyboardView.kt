@@ -1001,7 +1001,10 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
 
     private fun down(id: Int, x: Float, y: Float) {
         val g = geo
-        if (y < g.barH) { if (pointers.isEmpty()) barDown = true; barX = x; barY = y; return }
+        if (y < g.barH) {
+            if (pointers.isEmpty()) barDown = true
+            barX = x; barY = y; return
+        }
         if (panel != Panel.NONE) { panelDown = true; scrollY0 = y; scroll0 = panelScroll; barX = x; barY = y; return }
         if (globeR.contains(x, y) || micR.contains(x, y)) { iconDown = if (globeR.contains(x, y)) 1 else 2; iconAt = now(); postLongIcon(); return }
         val cell = g.hit(x, y) ?: return
@@ -1051,7 +1054,11 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
 
     private fun up(id: Int, x: Float, y: Float) {
         if (barDown && pointers.isEmpty()) { barDown = false; barTap(x, y); return }
-        if (panelDown) { panelDown = false; if (abs(y - scrollY0) < 12 * dp) panelTap(x, y); return }
+        if (panelDown) {
+            panelDown = false
+            if (abs(y - scrollY0) < 12 * dp) panelTap(x, y)
+            return
+        }
         if (iconDown != 0) {
             val which = iconDown
             iconDown = 0

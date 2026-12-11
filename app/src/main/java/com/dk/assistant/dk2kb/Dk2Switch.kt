@@ -93,7 +93,10 @@ object Dk2Switch {
     private fun inFrame(ims: InputMethodService, h: Dk2Host): Boolean {
         val decor = ims.window?.window?.decorView ?: return h.parent != null
         var p = h.parent
-        while (p != null) { if (p === decor) return true; p = p.parent }
+        while (p != null) {
+            if (p === decor) return true
+            p = p.parent
+        }
         return false
     }
 

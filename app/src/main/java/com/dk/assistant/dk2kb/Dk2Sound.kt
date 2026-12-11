@@ -39,7 +39,12 @@ class Dk2Sound(c: Context) {
     fun play(k: Kind) {
         if (!enabled) return
         val (name, vol) = when (k) {
-            Kind.LETTER -> { var i = Random.nextInt(3); if (i == last) i = (i + 1) % 3; last = i; "clack$i" to 0.9f }
+            Kind.LETTER -> {
+                var i = Random.nextInt(3)
+                if (i == last) i = (i + 1) % 3
+                last = i
+                "clack$i" to 0.9f
+            }
             Kind.SPACE -> "space" to 1f
             Kind.ENTER -> "enter" to 1f
             Kind.DELETE -> "back" to 0.75f
