@@ -39,8 +39,10 @@ data class TwTheme(
         const val CUSTOM = "custom"
         val IDS = listOf(PEARL, BLACK, VINTAGE, CUSTOM)
 
-        private val PEARL_T = TwTheme(PEARL, 0xFFF1EEE7.toInt(), 0xFFD9D5CB.toInt(), 0xFF070707.toInt(), 0xFFA9A7A2.toInt(),
-            0xFFF7F5EF.toInt(), 0xFFC9C9C6.toInt(), 0xFF1B1B1B.toInt(), 0xFFEEEBE3.toInt(), 0xFF2A2A2A.toInt())
+        // 11 दिसंबर 2026 (मालिक: "पहली फोटो जैसा"): साफ़ क्रीम/आइवरी ढाँचा, अंदर काली ट्रे, नीला ⌨ आइकन
+        private val PEARL_T = TwTheme(PEARL, 0xFFF2EBDC.toInt(), 0xFFCFC5B0.toInt(), 0xFF080808.toInt(), 0xFF1D1D1C.toInt(),
+            0xFFF7F4EA.toInt(), 0xFFC9C9C6.toInt(), 0xFF1B1B1B.toInt(), 0xFFF2EBDC.toInt(), 0xFF2A2A2A.toInt(),
+            accent = 0xFF2C6FD1.toInt())
         private val BLACK_T = TwTheme(BLACK, 0xFF2B2B2D.toInt(), 0xFF141415.toInt(), 0xFF0B0B0C.toInt(), 0xFF3A3A3D.toInt(),
             0xFF1F1F21.toInt(), 0xFFB8B8B8.toInt(), 0xFFF3F1EA.toInt(), 0xFF26262A.toInt(), 0xFFEDEBE5.toInt())
         private val VINTAGE_T = TwTheme(VINTAGE, 0xFF7A5234.toInt(), 0xFF4E321F.toInt(), 0xFF2A1B10.toInt(), 0xFF8C6A4E.toInt(),
