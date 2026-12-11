@@ -40,7 +40,7 @@ object Dk2Switch {
     fun attach(ims: InputMethodService) {
         ref = WeakReference(ims)
         host = null
-        main.post { if (Dk2Prefs.theme(ims) == Dk2Prefs.KB2 && supported()) showKb2(ims) }
+        main.post { runCatching { if (Dk2Prefs.theme(ims) == Dk2Prefs.KB2 && supported()) showKb2(ims) }.onFailure { com.dk.assistant.Quiet.note(it) } }
     }
 
     /** सेटिंग / पॉपअप से थीम चुनी - तुरंत लागू, सहेजी */

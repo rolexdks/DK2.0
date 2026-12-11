@@ -110,7 +110,7 @@ internal fun SettingsActivity.secKeyboard() {
         box.addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    com.dk.assistant.dk2kb.secDk2Theme() // 11 दिसंबर 2026: थीम (DK कीबोर्ड 1 / 2)
+    com.dk.assistant.dk2kb.Dk2ThemeSettings.add(this) // 11 दिसंबर 2026: थीम (DK कीबोर्ड 1 / 2)
 
     // ---------------- प्रीव्यू (दबाकर देखें)
     card("प्रीव्यू", "अभी की सेटिंग में कीबोर्ड - बटन दबाकर आवाज़ और चाल देखें") { box ->

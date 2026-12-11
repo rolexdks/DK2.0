@@ -22,11 +22,16 @@ import com.dk.assistant.toast
  * 11 दिसंबर 2026: कीबोर्ड सेटिंग में "थीम" - दो कार्ड (DK कीबोर्ड 1 / DK कीबोर्ड 2). दबाते ही लागू + सहेजा.
  * कीबोर्ड दोबारा चालू नहीं करना पड़ता (वही सेवा, सिर्फ़ उसका view बदलता है - [Dk2Switch]).
  */
+/** सेटिंग स्क्रीन से एक line: `Dk2ThemeSettings.add(this)` */
+object Dk2ThemeSettings {
+    fun add(a: SettingsActivity) = a.secDk2Theme()
+}
+
 internal fun SettingsActivity.secDk2Theme() {
     card("थीम", "DK कीबोर्ड 1 या DK कीबोर्ड 2 - दबाते ही बदल जाता है", startOpen = true) { box ->
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val cards = ArrayList<Dk2ThemeCard>()
-        fun refresh() { val t = Dk2Prefs.theme(this); cards.forEach { it.selected = it.n == t } }
+        fun refresh() { val t = Dk2Prefs.theme(this); cards.forEach { it.picked = it.n == t } }
         for (n in 1..2) {
             val ok = n == 1 || Dk2Switch.supported()
             val c = Dk2ThemeCard(this, n, ok) {
@@ -54,7 +59,7 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private var bmp: Bitmap? = null
-    var selected = false
+    var picked = false
         set(v) { field = v; invalidate() }
 
     init {
@@ -74,8 +79,8 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
         p.color = Color.WHITE
         c.drawRoundRect(r, 14 * dp, 14 * dp, p)
         p.style = Paint.Style.STROKE
-        p.strokeWidth = (if (selected) 2.5f else 1f) * dp
-        p.color = if (selected) Dk2Art.TEAL else 0xFFD5D7DC.toInt()
+        p.strokeWidth = (if (picked) 2.5f else 1f) * dp
+        p.color = if (picked) Dk2Art.TEAL else 0xFFD5D7DC.toInt()
         c.drawRoundRect(r, 14 * dp, 14 * dp, p)
         val th = RectF(r.left + 7 * dp, r.top + 7 * dp, r.right - 7 * dp, r.top + 7 * dp + (r.width() - 14 * dp) * 0.62f)
         if (n == 2 && bmp == null && usable) bmp = Dk2Thumb.kb2Bitmap(context, (th.width() * 2.2f).toInt().coerceIn(200, 1080).let { maxOf(it, (360 * dp).toInt()) })
@@ -91,7 +96,7 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
         if (!usable) {
             p.textSize = 10 * dp; p.typeface = Typeface.DEFAULT; p.textAlign = Paint.Align.RIGHT
             c.drawText("Android 9+ ज़रूरी", r.right - 10 * dp, ty, p)
-        } else if (selected) {
+        } else if (picked) {
             val cx = r.right - 18 * dp; val cy = ty - 5 * dp; val rr = 9 * dp
             p.color = Dk2Art.TEAL
             c.drawCircle(cx, cy, rr, p)

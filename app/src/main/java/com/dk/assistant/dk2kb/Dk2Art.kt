@@ -14,7 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 
 /**
- * 11 दिसंबर 2026: DK कीबोर्ड 2 की तस्वीरें - assets/kb2/*.webp (tools/dk2kb_assets/gen.py से बनीं, कुल ~13KB) +
+ * 11 दिसंबर 2026: DK कीबोर्ड 2 की तस्वीरें - assets/kb2 की webp फ़ाइलें (tools/dk2kb_assets/gen.py से बनीं, कुल ~13KB) +
  * हर चाबी के आकार का तैयार "cap" (धातु-रिंग + क्रीम गुंबद / लाल बैकस्पेस) और नरम छाया का cache (हर frame में दोबारा नहीं बनता).
  */
 class Dk2Art(c: Context) {
