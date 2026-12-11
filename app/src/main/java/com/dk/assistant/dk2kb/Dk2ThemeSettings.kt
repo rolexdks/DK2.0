@@ -28,7 +28,7 @@ object Dk2ThemeSettings {
 }
 
 internal fun SettingsActivity.secDk2Theme() {
-    card("थीम", "DK कीबोर्ड 1 या DK कीबोर्ड 2 - दबाते ही बदल जाता है", startOpen = true) { box ->
+    card("थीम", "DK कीबोर्ड 1 या DK कीबोर्ड 2 - दबाते ही बदल जाता है") { box ->
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val cards = ArrayList<Dk2ThemeCard>()
         fun refresh() { val t = Dk2Prefs.theme(this); cards.forEach { it.picked = it.n == t } }
