@@ -65,7 +65,11 @@ class TwHaptic(private val c: Context) {
         if (!vb.hasVibrator()) return false
         return runCatching {
             val e = effect(l, vb)
-            if (Build.VERSION.SDK_INT >= 33) vb.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+            // 11 दिसंबर 2026 (मालिक: "Haptic चालू है फिर भी कंपन नहीं"): जड़ - Android 13+ पर USAGE_TOUCH वाला कंपन (1) फ़ोन की
+            // "Touch feedback" बंद हो तो सिस्टम पूरा दबा देता है (intensity 0), और (2) कीबोर्ड की process background मानी जाए तो
+            // IGNORED_BACKGROUND. उसी समय view वाला रास्ता भी उसी सेटिंग से बंद = कुछ भी नहीं हिलता. USAGE_HARDWARE_FEEDBACK
+            // (बटन / कीबोर्ड जैसा असली "छूने का झटका") दोनों रोक से बाहर है - DK Settings में चुना कंपन अब हमेशा महसूस होता है.
+            if (Build.VERSION.SDK_INT >= 33) vb.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK))
             else @Suppress("DEPRECATION") vb.vibrate(e, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             true
@@ -96,7 +100,7 @@ class TwHaptic(private val c: Context) {
         val vb = vib
         if (vb == null || !vb.hasVibrator()) out.add("इस फ़ोन में कंपन मोटर नहीं मिली")
         if (!systemTouchOn()) out.add(
-            if (Build.VERSION.SDK_INT >= 33) "फ़ोन की सेटिंग में \"Touch feedback / Haptic feedback\" बंद है - Android 13+ पर सिस्टम कीबोर्ड का कंपन रोकता है. इसे चालू करें"
+            if (Build.VERSION.SDK_INT >= 33) "फ़ोन की सेटिंग में \"Touch feedback / Haptic feedback\" बंद है - DK फिर भी सीधे मोटर (hardware feedback) से कंपन करता है"
             else "फ़ोन की सेटिंग में \"Touch feedback\" बंद है (DK फिर भी सीधे मोटर से कंपन करता है)")
         val pm = runCatching { c.getSystemService(PowerManager::class.java) }.getOrNull()
         if (pm?.isPowerSaveMode == true) out.add("बैटरी सेवर चालू है - कई फ़ोन इसमें छूने का कंपन बंद कर देते हैं")
