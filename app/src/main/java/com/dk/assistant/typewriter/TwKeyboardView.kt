@@ -64,19 +64,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     var rows: List<List<TwKey>> = TwLayouts.rows(TwLang.EN, TwPage.LETTERS, false)
         set(v) { field = v; geo = null; invalidate() }
     var theme: TwTheme = TwTheme.preset(TwTheme.PEARL)
-        set(v) { field = v; art.setTheme(v); applySkin() }
-    /** 10 दिसंबर 2026 (मालिक: "chrome render जैसा हूबहू"): मोती-सफ़ेद रंग पर render से बनी असली तस्वीरें */
-    var photoSkin = false
-        set(v) { field = v; applySkin() }
-
-    private fun applySkin() {
-        val want = if (photoSkin && theme.id == TwTheme.PEARL) TwSkin.load(context) else null
-        if (want !== art.skin) {
-            art.skin = want
-            geo = null
-        }
-        invalidate()
-    }
+        set(v) { field = v; art.setTheme(v); geo = null; invalidate() }
     var keyScale = TwGeometry.DEFAULT_KEY_SCALE
         set(v) { field = v; geo = null; invalidate() }
     var split = false
@@ -206,7 +194,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         kb.set(left, top, left + fw, bottom)
         var g = geo
         if (g == null || changed) {
-            g = TwGeometry(fw, kh, dp, rows, keyScale, split, art.skin != null)
+            g = TwGeometry(fw, kh, dp, rows, keyScale, split)
             geo = g
             strip = TwStrip(g.strip)
             if (downAt.size != g.keys.size) {

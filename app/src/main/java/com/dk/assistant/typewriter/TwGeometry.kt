@@ -37,8 +37,6 @@ class TwGeometry(
     /** बटन का आकार: खाने का कितना हिस्सा (Settings "बटन का आकार") */
     val keyScale: Float = DEFAULT_KEY_SCALE,
     val split: Boolean = false,
-    /** 10 दिसंबर 2026 (मालिक: "render वाली तस्वीर जैसा हूबहू"): असली फ़ोटो-skin - ऊपर टाइपबार के पंखे के लिए ज़्यादा जगह */
-    val photo: Boolean = false,
 ) {
     val body = TwRect(0f, 0f, w, h)
     val corner: Float = min(w, h) * 0.065f
@@ -70,8 +68,8 @@ class TwGeometry(
     init {
         val margin = h * 0.022f
         val stripH = (h * 0.125f).coerceIn(30f * dp, 48f * dp).coerceAtMost(h * 0.2f)
-        val topMech = if (photo) margin + stripH else (h * 0.095f).coerceIn(12f * dp, 30f * dp)
-        val bottomMech = if (photo) h * 0.15f else (h * 0.125f).coerceIn(16f * dp, 38f * dp)
+        val topMech = (h * 0.095f).coerceIn(12f * dp, 30f * dp)
+        val bottomMech = (h * 0.125f).coerceIn(16f * dp, 38f * dp)
         val sideIn = w * 0.045f
         strip = TwRect(sideIn, margin, w - sideIn, margin + stripH)
         tray = TwRect(w * 0.022f, strip.b - stripH * 0.15f, w - w * 0.022f, h - bottomMech * 0.28f)
