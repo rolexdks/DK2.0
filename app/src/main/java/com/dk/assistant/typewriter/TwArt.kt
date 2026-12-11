@@ -1,73 +1,73 @@
 package com.dk.assistant.typewriter
 
+import android.content.res.AssetManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.LightingColorFilter
+import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * 9 दिसंबर 2026 (मालिक: "तस्वीर जैसा हूबहू, एक-एक detail"): टाइपराइटर कीबोर्ड की पूरी कला - हर frame vector से बनती है
- * (bitmap नहीं), इसलिए Resize पर कुछ भी खिंचता / धुँधला नहीं होता: गोल बटन गोल ही रहते हैं, सिर्फ़ [TwGeometry] बदलती है.
+ * 11 दिसंबर 2026 (मालिक: "reference फोटो जैसा हूबहू - क्रीम ढाँचा, एक पट्टी, ऊपर एल्युमिनियम रॉड + पेंच, हर बटन का टाइपबार,
+ * उभरे बटन, लाल ⌫, स्पेस के नीचे सिर्फ़ दो छोटे रोलर"): मिला-जुला तरीका.
  *
- * परतें (पीछे -> आगे): क्रीम-चाँदी ढाँचा -> अंदर की ट्रे (ऊपर अँधेरी) -> पीछे की स्टील छड़ + कंघी के हुक
- * -> हर बटन का स्टील लीवर (दबने पर थोड़ा झुकता) -> बटन (छाया, मोटाई, चाँदी की अँगूठी, मोती चेहरा, उभरा serif अक्षर)
- * -> स्पेस / ↵ के नीचे की पिनें + स्प्रिंग -> सामने की छड़ और उठा किनारा.
+ * - तस्वीर वाले हिस्से = छोटी WebP फ़ाइलें (`assets/kb/tw/`, कुल ~90 KB, `tools/tw_assets/gen.py` से बनीं): ढाँचा, पट्टी,
+ *   बेज प्लेट, चमड़े जैसी काली ज़मीन, रॉड, पेंच, टाइपबार, रोलर, बटन की अँगूठी / चेहरा / दीवार, लाल ⌫.
+ *   ये 9-slice / 3-slice में खिंचती हैं (कोने कभी नहीं खिंचते) - Resize पर हर आकार में साफ़.
+ * - कोड में: अक्षर (हर भाषा में वही बटन-फ़ाइल), आइकन, छाया, दबने की चाल, थीम का रंग (ColorMatrix).
  *
- * तेज़ी: हर gradient एक बार "इकाई" आकार में बनता है और हर बटन के लिए सिर्फ़ Matrix बदलता है (हर frame नई चीज़ नहीं).
+ * परतें (पीछे -> आगे): क्रीम ढाँचा -> पट्टी -> काली ज़मीन -> बेज प्लेट (नीचे की 2 पंक्तियाँ) -> कंघी-प्लेट + रॉड + पेंच
+ * -> हर बटन का टाइपबार (रॉड से नीचे, बटन के नीचे जोड़) + छोटे लीवर / स्प्रिंग -> स्पेस के 2 रोलर -> बटन.
  */
-class TwArt(private var theme: TwTheme, typeface: Typeface?) {
+class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets: AssetManager? = null) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val bmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
     private val m = Matrix()
     private val rf = RectF()
+    private val dst = RectF()
+    private val src = Rect()
     private val path = Path()
     private var face: Typeface = typeface ?: Typeface.create(Typeface.SERIF, Typeface.BOLD)
 
-    // इकाई gradients (केंद्र 0,0 / त्रिज्या 1 या ऊँचाई 0..1)
-    private lateinit var ringSh: Shader
-    private lateinit var faceSh: Shader
-    private lateinit var redSh: Shader
-    private lateinit var ivorySh: Shader
-    private lateinit var shadowSh: Shader
-    private lateinit var steelV: Shader
-    private lateinit var steelH: Shader
+    // थीम के रंग (PEARL = फ़ाइलें जैसी हैं, filter नहीं)
+    private var fFrame: ColorFilter? = null
+    private var fStrip: ColorFilter? = null
+    private var fFace: ColorFilter? = null
+    private var fMetal: ColorFilter? = null
+    private var fBase: ColorFilter? = null
+    private val shadowF = PorterDuffColorFilter(0xFF000000.toInt(), PorterDuff.Mode.SRC_IN)
 
     init { setTheme(theme) }
 
     fun setTheme(t: TwTheme) {
         theme = t
-        val ring = t.ring
-        // क्रोम: ऊपर सफ़ेद चमक -> धूसर -> बीच में गहरी पट्टी (क्षितिज का प्रतिबिंब) -> नीचे फिर चमक
-        ringSh = LinearGradient(0f, -1f, 0f, 1f,
-            intArrayOf(TwTheme.mix(ring, WHITE, 0.9f), TwTheme.mix(ring, WHITE, 0.45f), TwTheme.mix(ring, BLACK, 0.15f), TwTheme.mix(ring, BLACK, 0.55f),
-                TwTheme.mix(ring, BLACK, 0.2f), TwTheme.mix(ring, WHITE, 0.55f), TwTheme.mix(ring, WHITE, 0.8f)),
-            floatArrayOf(0f, 0.2f, 0.42f, 0.55f, 0.7f, 0.88f, 1f), Shader.TileMode.CLAMP)
-        faceSh = RadialGradient(-0.2f, -0.3f, 1.3f,
-            intArrayOf(TwTheme.mix(t.cap, WHITE, 0.75f), TwTheme.mix(t.cap, WHITE, 0.2f), t.cap, TwTheme.mix(t.cap, BLACK, 0.16f)),
-            floatArrayOf(0f, 0.3f, 0.62f, 1f), Shader.TileMode.CLAMP)
-        redSh = LinearGradient(0f, 0f, 0f, 1f, intArrayOf(TwTheme.mix(t.danger, WHITE, 0.3f), t.danger, TwTheme.mix(t.danger, BLACK, 0.35f),
-            TwTheme.mix(t.danger, BLACK, 0.1f)), floatArrayOf(0f, 0.45f, 0.85f, 1f), Shader.TileMode.CLAMP)
-        ivorySh = LinearGradient(0f, 0f, 0f, 1f, intArrayOf(TwTheme.mix(t.cap, WHITE, 0.75f), t.cap, TwTheme.mix(t.cap, BLACK, 0.12f)),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        shadowSh = RadialGradient(0f, 0f, 1f, intArrayOf(0xA0000000.toInt(), 0x60000000, 0x00000000), floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
-        steelV = LinearGradient(-1f, 0f, 1f, 0f, intArrayOf(TwTheme.mix(ring, BLACK, 0.55f), TwTheme.mix(ring, WHITE, 0.85f), TwTheme.mix(ring, WHITE, 0.2f),
-            TwTheme.mix(ring, BLACK, 0.35f), TwTheme.mix(ring, BLACK, 0.65f)), floatArrayOf(0f, 0.3f, 0.5f, 0.75f, 1f), Shader.TileMode.CLAMP)
-        steelH = LinearGradient(0f, -1f, 0f, 1f, intArrayOf(TwTheme.mix(ring, BLACK, 0.55f), TwTheme.mix(ring, WHITE, 0.85f), TwTheme.mix(ring, WHITE, 0.15f),
-            TwTheme.mix(ring, BLACK, 0.35f), TwTheme.mix(ring, BLACK, 0.65f)), floatArrayOf(0f, 0.3f, 0.5f, 0.75f, 1f), Shader.TileMode.CLAMP)
+        fFrame = tint(t.body, REF_BODY)
+        fStrip = tint(t.strip, REF_BODY)
+        fFace = tint(t.cap, REF_CAP)
+        fMetal = tint(t.ring, REF_RING)
+        // बेज प्लेट: PEARL पर फ़ाइल वाला बेज, बाकी थीम में ढाँचे के रंग से
+        fBase = if (t.id == TwTheme.PEARL && t.body == REF_BODY) null else tint(TwTheme.mix(t.body, t.body2, 0.6f), REF_BODY)
+        leatherSh = null
     }
 
     fun setTypeface(t: Typeface?) { face = t ?: Typeface.create(Typeface.SERIF, Typeface.BOLD) }
@@ -80,45 +80,87 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         val capsLabels: Boolean
     }
 
+    // ---------------- फ़ाइलें ----------------
+
+    private val cache = HashMap<String, Bitmap?>()
+
+    private fun tex(name: String): Bitmap? = cache.getOrPut(name) {
+        runCatching {
+            assets?.open("kb/tw/$name.webp")?.use { BitmapFactory.decodeStream(it) }?.also { it.setHasMipMap(true) }
+        }.getOrNull()
+    }
+
+    private val sized = object : LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>?) = size > 48
+    }
+
+    /**
+     * 11 दिसंबर 2026: बड़ी फ़ाइल को छोटे बटन पर सीधे खींचने से धातु की अँगूठी दानेदार (aliasing) दिखती थी.
+     * इसलिए पहले आधा-आधा करके (box filter) लगभग सही ऊँचाई [dstH] पर लाकर रखते हैं; 4px के खाँचों में cache.
+     */
+    private fun tex(name: String, dstH: Float): Bitmap? {
+        val b = tex(name) ?: return null
+        if (dstH <= 0f || b.height <= dstH * 1.5f) return b
+        val th = (ceil(dstH / 4f) * 4f).toInt().coerceAtLeast(4)
+        return sized.getOrPut("$name@$th") {
+            var cur = b
+            while (cur.height / 2 >= th) {
+                val n = Bitmap.createScaledBitmap(cur, max(1, cur.width / 2), max(1, cur.height / 2), true)
+                if (cur !== b) cur.recycle()
+                cur = n
+            }
+            val tw = max(1, (b.width.toLong() * th / b.height).toInt())
+            if (cur.height == th) cur else Bitmap.createScaledBitmap(cur, tw, th, true).also { if (cur !== b) cur.recycle() }
+        }
+    }
+
+    /** 9-slice: [inset] = फ़ाइल के कोने (px), [dInset] = कैनवस पर कोने का आकार */
+    private fun nine(c: Canvas, b: Bitmap, inset: Int, l: Float, t: Float, r: Float, bt: Float, dInset: Float, p: Paint = bmp) {
+        val di = min(dInset, min((r - l) / 2f, (bt - t) / 2f))
+        val xs = intArrayOf(0, inset, b.width - inset, b.width)
+        val ys = intArrayOf(0, inset, b.height - inset, b.height)
+        val dx = floatArrayOf(l, l + di, r - di, r)
+        val dy = floatArrayOf(t, t + di, bt - di, bt)
+        for (j in 0..2) for (i in 0..2) {
+            src.set(xs[i], ys[j], xs[i + 1], ys[j + 1])
+            // 0.5px आपस में चढ़ाकर ताकि जोड़ की पतली रेखा न दिखे
+            dst.set(dx[i] - if (i > 0) 0.5f else 0f, dy[j] - if (j > 0) 0.5f else 0f, dx[i + 1], dy[j + 1])
+            if (dst.width() > 0f && dst.height() > 0f) c.drawBitmap(b, src, dst, p)
+        }
+    }
+
+    /** आड़ा 3-slice: दोनों सिरे = फ़ाइल की आधी ऊँचाई (गोल सिरे कभी नहीं खिंचते) */
+    private fun threeH(c: Canvas, b: Bitmap, l: Float, t: Float, r: Float, bt: Float, p: Paint = bmp, capSrc: Int = b.height / 2) {
+        val h = bt - t
+        val cap = min(h * capSrc / b.height, (r - l) / 2f)
+        src.set(0, 0, capSrc, b.height); dst.set(l, t, l + cap, bt); c.drawBitmap(b, src, dst, p)
+        src.set(capSrc, 0, b.width - capSrc, b.height); dst.set(l + cap - 0.5f, t, r - cap + 0.5f, bt); c.drawBitmap(b, src, dst, p)
+        src.set(b.width - capSrc, 0, b.width, b.height); dst.set(r - cap, t, r, bt); c.drawBitmap(b, src, dst, p)
+    }
+
+    /** खड़ा 3-slice (टाइपबार): ऊपर पकड़ + नीचे जोड़ अपने अनुपात में, बीच की पट्टी खिंचती */
+    private fun threeV(c: Canvas, b: Bitmap, l: Float, t: Float, r: Float, bt: Float, topSrc: Int, botSrc: Int, p: Paint = bmp) {
+        val s = (r - l) / b.width
+        val th = topSrc * s
+        val bh = botSrc * s
+        val mid = max(0f, (bt - t) - th - bh)
+        src.set(0, 0, b.width, topSrc); dst.set(l, t, r, t + th); c.drawBitmap(b, src, dst, p)
+        src.set(0, topSrc, b.width, b.height - botSrc); dst.set(l, t + th - 0.5f, r, t + th + mid + 0.5f); c.drawBitmap(b, src, dst, p)
+        src.set(0, b.height - botSrc, b.width, b.height); dst.set(l, t + th + mid, r, t + th + mid + bh); c.drawBitmap(b, src, dst, p)
+    }
+
+    private fun with(f: ColorFilter?, alpha: Int = 255): Paint { bmp.colorFilter = f; bmp.alpha = alpha; return bmp }
+
+    private var leatherSh: Shader? = null
+    private var leatherScale = 0f
+
     // ---------------- पूरा कीबोर्ड ----------------
 
     fun draw(c: Canvas, g: TwGeometry, s: Keys, drawKeys: Boolean = true) {
         body(c, g)
         mechanismBack(c, g, if (drawKeys) s else null)
-        if (drawKeys) g.keys.forEachIndexed { i, k -> key(c, g, k, s.press(i), s) }
         mechanismFront(c, g)
-    }
-
-    /**
-     * 9 दिसंबर 2026 (मालिक: "ब्रश्ड स्टील, सपाट नहीं"): ब्रश की हुई धातु की धारियाँ - छोटा (128px) टुकड़ा कोड में बनता है
-     * (कोई बड़ी PNG फ़ाइल नहीं) और BitmapShader से दोहराया जाता है. आड़ी लंबी धारियाँ = असली brushed metal.
-     */
-    private val brushed: Shader by lazy {
-        val n = BRUSH_PX
-        val px = IntArray(n * n)
-        val rnd = java.util.Random(BRUSH_SEED)
-        for (y in 0 until n) {
-            var v = rnd.nextGaussian() * 0.5
-            val row = rnd.nextGaussian() * 0.6
-            for (x in 0 until n) {
-                v = v * 0.92 + rnd.nextGaussian() * 0.25
-                val a = ((row + v) * 26).toInt().coerceIn(-60, 60)
-                px[y * n + x] = if (a >= 0) (a shl 24) or 0xFFFFFF else ((-a) shl 24)
-            }
-        }
-        BitmapShader(Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
-    }
-
-    /** [r] के ऊपर ब्रश धारियाँ (धातु पर हल्की, [alpha] 0..255) */
-    private fun brush(c: Canvas, r: RectF, rad: Float, alpha: Int, scaleX: Float = 3f) {
-        m.reset(); m.setScale(scaleX, 1f)
-        brushed.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = brushed
-        fill.alpha = alpha
-        c.drawRoundRect(r, rad, rad, fill)
-        fill.shader = null
-        fill.alpha = 255
+        if (drawKeys) g.keys.forEachIndexed { i, k -> key(c, g, k, s.press(i), s) }
     }
 
     private fun lin(y0: Float, y1: Float, colors: IntArray, stops: FloatArray): Shader =
@@ -127,430 +169,318 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
     private fun linX(x0: Float, x1: Float, colors: IntArray, stops: FloatArray): Shader =
         LinearGradient(x0, 0f, x1, 0f, colors, stops, Shader.TileMode.CLAMP)
 
+    /** ढाँचा + पट्टी + काली ज़मीन + बेज प्लेट */
     fun body(c: Canvas, g: TwGeometry) {
         val t = theme
         val r = g.corner
-        val bb = g.body.b - r * 0.08f
-        // काली (AMOLED) ज़मीन पर भी किनारा दिखे: बाहर पतली धूसर रेखा + नीचे गहरी छाया
+        // नीचे हल्की छाया (काली ज़मीन पर भी किनारा दिखे)
         fill.shader = null
-        fill.color = 0x38000000
-        c.drawRoundRect(rf.set2(g.body.l, g.body.t + r * 0.12f, g.body.r, g.body.b), r, r, fill)
-        // मोटा क्रीम-चाँदी ढाँचा: ऊपर चमक, बीच क्रीम, नीचे गहरा (गोल धातु)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = lin(0f, g.h, intArrayOf(TwTheme.mix(t.body, WHITE, 0.55f), TwTheme.mix(t.body, WHITE, 0.15f), t.body, t.body2,
-            TwTheme.mix(t.body2, BLACK, 0.18f)), floatArrayOf(0f, 0.06f, 0.35f, 0.82f, 1f))
-        c.drawRoundRect(rf.set2(g.body.l, g.body.t, g.body.r, bb), r, r, fill)
-        fill.shader = null
-        brush(c, rf.set2(g.body.l, g.body.t, g.body.r, bb), r, 0x30)
-        // दाएँ-बाएँ गोलाई (बेवल): किनारों पर हल्का अँधेरा, अंदर चमक
-        val bw = r * 0.9f
-        fill.color = 0xFF000000.toInt()
-        fill.shader = linX(g.body.l, g.body.l + bw, intArrayOf(0x40000000, 0x30FFFFFF, 0x00FFFFFF), floatArrayOf(0f, 0.35f, 1f))
-        c.drawRoundRect(rf.set2(g.body.l, g.body.t, g.body.l + bw, bb), r, r, fill)
-        fill.shader = linX(g.body.r - bw, g.body.r, intArrayOf(0x00FFFFFF, 0x18FFFFFF, 0x48000000), floatArrayOf(0f, 0.65f, 1f))
-        c.drawRoundRect(rf.set2(g.body.r - bw, g.body.t, g.body.r, bb), r, r, fill)
-        fill.shader = null
-        // ऊपर की चमकदार धार (specular) + बाहर की पतली रेखा
-        stroke.shader = null
-        stroke.strokeWidth = max(1f, g.dp * 1.1f)
-        stroke.color = 0xCCFFFFFF.toInt()
-        val sw = stroke.strokeWidth
-        c.drawRoundRect(rf.set2(g.body.l + sw, g.body.t + sw, g.body.r - sw, bb - sw), r, r, stroke)
-        stroke.strokeWidth = max(1f, g.dp * 0.6f)
-        stroke.color = 0x66000000
-        c.drawRoundRect(rf.set2(g.body.l + 0.5f, g.body.t + 0.5f, g.body.r - 0.5f, bb - 0.5f), r, r, stroke)
+        fill.color = 0x30000000
+        c.drawRoundRect(rf.set2(g.body.l, g.body.t + r * 0.1f, g.body.r, g.body.b), r, r, fill)
+        val frame = tex("frame")
+        if (frame != null) nine(c, frame, 56, g.body.l, g.body.t, g.body.r, g.body.b - r * 0.06f, r, with(fFrame))
+        else { fill.color = t.body; c.drawRoundRect(rf.set2(g.body.l, g.body.t, g.body.r, g.body.b), r, r, fill) }
 
-        // अंदर की ट्रे: पहले चारों ओर ढलान (ऊपर की दीवार छाया में, नीचे की दीवार पर रोशनी)
-        val tr = g.tray
-        val tc = r * 0.55f
-        val wall = max(2f * g.dp, r * 0.22f)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = lin(tr.t - wall, tr.b + wall, intArrayOf(TwTheme.mix(t.body2, BLACK, 0.45f), TwTheme.mix(t.body2, BLACK, 0.2f),
-            TwTheme.mix(t.body, WHITE, 0.4f)), floatArrayOf(0f, 0.5f, 1f))
-        c.drawRoundRect(rf.set2(tr.l - wall, tr.t - wall, tr.r + wall, tr.b + wall), tc + wall, tc + wall, fill)
-        // ट्रे की ज़मीन: बटनों के पीछे गहरा काला (अंदर का पुर्ज़ा दिखे), नीचे की ओर स्टील
-        fill.shader = lin(tr.t, tr.b, intArrayOf(t.trayTop, t.trayTop, TwTheme.mix(t.trayTop, t.trayBottom, 0.35f),
-            TwTheme.mix(t.trayTop, t.trayBottom, 0.85f), t.trayBottom, TwTheme.mix(t.trayBottom, BLACK, 0.15f)),
-            floatArrayOf(0f, 0.38f, 0.58f, 0.78f, 0.93f, 1f))
-        c.drawRoundRect(rf.set2(tr.l, tr.t, tr.r, tr.b), tc, tc, fill)
+        // काली ज़मीन (चमड़े जैसी बनावट) - पहले चारों ओर का गड्ढा (ऊपर छाया)
+        val w = g.well
+        val wr = g.wellCorner
+        fill.color = 0x55000000
+        c.drawRoundRect(rf.set2(w.l - g.dp * 0.8f, w.t - g.dp * 1.2f, w.r + g.dp * 0.8f, w.b + g.dp * 0.6f), wr + g.dp, wr + g.dp, fill)
+        leather(c, g)
+        fill.shader = lin(w.t, w.t + g.rowPitch * 0.7f, intArrayOf(0xB0000000.toInt(), 0x00000000), floatArrayOf(0f, 1f))
+        c.drawRoundRect(rf.set2(w.l, w.t, w.r, w.t + g.rowPitch * 0.7f), wr, wr, fill)
         fill.shader = null
-        // नीचे वाले स्टील फ़र्श पर ब्रश धारियाँ
-        c.save()
-        c.clipRect(tr.l, tr.t + tr.h * 0.5f, tr.r, tr.b)
-        brush(c, rf.set2(tr.l, tr.t, tr.r, tr.b), tc, 0x40)
-        c.restore()
-        // भीतरी छाया: ऊपर गहरी पट्टी, दोनों ओर पतली
-        fill.color = 0xFF000000.toInt()
-        fill.shader = lin(tr.t, tr.t + tr.h * 0.12f, intArrayOf(0xCC000000.toInt(), 0x00000000), floatArrayOf(0f, 1f))
-        c.drawRoundRect(rf.set2(tr.l, tr.t, tr.r, tr.t + tr.h * 0.12f), tc, tc, fill)
-        val sideSh = tr.w * 0.025f
-        fill.shader = linX(tr.l, tr.l + sideSh, intArrayOf(0x99000000.toInt(), 0x00000000), floatArrayOf(0f, 1f))
-        c.drawRect(tr.l, tr.t + tc, tr.l + sideSh, tr.b - tc, fill)
-        fill.shader = linX(tr.r - sideSh, tr.r, intArrayOf(0x00000000, 0x99000000.toInt()), floatArrayOf(0f, 1f))
-        c.drawRect(tr.r - sideSh, tr.t + tc, tr.r, tr.b - tc, fill)
-        fill.shader = null
-        stroke.strokeWidth = max(1f, g.dp * 1.2f)
-        stroke.color = 0x99000000.toInt()
-        c.drawRoundRect(rf.set2(tr.l, tr.t, tr.r, tr.b), tc, tc, stroke)
-
-        // 11 दिसंबर 2026 (मालिक: "पहली फोटो जैसा"): नीचे की दो पंक्तियों के पीछे हल्की बेज प्लेट (ग्रे नहीं)
-        if (g.rows.size >= 3) {
-            val pt = g.rowCenters[2] - g.rowPitch * 0.62f
-            val pb = tr.b - tr.h * 0.035f
-            if (pb > pt + 2f) {
-                val pl = tr.l + tr.w * 0.015f
-                val pr = tr.r - tr.w * 0.015f
-                val prr = min(tr.w, tr.h) * 0.022f
-                fill.color = 0xFF000000.toInt()
-                fill.shader = lin(pt, pb, intArrayOf(0xFFDCCEB2.toInt(), 0xFFCDBA98.toInt(), 0xFFB9A57F.toInt(), 0xFFA8946F.toInt()),
-                    floatArrayOf(0f, 0.35f, 0.8f, 1f))
-                c.drawRoundRect(rf.set2(pl, pt, pr, pb), prr, prr, fill)
-                fill.shader = null
-                brush(c, rf.set2(pl, pt, pr, pb), prr, 0x28)
-                stroke.shader = null
-                stroke.strokeWidth = max(1f, g.dp * 0.9f)
-                stroke.color = 0x55000000
-                c.drawRoundRect(rf.set2(pl, pt, pr, pb), prr, prr, stroke)
-                stroke.color = 0x33FFFFFF
-                c.drawLine(pl + prr, pt + stroke.strokeWidth, pr - prr, pt + stroke.strokeWidth, stroke)
-            }
+        // दोनों ओर के गहरे-धूसर खड़े पट्टे (काली ज़मीन के किनारे)
+        val side = g.sideStrip
+        for (left in listOf(true, false)) {
+            val x0 = if (left) w.l else w.r - side
+            fill.shader = linX(x0, x0 + side, if (left) intArrayOf(0xFF1A1A1B.toInt(), 0xFF3A3A3C.toInt(), 0xFF202021.toInt())
+                else intArrayOf(0xFF202021.toInt(), 0xFF3A3A3C.toInt(), 0xFF1A1A1B.toInt()), floatArrayOf(0f, 0.5f, 1f))
+            c.drawRect(x0, w.t + wr * 0.5f, x0 + side, g.baseTop, fill)
         }
+        fill.shader = null
+
+        // नीचे की ढलान वाली बेज प्लेट (नीचे की दो पंक्तियाँ इसी पर) + नीचे का धँसा किनारा (छाया, रॉड नहीं)
+        val bp = g.base
+        fill.shader = lin(bp.b - g.dp, g.well.b, intArrayOf(0xFF161616.toInt(), 0xFF2A2A2A.toInt(), 0xFF111111.toInt()), floatArrayOf(0f, 0.5f, 1f))
+        c.drawRoundRect(rf.set2(w.l, bp.b - g.dp * 4, w.r, w.b), wr, wr, fill)
+        fill.shader = null
+        // प्लेट के ऊपर पड़ती छाया (काली ज़मीन से नीचे उतरती ढलान)
+        fill.color = 0x66000000
+        c.drawRoundRect(rf.set2(bp.l, bp.t - g.dp * 1.5f, bp.r, bp.t + g.dp * 3f), g.baseCorner, g.baseCorner, fill)
+        tex("base")?.let { nine(c, it, 22, bp.l, bp.t, bp.r, bp.b, g.baseCorner.coerceAtLeast(g.sideStrip * 1.4f), with(fBase)) }
+            ?: run { fill.color = 0xFFCFC2A6.toInt(); c.drawRect(bp.l, bp.t, bp.r, bp.b, fill) }
         stripPlate(c, g)
     }
 
-    /** पट्टी की प्लेट (उठी हुई, नीचे छाया, ऊपर चमक) */
+    private fun leather(c: Canvas, g: TwGeometry) {
+        val w = g.well
+        val wr = g.wellCorner
+        val lb = tex("leather")
+        val sc = g.dp * 0.5f
+        if (lb != null) {
+            if (leatherSh == null || leatherScale != sc) {
+                leatherSh = BitmapShader(lb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                leatherScale = sc
+            }
+            m.reset(); m.setScale(sc, sc)
+            leatherSh!!.setLocalMatrix(m)
+            fill.shader = leatherSh
+            fill.colorFilter = if (theme.id == TwTheme.PEARL) null else tint(theme.trayTop, 0xFF161616.toInt())
+            fill.color = 0xFF000000.toInt()
+            c.drawRoundRect(rf.set2(w.l, w.t, w.r, w.b), wr, wr, fill)
+            fill.shader = null
+            fill.colorFilter = null
+        } else {
+            fill.color = theme.trayTop
+            c.drawRoundRect(rf.set2(w.l, w.t, w.r, w.b), wr, wr, fill)
+        }
+    }
+
+    /** इकलौती क्रीम पट्टी (नीचे हल्की छाया) */
     private fun stripPlate(c: Canvas, g: TwGeometry) {
-        val t = theme
         val st = g.strip
-        val sr = st.h * 0.16f
-        fill.color = 0x55000000
-        c.drawRoundRect(rf.set2(st.l, st.t + st.h * 0.1f, st.r, st.b + st.h * 0.14f), sr, sr, fill)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = lin(st.t, st.b, intArrayOf(TwTheme.mix(t.strip, WHITE, 0.6f), t.strip, TwTheme.mix(t.strip, BLACK, 0.1f)),
-            floatArrayOf(0f, 0.35f, 1f))
-        c.drawRoundRect(rf.set2(st.l, st.t, st.r, st.b), sr, sr, fill)
+        val sr = st.h * 0.24f
+        fill.shader = lin(st.b - st.h * 0.1f, st.b + st.h * 0.22f, intArrayOf(0x70000000, 0x00000000), floatArrayOf(0f, 1f))
+        c.drawRoundRect(rf.set2(st.l + sr * 0.3f, st.b - st.h * 0.1f, st.r - sr * 0.3f, st.b + st.h * 0.22f), sr, sr, fill)
         fill.shader = null
-        brush(c, rf.set2(st.l, st.t, st.r, st.b), sr, 0x22)
-        stroke.color = 0x33000000
-        stroke.strokeWidth = max(1f, g.dp * 0.6f)
-        c.drawRoundRect(rf.set2(st.l, st.t, st.r, st.b), sr, sr, stroke)
-        stroke.color = 0xDDFFFFFF.toInt()
-        c.drawLine(st.l + sr, st.t + stroke.strokeWidth, st.r - sr, st.t + stroke.strokeWidth, stroke)
+        tex("strip")?.let { nine(c, it, 22, st.l, st.t, st.r, st.b, sr, with(fStrip)) }
+            ?: run { fill.color = theme.strip; c.drawRoundRect(rf.set2(st.l, st.t, st.r, st.b), sr, sr, fill) }
     }
 
-    /** टाइपबार की x जगहें (हर आधे खाने पर एक) */
-    private fun barXs(g: TwGeometry): FloatArray {
-        val l = g.tray.l + g.corner * 0.6f
-        val r = g.tray.r - g.corner * 0.6f
-        val step = g.pitch * 0.5f
-        val n = max(1, ((r - l) / step).toInt())
-        val x0 = (l + r) / 2f - (n - 1) * step / 2f
-        return FloatArray(n) { x0 + it * step }
-    }
+    /** रॉड से हर बटन तक का टाइपबार: x, ऊपर, नीचे (दबने पर नीचे का सिरा साथ जाता) */
+    private fun barFor(g: TwGeometry, k: TwKeyGeo): Boolean =
+        k.row < g.rows.size - 1 && k.key.kind != TwKind.SPACE
 
     /**
-     * पीछे: स्लॉट वाली स्टील प्लेट, उस पर ऊँचे घुमावदार ∩ टाइपबार (बटनों के पीछे नीचे उतरते), बीच से एक लंबी
-     * चमकदार छड़ जिस पर सारी भुजाएँ जुड़ी. [s] मिला = दबे बटन वाला टाइपबार थोड़ा ऊपर उठता है.
-     */
-    /**
-     * 11 दिसंबर 2026 (मालिक: "पहली फोटो जैसा"): ऊपर चाँदी की मोटी रॉड, दोनों सिरों पर पेंच, और हर अक्षर-बटन से
-     * रॉड तक एक सीधा पतला वायर - बटनों के पीछे. कोई मुड़ा, उलझा या भारी टाइपबार नहीं.
+     * पीछे: कंघी-प्लेट, चमकदार एल्युमिनियम रॉड (दोनों सिरों पर पेंच), हर बटन का टाइपबार (रॉड पर पकड़, बटन के नीचे जोड़)
+     * और बीच-बीच के छोटे लीवर / स्प्रिंग. [s] मिला = दबे बटन का टाइपबार भी साथ नीचे.
      */
     fun mechanismBack(c: Canvas, g: TwGeometry, s: Keys? = null) {
-        val t = theme
-        val l = g.tray.l + g.corner * 0.45f
-        val r = g.tray.r - g.corner * 0.45f
-        val rodTop = g.rodY - g.rodH * 0.85f
-        c.save()
-        c.clipRect(0f, g.strip.b, g.w, g.h)
-        steelRod(c, l, r, g.rodY, g.rodH * 1.7f)
-        val bw = max(1f, g.dp * 1.05f)
-        g.keys.forEachIndexed { i, k ->
-            if (k.key.kind != TwKind.LETTER) return@forEachIndexed
-            val x = k.cap.cx
-            val top = rodTop + g.rodH * 0.9f
-            val bottom = k.cap.t + travel(k, if (s == null) 0f else s.press(i)) + k.cap.h * 0.07f
-            if (bottom <= top) return@forEachIndexed
-            stroke.shader = null
-            stroke.strokeWidth = bw * 1.4f
-            stroke.color = 0x55000000
-            c.drawLine(x + bw * 0.6f, top, x + bw * 0.6f, bottom, stroke)
-            m.reset(); m.setScale(bw / 2f, 1f); m.postTranslate(x, 0f)
-            steelV.setLocalMatrix(m)
-            stroke.strokeWidth = bw
-            stroke.color = 0xFF000000.toInt()
-            stroke.shader = steelV
-            c.drawLine(x, top, x, bottom, stroke)
-            stroke.shader = null
-            fill.shader = null
-            fill.color = TwTheme.mix(t.ring, BLACK, 0.2f)
-            c.drawRoundRect(rf.set2(x - bw * 1.7f, top - bw * 1.7f, x + bw * 1.7f, top + bw * 1.1f), bw * 0.7f, bw * 0.7f, fill)
-        }
-        bolt(c, l + g.rodH * 0.85f, g.rodY, g.rodH * 1.05f)
-        bolt(c, r - g.rodH * 0.85f, g.rodY, g.rodH * 1.05f)
-        c.restore()
-    }
-
-    /**
-     * आगे (स्पेस / ↵ के नीचे): खड़े स्टील सहारे, छोटे रोलर (खाँचे वाले बेलन), कुंडलीदार स्प्रिंग, पकड़ (bracket),
-     * नीचे की आड़ी छड़, स्टील का भीतरी किनारा और सामने का मोटा क्रीम-स्टील होंठ (बेवल के साथ).
-     */
-    /**
-     * 11 दिसंबर 2026 (मालिक: "पहली फोटो जैसा"): सामने का मोटा क्रीम होंठ और सिर्फ़ स्पेस के नीचे दो छोटे रोलर.
-     * दूसरी फोटो वाली नीचे की लंबी रॉड, क्लैंप और स्प्रिंग हटा दिए.
-     */
-    fun mechanismFront(c: Canvas, g: TwGeometry) {
-        val t = theme
-        val space = g.keys.firstOrNull { it.key.kind == TwKind.SPACE }
-        if (space != null) {
-            val cy = (g.keysBottom + g.lipTop) / 2f
-            val w = min(space.cap.w * 0.2f, space.cap.h * 0.85f)
-            listOf(0.3f, 0.7f).forEach { f -> rollerSmall(c, g, space.cap.l + space.cap.w * f, cy, w) }
-        }
-        // सामने का मोटा होंठ
-        val lip = g.lipTop
-        val cr = g.corner
-        val bot = g.h - cr * 0.08f
-        fill.color = 0xFF000000.toInt()
-        fill.shader = lin(lip, bot, intArrayOf(TwTheme.mix(t.body, WHITE, 0.75f), TwTheme.mix(t.body, WHITE, 0.2f), t.body, t.body2,
-            TwTheme.mix(t.body2, BLACK, 0.25f)), floatArrayOf(0f, 0.12f, 0.4f, 0.8f, 1f))
-        path.reset()
-        path.moveTo(0f, lip)
-        path.lineTo(g.w, lip)
-        path.lineTo(g.w, bot - cr)
-        path.quadTo(g.w, bot, g.w - cr, bot)
-        path.lineTo(cr, bot)
-        path.quadTo(0f, bot, 0f, bot - cr)
-        path.close()
-        c.drawPath(path, fill)
+        val l = g.rodL
+        val r = g.rodR
+        val rh = g.rodH
+        // कंघी-प्लेट (रॉड के ठीक नीचे खाकी पट्टी)
+        val ct = g.rodY + rh * 0.35f
+        val cb = g.rodY + rh * 1.25f
+        fill.shader = lin(ct, cb, intArrayOf(0xFF8C8270.toInt(), 0xFF6E6656.toInt(), 0xFF3A362E.toInt()), floatArrayOf(0f, 0.6f, 1f))
+        fill.colorFilter = fMetal
+        c.drawRect(l + rh, ct, r - rh, cb, fill)
         fill.shader = null
-        c.save(); c.clipPath(path); brush(c, rf.set2(0f, lip, g.w, bot), 0f, 0x30); c.restore()
-        // ट्रे के मुँह पर स्टील की भीतरी धार + होंठ की ऊपरी चमक + नीचे की छाया
-        stroke.shader = null
-        stroke.strokeWidth = max(1.5f, g.dp * 1.6f)
-        stroke.color = TwTheme.mix(t.ring, BLACK, 0.45f)
-        c.drawLine(g.tray.l + cr * 0.3f, lip, g.tray.r - cr * 0.3f, lip, stroke)
-        stroke.strokeWidth = max(1f, g.dp * 1f)
-        stroke.color = 0xEEFFFFFF.toInt()
-        c.drawLine(g.tray.l + cr * 0.3f, lip + g.dp * 1.4f, g.tray.r - cr * 0.3f, lip + g.dp * 1.4f, stroke)
-        stroke.color = 0x55000000
-        c.drawLine(cr, bot - stroke.strokeWidth, g.w - cr, bot - stroke.strokeWidth, stroke)
-    }
-
-
-    /** छोटा सजावटी रोलर (स्पेस के नीचे): खाँचे वाला चाँदी का बेलन, दोनों ओर छोटी धुरी */
-    private fun rollerSmall(c: Canvas, g: TwGeometry, x: Float, cy: Float, w: Float) {
-        val rh = w * 0.82f
-        fill.shader = null
-        fill.color = 0x99000000.toInt()
-        c.drawRoundRect(rf.set2(x - w * 0.72f, cy - rh * 0.16f, x + w * 0.72f, cy + rh * 0.16f), rh * 0.16f, rh * 0.16f, fill)
-        fill.color = 0x66000000
-        c.drawRoundRect(rf.set2(x - w / 2f + w * 0.08f, cy - rh / 2f + rh * 0.14f, x + w / 2f + w * 0.08f, cy + rh / 2f + rh * 0.14f), rh * 0.28f, rh * 0.28f, fill)
-        m.reset(); m.setScale(1f, rh / 2f); m.postTranslate(0f, cy)
-        steelH.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = steelH
-        c.drawRoundRect(rf.set2(x - w / 2f, cy - rh / 2f, x + w / 2f, cy + rh / 2f), rh * 0.28f, rh * 0.28f, fill)
-        fill.shader = null
-        stroke.shader = null
-        stroke.strokeWidth = max(0.8f, w * 0.055f)
-        for (j in 1..4) {
-            val gx = x - w / 2f + w * j / 5f
-            stroke.color = 0x99000000.toInt()
-            c.drawLine(gx, cy - rh / 2f + rh * 0.12f, gx, cy + rh / 2f - rh * 0.12f, stroke)
-            stroke.color = 0x77FFFFFF
-            c.drawLine(gx + stroke.strokeWidth, cy - rh / 2f + rh * 0.12f, gx + stroke.strokeWidth, cy + rh / 2f - rh * 0.12f, stroke)
-        }
-        stroke.strokeWidth = max(0.8f, rh * 0.1f)
-        stroke.color = 0xEEFFFFFF.toInt()
-        c.drawLine(x - w * 0.42f, cy - rh * 0.22f, x + w * 0.42f, cy - rh * 0.22f, stroke)
-    }
-
-    private fun steelRod(c: Canvas, l: Float, r: Float, y: Float, h: Float) {
-        fill.shader = null
-        fill.color = 0x77000000
-        c.drawRoundRect(rf.set2(l, y - h / 2f + h * 0.35f, r, y + h / 2f + h * 0.45f), h / 2f, h / 2f, fill)
-        m.reset(); m.setScale(1f, h / 2f); m.postTranslate(0f, y)
-        steelH.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = steelH
-        c.drawRoundRect(rf.set2(l, y - h / 2f, r, y + h / 2f), h / 2f, h / 2f, fill)
-        fill.shader = null
-        stroke.shader = null
-        stroke.strokeWidth = max(0.8f, h * 0.16f)
-        stroke.color = 0xEEFFFFFF.toInt()
-        c.drawLine(l + h, y - h * 0.18f, r - h, y - h * 0.18f, stroke)
-    }
-
-    private fun bolt(c: Canvas, x: Float, y: Float, rad: Float) {
-        fill.shader = null
+        fill.colorFilter = null
+        // रॉड की छाया
         fill.color = 0x88000000.toInt()
-        c.drawCircle(x + rad * 0.15f, y + rad * 0.25f, rad, fill)
-        m.reset(); m.setScale(rad, rad); m.postTranslate(x, y)
-        ringSh.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = ringSh
-        c.drawCircle(x, y, rad, fill)
-        fill.shader = null
+        c.drawRoundRect(rf.set2(l, g.rodY - rh * 0.2f, r, g.rodY + rh * 0.85f), rh / 2f, rh / 2f, fill)
+        tex("rod")?.let { b -> threeH(c, b, l, g.rodY - rh / 2f / 0.84f, r, g.rodY + rh / 2f / 0.84f, with(fMetal)) }
+
+        // टाइपबार
+        val bar = tex("typebar")
+        if (bar != null) {
+            g.keys.forEachIndexed { i, k ->
+                if (!barFor(g, k)) return@forEachIndexed
+                val d = travel(k, if (s == null) 0f else s.press(i))
+                val x = k.cap.cx
+                val bw = g.barW / BAR_FRAC
+                val top = g.rodY - rh * 0.95f
+                val bottom = k.cap.cy + d + min(k.cap.h, k.cap.w) * 0.72f
+                // छाया (काली ज़मीन पर दाएँ-नीचे)
+                val sh = with(shadowF, 0x70)
+                threeV(c, bar, x - bw / 2f + g.dp * 1.6f, top + g.dp * 2f, x + bw / 2f + g.dp * 1.6f, bottom + g.dp * 2f, BAR_TOP, BAR_BOT, sh)
+                threeV(c, bar, x - bw / 2f, top, x + bw / 2f, bottom, BAR_TOP, BAR_BOT, with(fMetal))
+            }
+        }
+        levers(c, g)
+        // दोनों सिरों के पेंच
+        tex("screw", g.screwD)?.let { b ->
+            val sd = g.screwD
+            for (x in listOf(l + sd * 0.42f, r - sd * 0.42f)) {
+                fill.color = 0x77000000
+                c.drawCircle(x + sd * 0.06f, g.rodY + sd * 0.1f, sd / 2f, fill)
+                dst.set(x - sd / 2f, g.rodY - sd / 2f, x + sd / 2f, g.rodY + sd / 2f)
+                c.drawBitmap(b, null, dst, with(fMetal))
+            }
+        }
+        bmp.colorFilter = null; bmp.alpha = 255
+    }
+
+    /** तस्वीर जैसे छोटे लीवर / स्प्रिंग: पहली-दूसरी पंक्ति के दोनों सिरों पर, और नीचे की प्लेट पर कुछ जोड़ */
+    private fun levers(c: Canvas, g: TwGeometry) {
+        if (g.rows.size < 3) return
+        val bar = tex("typebar") ?: return
+        val bw = g.barW / BAR_FRAC
+        val r1 = g.keys.filter { it.row == g.rows.size - 3 }
+        val r2 = g.keys.filter { it.row == g.rows.size - 2 }
+        if (r1.isEmpty() || r2.isEmpty()) return
+        // बाएँ / दाएँ: रॉड से उतरता एक अलग लीवर, नीचे स्प्रिंग
+        val first = r1.first(); val last = r1.last()
+        for ((x, y) in listOf(first.cap.l - g.barW * 1.2f to first.cap.b + g.rowPitch * 0.55f, last.cap.r + g.barW * 1.2f to last.cap.b + g.rowPitch * 0.55f)) {
+            if (x < g.well.l + g.sideStrip || x > g.well.r - g.sideStrip) continue
+            threeV(c, bar, x - bw / 2f, g.rodY - g.rodH * 0.95f, x + bw / 2f, y, BAR_TOP, BAR_BOT, with(fMetal))
+            spring(c, x + g.barW * 1.6f, y - g.rowPitch * 0.55f, y - g.barW, g.barW * 0.9f)
+        }
+        // नीचे की प्लेट पर (तीसरी पंक्ति के बीच) दो छोटे जोड़ - तस्वीर में X/C और B/N के बीच
+        val pairs = listOf(0.28f, 0.66f)
+        for (f in pairs) {
+            val k = r2.getOrNull((r2.size * f).toInt()) ?: continue
+            val nxt = r2.getOrNull((r2.size * f).toInt() + 1) ?: continue
+            if (k.key.kind != TwKind.LETTER || nxt.key.kind != TwKind.LETTER) continue
+            val x = (k.cap.r + nxt.cap.l) / 2f
+            val y = k.cap.cy + k.cap.h * 0.42f
+            knuckle(c, x, y, g.barW * 1.7f)
+        }
+    }
+
+    /** छोटा कुंडलीदार स्प्रिंग (खड़ा) */
+    private fun spring(c: Canvas, x: Float, t: Float, b: Float, w: Float) {
+        if (b <= t) return
         stroke.shader = null
-        stroke.strokeWidth = max(1f, rad * 0.22f)
-        stroke.color = 0x99000000.toInt()
-        c.drawLine(x - rad * 0.5f, y, x + rad * 0.5f, y, stroke)
+        val turns = 7
+        val step = (b - t) / turns
+        stroke.strokeWidth = max(1f, w * 0.32f)
+        for (pass in 0..1) {
+            stroke.color = if (pass == 0) 0xAA000000.toInt() else 0xFFCFCFCC.toInt()
+            stroke.strokeWidth = if (pass == 0) max(1.4f, w * 0.45f) else max(1f, w * 0.26f)
+            path.reset()
+            path.moveTo(x - w / 2f, t)
+            for (i in 0 until turns) {
+                val y0 = t + i * step
+                path.quadTo(x + w, y0 + step * 0.25f, x + w / 2f, y0 + step * 0.5f)
+                path.quadTo(x - w, y0 + step * 0.75f, x - w / 2f, y0 + step)
+            }
+            c.drawPath(path, stroke)
+        }
+    }
+
+    /** छोटा गोल जोड़ (knuckle) - टाइपबार वाली फ़ाइल का नीचे का हिस्सा */
+    private fun knuckle(c: Canvas, x: Float, y: Float, d: Float) {
+        val bar = tex("typebar") ?: return
+        val s = d / (bar.width * 0.84f)
+        val w = bar.width * s
+        src.set(0, bar.height - BAR_BOT, bar.width, bar.height)
+        fill.color = 0x66000000
+        c.drawCircle(x + d * 0.12f, y + d * 0.18f, d / 2f, fill)
+        dst.set(x - w / 2f, y - (BAR_BOT - KNUCKLE_FROM_BOTTOM) * s, x + w / 2f, y + KNUCKLE_FROM_BOTTOM * s)
+        c.drawBitmap(bar, src, dst, with(fMetal))
+    }
+
+    /** स्पेसबार के नीचे सिर्फ़ दो छोटे रोलर / ब्रैकेट (बाएँ और दाएँ). नीचे कोई लंबी रॉड नहीं. */
+    fun mechanismFront(c: Canvas, g: TwGeometry) {
+        val b = tex("roller") ?: return
+        g.keys.filter { it.key.kind == TwKind.SPACE }.forEach { sp ->
+            val w = min(sp.cap.h * 0.52f, sp.cap.w * 0.12f)
+            val h = w * b.height / b.width
+            for (f in listOf(0.18f, 0.82f)) {
+                val x = sp.cap.l + sp.cap.w * f
+                val top = sp.cap.b - sp.cap.h * 0.04f
+                dst.set(x - w / 2f + g.dp * 1.5f, top + g.dp * 1.5f, x + w / 2f + g.dp * 1.5f, top + h + g.dp * 1.5f)
+                c.drawBitmap(b, null, dst, with(shadowF, 0x60))
+                dst.set(x - w / 2f, top, x + w / 2f, top + h)
+                c.drawBitmap(b, null, dst, with(fMetal))
+            }
+        }
+        bmp.colorFilter = null; bmp.alpha = 255
     }
 
     // ---------------- एक बटन ----------------
 
-    /** दबने पर कितना नीचे (px) */
-    fun travel(k: TwKeyGeo, p: Float): Float = p * min(k.cap.h, k.cap.w) * 0.16f
+    /** दबने पर कितना नीचे (px): पूरा दबा = ~5dp (छोटे बटन पर कम) */
+    fun travel(k: TwKeyGeo, p: Float): Float = p * min(min(k.cap.h, k.cap.w) * 0.16f, 5f * dpOf(k))
+
+    private var dpCache = 1f
+    private fun dpOf(@Suppress("UNUSED_PARAMETER") k: TwKeyGeo) = dpCache
 
     fun key(c: Canvas, g: TwGeometry, k: TwKeyGeo, p: Float, s: Keys) {
+        dpCache = g.dp
         val d = travel(k, p)
         val cap = k.cap
-        if (k.round) round(c, g, k, cap.cx, cap.cy + d, cap.h / 2f, p, s)
-        else pill(c, g, k, cap.l, cap.t + d, cap.r, cap.b + d, p, s)
+        // दबने पर 0.94 तक छोटा (बीच से)
+        val sc = 1f - PRESS_SCALE * p.coerceIn(0f, 1.2f)
+        val hw = cap.w / 2f * sc; val hh = cap.h / 2f * sc
+        val cx = cap.cx; val cy = cap.cy + d
+        if (k.round) round(c, k, cx, cy, hh, p, s)
+        else pill(c, k, cx - hw, cy - hh, cx + hw, cy + hh, p, s)
     }
 
-    /** गोल बटन: गहरी छाया (दबने पर छोटी), स्टील की मोटाई, चमकदार क्रोम अँगूठी, थोड़ा धँसा ivory चेहरा, बीच में चमक */
-    private fun round(c: Canvas, g: TwGeometry, k: TwKeyGeo, cx: Float, cy: Float, r: Float, p: Float, s: Keys) {
+    /** मुलायम छाया: दबने पर छोटी और गहरी */
+    private fun shadow(c: Canvas, l: Float, t: Float, r: Float, b: Float, p: Float) {
+        val h = b - t
+        val lift = (1f - p).coerceIn(0f, 1f)
+        // फोटो: उठे बटन की छाया नीचे बेज प्लेट पर गहरी और लंबी पड़ती है
+        val off = h * (0.06f + 0.24f * lift)
+        val grow = h * (0.03f + 0.12f * lift)
+        val a = (0x78 + 0x30 * p.coerceIn(0f, 1f)).toInt()
+        val rad = (h / 2f + grow)
+        val cx = (l + r) / 2f; val cy = (t + b) / 2f + off
+        m.reset(); m.setScale(1f, 1f)
+        fill.shader = RadialGradient(cx, cy, max(1f, rad * 1.05f), intArrayOf((a shl 24), ((a * 0.55f).toInt() shl 24), 0), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
+        if (r - l <= h * 1.08f) c.drawCircle(cx, cy, rad * 1.05f, fill)
+        else {
+            fill.shader = null
+            for (j in 0..3) {
+                val e = grow * (1f - j / 4f)
+                fill.color = ((a / 4) shl 24)
+                c.drawRoundRect(rf.set2(l - e, t + off - e, r + e, b + off + e), rad, rad, fill)
+            }
+        }
+        fill.shader = null
+    }
+
+    /** गोल बटन: छाया -> धातु की दीवार (उठा हुआ) -> क्रोम अँगूठी -> क्रीम गुंबद चेहरा -> serif अक्षर */
+    private fun round(c: Canvas, k: TwKeyGeo, cx: Float, cy: Float, r: Float, p: Float, s: Keys) {
         val t = theme
-        val lift = 1f - p
-        val shY = cy + r * (0.08f + 0.26f * lift)
-        m.reset(); m.setScale(r * (1.14f - 0.1f * p), r * (1.08f - 0.1f * p)); m.postTranslate(cx + r * 0.08f * lift, shY)
-        shadowSh.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = shadowSh
-        c.drawCircle(cx + r * 0.08f * lift, shY, r * 1.25f, fill)
-        fill.shader = null
-        // स्टील की मोटाई (बेलन का किनारा)
-        val sk = r * 0.13f * (0.35f + 0.65f * lift)
-        m.reset(); m.setScale(r, 1f); m.postTranslate(cx, 0f)
-        steelV.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = steelV
-        c.drawCircle(cx, cy + sk, r, fill)
-        fill.shader = null
-        fill.color = 0x55000000
-        c.drawCircle(cx, cy + sk, r, fill)
-        // क्रोम अँगूठी
-        m.reset(); m.setScale(r, r); m.postTranslate(cx, cy)
-        ringSh.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = ringSh
-        c.drawCircle(cx, cy, r, fill)
-        fill.shader = null
-        stroke.shader = null
-        stroke.strokeWidth = max(0.8f, r * 0.035f)
-        stroke.color = 0x88000000.toInt()
-        c.drawCircle(cx, cy, r - stroke.strokeWidth / 2f, stroke)
-        // अँगूठी की ऊपर-बाएँ तेज़ चमक
-        stroke.strokeWidth = max(1f, r * 0.06f)
-        stroke.color = 0xEEFFFFFF.toInt()
-        rf.set2(cx - r * 0.91f, cy - r * 0.91f, cx + r * 0.91f, cy + r * 0.91f)
-        c.drawArc(rf, 200f, 70f, false, stroke)
-        stroke.color = 0x99FFFFFF.toInt()
-        c.drawArc(rf, 30f, 50f, false, stroke)
-        // चेहरा: अँगूठी के अंदर पतली काली खाँच, फिर ivory
-        val fr = r * 0.8f
-        fill.color = TwTheme.mix(t.ring, BLACK, 0.6f)
-        c.drawCircle(cx, cy, fr + r * 0.03f, fill)
-        m.reset(); m.setScale(fr, fr); m.postTranslate(cx, cy)
-        faceSh.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = faceSh
-        c.drawCircle(cx, cy, fr, fill)
-        fill.shader = null
-        // धँसा चेहरा: ऊपर भीतरी छाया, नीचे रोशनी
-        stroke.strokeWidth = r * 0.07f
-        stroke.color = 0x30000000
-        rf.set2(cx - fr + stroke.strokeWidth / 2f, cy - fr + stroke.strokeWidth / 2f, cx + fr - stroke.strokeWidth / 2f, cy + fr - stroke.strokeWidth / 2f)
-        c.drawArc(rf, 195f, 150f, false, stroke)
-        stroke.color = 0x90FFFFFF.toInt()
-        c.drawArc(rf, 25f, 130f, false, stroke)
-        // बीच की चमक (glossy)
-        gloss(c, cx - fr * 0.62f, cy - fr * 0.86f, cx + fr * 0.62f, cy - fr * 0.06f, 0x88)
-        if (p > 0.01f) { fill.color = ((p * 0x26).toInt() shl 24); c.drawCircle(cx, cy, fr, fill) }
+        val lift = (1f - p).coerceIn(0f, 1f)
+        shadow(c, cx - r, cy - r, cx + r, cy + r, p)
+        tex("key_base", 2f * r * 1.08f)?.let { b ->
+            val wall = r * WALL_ROUND * (0.3f + 0.7f * lift)
+            val full = r * WALL_ROUND
+            val bh = 2f * r * b.height / b.width
+            dst.set(cx - r, cy - r + wall - full, cx + r, cy - r + wall - full + bh)
+            c.drawBitmap(b, null, dst, with(fMetal))
+        }
+        dst.set(cx - r, cy - r, cx + r, cy + r)
+        tex("key_face", 2f * r)?.let { c.drawBitmap(it, null, dst, with(fFace)) }
+        tex("key_ring", 2f * r)?.let { c.drawBitmap(it, null, dst, with(fMetal)) }
+        bmp.colorFilter = null; bmp.alpha = 255
+        val fr = r * FACE_FRAC
+        // दबा = ऊपर की चमक थोड़ी कम
+        if (p > 0.01f) { fill.shader = null; fill.color = ((p.coerceIn(0f, 1f) * 0x22).toInt() shl 24); c.drawCircle(cx, cy, fr, fill) }
         when (k.key.kind) {
             TwKind.EMOJI -> smiley(c, cx, cy, fr * 0.62f, t.ink)
-            else -> label(c, displayLabel(k.key, s), cx, cy, fr, t.ink, "")   // तस्वीर में ऊपर छोटे अंक नहीं - लंबा दबाओ = अंक
+            else -> label(c, displayLabel(k.key, s), cx, cy, fr, t.ink, "")
         }
     }
 
-    /** ऊपर से नीचे फीकी होती सफ़ेद अंडाकार चमक (शीशे / चमकदार प्लास्टिक जैसी) */
-    private fun gloss(c: Canvas, l: Float, tp: Float, r: Float, b: Float, alpha: Int, tint: Int = WHITE) {
-        val rgb = tint and 0xFFFFFF
-        fill.color = 0xFF000000.toInt()
-        fill.shader = lin(tp, b, intArrayOf((alpha shl 24) or rgb, rgb), floatArrayOf(0f, 1f))
-        c.drawOval(rf.set2(l, tp, r, b), fill)
-        fill.shader = null
-    }
-
-    private fun pill(c: Canvas, g: TwGeometry, k: TwKeyGeo, l: Float, tp: Float, r: Float, b: Float, p: Float, s: Keys) {
+    private fun pill(c: Canvas, k: TwKeyGeo, l: Float, tp: Float, r: Float, b: Float, p: Float, s: Keys) {
         val t = theme
         val h = b - tp
-        val rad = h / 2f
-        val lift = 1f - p
-        // गहरी छाया (दबने पर छोटी)
-        fill.shader = null
-        fill.color = (((0x70 * (1f - 0.45f * p)).toInt()) shl 24)
-        c.drawRoundRect(rf.set2(l + h * 0.03f, tp + h * (0.1f + 0.2f * lift), r + h * 0.07f * lift, b + h * (0.1f + 0.2f * lift)), rad, rad, fill)
-        // स्टील की मोटाई
-        val sk = h * 0.09f * (0.35f + 0.65f * lift)
-        m.reset(); m.setScale(1f, h / 2f); m.postTranslate(0f, (tp + b) / 2f + sk)
-        steelH.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = steelH
-        c.drawRoundRect(rf.set2(l, tp + sk, r, b + sk), rad, rad, fill)
-        fill.shader = null
-        fill.color = 0x66000000
-        c.drawRoundRect(rf.set2(l, tp + sk, r, b + sk), rad, rad, fill)
-        // क्रोम अँगूठी
-        m.reset(); m.setScale(1f, h / 2f); m.postTranslate(0f, (tp + b) / 2f)
-        ringSh.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = ringSh
-        c.drawRoundRect(rf.set2(l, tp, r, b), rad, rad, fill)
-        fill.shader = null
-        stroke.shader = null
-        stroke.strokeWidth = max(0.8f, h * 0.03f)
-        stroke.color = 0x88000000.toInt()
-        c.drawRoundRect(rf.set2(l, tp, r, b), rad, rad, stroke)
-        val inset = h * 0.11f
-        val fl = l + inset; val ft = tp + inset; val fr = r - inset; val fb = b - inset
-        val frad = (fb - ft) / 2f
-        fill.color = TwTheme.mix(t.ring, BLACK, 0.6f)
-        c.drawRoundRect(rf.set2(fl - h * 0.025f, ft - h * 0.025f, fr + h * 0.025f, fb + h * 0.025f), frad, frad, fill)
+        val lift = (1f - p).coerceIn(0f, 1f)
         val red = k.key.kind == TwKind.DELETE
-        val sh = if (red) redSh else ivorySh
-        m.reset(); m.setScale(1f, fb - ft); m.postTranslate(0f, ft)
-        sh.setLocalMatrix(m)
-        fill.color = 0xFF000000.toInt()
-        fill.shader = sh
-        c.drawRoundRect(rf.set2(fl, ft, fr, fb), frad, frad, fill)
-        fill.shader = null
-        // ऊपर की चमक: लाल = शीशे जैसी तेज़, ivory = हल्की
-        val ih = fb - ft
-        if (red) {
-            // लाल काँच: ऊपर पतली सफ़ेद चमक + लाली लिए चौड़ी चमक (रंग लाल ही रहे)
-            gloss(c, fl + frad * 0.45f, ft + ih * 0.06f, fr - frad * 0.45f, ft + ih * 0.55f, 0xA0, TwTheme.mix(t.danger, WHITE, 0.2f))
-            gloss(c, fl + frad * 0.8f, ft + ih * 0.03f, fr - frad * 0.8f, ft + ih * 0.12f, 0xE0)
-        } else gloss(c, fl + frad * 0.45f, ft + ih * 0.04f, fr - frad * 0.45f, ft + ih * 0.52f, 0x80)
-        stroke.strokeWidth = max(1f, h * 0.035f)
-        stroke.color = 0x30000000
-        c.drawLine(fl + frad, fb - stroke.strokeWidth, fr - frad, fb - stroke.strokeWidth, stroke)
-        if (red) {
-            // नीचे की ओर भीतर से चमकता लाल (काँच जैसा)
-            stroke.color = 0x66FF9A90
-            c.drawLine(fl + frad, fb - ih * 0.16f, fr - frad, fb - ih * 0.16f, stroke)
+        shadow(c, l, tp, r, b, p)
+        tex("pill_base", h * 1.09f)?.let { bb ->
+            val full = (h / 2f) * WALL_PILL
+            val wall = full * (0.3f + 0.7f * lift)
+            val ph = bb.width / 3f   // फ़ाइल में बटन की ऊँचाई (चौड़ाई = 3 x ऊँचाई)
+            val bh = h * bb.height / ph
+            threeH(c, bb, l, tp + wall - full, r, tp + wall - full + bh, with(fMetal), capSrc = (ph / 2f).toInt())
         }
-        if (p > 0.01f) { fill.color = ((p * 0x26).toInt() shl 24); c.drawRoundRect(rf.set2(fl, ft, fr, fb), frad, frad, fill) }
+        tex(if (red) "pill_red" else "pill_face", h)?.let { threeH(c, it, l, tp, r, b, with(if (red) null else fFace)) }
+        tex("pill_ring", h)?.let { threeH(c, it, l, tp, r, b, with(fMetal)) }
+        bmp.colorFilter = null; bmp.alpha = 255
+        val inset = h / 2f * (1f - FACE_FRAC_PILL)
+        val fl = l + inset; val ft = tp + inset; val fr = r - inset; val fb = b - inset
+        if (p > 0.01f) {
+            fill.shader = null; fill.color = ((p.coerceIn(0f, 1f) * 0x22).toInt() shl 24)
+            c.drawRoundRect(rf.set2(fl, ft, fr, fb), (fb - ft) / 2f, (fb - ft) / 2f, fill)
+        }
         val cx = (fl + fr) / 2f
         val cy = (ft + fb) / 2f
+        val ih = fb - ft
         when (k.key.kind) {
-            TwKind.DELETE -> backspaceIcon(c, cx, cy, ih * 0.5f, WHITE)
-            TwKind.SHIFT -> shiftIcon(c, cx, cy, ih * 0.52f, t.ink, s.shift)
-            TwKind.ENTER -> enterIcon(c, cx, cy, ih * 0.5f, t.ink)
+            TwKind.DELETE -> backspaceIcon(c, cx, cy, ih * 0.4f, WHITE)
+            TwKind.SHIFT -> shiftIcon(c, cx, cy, ih * 0.5f, t.ink, s.shift)
+            TwKind.ENTER -> enterIcon(c, cx, cy, ih * 0.46f, t.ink)
             TwKind.SPACE -> Unit
-            else -> label(c, k.key.label, cx, cy, ih * 0.62f, t.ink, "")
+            else -> label(c, k.key.label, cx, cy, ih * 0.62f, t.ink, "", serifLight = true)
         }
     }
 
@@ -558,11 +488,11 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         if (k.letter && s.capsLabels && k.label.length == 1 && k.label[0] in 'a'..'z') k.label.uppercase() else k.label
 
     /** उभरा (deboss) serif अक्षर */
-    private fun label(c: Canvas, l: String, cx: Float, cy: Float, r: Float, ink: Int, hint: String) {
-        text.typeface = face
+    private fun label(c: Canvas, l: String, cx: Float, cy: Float, r: Float, ink: Int, hint: String, serifLight: Boolean = false) {
+        text.typeface = if (serifLight) Typeface.create(face, Typeface.NORMAL) else face
         text.shader = null
         val size = when {
-            l.length <= 1 -> r * 1.18f
+            l.length <= 1 -> r * 1.22f
             l.length == 2 -> r * 0.95f
             else -> r * 0.78f
         }
@@ -571,8 +501,8 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         val w = text.measureText(l)
         if (w > maxW) text.textSize = size * maxW / w
         val base = cy - (text.descent() + text.ascent()) / 2f
-        text.color = 0x99FFFFFF.toInt()
-        c.drawText(l, cx, base + max(1f, r * 0.04f), text)
+        text.color = 0x66FFFFFF
+        c.drawText(l, cx, base + max(1f, r * 0.035f), text)
         text.color = ink
         c.drawText(l, cx, base, text)
         if (hint.isNotEmpty()) {
@@ -657,8 +587,10 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         stroke.color = color
         stroke.strokeWidth = s * 0.09f
         val w = s * 0.95f; val h = s * 0.62f
-        c.drawRoundRect(rf.set2(cx - w, cy - h, cx + w, cy + h), s * 0.14f, s * 0.14f, stroke)
         fill.shader = null
+        fill.color = (color and 0xFFFFFF) or 0x22000000
+        c.drawRoundRect(rf.set2(cx - w, cy - h, cx + w, cy + h), s * 0.14f, s * 0.14f, fill)
+        c.drawRoundRect(rf.set2(cx - w, cy - h, cx + w, cy + h), s * 0.14f, s * 0.14f, stroke)
         fill.color = color
         val dot = s * 0.1f
         for (row in 0..1) for (i in 0..4) {
@@ -781,11 +713,37 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?) {
         c.drawPath(path, fill)
     }
 
+    private fun tint(target: Int, ref: Int): ColorFilter? {
+        if ((target and 0xFFFFFF) == (ref and 0xFFFFFF)) return null
+        fun ch(v: Int, s: Int) = (((v shr s) and 0xFF).coerceAtLeast(1)).toFloat()
+        val cm = ColorMatrix()
+        cm.setScale(ch(target, 16) / ch(ref, 16), ch(target, 8) / ch(ref, 8), ch(target, 0) / ch(ref, 0), 1f)
+        return ColorMatrixColorFilter(cm)
+    }
+
     companion object {
         const val WHITE = 0xFFFFFFFF.toInt()
         const val BLACK = 0xFF000000.toInt()
-        private const val BRUSH_PX = 128
-        private const val BRUSH_SEED = 9122026L
+        /** गोल बटन: चेहरा / बाहरी त्रिज्या (key_ring.webp) */
+        const val FACE_FRAC = 0.835f
+        const val FACE_FRAC_PILL = 0.80f
+        /** बटन की दीवार (त्रिज्या के हिस्से में) - key_base.webp / pill_base.webp */
+        const val WALL_ROUND = 0.16f
+        const val WALL_PILL = 0.18f
+        /** दबने पर कितना छोटा (0.94) */
+        const val PRESS_SCALE = 0.06f
+        /** typebar.webp: दिखती पट्टी / फ़ाइल की चौड़ाई, ऊपर की पकड़ और नीचे का जोड़ (px) */
+        const val BAR_FRAC = 0.34f
+        const val BAR_TOP = 62
+        const val BAR_BOT = 60
+        const val KNUCKLE_FROM_BOTTOM = 34
+        /** फ़ाइलों के मूल रंग (PEARL) - दूसरी थीम में इन्हीं से ColorMatrix */
+        val REF_BODY = 0xFFF2EBDC.toInt()
+        val REF_CAP = 0xFFF7F4EA.toInt()
+        val REF_RING = 0xFFC9C9C6.toInt()
+        /** सारी फ़ाइलें (टेस्ट: सब मौजूद और छोटी) */
+        val TEXTURES = listOf("frame", "strip", "base", "leather", "rod", "screw", "typebar", "roller",
+            "key_base", "key_ring", "key_face", "pill_base", "pill_ring", "pill_face", "pill_red")
 
         private fun RectF.set2(l: Float, t: Float, r: Float, b: Float): RectF { set(l, t, r, b); return this }
     }

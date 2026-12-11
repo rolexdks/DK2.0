@@ -39,21 +39,30 @@ class TwGeometry(
     val split: Boolean = false,
 ) {
     val body = TwRect(0f, 0f, w, h)
-    val corner: Float = min(w, h) * 0.065f
-    /** अंदर की धातु की ट्रे (जिसमें लीवर / कंघी दिखते हैं) */
+    val corner: Float = min(w, h) * 0.06f
+    /** अंदर की ट्रे = काली ज़मीन + बेज प्लेट (पुराना नाम, [well] जैसा) */
     val tray: TwRect
     val strip: TwRect
-    /** पीछे की आड़ी स्टील छड़ (कंघी इसी पर) */
+    /** काली (चमड़े जैसी) ज़मीन - रॉड, टाइपबार और ऊपर की पंक्तियाँ इसी में */
+    val well: TwRect
+    val wellCorner: Float
+    /** काली ज़मीन / बेज प्लेट के दोनों ओर के गहरे-धूसर पट्टे की चौड़ाई */
+    val sideStrip: Float
+    /** नीचे की ढलान वाली बेज प्लेट (आख़िरी दो पंक्तियाँ इस पर) */
+    val base: TwRect
+    val baseTop: Float
+    val baseCorner: Float
+    /** ऊपर की आड़ी एल्युमिनियम रॉड */
     val rodY: Float
     val rodH: Float
-    /** कंघी के हुक ऊपर कहाँ तक */
-    val combTop: Float
-    /** लीवर (टाइप-बार) ऊपर इसी ऊँचाई पर टिके */
-    val pivotY: Float
-    /** स्पेसबार के नीचे की आड़ी छड़ */
+    val rodL: Float
+    val rodR: Float
+    /** रॉड के सिरों के पेंच का व्यास */
+    val screwD: Float
+    /** टाइपबार की दिखती चौड़ाई */
+    val barW: Float
+    /** स्पेसबार के नीचे के रोलर कहाँ तक (कोई लंबी रॉड नहीं) */
     val railY: Float
-    /** सामने का उठा किनारा कहाँ से */
-    val lipTop: Float
     val pitch: Float
     val rowPitch: Float
     val capD: Float
@@ -61,26 +70,26 @@ class TwGeometry(
     val rowCenters: List<Float>
     /** split में बीच की खाली जगह (x), नहीं तो null */
     val splitGap: TwRect?
-    /** बटनों की पंक्तियाँ कहाँ से कहाँ तक (photo skin की प्लेट इन्हीं पर बँटती है) */
+    /** बटनों की पंक्तियाँ कहाँ से कहाँ तक */
     val keysTop: Float
     val keysBottom: Float
 
     init {
+        // 11 दिसंबर 2026: सारे अनुपात reference फोटो (766 x 513) से नापे
         val margin = h * 0.022f
-        val stripH = (h * 0.125f).coerceIn(30f * dp, 48f * dp).coerceAtMost(h * 0.2f)
-        val topMech = (h * 0.095f).coerceIn(12f * dp, 30f * dp)
-        val bottomMech = (h * 0.125f).coerceIn(16f * dp, 38f * dp)
-        val sideIn = w * 0.045f
+        val stripH = (h * 0.118f).coerceIn(30f * dp, 46f * dp).coerceAtMost(h * 0.2f)
+        val sideIn = w * 0.035f
         strip = TwRect(sideIn, margin, w - sideIn, margin + stripH)
-        tray = TwRect(w * 0.022f, strip.b - stripH * 0.15f, w - w * 0.022f, h - bottomMech * 0.28f)
-        rodH = max(2.5f * dp, topMech * 0.16f)
-        rodY = strip.b + topMech * 0.38f
-        combTop = strip.b + topMech * 0.08f
-        pivotY = rodY + rodH * 0.5f
+        val topMech = (h * 0.097f).coerceIn(14f * dp, 34f * dp)
+        val bottomMech = (h * 0.134f).coerceIn(18f * dp, 40f * dp)
+        val frameSide = w * 0.024f
+        val lipH = (h * 0.048f).coerceIn(6f * dp, 16f * dp)
+        well = TwRect(frameSide, strip.b + h * 0.012f, w - frameSide, h - lipH)
+        tray = well
+        wellCorner = corner * 0.45f
+        sideStrip = max(3f * dp, w * 0.02f)
         keysTop = strip.b + topMech
         keysBottom = h - bottomMech
-        lipTop = h - bottomMech * 0.30f
-        railY = keysBottom + bottomMech * 0.34f
         val n = max(1, rows.size)
         rowPitch = (keysBottom - keysTop) / n
         val innerL = w * 0.035f
@@ -88,8 +97,16 @@ class TwGeometry(
         val gapW = if (split) (innerR - innerL) * 0.2f else 0f
         val maxUnits = max(10f, rows.maxOfOrNull { r -> r.sumOf { it.width.toDouble() }.toFloat() } ?: 10f)
         pitch = (innerR - innerL - gapW) / maxUnits
-        capD = min(pitch * keyScale, rowPitch * 0.84f)
+        // फोटो: गोल बटन = खाने का ~87%, पंक्ति की ऊँचाई का ~77%
+        capD = min(pitch * keyScale * 1.09f, rowPitch * 0.8f)
+        rodH = max(3f * dp, capD * 0.24f)
+        rodY = strip.b + (keysTop - strip.b) * 0.34f
+        rodL = well.l + sideStrip * 0.4f
+        rodR = well.r - sideStrip * 0.4f
+        screwD = rodH * 1.55f
+        barW = max(1.6f * dp, capD * 0.105f)
         val inset = (pitch - capD) / 2f
+        val pillD = capD * 0.93f
         val out = ArrayList<TwKeyGeo>()
         val centers = ArrayList<Float>()
         rows.forEachIndexed { ri, row ->
@@ -103,8 +120,10 @@ class TwGeometry(
             row.forEachIndexed { ci, k ->
                 if (ci == splitAt) x += gapW
                 val cw = k.width * pitch
-                val capW = if (k.width <= 1.05f) capD else cw - inset * 2f
-                val cap = TwRect(x + cw / 2f - capW / 2f, cy - capD / 2f, x + cw / 2f + capW / 2f, cy + capD / 2f)
+                val round = k.width <= 1.05f
+                val capW = if (round) capD else cw - inset * 2f
+                val ch = if (round) capD else pillD
+                val cap = TwRect(x + cw / 2f - capW / 2f, cy - ch / 2f, x + cw / 2f + capW / 2f, cy + ch / 2f)
                 // छूने का खाना: पूरी पंक्ति की ऊँचाई; पंक्ति के सिरों पर किनारे तक
                 val tl = if (ci == 0) 0f else x
                 val tr = if (ci == row.lastIndex) w else x + cw
@@ -117,6 +136,12 @@ class TwGeometry(
         keys = out
         rowCenters = centers
         splitGap = if (split) TwRect((w - gapW) / 2f, keysTop, (w + gapW) / 2f, keysBottom) else null
+        // बेज प्लेट: आख़िरी दो पंक्तियाँ (फोटो: दूसरी और तीसरी पंक्ति के बीच से शुरू)
+        baseTop = if (n >= 3) centers[n - 2] - rowPitch * 0.56f else keysTop + rowPitch * 0.1f
+        // फोटो: प्लेट के नीचे काली धँसी पट्टी (~5% ऊँचाई), फिर क्रीम फ्रेम
+        base = TwRect(well.l, baseTop, well.r, well.b - max(4f * dp, h * 0.048f))
+        baseCorner = corner * 0.35f
+        railY = keysBottom + bottomMech * 0.34f
     }
 
     /** यह बटन नीचे (x, y) पर? पंक्ति = y से, फिर उसमें सबसे पास वाला (बीच की खाली जगह भी किसी बटन की) */

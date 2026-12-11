@@ -27,7 +27,7 @@ import kotlin.math.min
  * 9 दिसंबर 2026 (मालिक: "तस्वीर जैसा हूबहू + Gboard जैसा Resize"): DK Typewriter Keyboard का पूरा view.
  *
  * - कला [TwArt] से (vector, हर आकार में साफ़), जगहें [TwGeometry] से, ऊपर की इकलौती पट्टी [TwStrip].
- * - दबाना: बटन लीवर समेत 45ms में नीचे (ease-out), छोड़ने पर ~170ms में spring जैसा वापस (हल्का उछाल), छाया छोटी / बड़ी.
+ * - दबाना: बटन टाइपबार समेत 35ms में ~5dp नीचे + 0.94 छोटा (ease-out), छोड़ने पर 55ms में spring जैसा वापस (हल्का उछाल), छाया छोटी-गहरी / बड़ी.
  * - Resize: view ऊपर तक लंबा, ऊपर धुँधला (dim) हिस्सा, कीबोर्ड के चारों ओर गोल चौखटा + गोल हैंडल (ऊपर / नीचे / बाएँ /
  *   दाएँ / कोने), बीच से खींचो = पूरा कीबोर्ड खिसकाओ, "Reset" / "Done". खींचते समय हर frame नया [TwGeometry] = live preview.
  * - नीचे navigation bar की जगह [navInset] छोड़ी जाती है (कीबोर्ड नीचे से कटे / दबे नहीं).
@@ -56,7 +56,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     enum class Center { SUGGEST, GHOST, CONFIRM, UNDO, MESSAGE, OFFER }
 
     private val dp = resources.displayMetrics.density
-    val art = TwArt(TwTheme.preset(TwTheme.PEARL), null)
+    val art = TwArt(TwTheme.preset(TwTheme.PEARL), null, context.assets)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rf = RectF()
 
@@ -116,7 +116,22 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     private var hideAt = 0L
     // मुख्य Looper वाला Handler: View.postDelayed जुड़ने से पहले रुका रहता है, यह हमेशा चलता है
     private val idleHandler = Handler(Looper.getMainLooper())
-    private val idle = Runnable { setTyping(false) }
+    private val idle = Runnable { if (fieldHasText != true) setTyping(false) }
+
+    /**
+     * 11 दिसंबर 2026 (मालिक: "टाइप करते समय भाषा / सेटिंग छिपें, खाना खाली होते ही सब वापस"): सेवा बताती है कि खाने में
+     * टेक्स्ट है या नहीं. true = पट्टी छोटी ही रहे (रुकने पर भी), false = तुरंत पूरी पट्टी. null = पता नहीं (पहले जैसा: रुकते ही वापस).
+     */
+    var fieldHasText: Boolean? = null
+        set(v) {
+            if (field == v) return
+            field = v
+            when (v) {
+                false -> { idleHandler.removeCallbacks(idle); setTyping(false) }
+                true -> setTyping(true)
+                null -> Unit
+            }
+        }
 
     /** बटन दबा = टाइपिंग; [TYPING_IDLE_MS] तक कुछ न दबे = पूरी पट्टी वापस */
     fun noteTyping() {
@@ -305,6 +320,9 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
             art.caret(c, s.language.l + s.icon * 0.05f + tw + s.icon * 0.2f, cy, s.icon * 0.09f, fade(ink, show))
             c.restore()
             paint.textAlign = Paint.Align.CENTER
+            // फोटो: "English ▾" के बाद पतली खड़ी रेखा
+            paint.color = fade((ink and 0xFFFFFF) or 0x40000000, show)
+            c.drawRect(s.center.l, s.rect.t + s.rect.h * 0.25f, s.center.l + max(1f, dp * 0.8f), s.rect.b - s.rect.h * 0.25f, paint)
         }
         // बीच
         val ce = s.center
@@ -888,8 +906,9 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     }
 
     companion object {
-        const val DOWN_MS = 45L
-        const val UP_MS = 170L
+        // 11 दिसंबर 2026 (मालिक: "पूरा नीचे, छोड़ते ही हल्के उछाल से ऊपर, कुल 60-90ms"): 35 + 55 = 90ms
+        const val DOWN_MS = 35L
+        const val UP_MS = 55L
         const val GHOST_HOLD_MS = 70L
         const val REPEAT_START_MS = 420L
         const val REPEAT_MS = 55L

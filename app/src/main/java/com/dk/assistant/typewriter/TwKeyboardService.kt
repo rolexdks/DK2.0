@@ -578,6 +578,10 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         val v = view ?: return
         if (swipeRest.isNotEmpty()) return
         val ic = ic()
+        // 11 दिसंबर 2026: खाना खाली = पूरी पट्टी (⌨ / भाषा / ⚙ वापस), टेक्स्ट है = सिर्फ़ सब-मिटाओ + भूत
+        v.fieldHasText = ic?.let { c ->
+            runCatching { !c.getTextBeforeCursor(1, 0).isNullOrEmpty() || !c.getTextAfterCursor(1, 0).isNullOrEmpty() }.getOrNull()
+        }
         // 12 दिसंबर 2026 (मालिक: "कॉपी किया OTP सुझाव में आए, टैप पर अपने-आप भर जाए"): नंबर कीबोर्ड की पट्टी में कोड
         if (page == TwPage.PHONE) {
             val code = copiedCode()
