@@ -138,16 +138,6 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         src.set(b.width - capSrc, 0, b.width, b.height); dst.set(r - cap, t, r, bt); c.drawBitmap(b, src, dst, p)
     }
 
-    /** खड़ा 3-slice (टाइपबार): ऊपर पकड़ + नीचे जोड़ अपने अनुपात में, बीच की पट्टी खिंचती */
-    private fun threeV(c: Canvas, b: Bitmap, l: Float, t: Float, r: Float, bt: Float, topSrc: Int, botSrc: Int, p: Paint = bmp) {
-        val s = (r - l) / b.width
-        val th = topSrc * s
-        val bh = botSrc * s
-        val mid = max(0f, (bt - t) - th - bh)
-        src.set(0, 0, b.width, topSrc); dst.set(l, t, r, t + th); c.drawBitmap(b, src, dst, p)
-        src.set(0, topSrc, b.width, b.height - botSrc); dst.set(l, t + th - 0.5f, r, t + th + mid + 0.5f); c.drawBitmap(b, src, dst, p)
-        src.set(0, b.height - botSrc, b.width, b.height); dst.set(l, t + th + mid, r, t + th + mid + bh); c.drawBitmap(b, src, dst, p)
-    }
 
     private fun with(f: ColorFilter?, alpha: Int = 255): Paint { bmp.colorFilter = f; bmp.alpha = alpha; return bmp }
 
@@ -252,6 +242,15 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
     private fun barFor(g: TwGeometry, k: TwKeyGeo): Boolean =
         k.row < g.rows.size - 1 && k.key.kind != TwKind.SPACE
 
+    /** रॉड पर कॉलर कहाँ: हर टाइपबार का x (पास-पास वाले एक) */
+    private fun barXs(g: TwGeometry): List<Float> {
+        val out = ArrayList<Float>()
+        g.keys.filter { barFor(g, it) }.map { it.cap.cx }.sorted().forEach { x ->
+            if (out.isEmpty() || x - out.last() > g.pitch * 0.3f) out.add(x)
+        }
+        return out
+    }
+
     /**
      * पीछे: कंघी-प्लेट, चमकदार एल्युमिनियम रॉड (दोनों सिरों पर पेंच), हर बटन का टाइपबार (रॉड पर पकड़, बटन के नीचे जोड़)
      * और बीच-बीच के छोटे लीवर / स्प्रिंग. [s] मिला = दबे बटन का टाइपबार भी साथ नीचे.
@@ -259,34 +258,39 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
     fun mechanismBack(c: Canvas, g: TwGeometry, s: Keys? = null) {
         val l = g.rodL
         val r = g.rodR
-        val rh = g.rodH
-        // कंघी-प्लेट (रॉड के ठीक नीचे खाकी पट्टी)
-        val ct = g.rodY + rh * 0.35f
-        val cb = g.rodY + rh * 1.25f
-        fill.shader = lin(ct, cb, intArrayOf(0xFF8C8270.toInt(), 0xFF6E6656.toInt(), 0xFF3A362E.toInt()), floatArrayOf(0f, 0.6f, 1f))
-        fill.colorFilter = fMetal
-        c.drawRect(l + rh, ct, r - rh, cb, fill)
-        fill.shader = null
-        fill.colorFilter = null
-        // रॉड की छाया
-        fill.color = 0x88000000.toInt()
-        c.drawRoundRect(rf.set2(l, g.rodY - rh * 0.2f, r, g.rodY + rh * 0.85f), rh / 2f, rh / 2f, fill)
-        tex("rod")?.let { b -> threeH(c, b, l, g.rodY - rh / 2f / 0.84f, r, g.rodY + rh / 2f / 0.84f, with(fMetal)) }
+        // 11 दिसंबर 2026: रॉड = फोटो से लिया असली टुकड़ा (कॉलर + नीचे की बेज कंघी समेत), हर टाइपबार की जगह एक.
+        // फोटो के पैमाने: बटन 62px, टुकड़ा 34px ऊँचा, रॉड केंद्र टुकड़े के केंद्र से 1.5px ऊपर, छड़ 10px चौड़ी
+        val sc = g.capD / REF_KEY
+        val tileH = ROD_TILE_H * sc
+        val tileT = g.rodY - (ROD_TILE_H / 2f - ROD_CENTER_UP) * sc
+        val tileB = tileT + tileH
+        val xs = barXs(g)
+        val half = g.pitch / 4f
+        tex("rod", tileH)?.let { b ->
+            // सादी रॉड (बिना कॉलर): टुकड़े का बायाँ किनारा पूरी लंबाई में
+            val edge = max(1, b.width / 24)
+            src.set(0, 0, edge, b.height); dst.set(l, tileT, r, tileB)
+            c.drawBitmap(b, src, dst, with(fMetal))
+            for (x in xs) {
+                dst.set(x - half, tileT, x + half, tileB)
+                c.drawBitmap(b, null, dst, with(fMetal))
+            }
+        }
 
-        // टाइपबार
+        // टाइपबार: चपटी स्टील पट्टी, टुकड़े के नीचे से बटन के नीचे तक (हर बटन की अपनी)
         val bar = tex("typebar")
         if (bar != null) {
+            val bw = BAR_REF_W * sc
             g.keys.forEachIndexed { i, k ->
                 if (!barFor(g, k)) return@forEachIndexed
                 val d = travel(k, if (s == null) 0f else s.press(i))
                 val x = k.cap.cx
-                val bw = g.barW / BAR_FRAC
-                val top = g.rodY - rh * 0.95f
+                val top = tileB - sc * 1.5f + d * 0.25f
                 val bottom = k.cap.cy + d + min(k.cap.h, k.cap.w) * 0.72f
-                // छाया (काली ज़मीन पर दाएँ-नीचे)
-                val sh = with(shadowF, 0x70)
-                threeV(c, bar, x - bw / 2f + g.dp * 1.6f, top + g.dp * 2f, x + bw / 2f + g.dp * 1.6f, bottom + g.dp * 2f, BAR_TOP, BAR_BOT, sh)
-                threeV(c, bar, x - bw / 2f, top, x + bw / 2f, bottom, BAR_TOP, BAR_BOT, with(fMetal))
+                dst.set(x - bw / 2f + g.dp * 1.4f, top + g.dp * 1.6f, x + bw / 2f + g.dp * 1.4f, bottom + g.dp * 1.6f)
+                c.drawBitmap(bar, null, dst, with(shadowF, 0x80))
+                dst.set(x - bw / 2f, top, x + bw / 2f, bottom)
+                c.drawBitmap(bar, null, dst, with(fMetal))
             }
         }
         levers(c, g)
@@ -307,7 +311,9 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
     private fun levers(c: Canvas, g: TwGeometry) {
         if (g.rows.size < 3) return
         val bar = tex("typebar") ?: return
-        val bw = g.barW / BAR_FRAC
+        val sc = g.capD / REF_KEY
+        val bw = BAR_REF_W * sc * 0.8f
+        val top = g.rodY + (ROD_TILE_H / 2f + ROD_CENTER_UP) * sc - sc * 1.5f
         val r1 = g.keys.filter { it.row == g.rows.size - 3 }
         val r2 = g.keys.filter { it.row == g.rows.size - 2 }
         if (r1.isEmpty() || r2.isEmpty()) return
@@ -315,7 +321,8 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         val first = r1.first(); val last = r1.last()
         for ((x, y) in listOf(first.cap.l - g.barW * 1.2f to first.cap.b + g.rowPitch * 0.55f, last.cap.r + g.barW * 1.2f to last.cap.b + g.rowPitch * 0.55f)) {
             if (x < g.well.l + g.sideStrip || x > g.well.r - g.sideStrip) continue
-            threeV(c, bar, x - bw / 2f, g.rodY - g.rodH * 0.95f, x + bw / 2f, y, BAR_TOP, BAR_BOT, with(fMetal))
+            dst.set(x - bw / 2f, top, x + bw / 2f, y)
+            c.drawBitmap(bar, null, dst, with(fMetal))
             spring(c, x + g.barW * 1.6f, y - g.rowPitch * 0.55f, y - g.barW, g.barW * 0.9f)
         }
         // नीचे की प्लेट पर (तीसरी पंक्ति के बीच) दो छोटे जोड़ - तस्वीर में X/C और B/N के बीच
@@ -351,23 +358,22 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         }
     }
 
-    /** छोटा गोल जोड़ (knuckle) - टाइपबार वाली फ़ाइल का नीचे का हिस्सा */
+    /** छोटा गोल जोड़ (knuckle) - फोटो वाले रोलर जैसा ही असली धातु का पुर्ज़ा, छोटा */
     private fun knuckle(c: Canvas, x: Float, y: Float, d: Float) {
-        val bar = tex("typebar") ?: return
-        val s = d / (bar.width * 0.84f)
-        val w = bar.width * s
-        src.set(0, bar.height - BAR_BOT, bar.width, bar.height)
-        fill.color = 0x66000000
-        c.drawCircle(x + d * 0.12f, y + d * 0.18f, d / 2f, fill)
-        dst.set(x - w / 2f, y - (BAR_BOT - KNUCKLE_FROM_BOTTOM) * s, x + w / 2f, y + KNUCKLE_FROM_BOTTOM * s)
-        c.drawBitmap(bar, src, dst, with(fMetal))
+        val b = tex("roller", d * 1.4f) ?: return
+        val w = d
+        val h = w * b.height / b.width
+        dst.set(x - w / 2f + d * 0.12f, y - h / 2f + d * 0.18f, x + w / 2f + d * 0.12f, y + h / 2f + d * 0.18f)
+        c.drawBitmap(b, null, dst, with(shadowF, 0x60))
+        dst.set(x - w / 2f, y - h / 2f, x + w / 2f, y + h / 2f)
+        c.drawBitmap(b, null, dst, with(fMetal))
     }
 
     /** स्पेसबार के नीचे सिर्फ़ दो छोटे रोलर / ब्रैकेट (बाएँ और दाएँ). नीचे कोई लंबी रॉड नहीं. */
     fun mechanismFront(c: Canvas, g: TwGeometry) {
         val b = tex("roller") ?: return
         g.keys.filter { it.key.kind == TwKind.SPACE }.forEach { sp ->
-            val w = min(sp.cap.h * 0.52f, sp.cap.w * 0.12f)
+            val w = min(sp.cap.h * 0.46f, sp.cap.w * 0.12f)
             val h = w * b.height / b.width
             for (f in listOf(0.18f, 0.82f)) {
                 val x = sp.cap.l + sp.cap.w * f
@@ -410,7 +416,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         val grow = h * (0.03f + 0.12f * lift)
         val a = (0x78 + 0x30 * p.coerceIn(0f, 1f)).toInt()
         val rad = (h / 2f + grow)
-        val cx = (l + r) / 2f; val cy = (t + b) / 2f + off
+        val cx = (l + r) / 2f + off * 0.35f; val cy = (t + b) / 2f + off
         m.reset(); m.setScale(1f, 1f)
         fill.shader = RadialGradient(cx, cy, max(1f, rad * 1.05f), intArrayOf((a shl 24), ((a * 0.55f).toInt() shl 24), 0), floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP)
         if (r - l <= h * 1.08f) c.drawCircle(cx, cy, rad * 1.05f, fill)
@@ -419,7 +425,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
             for (j in 0..3) {
                 val e = grow * (1f - j / 4f)
                 fill.color = ((a / 4) shl 24)
-                c.drawRoundRect(rf.set2(l - e, t + off - e, r + e, b + off + e), rad, rad, fill)
+                c.drawRoundRect(rf.set2(l - e + off * 0.35f, t + off - e, r + e + off * 0.35f, b + off + e), rad, rad, fill)
             }
         }
         fill.shader = null
@@ -492,7 +498,7 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         text.typeface = if (serifLight) Typeface.create(face, Typeface.NORMAL) else face
         text.shader = null
         val size = when {
-            l.length <= 1 -> r * 1.22f
+            l.length <= 1 -> r * 1.36f
             l.length == 2 -> r * 0.95f
             else -> r * 0.78f
         }
@@ -725,18 +731,18 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         const val WHITE = 0xFFFFFFFF.toInt()
         const val BLACK = 0xFF000000.toInt()
         /** गोल बटन: चेहरा / बाहरी त्रिज्या (key_ring.webp) */
-        const val FACE_FRAC = 0.835f
-        const val FACE_FRAC_PILL = 0.80f
+        const val FACE_FRAC = 0.745f
+        const val FACE_FRAC_PILL = 0.75f
         /** बटन की दीवार (त्रिज्या के हिस्से में) - key_base.webp / pill_base.webp */
         const val WALL_ROUND = 0.16f
         const val WALL_PILL = 0.18f
         /** दबने पर कितना छोटा (0.94) */
         const val PRESS_SCALE = 0.06f
-        /** typebar.webp: दिखती पट्टी / फ़ाइल की चौड़ाई, ऊपर की पकड़ और नीचे का जोड़ (px) */
-        const val BAR_FRAC = 0.34f
-        const val BAR_TOP = 62
-        const val BAR_BOT = 60
-        const val KNUCKLE_FROM_BOTTOM = 34
+        /** फोटो के नाप (px): बटन का व्यास, रॉड वाला टुकड़ा, रॉड-केंद्र का ऊपर खिसकना, टाइपबार फ़ाइल की चौड़ाई */
+        const val REF_KEY = 62f
+        const val ROD_TILE_H = 34f
+        const val ROD_CENTER_UP = 1.5f
+        const val BAR_REF_W = 13f
         /** फ़ाइलों के मूल रंग (PEARL) - दूसरी थीम में इन्हीं से ColorMatrix */
         val REF_BODY = 0xFFF2EBDC.toInt()
         val REF_CAP = 0xFFF7F4EA.toInt()

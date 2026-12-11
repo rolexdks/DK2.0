@@ -100,7 +100,8 @@ class TwGeometry(
         // फोटो: गोल बटन = खाने का ~87%, पंक्ति की ऊँचाई का ~77%
         capD = min(pitch * keyScale * 1.09f, rowPitch * 0.8f)
         rodH = max(3f * dp, capD * 0.24f)
-        rodY = strip.b + (keysTop - strip.b) * 0.34f
+        // फोटो: रॉड का केंद्र पहली पंक्ति के बटन के ऊपरी किनारे से ~0.59 बटन ऊपर
+        rodY = max(strip.b + capD * 0.32f, keysTop + rowPitch / 2f - capD / 2f - capD * 0.59f)
         rodL = well.l + sideStrip * 0.4f
         rodR = well.r - sideStrip * 0.4f
         screwD = rodH * 1.55f
