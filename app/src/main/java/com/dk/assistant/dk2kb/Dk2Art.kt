@@ -26,6 +26,8 @@ class Dk2Art(c: Context) {
     val typebar = load(c, "typebar")
     val mech = load(c, "mech")
     val spring = load(c, "spring")
+    /** थीम कार्ड: DK कीबोर्ड 1 की असली तस्वीर (उसके view से test में बनी, स्थिर WebP) */
+    val kb1 = load(c, "kb1_thumb")
 
     private val caps = HashMap<String, Bitmap>()
     private val shadows = HashMap<String, Bitmap>()

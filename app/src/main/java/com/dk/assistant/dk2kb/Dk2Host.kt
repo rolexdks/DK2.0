@@ -196,10 +196,7 @@ class Dk2Host(context: Context, private val ime: Ime) : FrameLayout(context), Dk
         when (k.kind) {
             K2Kind.LETTER -> commit(k.text)
             K2Kind.SPACE -> commit(" ")
-            K2Kind.DELETE -> {
-                ic?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
-                ic?.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
-            }
+            K2Kind.DELETE -> delete(ic)
             K2Kind.ENTER -> enter(ic)
             K2Kind.SHIFT -> {
                 val t = System.currentTimeMillis()
@@ -215,6 +212,20 @@ class Dk2Host(context: Context, private val ime: Ime) : FrameLayout(context), Dk
             K2Kind.EMOJI -> { onPanel(Dk2KeyboardView.Panel.EMOJI); return }
         }
         after()
+    }
+
+    /** चुना हुआ हो = वही मिटे; नहीं तो पीछे का एक अक्षर (emoji = पूरा); खाना कुछ न बताए = DEL बटन भेजो */
+    private fun delete(ic: InputConnection?) {
+        ic ?: return
+        if (!ic.getSelectedText(0).isNullOrEmpty()) { ic.commitText("", 1); return }
+        val before = ic.getTextBeforeCursor(2, 0)
+        if (before.isNullOrEmpty()) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+            return
+        }
+        val n = if (before.length == 2 && Character.isSurrogatePair(before[0], before[1])) 2 else 1
+        ic.deleteSurroundingText(n, 0)
     }
 
     private fun commit(t: String) {

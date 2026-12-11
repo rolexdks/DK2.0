@@ -2,6 +2,7 @@ package com.dk.assistant.dk2kb
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
@@ -20,20 +21,22 @@ object Dk2Thumb {
         val rad = r.height() * 0.10f
         val clip = android.graphics.Path().apply { addRoundRect(r, rad, rad, android.graphics.Path.Direction.CW) }
         c.clipPath(clip)
-        if (n == 2 && bmp != null) {
+        if (bmp != null) {
             p.shader = null
+            p.color = 0xFFEEEFF2.toInt()
+            c.drawRect(r, p)
+            p.color = Color.BLACK // पूरा अपारदर्शी (पिछला रंग alpha न दे)
             c.drawBitmap(bmp, null, fit(bmp, r), p)
-            p.color = 0xFFEDEEF1.toInt()
         } else if (n == 2) drawKb(c, r, 0xFFF4F4F6.toInt(), 0xFFE9EAEE.toInt(), 0xFFF3F1EC.toInt(), true)
         else drawKb(c, r, 0xFFF1E9DA.toInt(), 0xFFDCCFB8.toInt(), 0xFFFBF8F1.toInt(), false)
         c.restore()
     }
 
     private fun fit(b: Bitmap, r: RectF): RectF {
-        val s = maxOf(r.width() / b.width, r.height() / b.height)
+        val s = minOf(r.width() / b.width, r.height() / b.height)
         val w = b.width * s
         val h = b.height * s
-        return RectF(r.centerX() - w / 2, r.bottom - h, r.centerX() + w / 2, r.bottom)
+        return RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2)
     }
 
     private fun drawKb(c: Canvas, r: RectF, top: Int, bot: Int, cap: Int, kb2: Boolean) {
@@ -72,6 +75,9 @@ object Dk2Thumb {
     }
 
     /** सेटिंग कार्ड के लिए: असली DK कीबोर्ड 2 को [w] px चौड़ा बनाकर तस्वीर */
+    /** DK कीबोर्ड 1 की तस्वीर (assets/kb2/kb1_thumb.webp) */
+    fun kb1Bitmap(c: android.content.Context): Bitmap? = runCatching { c.assets.open("kb2/kb1_thumb.webp").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
+
     fun kb2Bitmap(c: android.content.Context, w: Int): Bitmap? = runCatching {
         val v = Dk2KeyboardView(c, object : Dk2KeyboardView.Listener {})
         v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),

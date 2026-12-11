@@ -83,6 +83,7 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
         p.color = if (picked) Dk2Art.TEAL else 0xFFD5D7DC.toInt()
         c.drawRoundRect(r, 14 * dp, 14 * dp, p)
         val th = RectF(r.left + 7 * dp, r.top + 7 * dp, r.right - 7 * dp, r.top + 7 * dp + (r.width() - 14 * dp) * 0.62f)
+        if (n == 1 && bmp == null) bmp = Dk2Thumb.kb1Bitmap(context)
         if (n == 2 && bmp == null && usable) bmp = Dk2Thumb.kb2Bitmap(context, (th.width() * 2.2f).toInt().coerceIn(200, 1080).let { maxOf(it, (360 * dp).toInt()) })
         Dk2Thumb.draw(c, th, n, bmp)
         if (!usable) { p.style = Paint.Style.FILL; p.color = 0x99FFFFFF.toInt(); c.drawRect(th, p) }

@@ -59,6 +59,8 @@ object Dk2Switch {
         forgetKb1(ims)
         (h.parent as? ViewGroup)?.removeView(h)
         runCatching { ims.setInputView(h) }.onFailure { com.dk.assistant.Quiet.note(it) }
+        // सेवा setInputView से अपना view लगाए = पहले हमारा host हटता है -> यहीं पता चले (window छिपी हो तब भी)
+        (h.parent as? ViewGroup)?.setOnHierarchyChangeListener(frameWatch)
         watch(ims)
         h.check()
     }
@@ -66,6 +68,7 @@ object Dk2Switch {
     fun showKb1(ims: InputMethodService) {
         val h = host
         host = null
+        (h?.parent as? ViewGroup)?.setOnHierarchyChangeListener(null)
         h?.release()
         (h?.parent as? ViewGroup)?.removeView(h)
         runCatching {
@@ -92,6 +95,15 @@ object Dk2Switch {
         var p = h.parent
         while (p != null) { if (p === decor) return true; p = p.parent }
         return false
+    }
+
+    private val frameWatch = object : ViewGroup.OnHierarchyChangeListener {
+        override fun onChildViewAdded(parent: android.view.View?, child: android.view.View?) {
+            if (child !== host) main.post { recheck() }
+        }
+        override fun onChildViewRemoved(parent: android.view.View?, child: android.view.View?) {
+            if (child === host) main.post { recheck() }
+        }
     }
 
     /** window का हर layout: कहीं KB1 का view तो नहीं लग गया? (थीम 2 पर) */

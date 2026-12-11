@@ -38,7 +38,7 @@ class Dk2LogicTest {
 
     @Test fun numberPadHasPadAndRightColumn() {
         val r = Dk2Layout.rows(K2Lang.EN, K2Page.NUMBERS, false)
-        val labels = r.flatten().map { it.label }
+        val labels = r.flatten().map { it.text }
         for (d in "0123456789") assertTrue("$d", labels.contains(d.toString()))
         for (p in listOf("-", "+", ",", ".")) assertTrue(p, labels.contains(p))
         val kinds = r.flatten().map { it.kind }
@@ -57,7 +57,7 @@ class Dk2LogicTest {
         val hi = K2Geo(1080f, 3f, 0.92f, Dk2Layout.rows(K2Lang.HI, K2Page.LETTERS, false))
         val first = hi.cells.first { it.key.kind == K2Kind.LETTER }
         assertEquals(1f, Dk2Ghost.pressFor(first.key.text, hi)!!.depth)
-        assertEquals("lo wor", Dk2Ghost.added("hel", "hello wor").substring(2))
+        assertEquals("lo wor", Dk2Ghost.added("hel", "hello wor"))
         assertEquals(listOf("न", "म", "स", "्", "त", "े"), Dk2Ghost.chars("नमस्ते"))
     }
 
@@ -85,7 +85,7 @@ class Dk2LogicTest {
     @Test fun assetsSmallWebp() {
         val dir = File("src/main/assets/kb2")
         val webp = dir.listFiles()!!.filter { it.extension == "webp" }
-        assertEquals(setOf("body", "ring", "red", "typebar", "mech", "spring"), webp.map { it.nameWithoutExtension }.toSet())
+        assertEquals(setOf("body", "ring", "red", "typebar", "mech", "spring", "kb1_thumb"), webp.map { it.nameWithoutExtension }.toSet())
         assertTrue("कुल ${webp.sumOf { it.length() }}", webp.sumOf { it.length() } < 150_000)
         assertNotNull(File(dir, "words_hi_mr.txt").takeIf { it.isFile })
     }

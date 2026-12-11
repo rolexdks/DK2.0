@@ -103,7 +103,7 @@ object Dk2Layout {
         fun p(s: String, out: String = "", alts: List<String> = emptyList()) = K2Key(s, out = out, w = 1.1f, oval = true, alts = alts)
         return listOf(
             listOf(n("1"), n("2"), n("3"), p("−", "-", listOf("_", "–", "—")), K2Key("ABC", K2Kind.ABC, w = 4.4f, oval = true)),
-            listOf(n("4"), n("5"), n("6"), p("+", alts = listOf("=", "×", "÷", "%")), K2Key(" ", K2Kind.SPACE, w = 4.4f, oval = true)),
+            listOf(n("4"), n("5"), n("6"), p("+", alts = listOf("=", "×", "÷", "%")), K2Key("space", K2Kind.SPACE, out = " ", w = 4.4f, oval = true)),
             listOf(n("7"), n("8"), n("9"), p(",", alts = listOf(";", ":", "/")), K2Key("⌫", K2Kind.DELETE, w = 4.4f, oval = true)),
             listOf(n("*", listOf("(", ")", "@", "&")), n("0", listOf("₹", "$")), n("#", listOf("/", "\\", "~")), p(".", alts = listOf("?", "!", "'", "\"")),
                 K2Key("↵", K2Kind.ENTER, w = 4.4f, oval = true)),

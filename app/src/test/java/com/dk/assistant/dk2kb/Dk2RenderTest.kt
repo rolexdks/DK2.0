@@ -55,7 +55,7 @@ class Dk2RenderTest {
         layout(v)
         val b = shot(v, "01_normal")
         val q = v.geo.cells.first { it.key.label == "q" }
-        assertTrue("क्रीम बटन", lum(b.getPixel(q.cx.toInt(), q.cy.toInt() + (q.h * 0.2f).toInt())) > 0.75)
+        assertTrue("क्रीम बटन", lum(b.getPixel((q.cx - q.w * 0.2f).toInt(), (q.cy - q.h * 0.1f).toInt())) > 0.75)
         val del = v.geo.cells.first { it.key.kind == K2Kind.DELETE }
         val dp = b.getPixel(del.cx.toInt(), (del.cy - del.h * 0.25f).toInt())
         assertTrue("⌫ लाल ${Integer.toHexString(dp)}", Color.red(dp) > 2 * Color.green(dp))
@@ -121,7 +121,7 @@ class Dk2RenderTest {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cv = Canvas(b)
         cv.drawColor(Color.WHITE)
-        Dk2Thumb.draw(cv, RectF(20f, 20f, 440f, 310f), 1, null)
+        Dk2Thumb.draw(cv, RectF(20f, 20f, 440f, 310f), 1, Dk2Thumb.kb1Bitmap(c))
         Dk2Thumb.draw(cv, RectF(460f, 20f, 880f, 310f), 2, Dk2Thumb.kb2Bitmap(c, 1080))
         save(b, "11_theme_cards")
         val card = Dk2ThemeCard(c, 2, true) {}

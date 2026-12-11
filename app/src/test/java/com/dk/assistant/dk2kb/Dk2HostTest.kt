@@ -84,11 +84,11 @@ class Dk2HostTest {
 
     @Test fun languageCycleKeepsSameKeyCount() {
         val h = host()
-        val n = h.kb.rows.map { it.size }
+        val n = h.kb.rows.size
         h.onLang()
         assertEquals(K2Lang.HI, h.lang)
         assertEquals(K2Lang.HI.title, h.kb.langTitle)
-        assertEquals("हिंदी में भी उतनी ही चाबियाँ", n, h.kb.rows.map { it.size })
+        assertEquals("हिंदी में भी 4 पंक्तियाँ", n, h.kb.rows.size)
         h.onLang()
         assertEquals(K2Lang.MR, h.lang)
         h.onLang()

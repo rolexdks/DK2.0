@@ -65,7 +65,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         set(v) { field = v; invalidate() }
     var langTitle = "English"
         set(v) { field = v; invalidate() }
-    /** खाने में टेक्स्ट है = थीम + English छिपे, "सब मिटाओ" दिखे */
+    /** खाने में टेक्स्ट है = थीम + English छिपे, "सब चुनकर मिटाओ" दिखे */
     var typing = false
         set(v) { if (field != v) { field = v; invalidate() } }
     var suggestions: List<String> = emptyList()
@@ -218,7 +218,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         pText.typeface = bold
         val tw = pText.measureText(langTitle)
         langR.set(themeR.right + 6 * dp, 4 * dp, themeR.right + 14 * dp + tw + 14 * dp, h - 4 * dp)
-        clearR.set(l, h / 2 - 14 * dp, l + 92 * dp, h / 2 + 14 * dp)
+        clearR.set(l, h / 2 - 14 * dp, l + 128 * dp, h / 2 + 14 * dp)
         ghostR.set(g.kbL + g.kbW - 42 * dp, h / 2 - 17 * dp, g.kbL + g.kbW - 6 * dp, h / 2 + 17 * dp)
         val left = if (typing) clearR.right + 8 * dp else langR.right + 9 * dp
         midR.set(left, 3 * dp, ghostR.left - 6 * dp, h - 3 * dp)
@@ -299,7 +299,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         c.drawLine(cx + 3 * dp, cy - 3 * dp, cx - 3 * dp, cy + 3 * dp, pLine)
         pText.color = Dk2Art.SLATE; pText.typeface = bold; pText.textSize = 12.5f * dp
         pText.textAlign = Paint.Align.LEFT
-        c.drawText("सब मिटाओ", cx + 11 * dp, cy - (pText.descent() + pText.ascent()) / 2, pText)
+        c.drawText(CLEAR_ALL, cx + 11 * dp, cy - (pText.descent() + pText.ascent()) / 2, pText)
         pText.textAlign = Paint.Align.CENTER
     }
 
@@ -542,6 +542,10 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
     private val micR = RectF()
 
     private fun drawBase(c: Canvas, g: K2Geo) {
+        val s = min(22 * dp, g.baseH * 0.68f)
+        val cy = g.baseTop + g.baseH * 0.55f
+        globeR.set(g.kbL + g.u * 0.75f - s, cy - s, g.kbL + g.u * 0.75f + s, cy + s)
+        micR.set(g.kbL + g.kbW - g.u * 0.75f - s, cy - s, g.kbL + g.kbW - g.u * 0.75f + s, cy + s)
         val sp = g.find(K2Kind.SPACE)
         val anchor = if (g.rows.size == 4 && sp != null && sp.row == g.rows.lastIndex) sp
         else g.cells.filter { it.row == g.rows.lastIndex }.maxByOrNull { it.w }
@@ -550,13 +554,13 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
             val p = springs.getOrNull(g.cells.indexOf(sp ?: anchor))?.x ?: 0f
             val top = anchor.bottom - 3 * dp + p * PRESS_DP * dp
             val bot = g.baseTop + g.baseH * 0.92f
-            val w = min(anchor.w * 0.92f, (bot - top) * b.width / b.height.toFloat() * 1.25f)
-            c.drawBitmap(b, null, RectF(anchor.cx - w / 2, top, anchor.cx + w / 2, bot), pBmp)
+            // स्प्रिंग-ढाँचा ग्लोब और माइक के बीच ही (उनसे टकराए नहीं)
+            val lo = globeR.right + 6 * dp
+            val hi = micR.left - 6 * dp
+            val w = min(min(anchor.w * 0.92f, (bot - top) * b.width / b.height.toFloat() * 1.25f), hi - lo)
+            val cx = anchor.cx.coerceIn(lo + w / 2, hi - w / 2)
+            c.drawBitmap(b, null, RectF(cx - w / 2, top, cx + w / 2, bot), pBmp)
         }
-        val s = min(22 * dp, g.baseH * 0.68f)
-        val cy = g.baseTop + g.baseH * 0.55f
-        globeR.set(g.kbL + g.u * 0.75f - s, cy - s, g.kbL + g.u * 0.75f + s, cy + s)
-        micR.set(g.kbL + g.kbW - g.u * 0.75f - s, cy - s, g.kbL + g.kbW - g.u * 0.75f + s, cy + s)
         drawGlobe(c, globeR.centerX(), cy, s * 0.42f)
         drawMicIcon(c, micR.centerX(), cy, s * 0.42f, Dk2Art.ICON)
     }
@@ -623,7 +627,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
             K2Kind.DELETE -> drawDelete(c, x, y, s * 0.22f)
             K2Kind.ENTER -> drawEnter(c, x, y, s * 0.22f)
             K2Kind.EMOJI -> drawSmile(c, x, y, s * 0.22f)
-            K2Kind.SPACE -> Unit
+            K2Kind.SPACE -> if (k.label.isNotBlank()) text(c, k.label, x, y, s * 0.28f, bold, Dk2Art.ICON)
             K2Kind.NUM, K2Kind.ABC -> text(c, k.label, x, y, s * 0.30f, bold, Dk2Art.INK)
             K2Kind.LETTER -> {
                 val dev = k.label.any { it.code in 0x0900..0x097F }
@@ -765,7 +769,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
             pLine.color = if (sel) Dk2Art.TEAL else 0x22000000; pLine.strokeWidth = (if (sel) 2.2f else 1f) * dp
             c.drawRoundRect(r, 12 * dp, 12 * dp, pLine)
             val th = RectF(r.left + 8 * dp, r.top + 8 * dp, r.right - 8 * dp, r.bottom - 26 * dp)
-            Dk2Thumb.draw(c, th, i + 1, if (i == 1) thumb(th) else null)
+            Dk2Thumb.draw(c, th, i + 1, if (i == 1) thumb(th) else art.kb1)
             pText.textAlign = Paint.Align.LEFT
             pText.typeface = bold; pText.textSize = 12.5f * dp; pText.color = Dk2Art.SLATE
             c.drawText(if (i == 0) "DK कीबोर्ड 1" else "DK कीबोर्ड 2", r.left + 10 * dp, r.bottom - 9 * dp, pText)
@@ -1229,5 +1233,6 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         const val COIL_IN_MS = 420f
         const val COIL_OUT_MS = 520f
         const val GHOST_HOLD_MS = 70L
+        const val CLEAR_ALL = "सब चुनकर मिटाओ"
     }
 }
