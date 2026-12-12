@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
+import com.dk.assistant.dkkb.DkPhotoHost
 import com.dk.assistant.typewriter.TwKeyboardService
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,7 +36,7 @@ class Dk2SwitchTest {
 
     private fun all(v: View): List<View> = if (v is ViewGroup) listOf(v) + (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else listOf(v)
 
-    private fun hasKb2(s: TwKeyboardService) = all(s.window.window!!.decorView).any { it is Dk2Host }
+    private fun hasKb2(s: TwKeyboardService) = all(s.window.window!!.decorView).any { it is DkPhotoHost }
 
     private fun field(s: TwKeyboardService, n: String): Any? = TwKeyboardService::class.java.getDeclaredField(n).apply { isAccessible = true }.get(s)
 
@@ -54,7 +55,7 @@ class Dk2SwitchTest {
         assertNull(field(s, "view"))
         // दोबारा, दो बार लगातार
         repeat(2) { s.setInputView(s.onCreateInputView()); idle(); assertTrue(hasKb2(s)) }
-        assertEquals("एक ही host", 1, all(s.window.window!!.decorView).count { it is Dk2Host })
+        assertEquals("एक ही host", 1, all(s.window.window!!.decorView).count { it is DkPhotoHost })
     }
 
     @Test fun themeSwitchBothWaysWithoutReEnabling() {

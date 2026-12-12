@@ -11,8 +11,6 @@
     <string name="tw_sub_bn">বাংলা</string>
     <string name="tw_sub_pa">ਪੰਜਾਬੀ</string>
     <!-- 12 दिसंबर 2026: DK Photo Typewriter Keyboard (असली फ़ोटो वाले बटन) -->
-    <string name="dkkb_name">DK Photo Typewriter Keyboard</string>
-    <string name="dkkb_sub_en">English</string>
     <string name="dkkb_lang_en">English ⌄</string>
     <string name="dkkb_ai">DK AI</string>
     <string name="dkkb_globe">कीबोर्ड बदलें</string>
@@ -23,16 +21,12 @@
     <string name="dkkb_enter">Enter</string>
     <string name="dkkb_emoji">इमोजी</string>
     <string name="dkkb_space">Space</string>
+    <string name="dkkb_theme_1">DK कीबोर्ड 1</string>
+    <string name="dkkb_theme_2_on">DK कीबोर्ड 2 ✓</string>
     <string name="dkkb_act_search">Search</string>
     <string name="dkkb_act_send">Send</string>
     <string name="dkkb_act_done">Done</string>
     <string name="dkkb_act_go">Go</string>
     <string name="dkkb_act_next">Next</string>
     <string name="dkkb_act_prev">Prev</string>
-    <string name="dkkb_enable">Enable DK Keyboard</string>
-    <string name="dkkb_default">Set as Default</string>
-    <string name="dkkb_try">यहाँ लिखकर देखें…</string>
-    <string name="dkkb_state_off">अभी बंद है - पहले \"Enable DK Keyboard\" दबाकर सूची में चालू करें.</string>
-    <string name="dkkb_state_enabled">चालू है - अब \"Set as Default\" से चुनें.</string>
-    <string name="dkkb_state_default">DK Photo Typewriter Keyboard अभी इस्तेमाल हो रहा है.</string>
 </resources>
