@@ -65,7 +65,7 @@ class TwSound(private val c: Context) {
                 var i = Random.nextInt(3)
                 if (i == last) i = (i + 1) % 3
                 last = i
-                pool.play(clacks[i], v, v, 1, 0, 0.96f + Random.nextFloat() * 0.08f)
+                pool.play(clacks[i], v, v, 1, 0, 0.95f + Random.nextFloat() * 0.10f) // spec: 0.95..1.05
             }
             Kind.SPACE -> pool.play(space, v, v, 1, 0, 0.98f + Random.nextFloat() * 0.04f)
             Kind.ENTER -> pool.play(enter, v, v, 2, 0, 1f)
