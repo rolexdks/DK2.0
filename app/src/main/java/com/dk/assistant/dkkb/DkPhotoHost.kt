@@ -14,6 +14,8 @@ import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
 import com.dk.assistant.R
 import com.dk.assistant.typewriter.TwGhostVoice
+import com.dk.assistant.typewriter.TwLang
+import com.dk.assistant.typewriter.TwTranslit
 import com.dk.assistant.typewriter.TwPrefs
 import com.dk.assistant.typewriter.TwStrip
 import com.dk.assistant.typewriter.TwText
@@ -59,6 +61,39 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         override fun close() = hidePanel()
     })
 
+    /** 😊 = पूरा इमोजी पन्ना (ऊपर कैटेगरी) */
+    val emojiPanel = DkEmojiPanel(context, kb.serif, object : DkEmojiPanel.Cb {
+        override fun emoji(e: String) { commitRoman(); ime.ic()?.commitText(e, 1); click(DkKbSound.Kind.KEY); refreshTyped() }
+        override fun delete() { click(DkKbSound.Kind.BACKSPACE); onKey(DkKey("del", DkAction.DELETE), "") }
+        override fun space() { click(DkKbSound.Kind.SPACE); onKey(DkKey(" ", DkAction.SPACE), " ") }
+        override fun abc() { hideEmoji(); kb.page = DkPage.LETTERS; autoShift() }
+    })
+
+    /** "English ⌄" = भाषा चुनना */
+    val langPanel = DkLangPanel(context, kb.serif, object : DkLangPanel.Cb {
+        override fun picked(l: TwLang) { setLang(l); hideLang() }
+        override fun phoneKeyboards() { hideLang(); ime.pickIme() }
+        override fun close() = hideLang()
+    })
+
+    /**
+     * ऊँचाई हमेशा कीबोर्ड जितनी: पैनल (इमोजी / भाषा / सेटिंग) उसी जगह में खिसकते हैं, कीबोर्ड लंबा नहीं होता
+     * (इमोजी की जाली बहुत लंबी है - AT_MOST में वह पूरी स्क्रीन ले लेती).
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        kb.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        val h = kb.measuredHeight
+        val ph = MeasureSpec.makeMeasureSpec(maxOf(0, h - kb.toolbarH), MeasureSpec.EXACTLY)
+        for (v in listOf(panel, emojiPanel, langPanel)) if (v.visibility != View.GONE) v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), ph)
+        setMeasuredDimension(w, h)
+    }
+
+    private fun click(k: DkKbSound.Kind) {
+        if (soundOn) sound?.play(k)
+        if (kb.vibrate) kb.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     private val poll = object : Runnable {
         override fun run() {
             check()
@@ -71,6 +106,10 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         addView(kb, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(panel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { topMargin = kb.toolbarH })
         panel.visibility = View.GONE
+        for (v in listOf(emojiPanel, langPanel)) {
+            addView(v, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { topMargin = kb.toolbarH })
+            v.visibility = View.GONE
+        }
         applyPrefs()
     }
 
@@ -85,10 +124,66 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         kb.vibrate = P.vibrate(context)
         soundOn = P.sound(context)
         ghostCps = P.ghostSpeed(context)
+        kb.lang = TwPrefs.lang(context)
+    }
+
+    // ------------------------------------------------------------ भाषा
+
+    /** भाषा बदलना (KB1 वाली ही सेटिंग) - बटन उसी भाषा के, 👻 भी उसी भाषा में सुनता है */
+    fun setLang(l: TwLang) {
+        commitRoman()
+        TwPrefs.setLang(context, l)
+        kb.page = DkPage.LETTERS
+        kb.lang = l
+        autoShift()
+    }
+
+    /** 🌐 = अगली चालू भाषा */
+    override fun onGlobe() = setLang(TwLang.next(kb.lang, TwPrefs.langs(context)))
+
+    override fun onGlobeLong() = ime.pickIme()
+
+    /** "English ⌄" = भाषा का पन्ना */
+    override fun onTheme() {
+        hideAllPanels()
+        langPanel.refresh()
+        langPanel.visibility = View.VISIBLE
+        langPanel.bringToFront()
+    }
+
+    fun hideLang() { langPanel.visibility = View.GONE }
+
+    fun showEmoji() {
+        hideAllPanels()
+        commitRoman()
+        emojiPanel.open()
+        emojiPanel.visibility = View.VISIBLE
+        emojiPanel.bringToFront()
+    }
+
+    fun hideEmoji() { emojiPanel.visibility = View.GONE }
+
+    private fun hideAllPanels() { hidePanel(); hideLang(); hideEmoji() }
+
+    // ------------------------------------------------------------ Hinglish: रोमन लिखो, स्पेस पर देवनागरी
+
+    /** अभी लिखा जा रहा रोमन शब्द (खाने में रेखांकित "composing") */
+    var roman = StringBuilder()
+        private set
+
+    private fun hinglish() = kb.lang == TwLang.HINGLISH && kb.page == DkPage.LETTERS && !password()
+
+    /** रोमन शब्द पूरा = देवनागरी में बदलकर पक्का */
+    fun commitRoman() {
+        if (roman.isEmpty()) return
+        val w = roman.toString()
+        roman.clear()
+        ime.ic()?.commitText(TwTranslit.word(w), 1)
     }
 
     override fun onSettingsPanel() {
         stopGhost()
+        hideLang(); hideEmoji()
         panel.refresh()
         panel.visibility = View.VISIBLE
         panel.bringToFront()
@@ -111,7 +206,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); hidePanel(); stopGhost() }
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost() }
     }
 
     fun release() {
@@ -126,6 +221,8 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val info = ime.info() ?: return
         if (info === lastInfo) return
         lastInfo = info
+        roman.clear()
+        hideEmoji()
         kb.page = DkPage.LETTERS
         kb.enterText = DkEnter.label(context, info)
         autoShift()
@@ -157,11 +254,16 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         clearArmed = false
         when (key.action) {
             DkAction.CHAR -> {
-                ic.commitText(shown, 1)
+                if (hinglish() && shown.length == 1 && shown[0].code < 128 && shown[0].isLetter()) {
+                    roman.append(shown); ic.setComposingText(roman, 1)
+                } else { commitRoman(); ic.commitText(shown, 1) }
                 if (kb.shift == DKTypewriterKeyboardView.Shift.ONCE) kb.shift = DKTypewriterKeyboardView.Shift.OFF
             }
-            DkAction.SPACE -> { ic.commitText(" ", 1); if (kb.page == DkPage.LETTERS) autoShift() }
-            DkAction.DELETE -> {
+            DkAction.SPACE -> { commitRoman(); ic.commitText(" ", 1); if (kb.page == DkPage.LETTERS) autoShift() }
+            DkAction.DELETE -> if (roman.isNotEmpty()) {
+                roman.setLength(roman.length - 1)
+                if (roman.isEmpty()) ic.commitText("", 1) else ic.setComposingText(roman, 1)
+            } else {
                 val sel = ic.getSelectedText(0)
                 if (!sel.isNullOrEmpty()) ic.commitText("", 1) else {
                     // KB1 जैसा: पूरा अक्षर / इमोजी एक बार में (आधा इमोजी कभी नहीं); कुछ न दिखे तो DEL बटन भेजो
@@ -175,6 +277,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                 if (kb.page == DkPage.LETTERS) autoShift()
             }
             DkAction.ENTER -> {
+                commitRoman()
                 val act = DkEnter.action(ime.info())
                 if (act != null) ic.performEditorAction(act) else ic.commitText("\n", 1)
                 if (kb.page == DkPage.LETTERS) autoShift()
@@ -184,9 +287,9 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                 kb.shift = DkShift.next(kb.shift, now - lastShiftTap)
                 lastShiftTap = now
             }
-            DkAction.PAGE_NUM -> kb.page = DkPage.NUM
+            DkAction.PAGE_NUM -> { commitRoman(); kb.page = DkPage.NUM }
             DkAction.PAGE_SYM2 -> kb.page = DkPage.SYM2
-            DkAction.PAGE_EMOJI -> kb.page = DkPage.EMOJI
+            DkAction.PAGE_EMOJI -> showEmoji()
             DkAction.PAGE_ABC -> { kb.page = DkPage.LETTERS; autoShift() }
         }
         refreshTyped()
@@ -260,6 +363,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     override fun onGhost() {
         if (ghost?.running == true) { stopGhost(); return }
         if (password()) { toast(R.string.dkkb_ghost_password); return }
+        commitRoman()
         if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             runCatching { context.startActivity(Intent(context, com.dk.assistant.typewriter.TwPermActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             toast(R.string.dkkb_ghost_mic)
@@ -321,7 +425,6 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     private fun toast(id: Int) = android.widget.Toast.makeText(context, id, android.widget.Toast.LENGTH_SHORT).show()
 
-    override fun onGlobe() = ime.pickIme()
 
     /** 🎤 = फ़ोन का आवाज़ वाला कीबोर्ड - न हो तो बताना */
     override fun onMic() {
@@ -337,8 +440,6 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         }
     }
 
-    /** "English ⌄" = फ़ोन के कीबोर्ड / भाषा चुनना (12 दिसंबर 2026: थीम बदलना हटा - सिर्फ़ यही कीबोर्ड) */
-    override fun onTheme() = ime.pickIme()
 
     companion object {
         const val POLL_MS = 700L

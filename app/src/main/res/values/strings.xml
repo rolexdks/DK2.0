@@ -50,4 +50,17 @@
     <string name="dkkb_act_go">Go</string>
     <string name="dkkb_act_next">Next</string>
     <string name="dkkb_act_prev">Prev</string>
+    <string name="dkkb_lang_title">भाषा चुनें</string>
+    <string name="dkkb_lang_phone">फ़ोन के कीबोर्ड</string>
+    <string name="dkkb_emoji_recent">हाल के</string>
+    <string name="dkkb_emoji_abc">ABC</string>
+    <string name="dkkb_emoji_smile">चेहरे और भाव</string>
+    <string name="dkkb_emoji_people">लोग और हाथ</string>
+    <string name="dkkb_emoji_nature">जानवर और प्रकृति</string>
+    <string name="dkkb_emoji_food">खाना-पीना</string>
+    <string name="dkkb_emoji_activity">खेल और मज़ा</string>
+    <string name="dkkb_emoji_travel">यात्रा और जगहें</string>
+    <string name="dkkb_emoji_objects">चीज़ें</string>
+    <string name="dkkb_emoji_symbols">चिह्न</string>
+    <string name="dkkb_emoji_flags">झंडे</string>
 </resources>
