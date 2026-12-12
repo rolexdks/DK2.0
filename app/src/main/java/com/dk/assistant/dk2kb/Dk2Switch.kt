@@ -137,6 +137,7 @@ object Dk2Switch {
     private fun adapter(ims: InputMethodService) = object : DkPhotoHost.Ime {
         override fun ic(): InputConnection? = ims.currentInputConnection
         override fun info(): EditorInfo? = ims.currentInputEditorInfo
+        override fun hide() { runCatching { ims.requestHideSelf(0) } }
         override fun pickIme() {
             runCatching { ims.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() }
         }

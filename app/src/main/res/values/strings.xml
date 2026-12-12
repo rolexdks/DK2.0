@@ -13,6 +13,13 @@
     <!-- 12 दिसंबर 2026: DK Photo Typewriter Keyboard (असली फ़ोटो वाले बटन) -->
     <string name="dkkb_lang_en">English ⌄</string>
     <string name="dkkb_ai">DK AI</string>
+    <string name="dkkb_settings">कीबोर्ड सेटिंग</string>
+    <string name="dkkb_clear_all">सब मिटाएँ</string>
+    <string name="dkkb_clear_confirm">सब %1$d अक्षर मिटाएँ? फिर से दबाएँ = हाँ</string>
+    <string name="dkkb_ghost">भूत - बोलकर टाइप करें</string>
+    <string name="dkkb_ghost_listen">बोलिए… (👻 फिर दबाएँ = बंद)</string>
+    <string name="dkkb_ghost_mic">माइक की इजाज़त दें, फिर 👻 दबाएँ</string>
+    <string name="dkkb_ghost_password">पासवर्ड खाने में भूत बंद है</string>
     <string name="dkkb_globe">कीबोर्ड बदलें</string>
     <string name="dkkb_mic">आवाज़ से लिखें</string>
     <string name="dkkb_no_voice">फ़ोन में आवाज़ वाला कीबोर्ड चालू नहीं है</string>

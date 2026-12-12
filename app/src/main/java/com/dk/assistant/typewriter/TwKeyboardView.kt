@@ -437,7 +437,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
 
     /**
      * 12 दिसंबर 2026 (मालिक: "सिर्फ़ एक flat पट्टी ~46dp"): बाएँ ic_kb1_theme + "English ▾" | बीच "DKAI" + ic_squiggle_line |
-     * दाएँ सब-मिटाओ, ⚙ (मालिक: ये दोनों हटाने नहीं), ic_kb1_ghost, ic_kb1_dk (DK ऐप खोलो).
+     * दाएँ सब-मिटाओ, ⚙ (मालिक: ये दोनों हटाने नहीं), ic_kb1_ghost (आवाज़ से टाइपिंग).
      * टाइपिंग (खाने में टेक्स्ट): ⌨ / भाषा / "DKAI ~" धीरे-धीरे गायब, बीच में सुझाव (टाइप किया शब्द भी) पतली रेखाओं के बीच.
      * खाना खाली = तुरंत पहले जैसी पट्टी. भूत (आवाज़) चालू = बीच में उछलती लहर + बोला हुआ.
      */
@@ -500,7 +500,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
                 c.drawText(ellipsize(centerText, ce.w * 0.95f), ce.cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
             }
         }
-        // दाएँ: सब-मिटाओ | ⚙ | भूत | DK - चारों हमेशा
+        // दाएँ: सब-मिटाओ | ⚙ | भूत - तीनों हमेशा
         drawPic(c, com.dk.assistant.R.drawable.ic_kb1_clear_all, s.clear.cx, cy, ih * 0.56f, 1f, ink, maxW = s.clear.w * 0.6f)
         drawPic(c, com.dk.assistant.R.drawable.ic_kb1_settings, s.settings.cx, cy, ih * 0.74f, 1f, ink, maxW = s.settings.w * 0.66f)
         if (ghostOn) {
@@ -508,7 +508,6 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
             c.drawCircle(s.ghost.cx, cy, r1.h * 0.36f, paint)
         }
         drawPic(c, com.dk.assistant.R.drawable.ic_kb1_ghost, s.ghost.cx, cy, ih * 0.8f, 1f, if (ghostOn) theme.accent else ink)
-        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_dk, s.dk.cx, cy, ih * 0.78f, 1f, ink, maxW = s.dk.w * 0.7f)
     }
 
     /** "DKAI" (serif, गाढ़ा) के ठीक बाद हाथ की लहर - पूरा जोड़ा बीच में */

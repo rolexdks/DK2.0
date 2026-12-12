@@ -10,7 +10,7 @@ package com.dk.assistant.typewriter
  * की चिप ([chip], [TwZone.CHIP]); सुझाव बाकी जगह ([words]) में. 0 = पहले जैसा.
  * Android import नहीं -> JVM test.
  */
-enum class TwZone { KEYBOARD, LANGUAGE, CENTER, CLEAR, SETTINGS, GHOST, CHIP, DK }
+enum class TwZone { KEYBOARD, LANGUAGE, CENTER, CLEAR, SETTINGS, GHOST, CHIP }
 
 /*
  * 12 दिसंबर 2026 (मालिक: "फ़ोटो जैसा: ऊपर Tier 1 + नीचे Tier 2; भूत के बगल में ⚙ और सब-मिटाओ रहें; टाइप करते समय बाकी
@@ -19,7 +19,7 @@ enum class TwZone { KEYBOARD, LANGUAGE, CENTER, CLEAR, SETTINGS, GHOST, CHIP, DK
  */
 /*
  * 12 दिसंबर 2026 (दूसरा बदलाव, मालिक: "सिर्फ़ एक ही flat पट्टी - बाएँ ⌨ + English ▾, बीच DKAI + लहर, दाएँ भूत + DK; ⚙ और
- * सब-मिटाओ हटाने नहीं"): [flat] = true -> एक पट्टी, दाएँ से: DK ([dk], ऐप खोलो) | 👻 | ⚙ | सब-मिटाओ. ⚙ और सब-मिटाओ
+ * सब-मिटाओ हटाने नहीं"): [flat] = true -> एक पट्टी, दाएँ से: 👻 | ⚙ | सब-मिटाओ. ⚙ और सब-मिटाओ
  * टाइपिंग में भी रहते हैं; टाइपिंग में सिर्फ़ ⌨ / भाषा छिपते हैं और बीच (DKAI + लहर की जगह) सुझाव / टाइप किया शब्द.
  */
 class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f, val suggest: TwRect? = null, val flat: Boolean = false) {
@@ -27,9 +27,11 @@ class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f, val sug
     private val show = 1f - hide.coerceIn(0f, 1f)
     val keyboard = TwRect(rect.l + icon * (if (flat) 0.35f else 0.15f), rect.t, rect.l + icon * (if (flat) 0.35f else 0.15f) + icon * show, rect.b)
     val language = TwRect(keyboard.r, rect.t, keyboard.r + icon * (if (flat) 2.3f else 2.5f) * show, rect.b)
-    /** DK quick-action (सिर्फ़ [flat]; नहीं तो 0 चौड़ाई, सबसे दाएँ) */
-    val dk = if (flat) TwRect(rect.r - icon * 1.25f, rect.t, rect.r - icon * 0.25f, rect.b) else TwRect(rect.r, rect.t, rect.r, rect.b)
-    val ghost = if (flat) TwRect(dk.l - icon * 0.9f, rect.t, dk.l, rect.b) else TwRect(rect.r - icon * 1.1f, rect.t, rect.r - icon * 0.1f, rect.b)
+    /*
+     * 12 दिसंबर 2026 (तीसरा बदलाव, मालिक: "भूत के बगल वाला DK हटाओ - सिर्फ़ भूत, ⚙, सब-मिटाओ, लहर और DKAI"):
+     * [flat] में दाएँ से: 👻 | ⚙ | सब-मिटाओ.
+     */
+    val ghost = if (flat) TwRect(rect.r - icon * 1.3f, rect.t, rect.r - icon * 0.3f, rect.b) else TwRect(rect.r - icon * 1.1f, rect.t, rect.r - icon * 0.1f, rect.b)
     val settings = TwRect(ghost.l - icon * (if (flat) 0.9f else 0.95f * show), rect.t, ghost.l, rect.b)
     val clear = TwRect(settings.l - icon * (if (flat) 0.9f else 0.95f), rect.t, settings.l, rect.b)
     val center = TwRect(language.r, rect.t, clear.l, rect.b)
@@ -59,8 +61,7 @@ class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f, val sug
                 x < clear.l -> TwZone.CENTER
                 x < settings.l -> TwZone.CLEAR
                 x < ghost.l -> TwZone.SETTINGS
-                x < dk.l -> TwZone.GHOST
-                else -> TwZone.DK
+                else -> TwZone.GHOST
             }
         }
         if (suggest != null) {

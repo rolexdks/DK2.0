@@ -17,7 +17,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.dk.assistant.R
+import com.dk.assistant.typewriter.TwGhostVoice
+import com.dk.assistant.typewriter.TwPrefs
+import com.dk.assistant.typewriter.TwStrip
 import com.dk.assistant.typewriter.TwText
+import com.dk.assistant.typewriter.TwVoice
+import com.dk.assistant.typewriter.TwVoiceText
 
 /**
  * 12 दिसंबर 2026 (मालिक: "अलग कीबोर्ड नहीं, थीम में DK कीबोर्ड 2 चुनें तो यही फ़ोटो वाला आए"):
@@ -26,9 +31,11 @@ import com.dk.assistant.typewriter.TwText
  *
  * सेवा का onStartInputView इस view तक नहीं आता, इसलिए नया खाना = [check] (दिखते ही, हर बटन के बाद, और हर [POLL_MS]).
  * ऊपर बाएँ "English ⌄" = थीम चुनने की छोटी पट्टी (DK कीबोर्ड 1 / DK कीबोर्ड 2).
+ * 12 दिसंबर 2026 (मालिक): 👻 = आवाज़ से टाइपिंग (KB1 वाला [TwGhostVoice]; बोला हुआ अक्षर-अक्षर खाने में),
+ * ⚙ = कीबोर्ड सेटिंग, सब-मिटाओ = सारा लिखा. टाइप होते ही लिखा ऊपर की पट्टी में ([DKTypewriterKeyboardView.showTyped]).
  */
 @SuppressLint("ViewConstructor")
-class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context), DKTypewriterKeyboardView.Listener {
+class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context), DKTypewriterKeyboardView.Listener, TwVoice.Cb {
     /** सेवा से जुड़ाव (test में नकली) */
     interface Ime {
         fun ic(): InputConnection?
@@ -36,6 +43,8 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         fun pickIme()
         fun voice(): Boolean = false
         fun selectTheme(n: Int)
+        /** कीबोर्ड छिपाना (⚙ खोलते समय) */
+        fun hide() {}
         /** सेवा बंद / view हटा - सेवा को बताना (Dk2Switch फिर से लगाता है) */
         fun detached(h: DkPhotoHost) {}
     }
@@ -75,6 +84,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     private val poll = object : Runnable {
         override fun run() {
             check()
+            refreshTyped()
             main.postDelayed(this, POLL_MS)
         }
     }
@@ -107,11 +117,12 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check() } else { kb.releaseAll(); themeBar.visibility = View.GONE }
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); themeBar.visibility = View.GONE; stopGhost() }
     }
 
     fun release() {
         main.removeCallbacks(poll)
+        stopGhost()
         sound?.release()
         sound = null
     }
@@ -148,6 +159,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     override fun onKey(key: DkKey, shown: String) {
         check()
         val ic = ime.ic() ?: return
+        clearArmed = false
         when (key.action) {
             DkAction.CHAR -> {
                 ic.commitText(shown, 1)
@@ -182,7 +194,138 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
             DkAction.PAGE_EMOJI -> kb.page = DkPage.EMOJI
             DkAction.PAGE_ABC -> { kb.page = DkPage.LETTERS; autoShift() }
         }
+        refreshTyped()
     }
+
+    private fun password(): Boolean {
+        val t = ime.info()?.inputType ?: return false
+        val v = t and android.text.InputType.TYPE_MASK_VARIATION
+        return (t and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (v == android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD || v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                v == android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD) ||
+            (t and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_NUMBER &&
+            v == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+    }
+
+    /** ऊपर की पट्टी: भूत सुन रहा हो तो बोला हुआ (कच्चा), नहीं तो अभी की पंक्ति का लिखा; खाली = DKAI वापस */
+    fun refreshTyped() {
+        if (clearArmed) return
+        val live = ghostPartial
+        if (live.isNotEmpty()) { kb.showTyped(live); return }
+        if (ghost?.running == true && ghostQueue.isEmpty()) { kb.showTyped(context.getString(R.string.dkkb_ghost_listen)); return }
+        val before = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
+        kb.showTyped(TwStrip.typedLine(before, password()))
+    }
+
+    // ------------------------------------------------------------ ⚙ / सब-मिटाओ
+
+    override fun onSettings() {
+        stopGhost()
+        runCatching {
+            context.startActivity(Intent(context, com.dk.assistant.SettingsActivity::class.java).putExtra("section", "keyboard").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { com.dk.assistant.Quiet.note(it) }
+        ime.hide()
+    }
+
+    /** बहुत लंबा लिखा हो ([LONG_CONFIRM] से ज़्यादा) तो दूसरी बार दबाने पर ही मिटे */
+    private var clearArmed = false
+    private val disarm = Runnable { clearArmed = false; refreshTyped() }
+
+    override fun onClearAll() {
+        val ic = ime.ic() ?: return
+        val t = runCatching { ic.getTextBeforeCursor(CLEAR_LOOK, 0)?.toString().orEmpty() + ic.getTextAfterCursor(CLEAR_LOOK, 0)?.toString().orEmpty() }.getOrDefault("")
+        if (t.isEmpty()) { clearArmed = false; refreshTyped(); return }
+        if (t.length > LONG_CONFIRM && !clearArmed) {
+            clearArmed = true
+            kb.showTyped(context.getString(R.string.dkkb_clear_confirm, t.length))
+            main.removeCallbacks(disarm); main.postDelayed(disarm, CONFIRM_MS)
+            return
+        }
+        clearArmed = false
+        main.removeCallbacks(disarm)
+        ic.beginBatchEdit()
+        ic.performContextMenuAction(android.R.id.selectAll)
+        ic.commitText("", 1)
+        ic.endBatchEdit()
+        sound?.play(DkKbSound.Kind.BACKSPACE)
+        if (kb.page == DkPage.LETTERS) autoShift()
+        refreshTyped()
+    }
+
+    // ------------------------------------------------------------ 👻 आवाज़ से टाइपिंग
+
+    private var ghost: TwGhostVoice? = null
+    private var ghostPartial = ""
+    private val ghostQueue = ArrayDeque<String>()
+    private var ghostTyping = false
+    private val ghostRun = Runnable { ghostTick() }
+
+    val ghostListening: Boolean get() = ghost?.running == true
+
+    /** 👻 दबाया: सुन रहा हो तो बंद, नहीं तो बोलना शुरू - बोला हुआ सीधे खाने में टाइप */
+    override fun onGhost() {
+        if (ghost?.running == true) { stopGhost(); return }
+        if (password()) { toast(R.string.dkkb_ghost_password); return }
+        if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runCatching { context.startActivity(Intent(context, com.dk.assistant.typewriter.TwPermActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            toast(R.string.dkkb_ghost_mic)
+            return
+        }
+        val g = ghost ?: TwGhostVoice(context, this).also { ghost = it }
+        ghostPartial = ""
+        kb.ghostOn = true
+        runCatching { g.start(TwPrefs.lang(context)) }.onFailure { com.dk.assistant.Quiet.note(it); kb.ghostOn = false }
+        refreshTyped()
+    }
+
+    fun stopGhost() {
+        ghost?.stop()
+        ghostPartial = ""
+        kb.ghostOn = false
+        refreshTyped()
+    }
+
+    override fun ready() { ghostPartial = ""; refreshTyped() }
+    override fun level(rms: Float) = kb.ghostLevel(rms)
+    override fun partial(t: String) { if (kb.ghostOn) { ghostPartial = t; refreshTyped() } }
+
+    override fun final(t: String) {
+        ghostPartial = ""
+        val ic = ime.ic() ?: return
+        val before = runCatching { ic.getTextBeforeCursor(64, 0) }.getOrNull()?.toString().orEmpty() + ghostQueue.joinToString("")
+        val shaped = TwVoiceText.shape(t, TwPrefs.lang(context), before)
+        if (shaped.isEmpty()) { refreshTyped(); return }
+        var i = 0
+        while (i < shaped.length) {
+            val cp = shaped.codePointAt(i)
+            ghostQueue.addLast(String(Character.toChars(cp)))
+            i += Character.charCount(cp)
+        }
+        if (!ghostTyping) ghostTick()
+    }
+
+    /** भूत अक्षर-अक्षर टाइप करे - वही बटन दबा दिखे, टाइपराइटर की आवाज़ */
+    private fun ghostTick() {
+        val ch = ghostQueue.removeFirstOrNull()
+        if (ch == null) { ghostTyping = false; refreshTyped(); return }
+        ghostTyping = true
+        val ic = ime.ic()
+        if (ic == null) { ghostQueue.clear(); ghostTyping = false; return }
+        ic.commitText(ch, 1)
+        kb.ghostTap(ch)
+        if (ch.isNotBlank() || ch == " ") sound?.play(if (ch == " ") DkKbSound.Kind.SPACE else DkKbSound.Kind.KEY)
+        refreshTyped()
+        main.postDelayed(ghostRun, GHOST_CHAR_MS)
+    }
+
+    override fun error(msg: String, fatal: Boolean) {
+        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+        if (fatal) { kb.ghostOn = false; ghostPartial = ""; refreshTyped() }
+    }
+
+    override fun stopped() { kb.ghostOn = false; ghostPartial = ""; refreshTyped() }
+
+    private fun toast(id: Int) = android.widget.Toast.makeText(context, id, android.widget.Toast.LENGTH_SHORT).show()
 
     override fun onGlobe() = ime.pickIme()
 
@@ -207,6 +350,10 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     companion object {
         const val POLL_MS = 700L
+        const val LONG_CONFIRM = 300
+        private const val CLEAR_LOOK = 5000
+        private const val CONFIRM_MS = 4000L
+        private const val GHOST_CHAR_MS = 45L
         private const val DEL_LOOKBACK = 16
     }
 }
