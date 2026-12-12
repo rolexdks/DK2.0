@@ -381,7 +381,7 @@ internal suspend fun GeminiLive.micLoop() = coroutineScope {
                 splitRaceCheck(now)
                 if (turnDet.inSpeech || generating || (turnActive && now - eosAt < 8_000)) quietSince = now
                 // v3.53: फ़ोन पर दूसरे ऐप की आवाज़ (वीडियो/गाना) - हर 300ms देखो (DK की अपनी आवाज़ थमने के बाद ही भरोसा)
-                if (now - mediaAt > 300) { mediaAt = now; mediaOn = Ducker.musicActive(svc) }
+                if (now - mediaAt > 300) { mediaAt = now; mediaOn = Ducker.othersPlaying(svc, track != null) }
                 // v4.1: "सिर्फ़ DK बोलने पर सुनो" चालू = हर बात रोको, caption में शुरुआत में DK हो तभी Gemini को
                 // (घंटी / कॉल के ठीक बाद के कुछ सेकंड में नहीं - तब कॉल की कमांड बिना DK)
                 if (now - dkOnlyAt > 3_000) { dkOnlyAt = now; dkOnlyNow = Prefs.dkOnly(svc) || SideTalk.global.listening(now) }   // नवंबर 2026: सुनने वाला मोड = कुछ देर "सिर्फ़ DK"

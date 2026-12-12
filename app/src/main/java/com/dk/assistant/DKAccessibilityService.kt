@@ -624,7 +624,13 @@ class DKAccessibilityService : AccessibilityService() {
         // नवंबर 2026: बैकअप + नेट नहीं = फ़ोन का SpeechRecognizer नहीं (हर बार बीप) - अपना माइक, सिर्फ़ आवाज़-कमांड
         // v4.8: Live बंद पर wake वाला सुनना (DK ऑन) भी - बिना नेट हमेशा अपना माइक, लगातार (बीप / नेट वाला STT नहीं)
         if (OfflineListen.cmdsOnly(backupMode, DKState.live, NetProbe.online(this), offlineWakeOn())) return hearOfflineCmds()
-        if (backupMode && DKState.live) return hearBackup()   // Live नहीं जुड़ा - बैकअप मोड (फ़ोन की बोली-पहचान)
+        // 12 दिसंबर 2026 (मालिक): Live नहीं जुड़ा - बैकअप मोड. IndicConformer मॉडल डाउनलोड = अपना माइक + वही मॉडल (नीचे),
+        // नहीं = फ़ोन का STT ([com.dk.assistant.stt.ListenPick.backupEar])
+        val ownEarBackup = backupMode && DKState.live && com.dk.assistant.stt.ListenPick.backupEar(Transcriber.available(this),
+            Prefs.listenEngine(this) == "google", System.currentTimeMillis() <= googleUntil) == com.dk.assistant.stt.ListenPick.Ear.OWN_SHERPA
+        if (!ownEarBackup) {
+            if (backupMode && DKState.live) return hearBackup()
+        }
         if (!checkMic()) { delay(2000); return null }
         if (DKState.micMuted) { delay(800); return null }   // होम का म्यूट बटन: कुछ मत सुनो
         if (!silentEar()) return hearGoogle()

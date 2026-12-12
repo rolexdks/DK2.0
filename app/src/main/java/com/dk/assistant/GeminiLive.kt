@@ -142,7 +142,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         /** v3.41: phone_task ka lamba kaam (AgentRunner) - itni der baad Gemini ko "chal raha hai" */
         const val AGENT_WAIT_MS = 7_000L
         // 20 नवंबर 2026 (मालिक): 3.1 Flash Live पहले (1.2-2 s), 09-2025 आख़िर में (4-6 s)
-        val FALLBACK_MODELS = listOf("gemini-3.1-flash-live-preview", "gemini-3.8-live",
+        val FALLBACK_MODELS = listOf("gemini-3.1-flash-live-preview", "gemini-4-live", "gemini-3.8-live",
             "gemini-2.5-flash-native-audio-preview-12-2025", "gemini-2.5-flash-native-audio-preview-09-2025")
 
         fun key(c: android.content.Context) = Prefs.ttsGeminiKey(c)
@@ -1241,9 +1241,15 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         val newSpeech = { barging || System.currentTimeMillis() < bargeUntil }
         val capKey = Prefs.captionKey(svc)
         captionAt = System.currentTimeMillis()
-        caption = if (com.dk.assistant.stt.SherpaStt.ready(svc)) {
+        // 12 दिसंबर 2026 (मालिक: ऑलराउंडर key पर बातचीत रुके नहीं): एक ही key = लिखने वाले का दूसरा Live सत्र नहीं ([ListenPick.caption])
+        val capPick = com.dk.assistant.stt.ListenPick.caption(com.dk.assistant.stt.SherpaStt.ready(svc),
+            Prefs.captionOwnKey(svc).isNotBlank(), keys.count { !LiveDkServer.isServer(it) }, capKey.isBlank())
+        caption = if (capPick == com.dk.assistant.stt.ListenPick.Caption.SHERPA) {
             log("लिखने वाला: फ़ोन पर IndicConformer (कोई key नहीं)")
             SherpaCaption(svc, onText = { t, fin -> onCaption(t, fin) }, onLate = { t -> onLateCaption(t) }, isNewSpeech = newSpeech).also { it.start() }
+        } else if (capPick == com.dk.assistant.stt.ListenPick.Caption.LIVE_SELF && capKey.isNotBlank()) {
+            log("लिखने वाला: एक ही key (${com.dk.assistant.stt.SherpaStt.whyNot(svc)}) - उसी key पर दूसरा Live सत्र नहीं, Live खुद आपकी बात लिखेगा (5 मिनट वाले बदलाव के लिए जगह खाली)")
+            null
         } else if (capKey.isNotBlank()) {
             log("लिखने वाला: IndicConformer नहीं (${com.dk.assistant.stt.SherpaStt.whyNot(svc)}) - बैकअप " +
                 if (Prefs.captionOwnKey(svc).isNotBlank()) "अपनी अलग key से" else "DK लाइव वाली key से (अलग key नहीं डाली)")
