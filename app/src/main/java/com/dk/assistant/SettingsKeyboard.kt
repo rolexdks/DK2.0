@@ -105,39 +105,8 @@ internal fun SettingsActivity.secKeyboard() {
         box.addView(e, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    com.dk.assistant.dk2kb.Dk2ThemeSettings.add(this) // 11 दिसंबर 2026: थीम (DK कीबोर्ड 1 / 2)
-
-    // ---------------- प्रीव्यू (दबाकर देखें)
-    card("प्रीव्यू", "अभी की सेटिंग में कीबोर्ड - बटन दबाकर आवाज़ और चाल देखें") { box ->
-        val holder = FrameLayout(this)
-        val v = TwKeyboardView(this, object : TwKeyboardView.Listener {
-            override fun onKey(k: TwKey) = Unit
-            override fun onText(t: String) = Unit
-            override fun onDeleteRepeat() = Unit
-            override fun onCursor(steps: Int) = Unit
-            override fun onSwipeWord(path: String) = Unit
-            override fun onZone(z: TwZone, slot: Int, long: Boolean) = Unit
-            override fun onSpaceLong() = Unit
-            override fun onQuick(item: TwKeyboardView.Quick) = Unit
-            override fun onOneHand(action: Int) = Unit
-            override fun onResizeDone(s: TwSize) = Unit
-            override fun onResizeReset(): TwSize = TwSize(220f)
-            override fun press(k: TwKey) {
-                sound.haptic(preview)
-                sound.play(when (k.kind) {
-                    com.dk.assistant.typewriter.TwKind.SPACE -> TwSound.Kind.SPACE
-                    com.dk.assistant.typewriter.TwKind.ENTER -> TwSound.Kind.ENTER
-                    com.dk.assistant.typewriter.TwKind.DELETE -> TwSound.Kind.DELETE
-                    else -> TwSound.Kind.LETTER
-                })
-            }
-        })
-        preview = v
-        holder.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.addView(holder, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        holder.post { if (holder.width > 0) v.size = TwSize(holder.width / dp * 0.66f) }
-        refreshPreview()
-    }
+    // 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 हटाओ, सिर्फ़ DK कीबोर्ड 2; थीम का सेक्शन हटाओ"): थीम कार्ड और KB1 का प्रीव्यू हटे.
+    // DK कीबोर्ड 2 की अपनी सेटिंग (अक्षर का साइज़ आदि) = कीबोर्ड पर ⚙ लंबा दबाएँ.
 
     // ---------------- आवाज़ और कंपन
     card("आवाज़ और कंपन", "असली पुराने टाइपराइटर की खट-खट • स्पेस = भारी • ↵ = घंटी + carriage return • ⌫ = हल्का") { box ->
@@ -197,34 +166,6 @@ internal fun SettingsActivity.secKeyboard() {
         slider(box, "नीचे की जगह (bottom padding)", 0, (lim.maxH - lim.minH).toInt().coerceAtLeast(1), cur().bottomDp.toInt(), "dp") { TwPrefs.setSize(this, prof, null, cur().copy(bottomDp = it.toFloat()).clamp(lim)) }
         flag(box, "हर ऐप के लिए अलग आकार याद रखें", TwPrefs.PER_APP)
         hint(box, "छोटे से छोटा = हर बटन करीब 40dp (आराम से दबे) • बड़े से बड़ा = पूरी चौड़ाई और स्क्रीन की 60% ऊँचाई.")
-    }
-
-    // ---------------- दिखावट
-    card("दिखावट", "थीम, बटन / अँगूठी के रंग, अक्षर का फ़ॉन्ट, dark / light") { box ->
-        val names = listOf(TwTheme.PEARL to "मोती (Pearl - तस्वीर जैसा)", TwTheme.BLACK to "काला (Black)", TwTheme.VINTAGE to "पुराना भूरा (Vintage brown)", TwTheme.CUSTOM to "अपने रंग")
-        radios(box, names, TwPrefs.str(this, TwPrefs.THEME), 7_400).setOnCheckedChangeListener { _, id ->
-            names.getOrNull(id - 7_400)?.let { TwPrefs.set(this, TwPrefs.THEME, it.first); refreshPreview() }
-        }
-        label(box, "अपने रंग (#RRGGBB) - लगाते ही \"अपने रंग\" थीम")
-        val fBody = colorField(box, "ढाँचा (body)", TwPrefs.str(this, TwPrefs.CUSTOM_BODY))
-        val fCap = colorField(box, "बटन (keycap)", TwPrefs.str(this, TwPrefs.CUSTOM_CAP))
-        val fRing = colorField(box, "धातु की अँगूठी (ring)", TwPrefs.str(this, TwPrefs.CUSTOM_RING))
-        row(box, button("रंग लगाएँ") {
-            val b = TwTheme.color(fBody.text.toString()); val k = TwTheme.color(fCap.text.toString()); val r = TwTheme.color(fRing.text.toString())
-            if (b == null || k == null || r == null) { toast("रंग #RRGGBB जैसे लिखें"); return@button }
-            TwPrefs.set(this, TwPrefs.CUSTOM_BODY, TwTheme.hex(b)); TwPrefs.set(this, TwPrefs.CUSTOM_CAP, TwTheme.hex(k)); TwPrefs.set(this, TwPrefs.CUSTOM_RING, TwTheme.hex(r))
-            TwPrefs.set(this, TwPrefs.THEME, TwTheme.CUSTOM)
-            refreshPreview()
-            toast("अपने रंग लगे")
-        })
-        label(box, "Dark / Light")
-        val modes = listOf("light" to "Light", "dark" to "Dark", "system" to "फ़ोन जैसा (system)")
-        radios(box, modes, TwPrefs.str(this, TwPrefs.MODE), 7_500).setOnCheckedChangeListener { _, id -> modes.getOrNull(id - 7_500)?.let { TwPrefs.set(this, TwPrefs.MODE, it.first); refreshPreview() } }
-        label(box, "अक्षरों का फ़ॉन्ट")
-        val fonts = listOf("serif_bold" to "Serif मोटा (तस्वीर जैसा)", "serif" to "Serif सामान्य", "mono" to "Typewriter Mono", "sans" to "Sans")
-        radios(box, fonts, TwPrefs.str(this, TwPrefs.FONT), 7_600).setOnCheckedChangeListener { _, id -> fonts.getOrNull(id - 7_600)?.let { TwPrefs.set(this, TwPrefs.FONT, it.first); refreshPreview() } }
-        flag(box, "अंग्रेज़ी अक्षर हमेशा बड़े दिखें (असली टाइपराइटर जैसे)", TwPrefs.CAPS_LABELS)
-        // 10 दिसंबर 2026 (मालिक: "chrome render जैसा हूबहू"): मोती-सफ़ेद रंग पर असली फ़ोटो जैसा रूप
     }
 
     // ---------------- लेआउट

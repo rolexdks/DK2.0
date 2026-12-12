@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 
 /**
  * 11 दिसंबर 2026: DK कीबोर्ड 2 और "थीम" की अपनी सेटिंग - अलग फ़ाइल (dk_kb2), DK कीबोर्ड 1 की dk_tw को नहीं छूती.
- * [theme] = 1 (DK कीबोर्ड 1, डिफ़ॉल्ट - पहले जैसा) या 2 (DK कीबोर्ड 2).
+ * 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 हटाओ, सिर्फ़ DK कीबोर्ड 2 रहे, थीम बदलने का विकल्प हटे"):
+ * [theme] हमेशा 2 (DK कीबोर्ड 2). सिर्फ़ Android 8 (API 26-27) पर, जहाँ KB2 चल ही नहीं सकता, सेवा का अपना view बचता है.
+ * साथ में KB2 की अपनी सेटिंग (⚙ लंबा दबाने वाला पैनल): अक्षर का साइज़, ऊँचाई, आवाज़, कंपन, भूत की रफ़्तार.
  */
 object Dk2Prefs {
     const val FILE = "dk_kb2"
@@ -15,7 +17,27 @@ object Dk2Prefs {
 
     fun p(c: Context): SharedPreferences = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun theme(c: Context): Int = p(c).getInt(THEME, KB1).let { if (it == KB2) KB2 else KB1 }
-    /** commit = तुरंत डिस्क पर (कीबोर्ड उसी process में अगली बार भी वही खुले) */
-    fun setTheme(c: Context, t: Int) { p(c).edit().putInt(THEME, t).commit() }
+    @Suppress("UNUSED_PARAMETER")
+    fun theme(c: Context): Int = if (Dk2Switch.supported()) KB2 else KB1
+    /** पुरानी सहेजी थीम मिटाना - अब चुनने को कुछ नहीं (हमेशा KB2) */
+    fun setTheme(c: Context, @Suppress("UNUSED_PARAMETER") t: Int) { p(c).edit().remove(THEME).commit() }
+
+    // ---- ⚙ लंबा दबाने वाला पैनल
+    const val LETTER = "letter_pct"
+    const val HEIGHT = "height_pct"
+    const val SOUND = "sound"
+    const val VIBRATE = "vibrate"
+    const val GHOST_SPEED = "ghost_cps"
+    const val LETTER_MIN = 80; const val LETTER_MAX = 140; const val LETTER_STEP = 10
+    const val HEIGHT_MIN = 80; const val HEIGHT_MAX = 120; const val HEIGHT_STEP = 5
+    /** भूत: धीमा / सामान्य / तेज़ (अक्षर प्रति सेकंड) */
+    val GHOST_SPEEDS = intArrayOf(10, 18, 30)
+
+    fun letter(c: Context) = p(c).getInt(LETTER, 100).coerceIn(LETTER_MIN, LETTER_MAX)
+    fun height(c: Context) = p(c).getInt(HEIGHT, 100).coerceIn(HEIGHT_MIN, HEIGHT_MAX)
+    fun sound(c: Context) = p(c).getBoolean(SOUND, true)
+    fun vibrate(c: Context) = p(c).getBoolean(VIBRATE, true)
+    fun ghostSpeed(c: Context) = p(c).getInt(GHOST_SPEED, GHOST_SPEEDS[1]).let { v -> GHOST_SPEEDS.firstOrNull { it == v } ?: GHOST_SPEEDS[1] }
+    fun setInt(c: Context, k: String, v: Int) { p(c).edit().putInt(k, v).apply() }
+    fun setBool(c: Context, k: String, v: Boolean) { p(c).edit().putBoolean(k, v).apply() }
 }

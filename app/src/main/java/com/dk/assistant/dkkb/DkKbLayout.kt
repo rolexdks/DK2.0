@@ -1,5 +1,9 @@
 package com.dk.assistant.dkkb
 
+import com.dk.assistant.typewriter.TwKind
+import com.dk.assistant.typewriter.TwLang
+import com.dk.assistant.typewriter.TwLayouts
+
 /**
  * 12 दिसंबर 2026 (मालिक: "Photorealistic Vintage Mechanical Typewriter Keyboard - reference photo 1:1"):
  * DK Photo कीबोर्ड का बटन-नक्शा. सिर्फ़ डेटा (कोई ड्रॉइंग नहीं) - हर बटन असली PNG (key_*_normal / _pressed) से बनता है.
@@ -37,6 +41,21 @@ object DkKbLayout {
     private val enter = DkKey("enter", DkAction.ENTER, 2.2f, DkArt.PILL)
 
     private fun bottom(pageKey: DkKey, second: DkKey) = DkRow(listOf(pageKey, second, space, enter))
+
+    /**
+     * 12 दिसंबर 2026 (मालिक: "KB2 में भी भाषा बदल पाए"): हिंदी / मराठी / ગુજરાતી / বাংলা / ਪੰਜਾਬੀ = KB1 वाले ही बटन
+     * ([TwLayouts.indic]; ⇧ = स्वर + बाकी व्यंजन). English / Hinglish = QWERTY.
+     */
+    fun rows(page: DkPage, lang: TwLang, shifted: Boolean = false): List<DkRow> =
+        if (page != DkPage.LETTERS || lang.latin) rows(page) else TwLayouts.indic(lang, shifted).map { r ->
+            DkRow(r.map { k ->
+                when (k.kind) {
+                    TwKind.SHIFT -> shift
+                    TwKind.DELETE -> del
+                    else -> DkKey(k.label)
+                }
+            }, if (r.size <= 9) ROW2_MARGIN else 0f)
+        } + bottom(DkKey("123", DkAction.PAGE_NUM, 1.4f, DkArt.PILL), DkKey("emoji", DkAction.PAGE_EMOJI))
 
     fun rows(page: DkPage): List<DkRow> = when (page) {
         DkPage.LETTERS -> listOf(

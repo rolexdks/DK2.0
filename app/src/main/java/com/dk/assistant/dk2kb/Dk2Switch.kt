@@ -46,8 +46,9 @@ object Dk2Switch {
     }
 
     /** सेटिंग / पॉपअप से थीम चुनी - तुरंत लागू, सहेजी */
-    fun select(c: Context, n: Int) {
-        val t = if (n == Dk2Prefs.KB2 && supported()) Dk2Prefs.KB2 else Dk2Prefs.KB1
+    fun select(c: Context, @Suppress("UNUSED_PARAMETER") n: Int) {
+        // 12 दिसंबर 2026: DK कीबोर्ड 1 हटा - कोई भी n आए, KB2 (जहाँ चल सके)
+        val t = Dk2Prefs.theme(c)
         Dk2Prefs.setTheme(c, t)
         val ims = service() ?: return
         main.post { if (t == Dk2Prefs.KB2) showKb2(ims) else showKb1(ims) }

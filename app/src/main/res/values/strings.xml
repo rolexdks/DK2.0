@@ -17,8 +17,24 @@
     <string name="dkkb_clear_all">सब मिटाएँ</string>
     <string name="dkkb_clear_confirm">सब %1$d अक्षर मिटाएँ? फिर से दबाएँ = हाँ</string>
     <string name="dkkb_ghost">भूत - बोलकर टाइप करें</string>
-    <string name="dkkb_ghost_listen">बोलिए… (👻 फिर दबाएँ = बंद)</string>
     <string name="dkkb_ghost_mic">माइक की इजाज़त दें, फिर 👻 दबाएँ</string>
+    <string name="dkkb_panel_title">कीबोर्ड सेटिंग</string>
+    <string name="dkkb_panel_close">बंद करें</string>
+    <string name="dkkb_panel_letter">अक्षर का साइज़</string>
+    <string name="dkkb_panel_height">कीबोर्ड की ऊँचाई</string>
+    <string name="dkkb_panel_less">घटाएँ</string>
+    <string name="dkkb_panel_more">बढ़ाएँ</string>
+    <string name="dkkb_panel_pct">%1$d%%</string>
+    <string name="dkkb_panel_sound">बटन की आवाज़</string>
+    <string name="dkkb_panel_vibrate">कंपन (vibration)</string>
+    <string name="dkkb_panel_on">चालू</string>
+    <string name="dkkb_panel_off">बंद</string>
+    <string name="dkkb_panel_ghost">👻 रफ़्तार</string>
+    <string name="dkkb_panel_slow">धीमी</string>
+    <string name="dkkb_panel_normal">सामान्य</string>
+    <string name="dkkb_panel_fast">तेज़</string>
+    <string name="dkkb_panel_reset">पहले जैसा</string>
+    <string name="dkkb_panel_full">ऐप की सेटिंग</string>
     <string name="dkkb_ghost_password">पासवर्ड खाने में भूत बंद है</string>
     <string name="dkkb_globe">कीबोर्ड बदलें</string>
     <string name="dkkb_mic">आवाज़ से लिखें</string>
@@ -28,12 +44,23 @@
     <string name="dkkb_enter">Enter</string>
     <string name="dkkb_emoji">इमोजी</string>
     <string name="dkkb_space">Space</string>
-    <string name="dkkb_theme_1">DK कीबोर्ड 1</string>
-    <string name="dkkb_theme_2_on">DK कीबोर्ड 2 ✓</string>
     <string name="dkkb_act_search">Search</string>
     <string name="dkkb_act_send">Send</string>
     <string name="dkkb_act_done">Done</string>
     <string name="dkkb_act_go">Go</string>
     <string name="dkkb_act_next">Next</string>
     <string name="dkkb_act_prev">Prev</string>
+    <string name="dkkb_lang_title">भाषा चुनें</string>
+    <string name="dkkb_lang_phone">फ़ोन के कीबोर्ड</string>
+    <string name="dkkb_emoji_recent">हाल के</string>
+    <string name="dkkb_emoji_abc">ABC</string>
+    <string name="dkkb_emoji_smile">चेहरे और भाव</string>
+    <string name="dkkb_emoji_people">लोग और हाथ</string>
+    <string name="dkkb_emoji_nature">जानवर और प्रकृति</string>
+    <string name="dkkb_emoji_food">खाना-पीना</string>
+    <string name="dkkb_emoji_activity">खेल और मज़ा</string>
+    <string name="dkkb_emoji_travel">यात्रा और जगहें</string>
+    <string name="dkkb_emoji_objects">चीज़ें</string>
+    <string name="dkkb_emoji_symbols">चिह्न</string>
+    <string name="dkkb_emoji_flags">झंडे</string>
 </resources>
