@@ -29,10 +29,14 @@ import com.dk.assistant.dkkb.DkKeyArt
  * 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 = reference फ़ोटो 1:1, असली raster assets, हर बटन की अपनी हिलती रॉड"):
  * [TwKeyboardView] के ठीक पीछे बैठी 4 परतें (नीचे से ऊपर). सब असली PNG / WebP - कोई Canvas / shape / vector ड्रॉइंग नहीं,
  * सिर्फ़ तस्वीरें सही जगह खींची जाती हैं:
- *  L1 [cavity]   bg_typewriter_cavity.webp - चाँदी-आइवरी ट्रे + गहरा अंदरूनी खोखला + ऊपर की आड़ी धुरी (कोई रॉड / बटन नहीं)
- *  L2 [bars]     bar_tier1 / bar_tier2.webp - ऊपर की दो आइवरी पट्टियाँ (आइकन / अक्षर / सुझाव [TwKeyboardView] ऊपर लिखता है)
- *  L3 [rods]     [MechanicalRodOverlay] - हर बटन की अपनी rod_vertical_lever.png, Space के नीचे 2 rod_spacebar_bottom_bracket.png
- *  L4 [keyLayer] [TwPhotoKeyView] - key_*_normal / _pressed.png + Libre Baskerville अक्षर
+ *
+ * 12 दिसंबर 2026 (दूसरा बदलाव, मालिक: "बाहर का मोटा 3D फ्रेम / चाँदी की ट्रे नहीं - Gboard जैसा flat, किनारे से किनारे; सिर्फ़
+ * एक ही पट्टी; रॉड लटकते तार नहीं, सीधी कड़ी रॉड जो housing के खाँचों में से निकलें; दबने पर बटन + रॉड साथ 4dp"):
+ *  L1 [cavity]   bg_mechanical_cavity.webp - गहरा धँसा अंदरूनी तल (पट्टी के नीचे से कीबोर्ड के नीचे तक, x = 0..w; कोई रॉड / बटन नहीं)
+ *  L2 [rods]     [MechanicalRodOverlay] - हर बटन की अपनी rod_lever_vertical.png, Space के नीचे 2 rod_spacebar_bottom_bracket.png
+ *  L3 [housing]  axle_housing.webp (धुरी) + हर रॉड पर rod_slot_guide.png - रॉड का ऊपरी सिरा इन्हीं के पीछे गायब
+ *  L4 [bar]      bar_toolbar.webp - इकलौती off-white पट्टी (आइकन / अक्षर / सुझाव [TwKeyboardView] ऊपर लिखता है)
+ *  L5 [keyLayer] [TwPhotoKeyView] - key_*_normal / _pressed.png + Libre Baskerville अक्षर
  *
  * छूना, सुझाव, swipe, resize वगैरह सब पहले जैसा [TwKeyboardView] (सबसे ऊपर, पारदर्शी) करता है और [press] बुलाता है.
  * [links] = बटन -> उसकी रॉड(ें): दबाने पर सिर्फ़ उसी बटन की रॉड हिलती है.
@@ -45,21 +49,24 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
     private fun bmp(id: Int): Bitmap = BitmapFactory.decodeResource(resources, id, noScale)
 
     val keyArt = DkKeyArt(resources)
-    private val rodBmp = bmp(R.drawable.rod_vertical_lever)
+    private val rodBmp = bmp(R.drawable.rod_lever_vertical)
+    private val slotBmp = bmp(R.drawable.rod_slot_guide)
     private val bracketBmp = bmp(R.drawable.rod_spacebar_bottom_bracket)
     val icShift = bmp(R.drawable.ic_shift)
     val icBack = bmp(R.drawable.ic_backspace)
     val icEnter = bmp(R.drawable.ic_enter)
     val icEmoji = bmp(R.drawable.ic_emoji)
-    private val cavityBmp = bmp(R.drawable.bg_typewriter_cavity)
+    private val cavityBmp = bmp(R.drawable.bg_mechanical_cavity)
     /** नीचे navigation bar की पट्टी इसी (फ़ोटो के नीचे वाले किनारे के) रंग में */
-    val baseColor: Int = cavityBmp.getPixel(cavityBmp.width / 2, cavityBmp.height - 6)
+    val baseColor: Int = cavityBmp.getPixel(cavityBmp.width / 2, cavityBmp.height - 4)
 
     private val cavity = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(cavityBmp) }
-    private val bars = Abs(context)
-    private val tier1 = TwBarView(context, bmp(R.drawable.bar_tier1))
-    private val tier2 = TwBarView(context, bmp(R.drawable.bar_tier2))
     val rods = MechanicalRodOverlay(context)
+    private val housingLayer = Abs(context)
+    private val housing = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(bmp(R.drawable.axle_housing)) }
+    private val slotViews = ArrayList<ImageView>()
+    private val bars = Abs(context)
+    private val toolbar = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(bmp(R.drawable.bar_toolbar)) }
     private val keyLayer = Abs(context)
 
     private val keyViews = ArrayList<TwPhotoKeyView>()
@@ -73,9 +80,11 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
     init {
         clipChildren = false
         addView(cavity)
-        bars.addView(tier1); bars.addView(tier2)
-        addView(bars)
         addView(rods)
+        housingLayer.addView(housing)
+        addView(housingLayer)
+        bars.addView(toolbar)
+        addView(bars)
         addView(keyLayer)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
@@ -104,9 +113,9 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
     fun sync(v: TwKeyboardView, g: TwGeometry) {
         val ox = v.left + v.kb.left
         val oy = v.top + v.kb.top
-        Abs.place(cavity, ox, oy, ox + g.w, oy + g.h)
-        Abs.place(tier1, ox + g.strip.l, oy + g.strip.t, ox + g.strip.r, oy + g.strip.b)
-        g.suggest?.let { Abs.place(tier2, ox + it.l, oy + it.t, ox + it.r, oy + it.b) }
+        Abs.place(cavity, ox + g.well.l, oy + g.well.t, ox + g.well.r, oy + g.well.b)
+        Abs.place(toolbar, ox + g.strip.l, oy + g.strip.t, ox + g.strip.r, oy + g.strip.b)
+        Abs.place(housing, ox + g.housing.l, oy + g.housing.t, ox + g.housing.r, oy + g.housing.b)
         // बटन
         val sig = g.keys.joinToString("|") { it.key.kind.name + it.key.width }
         if (sig != lastSig || keyViews.size != g.keys.size) {
@@ -129,7 +138,7 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
         specs.forEachIndexed { i, s ->
             val rv = rodViews[i]
             if (s.kind == TwRodKind.LEVER) {
-                rv.bind(rodBmp, s.kind, s.key, ROD_BAR_CX, ROD_HOOK_PX)
+                rv.bind(rodBmp, s.kind, s.key, ROD_BAR_CX, 0f)
                 // PNG में पट्टी पूरे चित्र की चौड़ाई का [ROD_BAR_W] - दिखती पट्टी [s.w] रहे इतना चौड़ा view
                 val vw = s.w / ROD_BAR_W
                 val l = s.cx - vw * ROD_BAR_CX
@@ -138,6 +147,16 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
                 rv.bind(bracketBmp, s.kind, s.key, 0.5f, 0f)
                 Abs.place(rv, ox + s.cx - s.w / 2f, oy + s.top, ox + s.cx + s.w / 2f, oy + s.bottom)
             }
+        }
+        // हर रॉड के ऊपर उसका खाँचा-गाइड (housing के नीचे वाले किनारे पर)
+        val levers = specs.filter { it.kind == TwRodKind.LEVER }
+        while (slotViews.size < levers.size) ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(slotBmp); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { slotViews.add(it); housingLayer.addView(it) }
+        while (slotViews.size > levers.size) housingLayer.removeView(slotViews.removeAt(slotViews.size - 1))
+        levers.forEachIndexed { i, s ->
+            val r = TwRodMap.slotRect(g, s.cx)
+            Abs.place(slotViews[i], ox + r.l, oy + r.t, ox + r.r, oy + r.b)
         }
         links.clear()
         TwRodMap.byKey(specs).forEach { (k, idx) -> links[k] = idx.map { rodViews[it] } }
@@ -182,14 +201,12 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
     }
 
     companion object {
-        /** rod_vertical_lever.png में खड़ी पट्टी का बीच (चौड़ाई का हिस्सा) और मोटाई - tools/kb1_photo/README.md */
-        const val ROD_BAR_CX = 0.809f
-        const val ROD_BAR_W = 0.348f
-        /** PNG (72 px चौड़ा) में ऊपर का मुड़ा हुक कितने px ऊँचा - यह हिस्सा कभी नहीं खिंचता */
-        const val ROD_HOOK_PX = 60f
-        /** spec: दबने पर रॉड +6dp, Spacebar की रॉड / bracket +5dp */
-        const val ROD_DP = 6f
-        const val SPACE_DP = 5f
+        /** rod_lever_vertical.png (42 px) में गोल छड़ का बीच (चौड़ाई का हिस्सा) और मोटाई - tools/kb1_photo/README.md */
+        const val ROD_BAR_CX = 0.5f
+        const val ROD_BAR_W = 0.73f
+        /** spec: दबने पर बटन और उसकी रॉड (Space = रॉड + bracket) साथ-साथ 4dp नीचे */
+        const val ROD_DP = 4f
+        const val SPACE_DP = 4f
     }
 }
 
@@ -234,24 +251,6 @@ class MechanicalRodOverlay(context: Context) : ViewGroup(context) {
     }
 }
 
-/** ऊपर की आइवरी पट्टी: फ़ोटो के गोल सिरे कभी नहीं खिंचते, सिर्फ़ बीच का सीधा हिस्सा फैलता है */
-class TwBarView(context: Context, private val bmp: Bitmap) : View(context) {
-    private val p = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val src = Rect()
-    private val dst = RectF()
-
-    override fun onDraw(c: Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
-        val sc = h / bmp.height
-        val capSrc = (bmp.height * 1.2f).toInt().coerceAtMost(bmp.width / 2 - 1)
-        val capDst = (capSrc * sc).coerceAtMost(w / 2f)
-        src.set(0, 0, capSrc, bmp.height); dst.set(0f, 0f, capDst, h); c.drawBitmap(bmp, src, dst, p)
-        src.set(capSrc, 0, bmp.width - capSrc, bmp.height); dst.set(capDst, 0f, w - capDst, h); c.drawBitmap(bmp, src, dst, p)
-        src.set(bmp.width - capSrc, 0, bmp.width, bmp.height); dst.set(w - capDst, 0f, w, h); c.drawBitmap(bmp, src, dst, p)
-    }
-}
-
 /** spring से वापस आने वाली चमक (0 = सामान्य, 1 = 18% गहरी) */
 private object Dark : FloatPropertyCompat<TwRodView>("dark") {
     override fun getValue(v: TwRodView): Float = v.dark
@@ -266,7 +265,7 @@ private fun bouncy(rest: Float) = SpringForce(rest).apply {
 private fun canSpring(v: View) = v.isAttachedToWindow && Looper.myLooper() == Looper.getMainLooper()
 
 /**
- * एक असली धातु की रॉड / bracket (PNG). ऊपर का हुक धुरी पर टिका ([pivotY] = 0), दबने पर +6dp नीचे, 0.95 छोटा, 18% गहरा
+ * एक असली धातु की रॉड / bracket (PNG). कड़ी सीधी छड़ - दबने पर बटन के साथ 4dp नीचे (खिंचती / सिकुड़ती नहीं), 18% गहरी
  * (hardware layer का ColorFilter - दोबारा खींचना नहीं). छोड़ने पर SpringAnimation (STIFFNESS_HIGH, MEDIUM_BOUNCY).
  */
 class TwRodView(context: Context) : View(context) {
@@ -366,14 +365,15 @@ class TwRodView(context: Context) : View(context) {
 
     companion object {
         const val DARKEN = 0.18f
-        const val PRESS_SCALE_Y = 0.95f
+        /** कड़ी रॉड: लंबाई नहीं बदलती */
+        const val PRESS_SCALE_Y = 1f
         const val PRESS_MS = 30L
     }
 }
 
 /**
  * L4: एक असली टाइपराइटर बटन (key_*_normal / _pressed.png, [DkKeyArt]) + serif अक्षर #24211E.
- * दबना: _pressed PNG, 30ms में +5dp नीचे + 0.94 छोटा. छोड़ना: SpringAnimation (STIFFNESS_HIGH, MEDIUM_BOUNCY) से 0 / 1.
+ * दबना: _pressed PNG (गहरी परछाईं), 30ms में 4dp नीचे / अंदर (0.96) - उसकी रॉड के साथ-साथ. छोड़ना: SpringAnimation (STIFFNESS_HIGH, MEDIUM_BOUNCY) से 0 / 1.
  */
 class TwPhotoKeyView(context: Context, private val art: DkKeyArt) : View(context) {
     private val dp = resources.displayMetrics.density
@@ -481,8 +481,8 @@ class TwPhotoKeyView(context: Context, private val art: DkKeyArt) : View(context
         const val LOCK_RED = 0xFF9E1B1B.toInt()
         /** view = बटन + चारों ओर परछाईं की जगह (ऊँचाई का हिस्सा) */
         const val SHADOW_PAD = 0.12f
-        const val PRESS_DP = 5f
-        const val PRESS_SCALE = 0.94f
+        const val PRESS_DP = 4f
+        const val PRESS_SCALE = 0.96f
         const val PRESS_MS = 30L
         private const val ICON_ROUND = 0.48f
         private const val ICON_PILL = 0.5f
