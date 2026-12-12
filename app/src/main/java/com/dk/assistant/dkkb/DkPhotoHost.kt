@@ -35,6 +35,8 @@ import com.dk.assistant.typewriter.TwVoiceText
  * 12 दिसंबर 2026 (बाद में, मालिक: "लिखा हुआ नहीं, सही शब्द का सुझाव आए - ऑटो-करेक्ट"): टाइपिंग में पट्टी पर [DkWords] के
  * 3 सुझाव (सही किया शब्द + आगे पूरा होने वाले / अगला शब्द), छूते ही वह शब्द + स्पेस. अंग्रेज़ी में स्पेस दबाने पर पक्की गलती
  * अपने-आप ठीक (KB1 वाला [com.dk.assistant.typewriter.TwPredict.fix]). पासवर्ड / incognito = न सुझाव, न सीखना ([TwPrivacy]).
+ * 12 दिसंबर 2026 (मालिक: "कुछ भी कॉपी करें / स्क्रीनशॉट लें तो कीबोर्ड पर आए; OTP / नंबर वाली जगह पर सिर्फ़ नंबर"):
+ * पट्टी के पहले खाने में 📋 चिप ([DkClipboard]) - छुओ = चिपकाओ (इमेज वहीं जहाँ ऐप ले सके). नंबर / फ़ोन / OTP खाना = [DkPage.PHONE].
  */
 @SuppressLint("ViewConstructor")
 class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context), DKTypewriterKeyboardView.Listener, TwVoice.Cb {
@@ -59,6 +61,11 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     private val dp = resources.displayMetrics.density
     /** इस खाने में सुझाव / ऑटो-करेक्ट / सीखना चलें? (पासवर्ड, नंबर, incognito = नहीं) */
     private var rules = TwPrivacy.field(1, 0)
+    /** इस खाने में सिर्फ़ नंबर-पैड (नंबर / फ़ोन / तारीख / OTP) */
+    var numPad = false
+        private set
+    /** 📋 क्लिपबोर्ड / स्क्रीनशॉट चिप */
+    val clipboard = DkClipboard(context) { main.post { refreshTyped() } }
 
     /** ⚙ लंबा दबाने पर: कीबोर्ड के अंदर की पूरी सेटिंग (बटनों के ऊपर, ऊपर की पट्टी के नीचे) */
     val panel = DkSettingsPanel(context, kb.serif, object : DkSettingsPanel.Cb {
@@ -140,7 +147,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     fun setLang(l: TwLang) {
         commitRoman()
         TwPrefs.setLang(context, l)
-        kb.page = DkPage.LETTERS
+        kb.page = basePage()
         kb.lang = l
         autoShift()
     }
@@ -202,10 +209,12 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         super.onAttachedToWindow()
         main.removeCallbacks(poll)
         main.post(poll)
+        clipboard.start()
     }
 
     override fun onDetachedFromWindow() {
         main.removeCallbacks(poll)
+        clipboard.stop()
         kb.releaseAll()
         super.onDetachedFromWindow()
         ime.detached(this)
@@ -213,7 +222,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost(); DkWords.save(context) }
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); clipboard.onShown(); refreshTyped() } else { kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost(); DkWords.save(context) }
     }
 
     fun release() {
@@ -229,12 +238,16 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         if (info === lastInfo) return
         lastInfo = info
         rules = TwPrivacy.field(info.inputType, info.imeOptions, TwPrefs.on(context, TwPrefs.SUGGEST), TwPrefs.on(context, TwPrefs.AUTOCORRECT))
+        numPad = DkNumPad.wants(info.inputType, info.hintText?.toString(), info.label?.toString(), info.fieldName)
         roman.clear()
         hideEmoji()
-        kb.page = DkPage.LETTERS
+        kb.page = basePage()
         kb.enterText = DkEnter.label(context, info)
         autoShift()
     }
+
+    /** खाने का अपना पन्ना: नंबर / OTP = सिर्फ़ अंक, बाकी = अक्षर */
+    private fun basePage() = if (numPad) DkPage.PHONE else DkPage.LETTERS
 
     /** वाक्य की शुरुआत पर अपने-आप बड़ा अक्षर (Caps Lock हो तो वैसा ही रहे) */
     private fun autoShift() {
@@ -327,8 +340,63 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         if (live.isNotEmpty()) { kb.showTyped(live); return }
         val before = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
         val line = TwStrip.typedLine(before, password())
-        if (line.isEmpty() || !suggestOn()) { kb.showTyped(line); return }
-        kb.showTyped(line, currentSuggestions(before))
+        val clip = clipShow()
+        if (!suggestOn()) { if (clip != null) kb.showTyped(line, emptyList(), clip) else kb.showTyped(line); return }
+        if (line.isEmpty() && clip == null) { kb.showTyped(line); return }
+        kb.showTyped(line, if (line.isEmpty()) emptyList() else currentSuggestions(before), clip)
+    }
+
+    /** पट्टी की 📋 चिप (नहीं = null). नंबर / OTP खाने में सिर्फ़ कॉपी किया कोड (अंक) */
+    private fun clipShow(): DKTypewriterKeyboardView.Clip? {
+        val c = clipboard.current() ?: return null
+        if (c.isImage) {
+            if (numPad || password()) return null
+            return DKTypewriterKeyboardView.Clip(context.getString(if (c.shot) R.string.dkkb_clip_shot else R.string.dkkb_clip_image), clipboard.thumb)
+        }
+        val t = c.text ?: return null
+        if (numPad) return DkClipboard.code(t)?.let { DKTypewriterKeyboardView.Clip(it) }
+        return DKTypewriterKeyboardView.Clip(DkClipboard.preview(t))
+    }
+
+    /** 📋 चिप छुई: टेक्स्ट = वहीं चिपके (नंबर खाने में सिर्फ़ कोड); इमेज = ऐप ले सके तो सीधे, नहीं तो फ़ोन के क्लिपबोर्ड में */
+    override fun onClip() {
+        val c = clipboard.current() ?: return
+        val ic = ime.ic() ?: return
+        click(DkKbSound.Kind.KEY)
+        commitRoman()
+        if (!c.isImage) {
+            val t = c.text ?: return
+            ic.commitText(if (numPad) DkClipboard.code(t) ?: return else t, 1)
+            clipboard.used(c)
+            refreshTyped()
+            return
+        }
+        val path = c.image ?: return
+        val mime = com.dk.assistant.typewriter.TwClipStore.mime(path)
+        val ei = ime.info()
+        val accepts = ei != null && androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei).any { android.content.ClipDescription.compareMimeTypes(mime, it) }
+        val ok = accepts && runCatching {
+            val uri = com.dk.assistant.typewriter.TwClipStore.uri(context, path)
+            val info = androidx.core.view.inputmethod.InputContentInfoCompat(uri,
+                android.content.ClipDescription(context.getString(if (c.shot) R.string.dkkb_clip_shot else R.string.dkkb_clip_image), arrayOf(mime)), null)
+            androidx.core.view.inputmethod.InputConnectionCompat.commitContent(ic, ei!!, info,
+                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        }.getOrDefault(false)
+        if (!ok) runCatching {
+            // ऐप सीधे इमेज नहीं लेता: फ़ोन के क्लिपबोर्ड में रखो - ऐप में लंबा दबाकर चिपकाएँ (जहाँ चल सके)
+            val uri = com.dk.assistant.typewriter.TwClipStore.uri(context, path)
+            clipboard.markSelfCopy()
+            context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, context.getString(R.string.dkkb_clip_image), uri))
+            toast(R.string.dkkb_clip_no_image)
+        }.onFailure { com.dk.assistant.Quiet.note(it) }
+        clipboard.used(c)
+        refreshTyped()
+    }
+
+    override fun onClipLong() {
+        clipboard.current()?.let { clipboard.used(it) }
+        refreshTyped()
     }
 
     private fun suggestOn() = rules.suggest && !password() && kb.page == DkPage.LETTERS

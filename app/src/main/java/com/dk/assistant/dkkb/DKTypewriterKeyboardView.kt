@@ -63,6 +63,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         fun onSuggestion(word: String) {}
         /** सुझाव लंबा दबाया = अपने शब्दकोश से हटाना */
         fun onSuggestionLong(word: String) {}
+        /** 📋 क्लिपबोर्ड / स्क्रीनशॉट चिप छुई = चिपकाओ */
+        fun onClip() {}
+        /** चिप लंबा दबाया = हटाओ */
+        fun onClipLong() {}
     }
 
     enum class Shift { OFF, ONCE, LOCK }
@@ -187,8 +191,15 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             isClickable = true
-            setOnClickListener { text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestion(w) } }
-            setOnLongClickListener { text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestionLong(w) }; true }
+            setOnClickListener {
+                if (i == 0 && clipShown) listener.onClip()
+                else text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestion(w) }
+            }
+            setOnLongClickListener {
+                if (i == 0 && clipShown) listener.onClipLong()
+                else text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestionLong(w) }
+                true
+            }
         }
     }
     /** सुझावों की पट्टी (बीच में पतली खड़ी रेखाएँ = असली View, Canvas नहीं) */
@@ -202,8 +213,15 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         visibility = INVISIBLE
         alpha = 0f
     }
-    /** अभी दिख रहे सुझाव (test) */
-    val suggestions: List<String> get() = sugViews.map { it.text.toString() }.filter { it.isNotEmpty() }
+    /** अभी दिख रहे सुझाव (test) - क्लिप चिप नहीं गिनी जाती */
+    val suggestions: List<String> get() = sugViews.drop(if (clipShown) 1 else 0).map { it.text.toString() }.filter { it.isNotEmpty() }
+
+    /** पहले खाने में 📋 चिप: [label] = छोटा लिखा, [thumb] = इमेज / स्क्रीनशॉट का छोटा चित्र */
+    data class Clip(val label: String, val thumb: Bitmap? = null)
+
+    /** अभी पहले खाने में क्लिप चिप है? */
+    var clipShown = false
+        private set
 
     private fun barIcon(res: Int, desc: Int, onTap: () -> Unit) = ImageView(context).apply {
         setImageResource(res); scaleType = ImageView.ScaleType.FIT_CENTER
@@ -256,17 +274,17 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
      * [sug] != null = लिखा नहीं, शब्द-सुझाव दिखें ([sugBar]); null = [t] लिखा दिखे (👻 का बोला / सब-मिटाओ की पुष्टि).
      * कुछ लिखा = English / DKAI / ⚙ धीरे से ग़ायब (FADE_MS) - सब-मिटाओ और 👻 रहते हैं.
      */
-    fun showTyped(t: String, sug: List<String>? = null) {
-        if (t.isEmpty()) {
+    fun showTyped(t: String, sug: List<String>? = null, clip: Clip? = null) {
+        if (t.isEmpty() && clip == null) {
             typed.animate().cancel(); sugBar.animate().cancel()
             typed.text = ""; typed.alpha = 0f; typed.visibility = INVISIBLE
-            setSuggestions(emptyList()); sugBar.alpha = 0f; sugBar.visibility = INVISIBLE
+            setSuggestions(emptyList(), null); sugBar.alpha = 0f; sugBar.visibility = INVISIBLE
             for (v in hideWhileTyping) { v.animate().cancel(); v.alpha = 1f; v.visibility = VISIBLE; v.isEnabled = true }
             typingShown = false
             return
         }
         val showOn: android.view.View; val showOff: android.view.View
-        if (sug != null) { setSuggestions(sug); typed.text = ""; showOn = sugBar; showOff = typed }
+        if (sug != null || clip != null) { setSuggestions(sug.orEmpty(), clip); typed.text = ""; showOn = sugBar; showOff = typed }
         else { typed.text = t; showOn = typed; showOff = sugBar }
         showOff.animate().cancel(); showOff.alpha = 0f; showOff.visibility = INVISIBLE
         if (showOn.visibility != VISIBLE) {
@@ -281,9 +299,23 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         }
     }
 
-    private fun setSuggestions(list: List<String>) {
+    private fun setSuggestions(list: List<String>, clip: Clip?) {
+        clipShown = clip != null
+        val words = if (clip != null) list.take(SUG_SLOTS - 1) else list
         sugViews.forEachIndexed { i, v ->
-            val w = list.getOrNull(i).orEmpty()
+            if (i == 0 && clip != null) {
+                v.text = CLIP_MARK + clip.label
+                v.contentDescription = context.getString(R.string.dkkb_clip_paste, clip.label)
+                v.isEnabled = true
+                val d = clip.thumb?.let { b ->
+                    android.graphics.drawable.BitmapDrawable(resources, b).apply { val s = dp(CLIP_THUMB_DP).toInt(); setBounds(0, 0, s * b.width / maxOf(1, b.height), s) }
+                }
+                v.setCompoundDrawables(d, null, null, null)
+                v.compoundDrawablePadding = dp(4f).toInt()
+                return@forEachIndexed
+            }
+            if (i == 0) v.setCompoundDrawables(null, null, null, null)
+            val w = words.getOrNull(if (clip != null) i - 1 else i).orEmpty()
             v.text = w
             v.contentDescription = w
             v.isEnabled = w.isNotEmpty()
@@ -550,6 +582,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         private const val ICON_PAD_DP = 11f
         const val FADE_MS = 160L
         const val SUG_SLOTS = 3
+        const val CLIP_MARK = "📋 "
+        private const val CLIP_THUMB_DP = 26f
         const val GHOST_TAP_MS = 90L
         private const val GHOST_FLOAT_DP = 3.5f
         private const val GHOST_FLOAT_MS = 1100L

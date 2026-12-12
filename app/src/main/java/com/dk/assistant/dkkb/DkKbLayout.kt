@@ -13,7 +13,8 @@ enum class DkArt { ROUND, PILL, RED, SPACE }
 
 enum class DkAction { CHAR, SHIFT, DELETE, SPACE, ENTER, PAGE_NUM, PAGE_SYM2, PAGE_ABC, PAGE_EMOJI }
 
-enum class DkPage { LETTERS, NUM, SYM2, EMOJI }
+/** PHONE = 12 दिसंबर 2026 (मालिक: "OTP / नंबर वाली जगह पर सिर्फ़ नंबर, अक्षर नहीं"): सिर्फ़ अंकों वाला पैड */
+enum class DkPage { LETTERS, NUM, SYM2, EMOJI, PHONE }
 
 data class DkKey(
     val label: String,
@@ -34,6 +35,10 @@ object DkKbLayout {
 
     private fun chars(s: String) = s.map { DkKey(it.toString()) }
     private fun chars(vararg s: String) = s.map { DkKey(it) }
+    /** नंबर-पैड के अंक: लंबे बटन (PILL) */
+    private fun pad(vararg s: String) = s.map { DkKey(it, weight = PAD_W, art = DkArt.PILL) }
+    const val PAD_W = 1f
+    const val PAD_SIDE = 0.8f
 
     private val shift = DkKey("shift", DkAction.SHIFT, 1.5f, DkArt.PILL)
     private val del = DkKey("del", DkAction.DELETE, 1.5f, DkArt.RED)
@@ -75,6 +80,13 @@ object DkKbLayout {
             DkRow(chars("£", "¢", "€", "¥", "^", "°", "=", "{", "}"), ROW2_MARGIN),
             DkRow(listOf(DkKey("123", DkAction.PAGE_NUM, 1.5f, DkArt.PILL)) + chars("\\©®™%[]") + del),
             bottom(DkKey("ABC", DkAction.PAGE_ABC, 1.4f, DkArt.PILL), DkKey(".")),
+        )
+        // 1 2 3 - | 4 5 6 . | 7 8 9 ⌫ | + 0 ␣ ↵  (बड़े लंबे बटन, कोई अक्षर नहीं)
+        DkPage.PHONE -> listOf(
+            DkRow(pad("1", "2", "3") + DkKey("-", weight = PAD_SIDE, art = DkArt.PILL)),
+            DkRow(pad("4", "5", "6") + DkKey(".", weight = PAD_SIDE, art = DkArt.PILL)),
+            DkRow(pad("7", "8", "9") + DkKey("del", DkAction.DELETE, PAD_SIDE, DkArt.RED)),
+            DkRow(pad("+", "0") + DkKey(" ", DkAction.SPACE, PAD_W, DkArt.SPACE) + DkKey("enter", DkAction.ENTER, PAD_SIDE, DkArt.PILL)),
         )
         DkPage.EMOJI -> listOf(
             DkRow(chars("😀", "😂", "😍", "🥰", "😎", "🤔", "😢", "😡", "👍", "🙏")),

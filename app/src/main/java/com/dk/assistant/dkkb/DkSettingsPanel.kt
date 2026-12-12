@@ -37,6 +37,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
     val heightValue = value()
     val soundToggle = pill { toggle(Dk2Prefs.SOUND, Dk2Prefs.sound(context)) }
     val vibrateToggle = pill { toggle(Dk2Prefs.VIBRATE, Dk2Prefs.vibrate(context)) }
+    /** 12 दिसंबर 2026: नया स्क्रीनशॉट कीबोर्ड पर (गैलरी की इजाज़त माँगता है) */
+    val shotsToggle = pill { toggleShots() }
     val speeds = Dk2Prefs.GHOST_SPEEDS.mapIndexed { i, cps ->
         pill(context.getString(SPEED_NAMES[i])) { Dk2Prefs.setInt(context, Dk2Prefs.GHOST_SPEED, cps); done() }
     }
@@ -60,6 +62,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         box.addView(row(text(context.getString(R.string.dkkb_panel_ghost)), *speeds.toTypedArray()))
         box.addView(row(pill(context.getString(R.string.dkkb_panel_reset), wide = true) { reset() },
             pill(context.getString(R.string.dkkb_panel_full), wide = true) { cb.fullSettings() }))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_shots)), shotsToggle))
         refresh()
     }
 
@@ -69,6 +72,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         heightValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.height(context))
         onOff(soundToggle, Dk2Prefs.sound(context))
         onOff(vibrateToggle, Dk2Prefs.vibrate(context))
+        onOff(shotsToggle, DkClipboard.shotsOn(context) && com.dk.assistant.typewriter.TwClipStore.hasShotPermission(context))
         val cur = Dk2Prefs.ghostSpeed(context)
         speeds.forEachIndexed { i, t ->
             val on = Dk2Prefs.GHOST_SPEEDS[i] == cur
@@ -84,6 +88,19 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
 
     private fun toggle(k: String, cur: Boolean) {
         Dk2Prefs.setBool(context, k, !cur)
+        done()
+    }
+
+    private fun toggleShots() {
+        val TS = com.dk.assistant.typewriter.TwClipStore
+        val on = DkClipboard.shotsOn(context) && TS.hasShotPermission(context)
+        com.dk.assistant.typewriter.TwPrefs.set(context, com.dk.assistant.typewriter.TwPrefs.SHOTS, !on)
+        if (!on && !TS.hasShotPermission(context)) runCatching {
+            android.widget.Toast.makeText(context, R.string.dkkb_shots_perm, android.widget.Toast.LENGTH_SHORT).show()
+            context.startActivity(android.content.Intent(context, com.dk.assistant.typewriter.TwPermActivity::class.java)
+                .putExtra(com.dk.assistant.typewriter.TwPermActivity.EXTRA_PERM, TS.shotPermission())
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         done()
     }
 
