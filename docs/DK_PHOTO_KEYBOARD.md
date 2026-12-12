@@ -15,3 +15,15 @@
 | `raw/typewriter_return_bell.ogg` | BigSoundBank #1065 (कैरिज खिसकना) + #2844 "Typewriter, Bell" (CC0) - https://bigsoundbank.com/typewriter-s1065.html , https://bigsoundbank.com/typewriter-bell-s2844.html |
 
 सब आवाज़ें ffmpeg से mono 44.1kHz Vorbis (.ogg), loudnorm.
+
+## KB1 (DK Typewriter Keyboard) — photoreal skin, 12 Dec 2026
+
+KB1 keeps its own design (cream frame, black tray, comb rod, typebars, beige plate, rollers, round + pill keys).
+Only the materials were upgraded using the same real raster sources as the DK Photo keyboard
+(crop / resize / alpha-mask only, no drawing):
+
+- `assets/kb/tw/key_face|key_ring|key_base.webp`: cream face, knurled chrome ring and a darkened metal wall cut from the round key photo (face = 83% of radius).
+- `assets/kb/tw/pill_face|pill_ring|pill_base|pill_red.webp`: long keys cut from the pill / red key photos, resampled to 3:1.
+- `assets/kb/tw/ic_shift|ic_backspace|ic_enter|ic_emoji.webp`: same printed glyphs as the DK Photo keyboard.
+- Font `res/font/typewriter_serif_bold.ttf`: Libre Baskerville at wght 700 (OFL, see `docs/licenses/LibreBaskerville-OFL.txt`), used for "serif_bold" (default); "serif" uses the 400 weight.
+- Sounds `tw_clack_1..3`, `tw_space`, `tw_back`, `tw_return`: real Hermes Precisa 305 recordings by Joseph Sardin, BigSoundBank (CC0): s2842, s2839, s2843, s2844.

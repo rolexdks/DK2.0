@@ -447,11 +447,11 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         tex("key_face", 2f * r)?.let { c.drawBitmap(it, null, dst, with(fFace)) }
         tex("key_ring", 2f * r)?.let { c.drawBitmap(it, null, dst, with(fMetal)) }
         bmp.colorFilter = null; bmp.alpha = 255
-        val fr = r * FACE_FRAC
+        val fr = r * LABEL_FRAC
         // दबा = ऊपर की चमक थोड़ी कम
-        if (p > 0.01f) { fill.shader = null; fill.color = ((p.coerceIn(0f, 1f) * 0x22).toInt() shl 24); c.drawCircle(cx, cy, fr, fill) }
+        if (p > 0.01f) { fill.shader = null; fill.color = ((p.coerceIn(0f, 1f) * 0x22).toInt() shl 24); c.drawCircle(cx, cy, r * FACE_FRAC, fill) }
         when (k.key.kind) {
-            TwKind.EMOJI -> smiley(c, cx, cy, fr * 0.62f, t.ink)
+            TwKind.EMOJI -> if (!icon(c, "ic_emoji", cx, cy, fr * 1.3f, t.ink)) smiley(c, cx, cy, fr * 0.62f, t.ink)
             else -> label(c, displayLabel(k.key, s), cx, cy, fr, t.ink, "")
         }
     }
@@ -472,22 +472,40 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         tex(if (red) "pill_red" else "pill_face", h)?.let { threeH(c, it, l, tp, r, b, with(if (red) null else fFace)) }
         tex("pill_ring", h)?.let { threeH(c, it, l, tp, r, b, with(fMetal)) }
         bmp.colorFilter = null; bmp.alpha = 255
-        val inset = h / 2f * (1f - FACE_FRAC_PILL)
-        val fl = l + inset; val ft = tp + inset; val fr = r - inset; val fb = b - inset
         if (p > 0.01f) {
+            val fi = h / 2f * (1f - FACE_FRAC_PILL)
             fill.shader = null; fill.color = ((p.coerceIn(0f, 1f) * 0x22).toInt() shl 24)
-            c.drawRoundRect(rf.set2(fl, ft, fr, fb), (fb - ft) / 2f, (fb - ft) / 2f, fill)
+            c.drawRoundRect(rf.set2(l + fi, tp + fi, r - fi, b - fi), h / 2f - fi, h / 2f - fi, fill)
         }
+        val inset = h / 2f * (1f - LABEL_FRAC_PILL)
+        val fl = l + inset; val ft = tp + inset; val fr = r - inset; val fb = b - inset
         val cx = (fl + fr) / 2f
         val cy = (ft + fb) / 2f
         val ih = fb - ft
         when (k.key.kind) {
-            TwKind.DELETE -> backspaceIcon(c, cx, cy, ih * 0.4f, WHITE)
-            TwKind.SHIFT -> shiftIcon(c, cx, cy, ih * 0.5f, t.ink, s.shift)
-            TwKind.ENTER -> enterIcon(c, cx, cy, ih * 0.46f, t.ink)
+            TwKind.DELETE -> if (!icon(c, "ic_backspace", cx, cy, ih * 0.82f, WHITE)) backspaceIcon(c, cx, cy, ih * 0.4f, WHITE)
+            TwKind.SHIFT -> {
+                // चालू shift = अंदर भरा तीर (पुराना संकेत वही), ऊपर असली छपा हुआ PNG तीर
+                if (s.shift > 0 || !icon(c, "ic_shift", cx, cy, ih * 0.78f, t.ink)) shiftIcon(c, cx, cy, ih * 0.5f, t.ink, s.shift)
+            }
+            TwKind.ENTER -> if (!icon(c, "ic_enter", cx, cy, ih * 0.74f, t.ink)) enterIcon(c, cx, cy, ih * 0.46f, t.ink)
             TwKind.SPACE -> Unit
             else -> label(c, k.key.label, cx, cy, ih * 0.62f, t.ink, "", serifLight = true)
         }
+    }
+
+    private val iconF = HashMap<Int, ColorFilter>()
+
+    /** 12 दिसंबर 2026: असली फ़ोटो से कटे PNG/WebP निशान (स्याही के रंग में). फ़ाइल न मिले तो false. */
+    private fun icon(c: Canvas, name: String, cx: Float, cy: Float, size: Float, ink: Int): Boolean {
+        val b = tex(name, size) ?: return false
+        val sc = size / max(b.width, b.height)
+        val w = b.width * sc; val h = b.height * sc
+        dst.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+        bmp.colorFilter = iconF.getOrPut(ink) { PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN) }
+        c.drawBitmap(b, null, dst, bmp)
+        bmp.colorFilter = null
+        return true
     }
 
     fun displayLabel(k: TwKey, s: Keys): String =
@@ -731,8 +749,11 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         const val WHITE = 0xFFFFFFFF.toInt()
         const val BLACK = 0xFF000000.toInt()
         /** गोल बटन: चेहरा / बाहरी त्रिज्या (key_ring.webp) */
-        const val FACE_FRAC = 0.745f
-        const val FACE_FRAC_PILL = 0.75f
+        const val FACE_FRAC = 0.83f
+        const val FACE_FRAC_PILL = 0.82f
+        /** अक्षर का आकार पहले जैसा ही रहे (12 दिसंबर: असली फ़ोटो वाली पतली अँगूठी से चेहरा बड़ा हुआ) */
+        const val LABEL_FRAC = 0.745f
+        const val LABEL_FRAC_PILL = 0.75f
         /** बटन की दीवार (त्रिज्या के हिस्से में) - key_base.webp / pill_base.webp */
         const val WALL_ROUND = 0.16f
         const val WALL_PILL = 0.18f
@@ -749,7 +770,8 @@ class TwArt(private var theme: TwTheme, typeface: Typeface?, private val assets:
         val REF_RING = 0xFFC9C9C6.toInt()
         /** सारी फ़ाइलें (टेस्ट: सब मौजूद और छोटी) */
         val TEXTURES = listOf("frame", "strip", "base", "leather", "rod", "screw", "typebar", "roller",
-            "key_base", "key_ring", "key_face", "pill_base", "pill_ring", "pill_face", "pill_red")
+            "key_base", "key_ring", "key_face", "pill_base", "pill_ring", "pill_face", "pill_red",
+            "ic_shift", "ic_backspace", "ic_enter", "ic_emoji")
 
         private fun RectF.set2(l: Float, t: Float, r: Float, b: Float): RectF { set(l, t, r, b); return this }
     }
