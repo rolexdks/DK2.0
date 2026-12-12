@@ -150,6 +150,8 @@ object LocalRouter {
         GuardRules.parse(raw, Guard.alarming)?.let { return Split(Guard.quick(it), null) }
         if (Guard.active() && GuardRules.codeOk(raw, Guard.codeNow)) return Split(Guard.quick(GuardRules.Cmd.Off(raw)), null)
         // नवंबर 2026 (मालिक): "जार्विस मोड ऑन करो" / "डीके मोड ऑन करो" - तुरंत, बिना AI
+        // 12 दिसंबर 2026 (मालिक, चार किरदार): "अल्ट्रॉन को बुलाओ" / "वेनम को लाओ" - तुरंत, बिना AI
+        PersonaCore.parseCall(raw)?.let { return Split(PersonaCore.quick(it), null) }
         JarvisMode.parse(raw)?.let { return Split(JarvisMode.quick(it), null) }
         // 15 नवंबर 2026 (मालिक): "फ्राइडे मोड ऑन करो" / "वेनम मोड ऑन करो" - तुरंत, बिना AI
         AssistantPersona.parse(raw)?.let { return Split(AssistantPersona.quick(it), null) }

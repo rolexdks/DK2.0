@@ -1301,18 +1301,28 @@ class DKAccessibilityService : AccessibilityService() {
                     SideTalk.apply(a.optBoolean("on", true))
                     "ok"
                 }
+                PersonaCore.TYPE -> {
+                    // 12 दिसंबर 2026 (मालिक, चार किरदार): "अल्ट्रॉन को बुलाओ" / "वेनम को लाओ" / AI का [[SWITCH:X]]
+                    val to = PersonaType.fromTag(a.optString("to"))
+                    if (to == null) "ERROR: unknown persona" else { PersonaCore.apply(this, to); "ok" }
+                }
                 JarvisMode.TYPE -> {
+                    val pFrom = PersonaCore.active(this)
                     // नवंबर 2026: JARVIS ⇄ DK मोड (काम/tools वही; DK लाइव चुप होते ही नई आवाज़ से जुड़ता है)
                     // 15 नवंबर 2026: JARVIS / DK मोड = FRIDAY / VENOM बंद
                     if (AssistantPersona.active(this) != null || Prefs.str(this, AssistantPersona.PREF, "").isNotEmpty()) Prefs.edit(this) { putString(AssistantPersona.PREF, "") }
                     JarvisMode.set(this, a.optBoolean("jarvis", true))
                     // 30 नवंबर 2026 (मालिक): नई आवाज़ वाला सत्र जुड़ते ही "जार्विस हाज़िर है सर" / "डीके हाज़िर है बॉस"
                     if (DKState.live) JarvisMode.armGreet(a.optBoolean("jarvis", true), System.currentTimeMillis())
+                    // 12 दिसंबर 2026: चारों की साझा याद + ORB का बदलाव (Live में पुराना "हाज़िर है" की जगह साझा याद वाली Entry Line)
+                    PersonaCore.switched(this, pFrom, PersonaCore.active(this), chat = false)
                     "ok"
                 }
                 AssistantPersona.TYPE -> {
                     // 15 नवंबर 2026 (मालिक): FRIDAY / VENOM मोड (खाली = DK)
+                    val pFrom = PersonaCore.active(this)
                     AssistantPersona.set(this, AssistantPersona.of(a.optString("persona")))
+                    PersonaCore.switched(this, pFrom, PersonaCore.active(this))   // 12 दिसंबर 2026: VENOM / ULTRON भी चारों में
                     "ok"
                 }
                 "screen_view" -> {

@@ -66,8 +66,11 @@ object PhoneVoice {
         // 16 नवंबर 2026 (मालिक): हिंदी आवाज़ रोमन शब्दों को English पढ़ती थी -> हिंग्लिश के हिंदी शब्द देवनागरी में ([HinglishText]).
         // भावना / स्टाइल बॉक्स + गति/पिच स्लाइडर -> फ़ोन की आवाज़ की गति और पिच ([WordStyle.phone]).
         try { com.dk.assistant.voice.engine.VoiceTune.load(c) } catch (e: Exception) { Quiet.note(e) }
-        val (rate, pitch) = com.dk.assistant.voice.engine.WordStyle.phone(
+        val (rate0, pitch0) = com.dk.assistant.voice.engine.WordStyle.phone(
             com.dk.assistant.voice.engine.VoiceTune.speedPct, com.dk.assistant.voice.engine.VoiceTune.pitchPct, styleText(c))
+        // 12 दिसंबर 2026 (चार किरदार): फ़ोन की आवाज़ में भी हर किरदार की अपनी पिच / गति (DK = 1.0, कोई बदलाव नहीं)
+        val pp = PersonaCore.active(c)
+        val rate = rate0 * pp.speechRate; val pitch = pitch0 * pp.pitch
         try { t.setSpeechRate(rate); t.setPitch(pitch) } catch (e: Exception) { Quiet.note(e) }
         val spoken = com.dk.assistant.voice.engine.HinglishText.toSpeakable(text)
         val r = t.speak(spoken, TextToSpeech.QUEUE_FLUSH, Bundle(), "dk-${System.nanoTime()}")

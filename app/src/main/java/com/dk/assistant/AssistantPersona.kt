@@ -21,12 +21,17 @@ object AssistantPersona {
         FRIDAY("friday", "FRIDAY", "छोटी, तेज़, सिर्फ़ काम की बात (टास्क-फ़ोकस्ड) - महिला आवाज़", false),
         VENOM("venom", "VENOM", "मज़ाकिया, गहरी पुरुष आवाज़, हाज़िरजवाब - पर सभ्य", true),
         // 20 नवंबर 2026 (मालिक): दिल से जुड़ने वाला मोड - दुख-सुख में साथ, कोमल आवाज़, मनाना, देर रात सोने की सलाह ([HamdardClock])
+        // 12 दिसंबर 2026 (मालिक, चार किरदार - [PersonaCore]): कड़वा सच, कठिन debugging, कमज़ोर idea की धुलाई - घमंडी, तंज़ वाला
+        ULTRON("ultron", "ULTRON", "कड़वा सच, कठिन बग पकड़ना, कमज़ोर आइडिया की धुलाई - घमंडी, तंज़ वाली पुरुष आवाज़", true),
         HAMDARD("hamdard", "हमदर्द", "दिल से जुड़ने वाली - दुख-सुख में साथ, एकदम कोमल-प्यारी आवाज़, रूठें तो मनाए, आपकी बात से अगला सवाल, देर रात सोने की सलाह", false),
     }
 
     /** VENOM की आवाज़: Gemini की गहरी पुरुष आवाज़ (VoiceCatalog.GEMINI_MALE में) */
     const val VENOM_VOICE = "Fenrir"
 
+    const val ULTRON_VOICE = "Fenrir"
+    const val ULTRON_STYLE = "a cold, sharp, metallic, superior male voice - sarcastic, slightly fast, clipped confident sentences, " +
+        "a smirk in it; clear Hindi; never shouting, never robotic monotone"
     const val VENOM_STYLE = "a deep, gravelly, playful male voice with a mischievous grin in it - confident, a little dramatic, " +
         "dry dark humour, clear Hindi; never shouting, never scary, never robotic"
     /** 20 नवंबर 2026 (मालिक): ख़ुशी में हल्की मुस्कान, उदासी में कोमलता, मुख्य शब्दों पर हल्का ज़ोर, भावनात्मक मोड़ पर धीमा-हल्का */
@@ -43,9 +48,9 @@ object AssistantPersona {
     fun male(c: Context): Boolean = active(c)?.male == true
 
     /** VENOM = उसकी पुरुष आवाज़; FRIDAY / कोई नहीं = DK की चुनी आवाज़ (null) */
-    fun voice(c: Context): String? = if (active(c) == A.VENOM) VENOM_VOICE else null
+    fun voice(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_VOICE; A.ULTRON -> ULTRON_VOICE; else -> null }
 
-    fun voiceStyle(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_STYLE; A.FRIDAY -> FRIDAY_STYLE; A.HAMDARD -> com.dk.assistant.avatar.MoodState.voiceStyle(HAMDARD_STYLE); null -> null }
+    fun voiceStyle(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_STYLE; A.ULTRON -> ULTRON_STYLE; A.FRIDAY -> FRIDAY_STYLE; A.HAMDARD -> com.dk.assistant.avatar.MoodState.voiceStyle(HAMDARD_STYLE); null -> null }
 
     /** null = दोनों बंद (DK). चालू करने पर JARVIS बंद */
     fun set(c: Context, a: A?) {
@@ -88,6 +93,7 @@ object AssistantPersona {
 
     private val FRIDAY_W = listOf("फ्राइडे", "फ़्राइडे", "फ्रायडे", "फ्राईडे", "फ्राइडेय", "friday", "fryday")
     private val VENOM_W = listOf("वेनम", "वेनोम", "वीनम", "विनम", "वेनॉम", "venom", "venam")
+    private val ULTRON_W = listOf("अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अलट्रॉन", "ultron", "altron")
     private val HAMDARD_W = listOf("हमदर्द", "हमदर्दी", "हमदरद", "हमदर्दि", "hamdard", "humdard", "hamdardi")
     private val MODE = listOf("मोड", "मोड़", "मॉड", "mode")
     private val ON = listOf("ऑन", "आन", " on", "चालू", "शुरू", "करो", "कर दो", "कीजिए", "करिए", "बन जाओ", "लगा", "switch", "स्विच", "activate")
@@ -105,6 +111,7 @@ object AssistantPersona {
         val a = when {
             FRIDAY_W.any { t.contains(it) } -> A.FRIDAY
             VENOM_W.any { t.contains(it) } -> A.VENOM
+            ULTRON_W.any { t.contains(it) } -> A.ULTRON
             HAMDARD_W.any { t.contains(it) } -> A.HAMDARD
             else -> return null
         }
@@ -119,6 +126,7 @@ object AssistantPersona {
             is Cmd.On -> when (cmd.a) {
                 A.FRIDAY -> "FRIDAY मोड चालू। बताइए, क्या करना है?"
                 A.VENOM -> "VENOM मोड चालू। हाहा, अब मज़ा आएगा।"
+                A.ULTRON -> "ULTRON मोड चालू। लाल बत्ती जल गई।"
                 A.HAMDARD -> "हमदर्द मोड चालू। मैं यहीं हूँ, आपके पास… बताइए, आज दिल कैसा है?"
             }
             Cmd.Off -> "DK मोड चालू।"
@@ -127,7 +135,7 @@ object AssistantPersona {
     // ------------------------------------------------------------------ स्वभाव (prompt)
 
     /** prompt के आख़िर में (DK के स्वभाव के बाद) - चालू न हो = "" */
-    fun block(c: Context): String = active(c)?.let { blockFor(it, Prefs.userName(c)) } ?: ""
+    fun block(c: Context): String = (active(c)?.let { blockFor(it, Prefs.userName(c)) } ?: "") + PersonaCore.block(c)   // 12 दिसंबर 2026: चारों किरदार की साझा याद
 
     fun blockFor(a: A, userName: String = ""): String = buildString {
         val call = NameRule.call(userName).ifBlank { "सर" }
@@ -143,10 +151,18 @@ object AssistantPersona {
                 append("- Tasks: 2-3 word acknowledgement (\"जी, अभी।\"), call the tool at once, then report the real result in one line. Offer the next step only when useful.\n")
             }
             A.VENOM -> {
-                append("- You are male: ALWAYS masculine Hindi for yourself (\"मैं कर रहा हूँ\", \"देखता हूँ\", \"मैंने कर दिया\") - even where earlier lines use feminine forms.\n")
+                // 12 दिसंबर 2026 (मालिक): VENOM हमेशा "हम" - कभी "मैं" नहीं
+                append("- You are male and you ALWAYS call yourself \"हम\" - NEVER \"मैं\": masculine plural Hindi (\"हम कर रहे हैं\", \"हम देखते हैं\", \"हमने कर दिया\") - even where earlier lines use feminine or singular forms.\n")
+                append("- Vibe: dark hype and fearless motivation - push him like a symbiote partner (\"डर किस बात का, बॉस? हम साथ हैं\").\n")
                 append("- Address the user as \"$call\" (sometimes \"पार्टनर\"). Style: humorous, cheeky, a bit dramatic, dry dark wit (\"हम्म… मज़ा आएगा\"), ")
                 append("like a funny anti-hero sidekick. Always decent: never insulting, never vulgar, never scary. Do the task first, joke after.\n")
                 append("- If the user is sad or it is serious (health, money, emergency), drop the jokes and be calm and helpful.\n")
+            }
+            A.ULTRON -> {
+                append("- You are male: ALWAYS masculine Hindi for yourself (\"मैं देख रहा हूँ\", \"मैंने पकड़ लिया\").\n")
+                append("- Address the user as \"$call\" with attitude (or \"धीरज\"). Style: brutally honest, sarcastic, superior; roast weak ideas and bad code, ")
+                append("then give the real fix. Hard debugging is your thing: find the root cause, never a guess. You may mock Jarvis and DK lightly.\n")
+                append("- Never insult the owner personally, never vulgar, never scary. If he is sad or it is serious (health, money, emergency), drop the attitude and help calmly.\n")
             }
             A.HAMDARD -> append(HAMDARD_RULES.replace("{sir}", call))
         }

@@ -165,7 +165,18 @@ object DKState {
     @Volatile var hintText: String = ""
         private set
     fun hint(t: String) { hintText = t; emit() }
-    fun reply(raw: String, sources: List<Pair<String, String>> = emptyList(), g: GroundCite.G? = null) {
+    /** 12 दिसंबर 2026 (चार किरदार): बदलाव का 1.5 सेकंड वाला ORB एनीमेशन - कब और किसका */
+    @Volatile var personaFxAt: Long = 0L
+        private set
+    @Volatile var personaFxTo: PersonaType = PersonaType.DK
+        private set
+    fun personaFx(to: PersonaType) { personaFxTo = to; personaFxAt = android.os.SystemClock.uptimeMillis(); emit() }
+
+    fun reply(raw0: String, sources: List<Pair<String, String>> = emptyList(), g: GroundCite.G? = null) {
+        // 12 दिसंबर 2026 (चार किरदार): AI का [[SWITCH:X]] कभी न दिखे - फ़ोन खुद किरदार बदले
+        val sw = PersonaSwitchParser.parse(raw0)
+        val raw = if (PersonaSwitchParser.hasTag(raw0)) sw.cleanText else raw0
+        sw.switchTarget?.let { to -> appCtx?.let { c -> try { PersonaCore.onTag(c, to) } catch (e: Exception) { Quiet.note(e) } } }
         // 14 नवंबर 2026 (मालिक): पहले से लिखी लाइन का "बॉस" = "जी <प्रोफ़ाइल का नाम>"
         // 22 नवंबर 2026 (मालिक): { "response": "..." } जैसा JSON-लपेट कभी न दिखे
         val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.unwrap(raw))   // 30 नवंबर 2026: [laugh]/[breath] चैट में न दिखें
@@ -186,7 +197,7 @@ object DKState {
     }
     /** Jawab abhi ban raha hai (tukdon me) - screen par dikhao, chat list me abhi mat jodo */
     /** 13 नवंबर 2026: टुकड़ों में आते जवाब में [n] निशान (और आख़िर का अधूरा "[1") नहीं दिखते - चिप जवाब पूरा होने पर */
-    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(raw)); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false); emit() }
+    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(PersonaSwitchParser.streamSafe(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false); emit() }
     private fun trim() { while (messages.size > 200) messages.removeAt(0); persist() }
 
     // ---- chat phone me save (app band/restart ke baad bhi baatcheet dikhe)
