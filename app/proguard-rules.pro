@@ -34,3 +34,6 @@
 
 # 7 दिसंबर 2026: SecureGrant Shizuku.newProcess को reflection से बुलाता है
 -keep class rikka.shizuku.** { *; }
+
+# 11 दिसंबर 2026: DK कीबोर्ड 2 (थीम) KB1 सेवा के ये field reflection से null करता है
+-keepclassmembers class com.dk.assistant.typewriter.TwKeyboardService { *** root; *** view; *** panel; }
