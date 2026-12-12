@@ -766,6 +766,13 @@ internal fun privacyTapNote(tool: String, yes: Boolean): String =
 internal suspend fun GeminiLive.personaSwitchTool(name: String): String? {
     if (name == "task_status") return null
     val said = turnUser.ifBlank { DKState.lastUser }.trimEnd('…')
+    // 12 दिसंबर 2026 (चार किरदार): "अल्ट्रॉन / वेनम को बुलाओ" पर भी Gemini का दूसरा tool नहीं - फ़ोन खुद बदले
+    PersonaCore.switchFor(said, PersonaCore.active(svc))?.let { p ->
+        val from = PersonaCore.active(svc)
+        log("tool $name - मालिक ने ${p.displayName} माँगा (\"${said.take(30)}\"), फ़ोन ने किरदार बदला")
+        if (PersonaCore.switchOnce(p, System.currentTimeMillis())) NativeActionEngine.exec(svc, PersonaCore.quick(p, from), "Gemini tool $name")
+        return PersonaCore.exitNote(from, p)
+    }
     val to = JarvisMode.switchFor(said, JarvisMode.on(svc)) ?: return null
     log("tool $name - मालिक ने ${if (to) "JARVIS" else "DK"} माँगा (\"${said.take(30)}\"), फ़ोन ने मोड बदला")
     if (JarvisMode.switchOnce(to, System.currentTimeMillis())) NativeActionEngine.exec(svc, JarvisMode.quick(to), "Gemini tool $name")

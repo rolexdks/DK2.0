@@ -94,6 +94,14 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
                 svc.scope.launch { try { NativeActionEngine.exec(svc, JarvisMode.quick(to), "caption") } catch (e: Exception) { Quiet.note(e) } }
             }
         }
+        // 12 दिसंबर 2026 (चार किरदार): "अल्ट्रॉन को बुलाओ" / "वेनम को लाओ" का पक्का text = फ़ोन खुद तुरंत (DK की गूँज = नहीं)
+        PersonaCore.switchFor(t, PersonaCore.active(svc))?.let { to ->
+            val dkNear = isPlaying() || System.currentTimeMillis() - playEnd < 1500
+            if (!(dkNear && BargeGate.isEcho(t, dkHeardNow())) && PersonaCore.switchOnce(to, System.currentTimeMillis())) {
+                log("किरदार बदलो (caption): \"${t.take(30)}\" -> ${to.displayName}")
+                svc.scope.launch { try { NativeActionEngine.exec(svc, PersonaCore.quick(to), "caption") } catch (e: Exception) { Quiet.note(e) } }
+            }
+        }
         PhoneLockVoice.instant(t, Prefs.wakeWords(svc), needName = dkOnlyNow)?.let { act ->
             val dkNear = isPlaying() || System.currentTimeMillis() - playEnd < 1500
             if (!(dkNear && BargeGate.isEcho(t, dkHeardNow()))) runLockNow(PhoneLockVoice.quick(act), t, "caption")

@@ -45,7 +45,7 @@ object LiveFast {
      * नवंबर 2026 (DKI-87912D): ये काम छोटे और पलटने लायक हैं - बात खत्म होते ही. बाकी (app में खोज, ऐप खोलना,
      * वीडियो चलाना...) आधी बात पर न चलें: [SETTLE_MS] और चुप्पी + caption वही रहे तभी.
      */
-    private val INSTANT = setOf(JarvisMode.TYPE, RomanticPersona.TYPE, AssistantPersona.TYPE, DkPersona.TYPE, SideTalk.TYPE, GuardRules.TYPE, GuardModes.TYPE, "volume", "media", "torch", "speaker", "screen_view", "panel", "lock", "unlock", "back", "home",
+    private val INSTANT = setOf(JarvisMode.TYPE, PersonaCore.TYPE, RomanticPersona.TYPE, AssistantPersona.TYPE, DkPersona.TYPE, SideTalk.TYPE, GuardRules.TYPE, GuardModes.TYPE, "volume", "media", "torch", "speaker", "screen_view", "panel", "lock", "unlock", "back", "home",
         "recents", "scroll", "notifications", "quick_settings", "answer_call", "end_call", "who_calls", "screenshot_save", "show_face",
         "brightness", "rotation", "dnd", com.dk.assistant.translate.TrCommands.TYPE,
         "close_all_apps")   // 7 दिसंबर 2026 (मालिक: "बैकग्राउंड से ऐप हटाने में टाइम नहीं लगना चाहिए") - 0.7 s रुकना नहीं
@@ -64,7 +64,15 @@ object LiveFast {
         val type = q.action.optString("type")
         val what = q.ack.ifBlank { describe(q.action) }
         // 30 नवंबर 2026 (मालिक): JARVIS ⇄ DK बदला = पुरानी आवाज़ चुप, नई आवाज़ खुद "… हाज़िर है" बोलेगी
+        // 12 दिसंबर 2026 (चार किरदार): पता हो कौन गया = वह एक जाने वाली लाइन बोले, फिर चुप
+        if (type == JarvisMode.TYPE && ok(type, r)) PersonaCore.recent(System.currentTimeMillis())?.let { (f, t) -> return PersonaCore.exitNote(f, t) }
         if (type == JarvisMode.TYPE && ok(type, r)) return JarvisMode.switchedNote(q.action.optBoolean("jarvis", true))
+        // 12 दिसंबर 2026 (चार किरदार): पुराना किरदार एक जाने वाली लाइन, नया अपनी आवाज़ में खुद आएगा
+        if (type == PersonaCore.TYPE && ok(type, r)) {
+            val f = PersonaType.fromTag(q.action.optString("from")) ?: PersonaType.DK
+            val t = PersonaType.fromTag(q.action.optString("to")) ?: PersonaType.DK
+            return PersonaCore.exitNote(f, t)
+        }
         val said = LocalRouter.userText(r)
         // v3.33: user से पूछना है (कई कॉन्टैक्ट / कई ऐप) - Gemini वही सवाल पूछे, खुद कुछ न करे
         // v4.1: SMS भेजने से पहले पूछा - "हाँ" पर फ़ोन ख़ुद भेजेगा (Gemini कुछ और न करे)

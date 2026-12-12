@@ -68,7 +68,9 @@ object PhoneVoice {
         try { com.dk.assistant.voice.engine.VoiceTune.load(c) } catch (e: Exception) { Quiet.note(e) }
         val (rate, pitch) = com.dk.assistant.voice.engine.WordStyle.phone(
             com.dk.assistant.voice.engine.VoiceTune.speedPct, com.dk.assistant.voice.engine.VoiceTune.pitchPct, styleText(c))
-        try { t.setSpeechRate(rate); t.setPitch(pitch) } catch (e: Exception) { Quiet.note(e) }
+        // 12 दिसंबर 2026 (चार किरदार): फ़ोन की आवाज़ में भी हर किरदार की अपनी पिच / गति (DK = 1.0, कोई बदलाव नहीं)
+        val pp = PersonaCore.active(c)
+        try { t.setSpeechRate(rate * pp.speechRate); t.setPitch(pitch * pp.pitch) } catch (e: Exception) { Quiet.note(e) }
         val spoken = com.dk.assistant.voice.engine.HinglishText.toSpeakable(text)
         val r = t.speak(spoken, TextToSpeech.QUEUE_FLUSH, Bundle(), "dk-${System.nanoTime()}")
         if (r != TextToSpeech.SUCCESS) return false

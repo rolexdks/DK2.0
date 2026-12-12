@@ -1,0 +1,140 @@
+package com.dk.assistant
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** 12 दिसंबर 2026 (मालिक, MULTI-PERSONA CORE): DK / JARVIS / ULTRON / VENOM - एक बोले, याद सबकी एक */
+class PersonaCoreDec12Test {
+    private fun src(p: String) = listOf(File("src/main/java/com/dk/assistant/$p"), File("app/src/main/java/com/dk/assistant/$p")).first { it.exists() }.readText()
+
+    @Test fun enumMatchesOwnerSpec() {
+        assertEquals(0xFF00E5FF, PersonaType.DK.themeColor)
+        assertEquals("Aoede", PersonaType.DK.voiceId)
+        assertEquals("JARVIS ONLINE", PersonaType.JARVIS.transitionTagline)
+        assertEquals("Charon", PersonaType.JARVIS.voiceId)
+        assertEquals(0.88f, PersonaType.ULTRON.pitch, 0.001f)
+        assertEquals(1.05f, PersonaType.ULTRON.speechRate, 0.001f)
+        assertEquals("SYSTEM OVERRIDE: ULTRON", PersonaType.ULTRON.transitionTagline)
+        assertEquals(0xFF9C27B0, PersonaType.VENOM.themeColor)
+        assertEquals("BONDED: VENOM", PersonaType.VENOM.transitionTagline)
+        assertEquals(PersonaType.VENOM, PersonaType.fromTag("venom"))
+        assertEquals(PersonaType.ULTRON, PersonaType.fromTag(" ULTRON "))
+        assertNull(PersonaType.fromTag("friday"))
+    }
+
+    @Test fun switchTagParsedAndStripped() {
+        val p = PersonaSwitchParser.parse("हम्फ़। ठीक है, जाओ उसके पास...\n[[SWITCH:DK]]")
+        assertEquals(PersonaType.DK, p.switchTarget)
+        assertEquals("हम्फ़। ठीक है, जाओ उसके पास...", p.cleanText)
+        assertEquals(PersonaType.ULTRON, PersonaSwitchParser.parse("ok [[switch:ultron]]").switchTarget)
+        val none = PersonaSwitchParser.parse("बस ऐसे ही बात")
+        assertNull(none.switchTarget); assertEquals("बस ऐसे ही बात", none.cleanText)
+        assertFalse(PersonaSwitchParser.hasTag("[[SWITCH:FRIDAY]]"))
+        // चलते जवाब में अधूरा टैग भी न दिखे
+        assertEquals("जी सर।", PersonaSwitchParser.streamSafe("जी सर। [[SWI"))
+        assertEquals("जी सर।", PersonaSwitchParser.streamSafe("जी सर। [[SWITCH:VENOM]]"))
+    }
+
+    @Test fun callByVoice() {
+        assertEquals(PersonaType.ULTRON, PersonaCore.parseCall("अल्ट्रॉन को बुलाओ"))
+        assertEquals(PersonaType.ULTRON, PersonaCore.parseCall("जार्विस, अल्ट्रॉन को बुलाओ"))
+        assertEquals(PersonaType.VENOM, PersonaCore.parseCall("वेनम को लाओ"))
+        assertEquals(PersonaType.VENOM, PersonaCore.parseCall("switch to venom"))
+        assertEquals(PersonaType.ULTRON, PersonaCore.parseCall("ultron ko bulao"))
+        assertNull(PersonaCore.parseCall("अल्ट्रॉन को मत बुलाओ"))
+        assertNull(PersonaCore.parseCall("अल्ट्रॉन कौन है और क्या करता है"))
+        assertNull(PersonaCore.parseCall("जार्विस को बुलाओ"))   // JARVIS / DK = पुराना JarvisMode.parse
+        assertEquals(PersonaType.VENOM, PersonaCore.switchFor("वेनम को बुलाओ", PersonaType.DK))
+        assertNull(PersonaCore.switchFor("वेनम को बुलाओ", PersonaType.VENOM))
+        // "मोड" वाली बात - पुराना AssistantPersona
+        assertEquals(AssistantPersona.Cmd.On(AssistantPersona.A.ULTRON), AssistantPersona.parse("अल्ट्रॉन मोड ऑन करो"))
+        assertEquals(AssistantPersona.Cmd.On(AssistantPersona.A.VENOM), AssistantPersona.parse("venom mode on"))
+    }
+
+    @Test fun mapsOldModes() {
+        assertEquals(PersonaType.JARVIS, PersonaCore.of(true, AssistantPersona.A.VENOM))
+        assertEquals(PersonaType.ULTRON, PersonaCore.of(false, AssistantPersona.A.ULTRON))
+        assertEquals(PersonaType.VENOM, PersonaCore.of(false, AssistantPersona.A.VENOM))
+        assertEquals(PersonaType.DK, PersonaCore.of(false, AssistantPersona.A.HAMDARD))
+        assertEquals(PersonaType.DK, PersonaCore.of(false, null))
+        assertTrue(AssistantPersona.A.ULTRON.male)
+    }
+
+    @Test fun exitAndEntryLines() {
+        assertEquals("ठीक है बॉस, मैं अल्ट्रॉन को भेज रही हूँ। सँभाल लेना।", PersonaCore.exitLine(PersonaType.DK, PersonaType.ULTRON))
+        assertTrue(PersonaCore.exitLine(PersonaType.JARVIS, PersonaType.VENOM).contains("सिस्टम हैंडऑफ़") )
+        assertTrue(PersonaCore.exitLine(PersonaType.ULTRON, PersonaType.DK).startsWith("हम्फ़।"))
+        assertTrue(PersonaCore.exitLine(PersonaType.VENOM, PersonaType.JARVIS).startsWith("हम जा रहे हैं"))
+        assertTrue(PersonaCore.entryLine(PersonaType.JARVIS, PersonaType.ULTRON).contains("अल्ट्रॉन ने काम छोड़ दिया"))
+        assertTrue(PersonaCore.entryLine(PersonaType.ULTRON, PersonaType.DK).startsWith("लाल बत्ती जल गई"))
+        assertTrue(PersonaCore.entryLine(PersonaType.VENOM, PersonaType.DK).contains("डीके बहुत बोल रही थी"))
+        assertTrue(PersonaCore.entryLine(PersonaType.VENOM, PersonaType.JARVIS).contains("जार्विस बहुत बोल रहा था"))
+        assertTrue(PersonaCore.entryLine(PersonaType.DK, PersonaType.VENOM).startsWith("मैं वापस आ गई बॉस"))
+        // VENOM कभी "मैं" नहीं
+        for (to in PersonaType.values()) assertFalse(PersonaCore.exitLine(PersonaType.VENOM, to).contains("मैं"))
+        for (from in PersonaType.values()) assertFalse(PersonaCore.entryLine(PersonaType.VENOM, from).contains("मैं"))
+        val q = PersonaCore.quick(PersonaType.VENOM, PersonaType.JARVIS)
+        assertEquals(PersonaCore.TYPE, q.action.getString("type"))
+        assertEquals("VENOM", q.action.getString("to")); assertEquals("JARVIS", q.action.getString("from"))
+        assertEquals(PersonaCore.exitLine(PersonaType.JARVIS, PersonaType.VENOM), q.ack)
+        val n = PersonaCore.exitNote(PersonaType.DK, PersonaType.ULTRON)
+        assertTrue(n.contains("Do NOT speak as ULTRON"))
+    }
+
+    @Test fun sharedMemoryRoundTripAndEntry() {
+        val h = PersonaCore.Handoff(PersonaType.JARVIS, PersonaType.ULTRON, "कोड में null आ रहा है सर", "ये बग नहीं जा रहा, अल्ट्रॉन को बुलाओ", 123L)
+        assertEquals(h, PersonaCore.decode(PersonaCore.encode(h)))
+        assertNull(PersonaCore.decode("")); assertNull(PersonaCore.decode("{bad"))
+        val note = PersonaCore.entryNote(h)
+        assertTrue(note.contains("You are now ULTRON") && note.contains("कोड में null") && note.contains("अल्ट्रॉन को बुलाओ"))
+        assertTrue(note.contains(PersonaCore.entryLine(PersonaType.ULTRON, PersonaType.JARVIS)))
+        PersonaCore.armEntry(note, 1_000)
+        assertEquals(note, PersonaCore.takeEntry(2_000))
+        assertNull(PersonaCore.takeEntry(3_000))                      // सिर्फ़ एक बार
+        PersonaCore.armEntry(note, 10_000)
+        assertNull(PersonaCore.takeEntry(10_000 + PersonaCore.ENTRY_MS + 1))   // पुरानी = नहीं
+    }
+
+    @Test fun teamPromptHasAllFourAndProtocol() {
+        val h = PersonaCore.Handoff(PersonaType.DK, PersonaType.VENOM, "आज मूड ठीक नहीं", "हिम्मत चाहिए", 1L)
+        val b = PersonaCore.teamBlock(PersonaType.VENOM, h)
+        assertTrue(b.contains("ACTIVE_PERSONA = VENOM"))
+        assertTrue(b.contains("Dhiraj Kumar Singh"))
+        assertTrue(b.contains("[[SWITCH:ULTRON]]") && b.contains("NEVER speak as the new character"))
+        assertTrue(b.contains("NEVER \"मैं\""))
+        assertTrue(b.contains("SHARED MEMORY: DK spoke before you"))
+        // याद सिर्फ़ उसी के लिए जिसके पास बात आई
+        assertFalse(PersonaCore.teamBlock(PersonaType.JARVIS, h).contains("SHARED MEMORY"))
+        assertTrue(AssistantPersona.blockFor(AssistantPersona.A.VENOM, "बॉस").contains("\"हम\" - NEVER \"मैं\""))
+        assertTrue(AssistantPersona.blockFor(AssistantPersona.A.ULTRON, "बॉस").contains("your name is ULTRON"))
+    }
+
+    @Test fun sfxIsGeneratedNotBundled() {
+        for (p in PersonaType.values()) {
+            val s = PersonaSfx.samples(p)
+            assertTrue(s.size in PersonaSfx.RATE / 2..PersonaSfx.RATE)
+            assertTrue(s.any { it.toInt() != 0 })
+            assertTrue(kotlin.math.abs(s.first().toInt()) < 2000 && kotlin.math.abs(s.last().toInt()) < 2000)   // क्लिक नहीं
+        }
+    }
+
+    @Test fun wiredEverywhere() {
+        assertTrue(src("LocalRouter.kt").contains("PersonaCore.parseCall(raw)?.let { return Split(PersonaCore.quick(it), null) }"))
+        assertTrue(src("LocalRouter.kt").contains("JarvisMode.parse(raw)?.let { return Split(JarvisMode.quick(it), null) }"))
+        assertTrue(src("DKState.kt").contains("PersonaSwitchParser.parse(raw0)"))
+        assertTrue(src("DKState.kt").contains("PersonaSwitchParser.streamSafe"))
+        assertTrue(src("GeminiLiveTurn.kt").contains("PersonaCore.takeEntry"))
+        assertTrue(src("GeminiLiveTurn.kt").contains("JarvisMode.takeGreet"))
+        assertTrue(src("GeminiLiveCaption.kt").contains("PersonaCore.switchFor(t, PersonaCore.active(svc))"))
+        assertTrue(src("DKAccessibilityService.kt").contains("PersonaCore.TYPE ->"))
+        assertTrue(src("AssistantPersona.kt").contains("+ PersonaCore.block(c)"))
+        assertTrue(src("OrbView.kt").contains("drawPersonaFx(c, now)"))
+        assertTrue(src("PhoneVoice.kt").contains("pitch * pp.pitch"))
+        assertNotNull(src("SettingsVoice.kt").let { if (it.contains("PersonaCore.ORB_PREF") && it.contains("PersonaCore.SFX_PREF")) it else null })
+    }
+}

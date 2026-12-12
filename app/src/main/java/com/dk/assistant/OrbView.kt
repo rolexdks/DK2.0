@@ -64,6 +64,8 @@ class OrbView @JvmOverloads constructor(
     private var lvl = 0f
     private var colA = Color.parseColor("#2979FF")
     private var colB = Color.parseColor("#00E5FF")
+    /** 12 दिसंबर 2026 (चार किरदार): ORB किरदार के रंग में? (बंद = हमेशा DK वाला ORB) */
+    private var orbDyn = true
     private var styleCache = "earth"; private var genderCache = "female"; private var cacheT = 0L
 
     var onFaceShown: (() -> Unit)? = null
@@ -89,6 +91,8 @@ class OrbView @JvmOverloads constructor(
         if (now - cacheT > 700) {
             cacheT = now
             styleCache = Prefs.orbStyle(context); genderCache = Prefs.voiceGender(context)
+            orbDyn = Prefs.bool(context, PersonaCore.ORB_PREF, true)
+            PersonaCore.active(context)   // ऐप दोबारा खुला - चालू किरदार ताज़ा
         }
         // छोटा ORB: पहले जैसा पृथ्वी; नया futuristic ORB चुना हो तो वही (अपने एनीमेशन के साथ)
         if (mini && StateOrbs.has(styleCache)) return StateOrbs.key(styleCache, StateOrbs.state(mode))
@@ -154,7 +158,7 @@ class OrbView @JvmOverloads constructor(
         val want = wanted(mode)
         if (want != target) morphTo(want)
         // v4: नियॉन ओर्ब - डॉट नहीं, परतों वाला चमकदार गोला (रंग/चमक DK की असली हालत से)
-        if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); return }
+        if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }
         val cl = cloud
         val isFace = cl.sway
         val morphMs = if (isFace) 2300f else if (stateOrb) 950f else 1600f
@@ -188,7 +192,7 @@ class OrbView @JvmOverloads constructor(
         }
         fxT += dt * fxSpeed
         if (fxT > 100000f) fxT -= 100000f
-        val (ta, tb) = targetColors(mode)
+        val (ta, tb) = personaTint(targetColors(mode))
         // v3.8: haalat ka rang ~150ms me (pehle ~600ms lagte the - purani haalat atki si lagti thi)
         val k = (1f - kotlin.math.exp(-dt * 20f)).coerceIn(0.08f, 1f)
         colA = lerpColor(colA, ta, k); colB = lerpColor(colB, tb, k)
@@ -330,9 +334,55 @@ class OrbView @JvmOverloads constructor(
             }
         }
 
+        drawPersonaFx(c, now)
         when {
             mini -> postInvalidateDelayed(if (mode == Mode.IDLE) 66 else 33)
             else -> postInvalidateOnAnimation()
+        }
+    }
+
+    // ------------------------------------------------------------------ 12 दिसंबर 2026: चार किरदार (DK / JARVIS / ULTRON / VENOM)
+    private val pRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+
+    /** DK = पुराना ORB (DefaultDkOrb); बाकी तीन = उनके रंग में (DynamicPersonaOrb) - हालत का रंग थोड़ा बचा रहे */
+    private fun personaTint(p: Pair<Int, Int>): Pair<Int, Int> {
+        if (previewStyle != null || !orbDyn) return p
+        val pc = PersonaCore.current
+        if (pc == PersonaType.DK) return p
+        return lerpColor(p.first, pc.color, 0.65f) to lerpColor(p.second, pc.color, 0.45f)
+    }
+
+    /** ऊपर किरदार का नाम (उसके रंग में) + बदलते समय 1.5 सेकंड का बदलाव (PersonaTransitionOverlay): फैलते छल्ले + टैगलाइन */
+    private fun drawPersonaFx(c: Canvas, now: Long) {
+        if (previewStyle != null) return
+        val w = width.toFloat(); val h = height.toFloat()
+        val dpx = resources.displayMetrics.density
+        val pc = PersonaCore.current
+        if (!mini && orbDyn && pc != PersonaType.DK) {
+            pText.textSize = 15f * dpx; pText.color = pc.color; pText.letterSpacing = 0.25f
+            c.drawText(pc.displayName, w / 2f, 22f * dpx, pText)
+        }
+        val age = now - DKState.personaFxAt
+        if (DKState.personaFxAt == 0L || age !in 0..PersonaCore.FX_MS) return
+        val k = age / PersonaCore.FX_MS.toFloat()
+        val to = DKState.personaFxTo
+        val fade = if (k < 0.15f) k / 0.15f else (1f - k).coerceAtLeast(0f) / 0.85f
+        // पूरा ORB एक पल के लिए किरदार के रंग से ढका
+        dot.color = withAlpha(to.color, (70 * fade).toInt())
+        c.drawRect(0f, 0f, w, h, dot)
+        val r0 = minOf(w, h) * 0.18f
+        for (i in 0 until 3) {
+            val kk = ((k * 1.4f) - i * 0.18f).coerceIn(0f, 1f)
+            if (kk <= 0f) continue
+            pRing.strokeWidth = dpx * (6f - 4f * kk)
+            pRing.color = withAlpha(to.color, (220 * (1f - kk) * fade).toInt())
+            c.drawCircle(w / 2f, h / 2f, r0 + minOf(w, h) * 0.45f * kk, pRing)
+        }
+        if (!mini) {
+            pText.textSize = 20f * dpx; pText.letterSpacing = 0.15f
+            pText.color = withAlpha(to.color, (255 * fade).toInt())
+            c.drawText(to.transitionTagline, w / 2f, h * 0.86f, pText)
         }
     }
 
@@ -377,7 +427,7 @@ class OrbView @JvmOverloads constructor(
         val still = T.reducedMotion()
         val t = now / 1000f
         lvl += (DKState.level - lvl) * 0.25f
-        val (ta, tb) = neonColors(mode)
+        val (ta, tb) = personaTint(neonColors(mode))
         val k = (1f - kotlin.math.exp(-dt * 20f)).coerceIn(0.08f, 1f)
         colA = lerpColor(colA, ta, k); colB = lerpColor(colB, tb, k)
         // लगभग पहुँच गए तो ठीक वही रंग (हर frame नया shader न बने)

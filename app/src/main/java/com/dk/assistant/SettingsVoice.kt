@@ -84,6 +84,15 @@ internal fun SettingsActivity.secDkLive() {
         hint(box, "सिर्फ़ आवाज़ और बात करने का अंदाज़ बदलता है (\"जी सर\", शांत, सधा हुआ) — फ़ोन का कंट्रोल, keys, एजेंट, वेबसाइट, कॉल, WhatsApp सब वैसे ही चलते हैं. चलती बातचीत में DK चुप होते ही नई आवाज़ लगती है. Gemini की अपनी आवाज़ें हैं — फ़िल्म वाले JARVIS की हू-ब-हू नकल नहीं, उसके सबसे करीब.")
     }
 
+    // 12 दिसंबर 2026 (मालिक, चार किरदार): DK / JARVIS / ULTRON / VENOM - एक बोले, याद सबकी एक
+    card("चार किरदार (DK / JARVIS / ULTRON / VENOM)", "एक समय में एक ही बोलता है, पर पिछली बात सबको याद रहती है. बोलें: \"अल्ट्रॉन को बुलाओ\" / \"वेनम को लाओ\" / \"जार्विस को बुलाओ\" / \"डीके वापस आओ\"") { box ->
+        switch(box, "ORB किरदार के रंग में (बंद = हमेशा DK वाला ORB)", Prefs.bool(this, PersonaCore.ORB_PREF, true))
+            .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(PersonaCore.ORB_PREF, on) } }
+        switch(box, "किरदार बदलने की आवाज़ (सायरन / गुर्राहट / घंटी / बूट)", Prefs.bool(this, PersonaCore.SFX_PREF, true))
+            .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(PersonaCore.SFX_PREF, on) } }
+        hint(box, "बदलते समय: पुराना किरदार एक लाइन बोलकर जाता है, ORB 1.5 सेकंड नए रंग में चमकता है, फिर नया किरदार अपनी आवाज़ में आता है. काम, keys, फ़ोन का कंट्रोल चारों में वही.")
+    }
+
     // 15 नवंबर 2026 (मालिक, मास्टर प्रॉम्प्ट): FRIDAY / VENOM - JARVIS जैसे, काम सब वही
     card("FRIDAY / VENOM मोड", "असिस्टेंट का दूसरा रूप (डिफ़ॉल्ट: DK). बोलें: \"फ्राइडे मोड ऑन करो\" / \"वेनम मोड ऑन करो\" / \"हमदर्द मोड ऑन करो\" / \"डीके मोड ऑन करो\"") { box ->
         val opts = listOf("" to "DK (डिफ़ॉल्ट)") + AssistantPersona.A.values().map { it.id to "${it.title} — ${it.sub}" }
