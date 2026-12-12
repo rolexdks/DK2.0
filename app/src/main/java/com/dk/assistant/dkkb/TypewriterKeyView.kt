@@ -122,6 +122,10 @@ class TypewriterKeyView(
             label.length > 1 -> 0.32f
             else -> 0.46f
         } * textScale
+        // 12 दिसंबर 2026: अक्षर का साइज़ 200% तक - बड़ा हो तब भी बटन की चौड़ाई से बाहर नहीं
+        val maxW = body.width() * MAX_TEXT_OF_BODY
+        val tw = paintText.measureText(label)
+        if (tw > maxW && tw > 0f) paintText.textSize = paintText.textSize * maxW / tw
         paintText.color = if (key.art == DkArt.RED) Color.WHITE else INK
         val fm = paintText.fontMetrics
         canvas.drawText(label, body.centerX(), body.centerY() - (fm.ascent + fm.descent) / 2f, paintText)
@@ -197,6 +201,8 @@ class TypewriterKeyView(
         /** spec: Typography #262320 */
         const val INK = 0xFF262320.toInt()
         const val PRESS_DP = 3.5f
+        /** अक्षर बटन की चौड़ाई का ज़्यादा से ज़्यादा इतना */
+        const val MAX_TEXT_OF_BODY = 0.86f
         const val PRESS_SCALE = 0.95f
         const val PRESS_MS = 35L
         const val REPEAT_START_MS = 400L

@@ -17,6 +17,7 @@ import com.dk.assistant.typewriter.TwGhostVoice
 import com.dk.assistant.typewriter.TwLang
 import com.dk.assistant.typewriter.TwTranslit
 import com.dk.assistant.typewriter.TwPrefs
+import com.dk.assistant.typewriter.TwPrivacy
 import com.dk.assistant.typewriter.TwStrip
 import com.dk.assistant.typewriter.TwText
 import com.dk.assistant.typewriter.TwVoice
@@ -31,6 +32,9 @@ import com.dk.assistant.typewriter.TwVoiceText
  * ऊपर बाएँ "English ⌄" = थीम चुनने की छोटी पट्टी (DK कीबोर्ड 1 / DK कीबोर्ड 2).
  * 12 दिसंबर 2026 (मालिक): 👻 = आवाज़ से टाइपिंग (KB1 वाला [TwGhostVoice]; बोला हुआ अक्षर-अक्षर खाने में),
  * ⚙ = कीबोर्ड सेटिंग, सब-मिटाओ = सारा लिखा. टाइप होते ही लिखा ऊपर की पट्टी में ([DKTypewriterKeyboardView.showTyped]).
+ * 12 दिसंबर 2026 (बाद में, मालिक: "लिखा हुआ नहीं, सही शब्द का सुझाव आए - ऑटो-करेक्ट"): टाइपिंग में पट्टी पर [DkWords] के
+ * 3 सुझाव (सही किया शब्द + आगे पूरा होने वाले / अगला शब्द), छूते ही वह शब्द + स्पेस. अंग्रेज़ी में स्पेस दबाने पर पक्की गलती
+ * अपने-आप ठीक (KB1 वाला [com.dk.assistant.typewriter.TwPredict.fix]). पासवर्ड / incognito = न सुझाव, न सीखना ([TwPrivacy]).
  */
 @SuppressLint("ViewConstructor")
 class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context), DKTypewriterKeyboardView.Listener, TwVoice.Cb {
@@ -53,6 +57,8 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     private var lastShiftTap = 0L
     private var lastInfo: EditorInfo? = null
     private val dp = resources.displayMetrics.density
+    /** इस खाने में सुझाव / ऑटो-करेक्ट / सीखना चलें? (पासवर्ड, नंबर, incognito = नहीं) */
+    private var rules = TwPrivacy.field(1, 0)
 
     /** ⚙ लंबा दबाने पर: कीबोर्ड के अंदर की पूरी सेटिंग (बटनों के ऊपर, ऊपर की पट्टी के नीचे) */
     val panel = DkSettingsPanel(context, kb.serif, object : DkSettingsPanel.Cb {
@@ -111,6 +117,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
             v.visibility = View.GONE
         }
         applyPrefs()
+        DkWords.load(context) { main.post { refreshTyped() } }
     }
 
     private var soundOn = true
@@ -206,7 +213,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost() }
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost(); DkWords.save(context) }
     }
 
     fun release() {
@@ -221,6 +228,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val info = ime.info() ?: return
         if (info === lastInfo) return
         lastInfo = info
+        rules = TwPrivacy.field(info.inputType, info.imeOptions, TwPrefs.on(context, TwPrefs.SUGGEST), TwPrefs.on(context, TwPrefs.AUTOCORRECT))
         roman.clear()
         hideEmoji()
         kb.page = DkPage.LETTERS
@@ -259,7 +267,11 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                 } else { commitRoman(); ic.commitText(shown, 1) }
                 if (kb.shift == DKTypewriterKeyboardView.Shift.ONCE) kb.shift = DKTypewriterKeyboardView.Shift.OFF
             }
-            DkAction.SPACE -> { commitRoman(); ic.commitText(" ", 1); if (kb.page == DkPage.LETTERS) autoShift() }
+            DkAction.SPACE -> {
+                if (roman.isEmpty()) autoFixOrLearn(ic) else commitRoman()
+                ic.commitText(" ", 1)
+                if (kb.page == DkPage.LETTERS) autoShift()
+            }
             DkAction.DELETE -> if (roman.isNotEmpty()) {
                 roman.setLength(roman.length - 1)
                 if (roman.isEmpty()) ic.commitText("", 1) else ic.setComposingText(roman, 1)
@@ -305,13 +317,72 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
             v == android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
     }
 
-    /** ऊपर की पट्टी: भूत सुन रहा हो तो बोला हुआ (कच्चा), नहीं तो अभी की पंक्ति का लिखा; खाली = DKAI वापस */
+    /**
+     * ऊपर की पट्टी: भूत सुन रहा हो तो बोला हुआ (कच्चा); नहीं तो शब्द-सुझाव ([DkWords.suggestions]) -
+     * सुझाव बंद वाले खाने (पासवर्ड / नंबर) में पहले जैसा लिखा. खाना खाली = DKAI वापस.
+     */
     fun refreshTyped() {
         if (clearArmed) return
         val live = ghostPartial
         if (live.isNotEmpty()) { kb.showTyped(live); return }
         val before = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
-        kb.showTyped(TwStrip.typedLine(before, password()))
+        val line = TwStrip.typedLine(before, password())
+        if (line.isEmpty() || !suggestOn()) { kb.showTyped(line); return }
+        kb.showTyped(line, currentSuggestions(before))
+    }
+
+    private fun suggestOn() = rules.suggest && !password() && kb.page == DkPage.LETTERS
+
+    /** अभी के सुझाव (test भी) */
+    fun currentSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> =
+        DkWords.suggestions(DkWords.predict, DkWords.hinglish, if (hinglish()) roman.toString() else "", before,
+            rules.autocorrect, kb.lang == TwLang.EN)
+
+    /** सुझाव छुआ: अधूरा शब्द (या रोमन) उसी से बदलो + स्पेस */
+    override fun onSuggestion(word: String) {
+        val ic = ime.ic() ?: return
+        click(DkKbSound.Kind.KEY)
+        val literal = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
+        val pick = if (literal) word.substring(1, word.length - 1) else word
+        if (roman.isNotEmpty()) {
+            roman.clear()
+            ic.commitText("$pick ", 1)
+        } else {
+            val before = ic.getTextBeforeCursor(WORD_LOOK, 0)?.toString().orEmpty()
+            val cur = DkWords.currentWord(before)
+            ic.beginBatchEdit()
+            if (cur.isNotEmpty()) ic.deleteSurroundingText(cur.length, 0)
+            ic.commitText("$pick ", 1)
+            ic.endBatchEdit()
+            if (rules.learn) DkWords.learn(context, DkWords.prevWord(before, cur.length), pick)
+        }
+        if (kb.shift == DKTypewriterKeyboardView.Shift.ONCE) kb.shift = DKTypewriterKeyboardView.Shift.OFF
+        autoShift()
+        refreshTyped()
+    }
+
+    /** सुझाव लंबा दबाया = अपने सीखे शब्दों से हटाना */
+    override fun onSuggestionLong(word: String) {
+        DkWords.forget(word.trim('"'))
+        refreshTyped()
+    }
+
+    /** स्पेस से पहले: अंग्रेज़ी में पक्की गलती ठीक (ऑटो-करेक्ट), नहीं तो शब्द सीखना */
+    private fun autoFixOrLearn(ic: InputConnection) {
+        if (kb.page != DkPage.LETTERS || password()) return
+        val before = ic.getTextBeforeCursor(WORD_LOOK, 0)?.toString() ?: return
+        val word = DkWords.currentWord(before)
+        if (word.isEmpty()) return
+        val p = DkWords.predict ?: return
+        val fixed = if (rules.autocorrect && kb.lang == TwLang.EN) p.fix(word) else null
+        val prev = DkWords.prevWord(before, word.length)
+        if (fixed != null && fixed != word) {
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(word.length, 0)
+            ic.commitText(fixed, 1)
+            ic.endBatchEdit()
+        }
+        if (rules.learn) DkWords.learn(context, prev, fixed ?: word)
     }
 
     // ------------------------------------------------------------ ⚙ / सब-मिटाओ
@@ -449,6 +520,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         /** भूत के दो अक्षरों के बीच कम से कम (बटन दबकर वापस दिखे) */
         const val GHOST_MIN_MS = 30L
         private const val DEL_LOOKBACK = 16
+        private const val WORD_LOOK = 64
     }
 }
 
