@@ -1,0 +1,182 @@
+package com.dk.assistant.dkkb
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
+
+/**
+ * 12 दिसंबर 2026: एक असली टाइपराइटर बटन. दबाते ही _pressed PNG + 3.5dp नीचे + 0.95 छोटा (35ms, पियानो की तरह),
+ * छोड़ने पर AndroidX SpringAnimation (STIFFNESS_HIGH + MEDIUM_BOUNCY) से उछलकर वापस.
+ */
+@SuppressLint("ViewConstructor")
+class TypewriterKeyView(
+    context: Context,
+    val cell: DkKbLayout.Cell,
+    private val art: DkKeyArt,
+    private val serif: Typeface?,
+    private val listener: Listener,
+) : View(context) {
+    interface Listener {
+        /** उँगली लगते ही (आवाज़ / कंपन / स्प्रिंग हिलाना) */
+        fun onKeyDown(v: TypewriterKeyView)
+        /** बटन का काम (⌫ लंबा दबाने पर बार-बार) */
+        fun onKeyFire(v: TypewriterKeyView)
+    }
+
+    val key get() = cell.key
+    private val dp = resources.displayMetrics.density
+
+    /** गोल बटन का व्यास (px) - पूरे कीबोर्ड में एक जैसा */
+    var diameter = 0f
+    /** दो बटनों के बीच की दरार (px) - लंबे बटन उतने ही छोटे */
+    var gap = 0f
+    var label: String = key.label
+        set(v) { field = v; invalidate() }
+    var icon: Bitmap? = null
+        set(v) { field = v; invalidate() }
+    /** आइकन का रंग (⌫ पर सफ़ेद, Caps Lock पर गहरा लाल) - null = PNG जैसा है */
+    var iconTint: Int? = null
+        set(v) { field = v; paintIcon.colorFilter = v?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }; invalidate() }
+
+    var down = false
+        private set
+
+    // ANTI_ALIAS नहीं: टुकड़ों के किनारे धुँधले होकर जोड़ पर रेखा बनाते. PNG के अपने किनारे पहले से मुलायम हैं
+    private val paintArt = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val paintIcon = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val paintText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = INK
+        textAlign = Paint.Align.CENTER
+    }
+    private val body = RectF()
+    private val iconDst = RectF()
+
+    private val springY = SpringAnimation(this, DynamicAnimation.TRANSLATION_Y, 0f).apply { spring = bouncy() }
+    private val springSX = SpringAnimation(this, DynamicAnimation.SCALE_X, 1f).apply { spring = bouncy() }
+    private val springSY = SpringAnimation(this, DynamicAnimation.SCALE_Y, 1f).apply { spring = bouncy() }
+
+    private fun bouncy() = SpringForce().apply {
+        stiffness = SpringForce.STIFFNESS_HIGH
+        dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
+    }
+
+    private val repeater = object : Runnable {
+        override fun run() {
+            if (!down) return
+            listener.onKeyFire(this@TypewriterKeyView)
+            postDelayed(this, REPEAT_MS)
+        }
+    }
+
+    /** बटन की बॉडी (View के अपने निर्देशांक में) */
+    fun bodyRect(out: RectF = RectF()): RectF {
+        val cxv = cell.artCx - cell.left
+        val cyv = height / 2f
+        val w = if (key.art == DkArt.ROUND) diameter else (cell.artW - gap).coerceAtLeast(diameter)
+        val h = when (key.art) {
+            DkArt.ROUND -> diameter
+            DkArt.SPACE -> diameter * SPACE_H
+            else -> diameter * PILL_H
+        }
+        out.set(cxv - w / 2f, cyv - h / 2f, cxv + w / 2f, cyv + h / 2f)
+        return out
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        bodyRect(body)
+        art.draw(canvas, key.art, down, body, paintArt)
+        val ic = icon
+        if (ic != null) {
+            val s = diameter * if (key.art == DkArt.ROUND) ICON else ICON_WIDE
+            val ratio = ic.width.toFloat() / ic.height
+            iconDst.set(body.centerX() - s * ratio / 2f, body.centerY() - s / 2f, body.centerX() + s * ratio / 2f, body.centerY() + s / 2f)
+            canvas.drawBitmap(ic, null, iconDst, paintIcon)
+            return
+        }
+        if (label.isBlank()) return
+        val emoji = label.codePointAt(0) > EMOJI_MIN
+        paintText.typeface = if (emoji) null else serif
+        paintText.textSize = diameter * when {
+            emoji -> 0.40f
+            key.art != DkArt.ROUND -> 0.38f
+            label.length > 1 -> 0.32f
+            else -> 0.46f
+        }
+        paintText.color = if (key.art == DkArt.RED) Color.WHITE else INK
+        val fm = paintText.fontMetrics
+        canvas.drawText(label, body.centerX(), body.centerY() - (fm.ascent + fm.descent) / 2f, paintText)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> press()
+            MotionEvent.ACTION_UP -> release(fire = !key.repeats)
+            MotionEvent.ACTION_CANCEL -> release(fire = false)
+        }
+        return true
+    }
+
+    /** दबाना (टेस्ट / preview भी इसी से) */
+    fun press() {
+        if (down) return
+        down = true
+        springY.cancel(); springSX.cancel(); springSY.cancel()
+        animate().translationY(PRESS_DP * dp).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS).start()
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        listener.onKeyDown(this)
+        invalidate()
+        if (key.repeats) {
+            listener.onKeyFire(this)
+            postDelayed(repeater, REPEAT_START_MS)
+        }
+    }
+
+    fun release(fire: Boolean) {
+        if (!down) return
+        down = false
+        removeCallbacks(repeater)
+        animate().cancel()
+        springY.start(); springSX.start(); springSY.start()
+        invalidate()
+        if (fire) listener.onKeyFire(this)
+    }
+
+    /** preview के लिए: बिना आवाज़ / animation के दबा हुआ दिखाना */
+    fun showPressedForShot(on: Boolean) {
+        down = on
+        translationY = if (on) PRESS_DP * dp else 0f
+        scaleX = if (on) PRESS_SCALE else 1f
+        scaleY = scaleX
+        invalidate()
+    }
+
+    companion object {
+        /** spec: Typography #262320 */
+        const val INK = 0xFF262320.toInt()
+        const val PRESS_DP = 3.5f
+        const val PRESS_SCALE = 0.95f
+        const val PRESS_MS = 35L
+        const val REPEAT_START_MS = 400L
+        const val REPEAT_MS = 55L
+        /** लंबे बटन की ऊँचाई = गोल बटन का 90%; Space = 78% */
+        const val PILL_H = 0.90f
+        const val SPACE_H = 0.78f
+        private const val ICON = 0.50f
+        private const val ICON_WIDE = 0.62f
+        private const val EMOJI_MIN = 0x2100
+    }
+}
