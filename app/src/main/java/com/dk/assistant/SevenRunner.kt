@@ -57,11 +57,32 @@ object SevenRunner {
             return synchronized(quick) { quick.getOrPut(base) { base.withThink(level) } }
         }
         private val quick = java.util.IdentityHashMap<CoderAi, CoderAi>()
+
+        /**
+         * 12 दिसंबर 2026 (मालिक, [CoderTier]): कंपनी चुनी हो = हल्के काम (समझना, प्रॉम्प्ट, गिट, ड्राई-रन…) उसी कंपनी के हल्के मॉडल पर,
+         * एक न चले = उसी कंपनी का अगला हल्का, सब न चलें = वही भारी कड़ी (फिर [CoderHop]). कोड लिखना / बग ठीक करना = हमेशा भारी.
+         */
+        private val tierLight: CoderAi? by lazy {
+            if (!ai.companyOnly || strong != null) null
+            else ai.lightCopy(CoderTier.lightFor(ai.provider.id, ai.companyList(), ai.provider.isGemini))
+        }
+        private fun light(agent: Seven.Agent): CoderAi? = tierLight?.takeIf { CoderTier.useLight(agent, liteOn, ai.companyList()) }
+
+        private fun run(agent: Seven.Agent, call: (CoderAi) -> String): String {
+            val l = light(agent) ?: return call(pick(agent))
+            return try {
+                call(synchronized(quick) { quick.getOrPut(l) { l.withThink(TeamModels.thinkFor(agent, l.think)) } })
+            } catch (e: java.io.IOException) {
+                if (Thread.currentThread().isInterrupted) throw e
+                DKLog.d("कोडिंग AI: हल्के मॉडल नहीं चले (${CoderHop.reason(e)}) - भारी मॉडल से")
+                call(pick(agent))
+            }
+        }
         // runInterruptible: "रोकें" दबाते ही limit वाला इंतज़ार (Thread.sleep) भी रुके
         override suspend fun ask(agent: Seven.Agent, system: String, msgs: List<Pair<String, String>>): String =
-            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { pick(agent).chat(system, msgs) }
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { run(agent) { it.chat(system, msgs) } }
         override suspend fun askMedia(agent: Seven.Agent, system: String, msgs: List<Pair<String, String>>, media: List<CoderMedia>): String =
-            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { pick(agent).chat(system, msgs, media) }
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) { run(agent) { it.chat(system, msgs, media) } }
         override val budget: Int get() = ai.budget
     }
 

@@ -418,11 +418,14 @@ class ComputerAgent(private val c: Context) {
     /** योजना बनाना - न बने तो पुराना तरीका (बिना checklist) चलता रहे */
     private suspend fun makePlan(ai: CoderAi, task: String, before: String) {
         step("📋 काम शुरू कर दिया — साथ-साथ योजना भी बना रहा हूँ…")
+        // 12 दिसंबर 2026 ([ComputerSpeed]): योजना हल्के मॉडल पर (जल्दी) - न चले = वही भारी मॉडल
+        val quick = ai.withModel(GeminiModels.LIGHT, GeminiModels.LIGHT_CHAIN)
         val txt = try {
             withContext(Dispatchers.IO) {
-                ai.chat(PLAN_SYS, listOf("user" to (if (before.isNotBlank()) "CONVERSATION SO FAR (short):\n$before\n\n" else "") +
+                val ask: (CoderAi) -> String = { m -> m.chat(PLAN_SYS, listOf("user" to (if (before.isNotBlank()) "CONVERSATION SO FAR (short):\n$before\n\n" else "") +
                     "NEW TASK FROM THE USER:\n$task\n\nTOOLS YOU WILL HAVE: " + TOOLS.filter { (id, _) -> Prefs.computerTool(c, if (id == "read_urls") "read_url" else id) }.joinToString { it.first } +
-                    "\nToday: " + java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("hi", "IN")).format(java.util.Date())))
+                    "\nToday: " + java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("hi", "IN")).format(java.util.Date()))) }
+                if (quick === ai) ask(ai) else try { ask(quick) } catch (e: java.io.IOException) { if (Thread.currentThread().isInterrupted) throw e; ask(ai) }
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { issue("योजना नहीं बन पाई (${(e.message ?: "").take(80)})", "सीधे काम शुरू किया"); return }
         val p = ComputerPlan.parse(txt) ?: return
@@ -476,9 +479,23 @@ class ComputerAgent(private val c: Context) {
         if (call.tool in TOOL_IDS && !Prefs.computerTool(c, call.tool)) return "ERROR: यह टूल Settings में बंद है — दूसरा तरीका अपनाएँ"
         return when (call.tool) {
             "web_search" -> {
-                val q = a.optString("query").ifBlank { return "ERROR: query खाली" }
-                step("🔎 खोज: $q")
-                withContext(Dispatchers.IO) { ComputerTools.formatSearch(ComputerTools.search(c, q, a.optInt("n", 6).coerceIn(1, 10)) { p, f -> issue(p, f); step("🔎 " + f.removePrefix("अपने आप ").replace("खोज पर गया", "से खोज चल रही है").let { "अब $it" }) }) }
+                // 12 दिसंबर 2026 (मालिक: "रिसर्च फटाफट"): एक कदम में कई खोजें ({"queries":[...]}) एक साथ - हर खोज के लिए AI का अलग चक्कर नहीं
+                val qs = ComputerSpeed.queries(a)
+                if (qs.isEmpty()) return "ERROR: query खाली"
+                val n = a.optInt("n", 6).coerceIn(1, 10)
+                step(if (qs.size == 1) "🔎 खोज: ${qs[0]}" else "🔎 ${qs.size} खोजें एक साथ: " + qs.joinToString(" • ").take(200))
+                val one: (String) -> String = { q ->
+                    ComputerSpeed.cached(q, n) {
+                        ComputerTools.formatSearch(ComputerTools.search(c, q, n) { p, f -> issue(p, f); step("🔎 " + f.removePrefix("अपने आप ").replace("खोज पर गया", "से खोज चल रही है").let { "अब $it" }) })
+                    }
+                }
+                withContext(Dispatchers.IO) {
+                    if (qs.size == 1) one(qs[0])
+                    else kotlinx.coroutines.coroutineScope {
+                        qs.map { q -> async { "QUERY: $q\n" + try { one(q) } catch (e: CancellationException) { throw e } catch (e: Exception) { "ERROR: " + (e.message ?: "").take(160) } } }
+                            .map { it.await() }
+                    }.joinToString("\n\n========\n\n")
+                }
             }
             "read_url" -> {
                 val u = a.optString("url").ifBlank { return "ERROR: url खाली" }
@@ -733,7 +750,7 @@ RULES:
 - Follow YOUR PLAN step by step, carefully and precisely. Finish each step properly before the next. Keep going until done; never stop half-way.
 - Read sources COMPLETELY: if a page says "बाकी … अक्षर", continue with read_url "from" when the rest matters. Read several sources at once with read_urls.
 - Facts, prices, news, people, places: ALWAYS verify with web_search, then read_url the best sources for details. Never invent facts, numbers, links or quotes.
-- Do several searches for research tasks (different angles); compare sources; prefer official/primary sources.
+- Do several searches for research tasks (different angles) — SPEED: send them together in ONE step as web_search {"queries":[...]} (they run at once), then read the best 2-4 pages together with read_urls; compare sources; prefer official/primary sources.
 - If a tool returns ERROR, do not repeat the same call blindly — fix the arguments or use another tool/source.
 - For math, data, dates, unit conversion, sorting, tables: use run_js instead of guessing.
 - When the user asks for a document/report/list/file, create it with write_file (md/csv/html/json/txt), make_pdf, make_docx, make_xlsx or make_chart, and mention the file name in the answer.
@@ -774,7 +791,7 @@ ${if (com.dk.assistant.agent.master.DkMaster.on(c)) com.dk.assistant.agent.maste
         const val SUB_STEPS = 8
 
         private val TOOLS = listOf(
-            "web_search" to "web_search {\"query\":\"...\",\"n\":6} — search the web; returns titles, URLs, snippets",
+            "web_search" to "web_search {\"query\":\"...\",\"n\":6} or {\"queries\":[\"angle 1\",\"angle 2\",\"angle 3\"]} — search the web (several queries run AT ONCE in one step = much faster research); returns titles, URLs, snippets",
             "read_url" to "read_url {\"url\":\"https://...\",\"from\":0} — read a web page as text (long page: continue with from=<offset it tells you>)",
             "read_urls" to "read_urls {\"urls\":[\"https://...\",\"https://...\"]} — read up to 4 pages at once (faster research)",
             "run_js" to "run_js {\"code\":\"...\"} — run JavaScript (no network/DOM); value of the last expression and console.log are returned",

@@ -39,6 +39,8 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         return CoderAi(provider, key, model, base, fallbacks.map { it.withThink(level) }, note, sink).also {
             it.waitOnLimit = waitOnLimit; it.chain = chain; it.think = level; it.pinned = pinned; it.chip = chip
             it.companyOnly = companyOnly; it.companyModels = companyModels; it.hop = hop
+            // 12 दिसंबर 2026: key-पहले (Gemini keys) और हल्की कॉपी का निशान भी वैसा ही (पहले सोच बदलते ही key-पहले छूट जाता था)
+            it.keyFirst = keyFirst; it.quiet = quiet
         }
     }
     /** 9 दिसंबर 2026 (मालिक: DK कंप्यूटर backend से): chain में जुड़ा DK सर्वर इसी काम के नाम से (जैसे "computer") - बाकी chain वैसी ही */
@@ -96,6 +98,32 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         if (models.isNotEmpty()) { chain = models; companyModels = models }
         return this
     }
+    /** 12 दिसंबर 2026 ([CoderTier]): चुनी कंपनी के free मॉडल (पहला = चुना / भारी) */
+    internal fun companyList(): List<String> = companyModels
+
+    /** हल्की कॉपी: बटन पर चुना (भारी) मॉडल न बदले, चैट में मॉडल-बदलने की खबर नहीं ([onUse] / [onSwitch] नहीं) */
+    @Volatile internal var quiet = false
+
+    /**
+     * 12 दिसंबर 2026 (मालिक, [CoderTier]): हल्के काम की कॉपी - उसी कंपनी की उसी key(s) पर हल्के मॉडल [light] (एक न चले = अगला हल्का).
+     * [hop] नहीं (सारे हल्के न चलें = बुलाने वाला वही भारी कड़ी चलाता है). चुनी कंपनी नहीं / हल्का नहीं = null.
+     */
+    internal fun lightCopy(light: List<String>): CoderAi? {
+        if (!companyOnly || light.isEmpty()) return null
+        val n = "$note, हल्का"
+        val out = if (provider.isGemini) {
+            val keys = fallbacks.filter { it.provider.isGemini && it.provider.id == provider.id }.map { f ->
+                CoderAi(f.provider, f.key, light.first(), f.base, emptyList(), n, f.sink).also { it.pinCompany(light); it.keyFirst = f.keyFirst; it.quiet = true }
+            }
+            CoderAi(provider, key, light.first(), base, keys, n, sink).also { it.pinCompany(light); it.keyFirst = keyFirst }
+        } else {
+            val more = light.drop(1).map { m -> CoderAi(provider, key, m, base, emptyList(), n, sink).also { it.pinCompany(listOf(m)); it.quiet = true } }
+            CoderAi(provider, key, light.first(), base, more, n, sink).also { it.pinCompany(light) }
+        }
+        out.waitOnLimit = false; out.quiet = true
+        return out.applyThink(think)
+    }
+
     /** 2 दिसंबर 2026 (मालिक, [CoderPick]): Gemini keys key-पहले (एक key के सारे मॉडल, फिर अगली key) - मॉडल-पहले नहीं */
     @Volatile var keyFirst = false
         private set
@@ -224,12 +252,12 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     val why = errs.lastOrNull()?.let { (who, e) -> "${who.selfLabel}: ${reason(e)}" } ?: "$prev अब नहीं चल रहा था"
                     DKLog.d("Coder: $why -> ${ai.selfLabel} पर स्विच")
                     // 1 दिसंबर 2026 (मालिक): कंपनी वही, सिर्फ़ मॉडल बदला = चैट में छोटी खबर ([CoderPick.switchText])
-                    onSwitch?.invoke(chain.firstOrNull { it.selfLabel == prev }?.model ?: ai.model, ai.model,
+                    if (!quiet) onSwitch?.invoke(chain.firstOrNull { it.selfLabel == prev }?.model ?: ai.model, ai.model,
                         errs.lastOrNull()?.let { reason(it.second) } ?: "")
                     sink(why, "अपने आप ${ai.selfLabel} पर स्विच किया, काम बिना रुके जारी रहा")
                 }
                 setSticky(if (ai === this) null else ai.selfLabel)
-                onUse?.invoke(ai.keyForChain(), only ?: ai.lastModel.ifBlank { ai.model })   // 2 दिसंबर 2026: बटन पर असल key/मॉडल
+                if (!quiet) onUse?.invoke(ai.keyForChain(), only ?: ai.lastModel.ifBlank { ai.model })   // 2 दिसंबर 2026: बटन पर असल key/मॉडल
                 return r
             } catch (e: java.io.IOException) {
                 // AiException (429/413/5xx/401...) ya network timeout - agla API
@@ -340,7 +368,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     lastModel = m
                     if (m != model && errs.isNotEmpty()) {
                         sink("Gemini ${errs.joinToString { it.first }}: ${reason(errs.last().second)}", "उसी API के $m मॉडल पर अपने आप स्विच किया")
-                        onSwitch?.invoke(errs.last().first, m, reason(errs.last().second))
+                        if (!quiet) onSwitch?.invoke(errs.last().first, m, reason(errs.last().second))
                     }
                     return r
                 } catch (e: AiException) {
