@@ -425,7 +425,16 @@ class ComputerAgent(private val c: Context) {
                 val ask: (CoderAi) -> String = { m -> m.chat(PLAN_SYS, listOf("user" to (if (before.isNotBlank()) "CONVERSATION SO FAR (short):\n$before\n\n" else "") +
                     "NEW TASK FROM THE USER:\n$task\n\nTOOLS YOU WILL HAVE: " + TOOLS.filter { (id, _) -> Prefs.computerTool(c, if (id == "read_urls") "read_url" else id) }.joinToString { it.first } +
                     "\nToday: " + java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("hi", "IN")).format(java.util.Date()))) }
-                if (quick === ai) ask(ai) else try { ask(quick) } catch (e: java.io.IOException) { if (Thread.currentThread().isInterrupted) throw e; ask(ai) }
+                if (quick === ai) {
+                    ask(ai)
+                } else {
+                    try {
+                        ask(quick)
+                    } catch (e: java.io.IOException) {
+                        if (Thread.currentThread().isInterrupted) throw e
+                        ask(ai)
+                    }
+                }
             }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { issue("योजना नहीं बन पाई (${(e.message ?: "").take(80)})", "सीधे काम शुरू किया"); return }
         val p = ComputerPlan.parse(txt) ?: return
