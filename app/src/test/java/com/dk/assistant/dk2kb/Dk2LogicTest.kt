@@ -85,7 +85,7 @@ class Dk2LogicTest {
     @Test fun assetsSmallWebp() {
         val dir = File("src/main/assets/kb2")
         val webp = dir.listFiles()!!.filter { it.extension == "webp" }
-        assertEquals(setOf("body", "ring", "red", "typebar", "mech", "spring", "kb1_thumb"), webp.map { it.nameWithoutExtension }.toSet())
+        assertEquals(setOf("kb1_thumb"), webp.map { it.nameWithoutExtension }.toSet())
         assertTrue("कुल ${webp.sumOf { it.length() }}", webp.sumOf { it.length() } < 150_000)
         assertNotNull(File(dir, "words_hi_mr.txt").takeIf { it.isFile })
     }

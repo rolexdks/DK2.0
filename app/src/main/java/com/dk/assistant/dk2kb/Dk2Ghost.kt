@@ -75,18 +75,20 @@ object Dk2Coil {
      * [x0]..[x1] तक के बिंदु (x, y, x, y ...). [pitch] = एक छल्ले की लंबाई, [level] 0..1 आवाज़,
      * [phase] = घूमना (समय के साथ बढ़ता), [reveal] 0..1 = बाएँ से कितना फैला, [h] = ऊपर-नीचे की ज़्यादा से ज़्यादा जगह.
      */
-    fun points(x0: Float, x1: Float, cy: Float, pitch: Float, level: Float, phase: Float, reveal: Float, h: Float, step: Float = 0.18f): FloatArray {
+    fun points(x0: Float, x1: Float, cy: Float, pitch: Float, level: Float, phase: Float, reveal: Float, h: Float, step: Float = 0.18f, loud: Float = 1.92f, narrow: Float = 0f): FloatArray {
         val end = x0 + (x1 - x0) * reveal.coerceIn(0f, 1f)
         if (end <= x0 + 1f) return FloatArray(0)
         val a = pitch / (2 * PI.toFloat())
         val lv = level.coerceIn(0f, 1f)
         // चुप = b = 0.18a (हल्की लहर), ज़ोर = 2.1a (ऊँचे गोल छल्ले); ऊँचाई [h] से बाहर नहीं
-        val b = (a * (0.18f + 1.92f * lv)).coerceAtMost(h / 2f)
+        val b = (a * (0.18f + loud * lv)).coerceAtMost(h / 2f)
+        // [narrow] > 0: छल्ले की चौड़ाई सीमित (फ़ोटो जैसे पतले-ऊँचे "llll" छल्ले), ऊँचाई b ही
+        val bx = if (narrow > 0f) minOf(b, a * narrow) else b
         val out = ArrayList<Float>()
         var th = 0f
         while (true) {
             val t = th + phase
-            val x = x0 + a * th - b * sin(t) + b * sin(phase)
+            val x = x0 + a * th - bx * sin(t) + bx * sin(phase)
             if (x > end) break
             // किनारों पर (शुरू / आख़िर) ऊँचाई धीरे-धीरे शून्य - तार दोनों तरफ़ से बँधा लगे
             val edge = ((x - x0) / (pitch * 0.8f)).coerceIn(0f, 1f) * ((end - x) / (pitch * 0.8f)).coerceIn(0f, 1f)

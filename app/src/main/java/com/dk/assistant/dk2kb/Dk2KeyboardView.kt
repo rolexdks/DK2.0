@@ -121,7 +121,9 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
     private val pBmp = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val pLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val typeface: Typeface = runCatching { Typeface.create("serif-monospace", Typeface.NORMAL) }.getOrNull() ?: Typeface.SERIF
+    // फ़ोटो: अक्षर गहरे भूरे-काले serif (टाइपराइटर की चाबी जैसे), थोड़े मोटे
+    private val typeface: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+    private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val bold: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     private val path = Path()
 
@@ -197,10 +199,12 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
     }
 
     private fun drawBody(c: Canvas) {
-        val b = art.body
-        val r = RectF(0f, 0f, width.toFloat(), height.toFloat())
-        if (b != null) c.drawBitmap(b, null, r, pBmp)
-        else { pFill.shader = LinearGradient(0f, 0f, 0f, r.bottom, Dk2Art.BG_TOP, Dk2Art.BG_BOT, Shader.TileMode.CLAMP); c.drawRect(r, pFill); pFill.shader = null }
+        // फ़ोटो: पूरा हल्का धूसर (#DDDDDF), ऊपर की पट्टी ज़रा उजली
+        pFill.shader = null
+        pFill.color = Dk2Art.BG
+        c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), pFill)
+        pFill.color = Dk2Art.BG_BAR
+        c.drawRect(0f, 0f, width.toFloat(), geo.barH, pFill)
     }
 
     // ------------------------------------------------------------ ऊपर की पट्टी
@@ -213,14 +217,14 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
     private fun barLayout(g: K2Geo) {
         val h = g.barH
         val l = g.kbL + 6 * dp
-        themeR.set(l, h / 2 - 15 * dp, l + 30 * dp, h / 2 + 15 * dp)
+        themeR.set(l + 2 * dp, h / 2 - 11 * dp, l + 24 * dp, h / 2 + 11 * dp)
         pText.textSize = 15 * dp * min(1f, g.kbW / (360 * dp))
-        pText.typeface = bold
+        pText.typeface = medium
         val tw = pText.measureText(langTitle)
-        langR.set(themeR.right + 6 * dp, 4 * dp, themeR.right + 14 * dp + tw + 14 * dp, h - 4 * dp)
+        langR.set(themeR.right + 24 * dp, 4 * dp, themeR.right + 32 * dp + tw + 14 * dp, h - 4 * dp)
         clearR.set(l, h / 2 - 14 * dp, l + 128 * dp, h / 2 + 14 * dp)
-        ghostR.set(g.kbL + g.kbW - 42 * dp, h / 2 - 17 * dp, g.kbL + g.kbW - 6 * dp, h / 2 + 17 * dp)
-        val left = if (typing) clearR.right + 8 * dp else langR.right + 9 * dp
+        ghostR.set(g.kbL + g.kbW - 50 * dp, h / 2 - 17 * dp, g.kbL + g.kbW - 16 * dp, h / 2 + 17 * dp)
+        val left = if (typing) clearR.right + 8 * dp else langR.right + 16 * dp
         midR.set(left, 3 * dp, ghostR.left - 6 * dp, h - 3 * dp)
     }
 
@@ -230,21 +234,21 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         if (!typing) {
             drawThemeIcon(c, themeR, panel == Panel.MENU)
             pText.color = Dk2Art.SLATE
-            pText.typeface = bold
+            pText.typeface = medium
             pText.textAlign = Paint.Align.LEFT
             val ty = h / 2 - (pText.descent() + pText.ascent()) / 2
             c.drawText(langTitle, langR.left + 4 * dp, ty, pText)
             pText.textAlign = Paint.Align.CENTER
             // ऊपर-नीचे वाला छोटा तीर
             val ax = langR.right - 9 * dp
-            pLine.color = Dk2Art.SLATE; pLine.strokeWidth = 1.6f * dp
+            pLine.color = 0xFF8A8D93.toInt(); pLine.strokeWidth = 1.3f * dp
             path.reset()
             path.moveTo(ax - 3.2f * dp, h / 2 - 2.2f * dp); path.lineTo(ax, h / 2 - 5.6f * dp); path.lineTo(ax + 3.2f * dp, h / 2 - 2.2f * dp)
             path.moveTo(ax - 3.2f * dp, h / 2 + 2.2f * dp); path.lineTo(ax, h / 2 + 5.6f * dp); path.lineTo(ax + 3.2f * dp, h / 2 + 2.2f * dp)
             c.drawPath(path, pLine)
             // पतली खड़ी विभाजक रेखा
-            pLine.color = 0x55505660; pLine.strokeWidth = 1f * dp
-            c.drawLine(langR.right + 4 * dp, 11 * dp, langR.right + 4 * dp, h - 11 * dp, pLine)
+            pLine.color = 0x40505660; pLine.strokeWidth = 1f * dp
+            c.drawLine(langR.right + 8 * dp, 13 * dp, langR.right + 8 * dp, h - 13 * dp, pLine)
         } else {
             drawClearAll(c, clearR)
         }
@@ -256,8 +260,8 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         else drawSuggestions(c)
         drawGhost(c, ghostR, t)
         // पट्टी के नीचे बारीक आड़ी रेखा
-        pLine.color = 0x33454A55; pLine.strokeWidth = max(1f, 0.8f * dp)
-        c.drawLine(0f, h - 0.5f, width.toFloat(), h - 0.5f, pLine)
+        pLine.color = Dk2Art.BAR_LINE; pLine.strokeWidth = max(1f, 1f * dp)
+        c.drawLine(0f, h - 0.5f * dp, width.toFloat(), h - 0.5f * dp, pLine)
     }
 
     private fun drawThemeIcon(c: Canvas, r: RectF, on: Boolean) {
@@ -356,7 +360,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         val on = ghostOn
         val wob = if (on) sin(t / 38.0).toFloat() * 0.9f * dp else 0f
         val cx = r.centerX() + wob
-        val s = min(r.width(), r.height()) * 0.78f
+        val s = min(r.width(), r.height()) * 0.62f
         val top = r.centerY() - s / 2
         if (on) {
             val pulse = 0.55f + 0.45f * sin(t / 180.0).toFloat()
@@ -379,7 +383,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
             path.quadTo(x1 - ww * 0.75f, bottom - s * 0.24f, x1 - ww, bottom - s * 0.08f)
         }
         path.close()
-        pFill.shader = LinearGradient(0f, top, 0f, bottom, 0xFF2A2C31.toInt(), 0xFF050506.toInt(), Shader.TileMode.CLAMP)
+        pFill.shader = LinearGradient(0f, top, 0f, bottom, 0xFF1A1B1E.toInt(), 0xFF050506.toInt(), Shader.TileMode.CLAMP)
         c.drawPath(path, pFill)
         pFill.shader = null
         pFill.color = Color.WHITE
@@ -400,29 +404,29 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         val rv = coilReveal(t)
         val ease = 1f - (1f - rv) * (1f - rv)
         val lv = if (ghostOn) level else level * rv
-        val pitch = 9.5f * dp
+        val pitch = 11.5f * dp
         val x0 = midR.left + 4 * dp
         val x1 = midR.right - 4 * dp
         // बंद होते समय: पहले ऊँचाई घटे, फिर लंबाई दाएँ से सिमटे
         val reveal = if (ghostOn) ease else min(1f, rv * 1.6f)
         val amp = if (ghostOn) lv else lv * min(1f, rv * 2f)
-        val pts = Dk2Coil.points(x0, x1, midR.centerY(), pitch, amp, coilPhase, reveal, midR.height() * 0.88f)
+        val pts = Dk2Coil.points(x0, x1, midR.centerY() + 2 * dp, pitch, amp, coilPhase, reveal, midR.height() * 0.84f, loud = 7.5f, narrow = 1.9f)
         if (pts.size < 4) return
         path.reset()
         path.moveTo(pts[0], pts[1])
         var i = 2
         while (i < pts.size) { path.lineTo(pts[i], pts[i + 1]); i += 2 }
         pLine.shader = null
-        pLine.color = 0x33000000; pLine.strokeWidth = 4.6f * dp
+        pLine.color = 0x2A000000; pLine.strokeWidth = 3.2f * dp
         c.save(); c.translate(0f, 1.4f * dp); c.drawPath(path, pLine); c.restore()
-        pLine.color = 0xFF0B0B0D.toInt(); pLine.strokeWidth = 3.6f * dp
+        pLine.color = 0xFF0B0B0D.toInt(); pLine.strokeWidth = 2.1f * dp
         c.drawPath(path, pLine)
         // चमक (glossy): ऊपर की तरफ़ पतली उजली लकीर
-        pLine.color = 0x66FFFFFF; pLine.strokeWidth = 0.9f * dp
+        pLine.color = 0x55FFFFFF; pLine.strokeWidth = 0.6f * dp
         c.save(); c.translate(-0.5f * dp, -1.0f * dp); c.drawPath(path, pLine); c.restore()
     }
 
-    // ------------------------------------------------------------ मैकेनिज़्म
+    // ------------------------------------------------------------ मैकेनिज़्म (फ़ोटो जैसा: बीच में 17 ऊँची स्टील की टाइप-बार, ऊपर मुड़ा हुक)
     private fun barSwing(i: Int, t: Long): Float {
         val at = barAt[i]
         if (at == 0L) return 0f
@@ -433,136 +437,163 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         else a * exp(-(e - 35f) / 48f) * cos((e - 35f) / 40f)
     }
 
-    private val mechImgR = RectF()
+    private val rodCols = intArrayOf(0xFF26282B.toInt(), 0xFF55585C.toInt(), 0xFF9EA1A5.toInt(), 0xFF5E6165.toInt(), 0xFF2A2C30.toInt())
+    private val rodPos = floatArrayOf(0f, 0.28f, 0.48f, 0.72f, 1f)
+    private val stemCols = intArrayOf(0xFF1C1D20.toInt(), 0xFF4A4C50.toInt(), 0xFF8C8F93.toInt(), 0xFF3D3F43.toInt(), 0xFF1A1B1E.toInt())
+    private val chromeCols = intArrayOf(0xFF6F7276.toInt(), 0xFFE9EAEB.toInt(), 0xFFFFFFFF.toInt(), 0xFFB3B5B8.toInt(), 0xFF5D6064.toInt())
+    private val chromePos = floatArrayOf(0f, 0.3f, 0.45f, 0.7f, 1f)
+
+    /** खड़ी धातु की छड़ (बाएँ-दाएँ गोल चमक) */
+    private fun rodV(c: Canvas, x: Float, y0: Float, y1: Float, w: Float, cols: IntArray = rodCols, r: Float = 0f) {
+        if (y1 <= y0) return
+        pFill.color = Color.BLACK
+        pFill.shader = LinearGradient(x - w / 2, 0f, x + w / 2, 0f, cols, rodPos, Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(x - w / 2, y0, x + w / 2, y1), r, r, pFill)
+        pFill.shader = null
+    }
 
     private fun drawMech(c: Canvas, g: K2Geo, t: Long) {
-        val top = g.mechTop + 2 * dp
-        mechImgR.set(g.kbL + 2 * dp, top, g.kbL + g.kbW - 2 * dp, g.mechTop + g.mechH * 0.92f)
-        art.mech?.let { c.drawBitmap(it, null, mechImgR, pBmp) }
-        val railY = mechImgR.top + mechImgR.height() * 0.80f
-        val slotY = mechImgR.top + mechImgR.height() * 0.22f
-        val tb = art.typebar ?: return
-        val barLen = railY - slotY + mechImgR.height() * 0.13f
-        val sc = barLen / tb.height
-        val bw = tb.width * sc
+        val pitch = (g.barR - g.barL) / (Dk2Layout.TYPEBARS - 1)
+        val bw = pitch * 0.36f
+        val top = g.mechTop + g.mechH * 0.17f
+        val bottom = g.rowsTop + g.rowH * 2.45f
+        val hookH = g.mechH * 0.62f
         for (i in 0 until Dk2Layout.TYPEBARS) {
             val x = g.barX(i)
             val s = barSwing(i, t)
             c.save()
-            // नीचे pivot (rail) पर घूमे: हुक की तरफ़ (बाएँ-ऊपर) झटका
-            c.translate(0f, -s * 2.2f * dp)
-            c.rotate(-s * 7f, x, railY)
-            // छड़ (sprite में 70% पर) ठीक x पर
-            val l = x - bw * 0.70f
-            c.drawBitmap(tb, null, RectF(l, railY - barLen, l + bw, railY + 1 * dp), pBmp)
-            c.restore()
-            // खाँचे का ऊपरी अँधेरा हुक के ऊपर (हुक खाँचे में जाता दिखे)
-            val sx = x - g.kbW / Dk2Layout.TYPEBARS * 0.16f
-            val sw = g.kbW / Dk2Layout.TYPEBARS * 0.36f * (mechImgR.width() / g.kbW)
-            val sh = mechImgR.height() * 0.24f
-            pFill.shader = LinearGradient(0f, slotY - sh / 2, 0f, slotY + sh * 0.05f, 0xF0050507.toInt(), 0x00050507, Shader.TileMode.CLAMP)
-            c.drawRoundRect(RectF(sx - sw / 2, slotY - sh / 2, sx + sw / 2, slotY + sh * 0.05f), sw * 0.3f, sw * 0.3f, pFill)
+            // दबाने पर बार ऊपर उछलकर (प्लेटन की ओर) लौटती है
+            c.translate(0f, -s * 4.5f * dp)
+            // छाया (पीछे की पट्टी पर)
+            pFill.color = 0x22000000
+            c.drawRoundRect(RectF(x - bw * 0.55f + 1.6f * dp, top + 2.5f * dp, x + bw * 0.55f + 1.6f * dp, bottom), bw / 2, bw / 2, pFill)
+            // हुक: ऊपर गोल मुड़ा, बाईं ओर छोटा गहरा पैर
+            val hook = RectF(x - bw * 0.95f, top, x + bw * 0.5f, top + hookH)
+            pFill.color = Color.BLACK
+            pFill.shader = LinearGradient(hook.left, 0f, hook.right, 0f, intArrayOf(0xFF0C0C0E.toInt(), 0xFF2A2B2E.toInt(), 0xFF141416.toInt(), 0xFF3A3C40.toInt()),
+                floatArrayOf(0f, 0.35f, 0.65f, 1f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(hook, bw * 0.78f, bw * 0.78f, pFill)
             pFill.shader = null
+            // लंबी छड़ (हुक के दाएँ हिस्से से नीचे तक)
+            rodV(c, x, top + bw * 0.35f, bottom, bw, r = bw / 2)
+            // हुक के ऊपर की गोल चमक
+            pLine.shader = null
+            pLine.color = 0x66D8DADD; pLine.strokeWidth = max(1f, bw * 0.14f)
+            c.drawArc(RectF(hook.left + bw * 0.2f, top + bw * 0.12f, hook.right - bw * 0.1f, top + bw * 1.3f), 200f, 120f, false, pLine)
+            c.restore()
         }
-        // pivot rail पर हर छड़ का छोटा pin
-        for (i in 0 until Dk2Layout.TYPEBARS) rivet(c, g.barX(i), railY, 2.1f * dp)
     }
 
-    private fun rivet(c: Canvas, x: Float, y: Float, r: Float) {
-        pFill.shader = RadialGradient(x - r * 0.35f, y - r * 0.4f, r * 1.3f, intArrayOf(0xFFFFFFFF.toInt(), 0xFFB9BDC4.toInt(), 0xFF6B7079.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, r, pFill)
-        pFill.shader = null
-        pLine.color = 0x66383C44; pLine.strokeWidth = max(1f, r * 0.18f)
-        c.drawCircle(x, y, r, pLine)
-    }
-
-    /** पीछे की डंडियाँ: हर टाइप-बार से सीधी नीचे + हर चाबी के नीचे छोटी डंडी पीछे की आड़ी पट्टी तक + पिवट / रिवेट */
+    /** हर चाबी के नीचे की मोटी गहरी डंडी + बाएँ किनारे / बीच के पिवट (फ़ोटो जैसी जगहों पर) */
     private fun drawRods(c: Canvas, g: K2Geo, t: Long) {
-        val railY = g.mechTop + g.mechH * 0.92f * 0.80f + 2 * dp
-        val bottom = g.baseTop + g.baseH * 0.15f
-        val rw = 1.7f * dp
-        for (i in 0 until Dk2Layout.TYPEBARS) {
-            val x = g.barX(i)
-            val s = barSwing(i, t)
-            val y0 = railY + 2 * dp + s * 1.6f * dp
-            metalRodV(c, x, y0, bottom, rw)
-        }
-        // हर पंक्ति के पीछे की आड़ी पट्टी (ढाँचा)
-        for (r in g.rows.indices) {
-            val y = g.rowsTop + (r + 1) * g.rowH - 3.5f * dp
-            metalRodH(c, g.kbL + g.u * 0.25f, g.kbL + g.kbW - g.u * 0.25f, y, 1.5f * dp)
-        }
-        // चाबी के नीचे की छोटी डंडी (चाबी के साथ नीचे जाती है)
+        val sw = g.u * 0.12f
         for ((i, cell) in g.cells.withIndex()) {
+            if (cell.row >= g.rows.lastIndex) continue
             val p = springs.getOrNull(i)?.x ?: 0f
             val y0 = cell.cy + p * PRESS_DP * dp
-            val y1 = cell.slotB - 3.5f * dp
-            if (y1 > y0) {
-                val xs = if (cell.key.round) listOf(cell.cx) else listOf(cell.cx - cell.w * 0.28f, cell.cx + cell.w * 0.28f)
-                for (x in xs) { metalRodV(c, x, y0, y1, 1.4f * dp); rivet(c, x, y1, 1.7f * dp) }
-            }
+            val y1 = cell.slotB + g.rowH * 0.5f
+            // छाया
+            pFill.color = 0x26000000
+            c.drawRect(cell.cx - sw / 2 + 1.5f * dp, y0, cell.cx + sw / 2 + 1.5f * dp, y1, pFill)
+            rodV(c, cell.cx, y0, y1, sw, stemCols)
         }
-        // दूसरी और तीसरी पंक्ति के दोनों तरफ़ पिवट + रिवेट
-        if (g.rows.size >= 3) for (r in 1..2) {
-            val y = g.rowsTop + r * g.rowH + g.rowH / 2
-            for (side in 0..1) {
-                val x = if (side == 0) g.kbL + g.u * 0.22f else g.kbL + g.kbW - g.u * 0.22f
-                pivot(c, x, y)
-                rivet(c, x, y - g.rowH * 0.36f, 1.6f * dp)
-                rivet(c, x, y + g.rowH * 0.36f, 1.6f * dp)
-            }
+        // पिवट (गोल घुंडी + पीछे खड़ी पतली छड़): पंक्ति 2 में पहली चाबी के बाएँ; पंक्ति 3 में 1-2, 3-4 और आख़िरी दो के बीच; पंक्ति 4 में 1-2 के बीच
+        fun gap(row: Int, after: Int): Pair<Float, Float>? {
+            val a = g.cells.firstOrNull { it.row == row && it.col == after } ?: return null
+            val b = g.cells.firstOrNull { it.row == row && it.col == after + 1 } ?: return null
+            return (a.right + b.left) / 2f to a.cy
         }
+        val pts = ArrayList<Pair<Float, Float>>()
+        g.cells.firstOrNull { it.row == 1 && it.col == 0 }?.let { if (it.key.round) pts.add(it.left - g.u * 0.07f to it.cy - g.rowH * 0.05f) }
+        if (g.rows.size >= 4) {
+            val n3 = g.rows[2].size
+            listOf(0, 2, n3 - 2).distinct().forEach { gap(2, it)?.let { q -> pts.add(q.first to q.second - g.rowH * 0.07f) } }
+            gap(3, 0)?.let { pts.add(it) }
+        }
+        for ((x, y) in pts) pivot(c, g, x, y)
     }
 
-    private fun pivot(c: Canvas, x: Float, y: Float) {
-        val r = 4.6f * dp
-        pFill.shader = RadialGradient(x - r * 0.3f, y - r * 0.45f, r * 1.4f, intArrayOf(0xFFF8F9FA.toInt(), 0xFFAFB3BA.toInt(), 0xFF5E636B.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, r, pFill)
+    private fun pivot(c: Canvas, g: K2Geo, x: Float, y: Float) {
+        rodV(c, x, y - g.rowH * 0.62f, y + g.rowH * 0.55f, g.u * 0.06f)
+        val w = g.u * 0.17f
+        val h = g.rowH * 0.34f
+        val r = RectF(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+        pFill.color = 0x30000000
+        c.drawRoundRect(RectF(r.left + 1.2f * dp, r.top + 1.8f * dp, r.right + 1.2f * dp, r.bottom + 1.8f * dp), w * 0.3f, w * 0.3f, pFill)
+        pFill.color = Color.BLACK
+        pFill.shader = LinearGradient(r.left, 0f, r.right, 0f, chromeCols, chromePos, Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, w * 0.3f, w * 0.3f, pFill)
         pFill.shader = null
-        pFill.color = 0xFF3A3E45.toInt()
-        c.drawCircle(x, y, r * 0.32f, pFill)
-        pLine.color = 0x80383C44.toInt(); pLine.strokeWidth = 0.8f * dp
-        c.drawCircle(x, y, r, pLine)
+        pLine.shader = null
+        pLine.color = 0x99404246.toInt(); pLine.strokeWidth = max(1f, 0.7f * dp)
+        c.drawLine(r.left + w * 0.12f, r.top + h * 0.3f, r.right - w * 0.12f, r.top + h * 0.3f, pLine)
+        c.drawLine(r.left + w * 0.12f, r.bottom - h * 0.3f, r.right - w * 0.12f, r.bottom - h * 0.3f, pLine)
+        c.drawRoundRect(r, w * 0.3f, w * 0.3f, pLine)
     }
 
-    private fun metalRodV(c: Canvas, x: Float, y0: Float, y1: Float, w: Float) {
-        pFill.shader = LinearGradient(x - w / 2, 0f, x + w / 2, 0f, intArrayOf(0xFF7D828A.toInt(), 0xFFF2F3F5.toInt(), 0xFF8E939B.toInt()), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(x - w / 2, y0, x + w / 2, y1, pFill)
-        pFill.shader = null
-    }
-
-    private fun metalRodH(c: Canvas, x0: Float, x1: Float, y: Float, w: Float) {
-        pFill.shader = LinearGradient(0f, y - w / 2, 0f, y + w / 2, intArrayOf(0xFFF2F3F5.toInt(), 0xFFA6AAB1.toInt(), 0xFF70757D.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        c.drawRoundRect(RectF(x0, y - w / 2, x1, y + w / 2), w / 2, w / 2, pFill)
-        pFill.shader = null
-    }
-
-    // ------------------------------------------------------------ नीचे का आधार: स्प्रिंग + ग्लोब + माइक
+    // ------------------------------------------------------------ नीचे का आधार: स्पेसबार के नीचे दो स्प्रिंग-जोड़ + ग्लोब + माइक
     private val globeR = RectF()
     private val micR = RectF()
 
     private fun drawBase(c: Canvas, g: K2Geo) {
-        val s = min(22 * dp, g.baseH * 0.68f)
-        val cy = g.baseTop + g.baseH * 0.55f
-        globeR.set(g.kbL + g.u * 0.75f - s, cy - s, g.kbL + g.u * 0.75f + s, cy + s)
-        micR.set(g.kbL + g.kbW - g.u * 0.75f - s, cy - s, g.kbL + g.kbW - g.u * 0.75f + s, cy + s)
+        val s = min(22 * dp, g.baseH * 0.5f)
+        val cy = g.baseTop + g.baseH * 0.45f
+        val gx = g.kbL + g.kbW * 0.075f
+        val mx = g.kbL + g.kbW * 0.925f
+        globeR.set(gx - s, cy - s, gx + s, cy + s)
+        micR.set(mx - s, cy - s, mx + s, cy + s)
         val sp = g.find(K2Kind.SPACE)
-        val anchor = if (g.rows.size == 4 && sp != null && sp.row == g.rows.lastIndex) sp
-        else g.cells.filter { it.row == g.rows.lastIndex }.maxByOrNull { it.w }
-        val b = art.spring
-        if (anchor != null && b != null) {
-            val p = springs.getOrNull(g.cells.indexOf(sp ?: anchor))?.x ?: 0f
-            val top = anchor.bottom - 3 * dp + p * PRESS_DP * dp
-            val bot = g.baseTop + g.baseH * 0.92f
-            // स्प्रिंग-ढाँचा ग्लोब और माइक के बीच ही (उनसे टकराए नहीं)
-            val lo = globeR.right + 6 * dp
-            val hi = micR.left - 6 * dp
-            val w = min(min(anchor.w * 0.92f, (bot - top) * b.width / b.height.toFloat() * 1.25f), hi - lo)
-            val cx = anchor.cx.coerceIn(lo + w / 2, hi - w / 2)
-            c.drawBitmap(b, null, RectF(cx - w / 2, top, cx + w / 2, bot), pBmp)
+        if (sp != null && g.rows.size == 4 && sp.row == g.rows.lastIndex) {
+            val p = springs.getOrNull(g.cells.indexOf(sp))?.x ?: 0f
+            val off = p * PRESS_DP * dp
+            val legW = g.u * 0.085f
+            val legBot = sp.bottom + g.u * 0.62f
+            // पैर (पतली धातु की पट्टी, नीचे गोल)
+            for (f in floatArrayOf(0.093f, 0.33f, 0.73f, 0.89f)) {
+                val x = sp.left + f * sp.w
+                pFill.color = 0x2A000000
+                c.drawRoundRect(RectF(x - legW / 2 + 1.5f * dp, sp.bottom - g.u * 0.1f + off, x + legW / 2 + 1.5f * dp, legBot + 2 * dp), legW / 2, legW / 2, pFill)
+                rodV(c, x, sp.bottom - g.u * 0.15f + off, legBot, legW, r = legW / 2)
+            }
+            // स्प्रिंग (आड़ी कुंडली), स्पेस दबने पर साथ नीचे
+            for ((a, b) in listOf(0.105f to 0.26f, 0.75f to 0.875f)) {
+                coilH(c, sp.left + a * sp.w, sp.left + b * sp.w, sp.bottom + g.u * 0.15f + off * 0.8f, g.u * 0.26f)
+            }
         }
-        drawGlobe(c, globeR.centerX(), cy, s * 0.42f)
-        drawMicIcon(c, micR.centerX(), cy, s * 0.42f, Dk2Art.ICON)
+        drawGlobe(c, gx, cy, g.u * 0.21f)
+        drawMicIcon(c, mx, cy, g.u * 0.21f, Dk2Art.ICON)
+        // माइक के पास छोटी चमक (✦)
+        val sx = mx + g.u * 0.27f
+        val sy = cy + g.u * 0.14f
+        val sr = g.u * 0.075f
+        path.reset()
+        path.moveTo(sx, sy - sr); path.quadTo(sx, sy, sx + sr, sy); path.quadTo(sx, sy, sx, sy + sr); path.quadTo(sx, sy, sx - sr, sy); path.quadTo(sx, sy, sx, sy - sr)
+        pFill.color = 0xFFF7F7F9.toInt()
+        c.drawPath(path, pFill)
+    }
+
+    /** आड़ी स्प्रिंग: गहरा बेलन + तिरछे उजले छल्ले */
+    private fun coilH(c: Canvas, x0: Float, x1: Float, cy: Float, h: Float) {
+        val r = RectF(x0, cy - h / 2, x1, cy + h / 2)
+        pFill.color = 0x30000000
+        c.drawRoundRect(RectF(r.left + 1.5f * dp, r.top + 2 * dp, r.right + 1.5f * dp, r.bottom + 2 * dp), h * 0.3f, h * 0.3f, pFill)
+        pFill.color = Color.BLACK
+        pFill.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFF6A6D71.toInt(), 0xFFB4B6B9.toInt(), 0xFF55585C.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, h * 0.3f, h * 0.3f, pFill)
+        pFill.shader = null
+        val step = h * 0.30f
+        var x = x0 + step * 0.6f
+        pLine.color = Color.BLACK
+        pLine.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFF4F5F6.toInt(), 0xFFC9CBCE.toInt(), 0xFF6C6F73.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+        pLine.strokeWidth = step * 0.55f
+        while (x < x1 - step * 0.4f) {
+            path.reset()
+            path.moveTo(x - step * 0.25f, r.top + h * 0.06f)
+            path.quadTo(x + step * 0.35f, cy, x + step * 0.05f, r.bottom - h * 0.06f)
+            c.drawPath(path, pLine)
+            x += step
+        }
+        pLine.shader = null
     }
 
     private fun drawGlobe(c: Canvas, x: Float, y: Float, r: Float) {
@@ -577,15 +608,17 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         c.drawLine(x - dx, y + dy, x + dx, y + dy, pLine)
     }
 
+    /** फ़ोटो: पतला लंबा माइक, नीचे आधा घेरा + डंडी + आधार */
     private fun drawMicIcon(c: Canvas, x: Float, y: Float, r: Float, col: Int) {
-        pLine.color = col; pLine.strokeWidth = 1.6f * dp
-        val w = r * 0.62f
-        c.drawRoundRect(RectF(x - w, y - r * 1.05f, x + w, y + r * 0.35f), w, w, pLine)
+        pLine.shader = null
+        pLine.color = col; pLine.strokeWidth = max(1.2f * dp, r * 0.11f)
+        val w = r * 0.40f
+        c.drawRoundRect(RectF(x - w, y - r * 1.15f, x + w, y + r * 0.30f), w, w, pLine)
         path.reset()
-        path.addArc(RectF(x - r * 0.98f, y - r * 0.75f, x + r * 0.98f, y + r * 0.72f), 15f, 150f)
+        path.addArc(RectF(x - r * 0.78f, y - r * 0.70f, x + r * 0.78f, y + r * 0.62f), 10f, 160f)
         c.drawPath(path, pLine)
-        c.drawLine(x, y + r * 0.72f, x, y + r * 1.08f, pLine)
-        c.drawLine(x - r * 0.45f, y + r * 1.08f, x + r * 0.45f, y + r * 1.08f, pLine)
+        c.drawLine(x, y + r * 0.62f, x, y + r * 1.05f, pLine)
+        c.drawLine(x - r * 0.48f, y + r * 1.05f, x + r * 0.48f, y + r * 1.05f, pLine)
     }
 
     // ------------------------------------------------------------ चाबी
@@ -623,15 +656,15 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         val k = cell.key
         val s = cell.h
         when (k.kind) {
-            K2Kind.SHIFT -> drawShift(c, x, y, s * 0.24f)
+            K2Kind.SHIFT -> drawShift(c, x, y, s * 0.26f)
             K2Kind.DELETE -> drawDelete(c, x, y, s * 0.22f)
-            K2Kind.ENTER -> drawEnter(c, x, y, s * 0.22f)
-            K2Kind.EMOJI -> drawSmile(c, x, y, s * 0.22f)
-            K2Kind.SPACE -> if (k.label.isNotBlank()) text(c, k.label, x, y, s * 0.28f, bold, Dk2Art.ICON)
-            K2Kind.NUM, K2Kind.ABC -> text(c, k.label, x, y, s * 0.30f, bold, Dk2Art.INK)
+            K2Kind.ENTER -> drawEnter(c, x, y, s * 0.25f)
+            K2Kind.EMOJI -> drawSmile(c, x, y, s * 0.24f)
+            K2Kind.SPACE -> if (k.label.isNotBlank()) text(c, k.label, x, y, s * 0.28f, typeface, Dk2Art.INK)
+            K2Kind.NUM, K2Kind.ABC -> text(c, k.label, x, y, s * 0.44f, typeface, Dk2Art.INK)
             K2Kind.LETTER -> {
                 val dev = k.label.any { it.code in 0x0900..0x097F }
-                val size = if (dev) s * 0.40f else if (k.label.length > 1) s * 0.34f else s * 0.46f
+                val size = if (dev) s * 0.40f else if (k.label.length > 1) s * 0.36f else s * 0.46f
                 text(c, k.label, x, y, size, typeface, Dk2Art.INK)
             }
         }
@@ -640,9 +673,10 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
 
     private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float, tf: Typeface, col: Int) {
         pText.typeface = tf; pText.textSize = size; pText.color = col
-        pText.isFakeBoldText = tf === typeface
+        // फ़ोटो: serif अक्षर हल्का-सा मोटा (टाइपराइटर की स्याही) - पूरा bold नहीं
+        if (tf === typeface) { pText.style = Paint.Style.FILL_AND_STROKE; pText.strokeWidth = size * 0.028f }
         c.drawText(s, x, y - (pText.descent() + pText.ascent()) / 2, pText)
-        pText.isFakeBoldText = false
+        pText.style = Paint.Style.FILL; pText.strokeWidth = 0f
     }
 
     /** ऊपर वाला खोखला तीर (⇧). shift 1 = भरा हल्का, 2 (caps lock) = भरा गहरा + नीचे लकीर */
@@ -657,37 +691,33 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         path.lineTo(x - r, y + r * 0.05f)
         path.close()
         if (shift > 0) { pFill.color = if (shift == 2) Dk2Art.INK else 0xFF6D625A.toInt(); c.drawPath(path, pFill) }
-        pLine.color = Dk2Art.INK; pLine.strokeWidth = 1.7f * dp
+        pLine.color = Dk2Art.INK; pLine.strokeWidth = max(1.2f * dp, r * 0.11f)
         c.drawPath(path, pLine)
         if (shift == 2) c.drawLine(x - r * 0.55f, y + r * 1.05f, x + r * 0.55f, y + r * 1.05f, pLine)
     }
 
-    /** सफ़ेद ⌫ चिह्न, बीच में काला क्रॉस */
+    /** फ़ोटो: लाल चेहरे पर गहरे-लाल रेखा वाला ⌫ (अंदर से खाली), बीच में गहरा-लाल ✕ */
     private fun drawDelete(c: Canvas, x: Float, y: Float, r: Float) {
-        val w = r * 1.5f
+        val w = r * 1.45f
+        val hh = r * 0.95f
         path.reset()
         path.moveTo(x - w, y)
-        path.lineTo(x - w * 0.45f, y - r * 0.85f)
-        path.lineTo(x + w, y - r * 0.85f)
-        path.lineTo(x + w, y + r * 0.85f)
-        path.lineTo(x - w * 0.45f, y + r * 0.85f)
+        path.lineTo(x - w * 0.42f, y - hh)
+        path.lineTo(x + w, y - hh)
+        path.lineTo(x + w, y + hh)
+        path.lineTo(x - w * 0.42f, y + hh)
         path.close()
-        pFill.color = Color.WHITE
-        pFill.setShadowLayer(1.2f * dp, 0f, 0.6f * dp, 0x66000000)
-        c.drawPath(path, pFill)
-        pFill.clearShadowLayer()
-        pLine.color = 0xFF151515.toInt(); pLine.strokeWidth = 1.2f * dp
+        pLine.color = Dk2Art.RED_INK; pLine.strokeWidth = max(1.4f * dp, r * 0.17f)
         c.drawPath(path, pLine)
-        val cx = x + w * 0.22f
+        val cx = x + w * 0.24f
         val d = r * 0.42f
-        pLine.strokeWidth = 1.9f * dp
         c.drawLine(cx - d, y - d, cx + d, y + d, pLine)
         c.drawLine(cx + d, y - d, cx - d, y + d, pLine)
     }
 
     /** मुड़ा हुआ तीर (↵) */
     private fun drawEnter(c: Canvas, x: Float, y: Float, r: Float) {
-        pLine.color = Dk2Art.INK; pLine.strokeWidth = 2.1f * dp
+        pLine.color = Dk2Art.INK; pLine.strokeWidth = max(1.2f * dp, r * 0.10f)
         path.reset()
         path.moveTo(x + r * 1.1f, y - r * 0.9f)
         path.lineTo(x + r * 1.1f, y + r * 0.05f)
@@ -701,13 +731,17 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         c.drawPath(path, pLine)
     }
 
+    /** फ़ोटो: गोल चेहरा, दो आँखें, खुली मुस्कान में सफ़ेद दाँत */
     private fun drawSmile(c: Canvas, x: Float, y: Float, r: Float) {
-        pLine.color = Dk2Art.INK; pLine.strokeWidth = 1.7f * dp
-        c.drawCircle(x, y, r * 1.1f, pLine)
+        pLine.color = Dk2Art.INK; pLine.strokeWidth = max(1.2f * dp, r * 0.12f)
+        c.drawCircle(x, y, r * 1.12f, pLine)
         pFill.color = Dk2Art.INK
-        c.drawCircle(x - r * 0.38f, y - r * 0.28f, r * 0.13f, pFill)
-        c.drawCircle(x + r * 0.38f, y - r * 0.28f, r * 0.13f, pFill)
-        c.drawArc(RectF(x - r * 0.6f, y - r * 0.45f, x + r * 0.6f, y + r * 0.62f), 25f, 130f, false, pLine)
+        c.drawOval(RectF(x - r * 0.50f, y - r * 0.52f, x - r * 0.22f, y - r * 0.12f), pFill)
+        c.drawOval(RectF(x + r * 0.22f, y - r * 0.52f, x + r * 0.50f, y - r * 0.12f), pFill)
+        val m = RectF(x - r * 0.66f, y - r * 0.30f, x + r * 0.66f, y + r * 0.78f)
+        c.drawArc(m, 0f, 180f, true, pFill)
+        pFill.color = Dk2Art.FACE
+        c.drawRect(x - r * 0.50f, y + r * 0.24f, x + r * 0.50f, y + r * 0.38f, pFill)
     }
 
     // ------------------------------------------------------------ लंबा दबाना: दूसरे अक्षर
