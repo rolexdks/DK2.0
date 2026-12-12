@@ -210,7 +210,7 @@ object CustomApi {
     /** चैट की मॉडल सूची का हिस्सा (null = कोई कस्टम API नहीं) - एक मॉडल एक बार */
     fun group(list: List<Setup>): com.dk.assistant.dkai.ModelCatalog.Group? =
         if (list.isEmpty()) null else com.dk.assistant.dkai.ModelCatalog.Group(ID, "$TITLE (अपनी API)", list.distinctBy { it.model.lowercase() }.map { s ->
-            com.dk.assistant.dkai.ModelCatalog.Entry(ID, s.model, s.model, label(s) + " • " + host(s.base), false, false)
+            com.dk.assistant.dkai.ModelCatalog.Entry(ID, s.model, s.model, label(s) + " • " + host(s.base) + CustomProvider.capsFor(s.base, s.model), false, false)
         })
 
     // ------------------------------------------------------------------ फ़ेल की गिनती (pure, याद में - कुछ देर छोड़ना)
@@ -253,7 +253,9 @@ object CustomApi {
         }
     }
 
-    fun setups(c: Context): List<Setup> = load(c).map { Setup(it.id, it.name, it.base, Prefs.raw(c, keyPref(it.id)), it.model) }
+    /** 12 दिसंबर 2026 (मालिक): पुरानी एक-मॉडल वाली API + "कस्टम प्रोवाइडर" स्क्रीन वाले हर मॉडल ([CustomProvider]) - सब पिकर यहीं से */
+    fun setups(c: Context): List<Setup> = load(c).map { Setup(it.id, it.name, it.base, Prefs.raw(c, keyPref(it.id)), it.model) } +
+        CustomProvider.setups(c)
 
     /** सेव (Test सफल होने के बाद): सूची के आख़िर में + key ताले में. false = 10 पूरे */
     fun save(c: Context, name: String, base: String, model: String, key: String): Boolean {
@@ -279,7 +281,7 @@ object CustomApi {
     @Suppress("UNUSED_PARAMETER")
     fun setups(c: Context, scope: String): List<Setup> = setups(c)
 
-    fun ready(c: Context): Boolean = load(c).isNotEmpty()
+    fun ready(c: Context): Boolean = load(c).isNotEmpty() || CustomProvider.load(c).isNotEmpty()
 
     /** इस काम की कड़ी: सारी सेव API अपने क्रम में (एक फेल = अगली). कोई नहीं = null */
     @Suppress("UNUSED_PARAMETER")

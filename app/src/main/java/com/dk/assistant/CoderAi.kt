@@ -466,6 +466,7 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         fun req() = Request.Builder().url(base.trimEnd('/') + "/chat/completions")
             .header("Authorization", "Bearer $key")
             .header("HTTP-Referer", "https://github.com/dk-assistant").header("X-Title", "DK Coding Agent")
+            .let { CustomProvider.applyHeaders(it, base) }   // 12 दिसंबर 2026: कस्टम प्रोवाइडर के अपने headers
             .post(body.toString().toRequestBody(JSON)).build()
         val raw = try { exec(req()) } catch (e: AiException) {
             // मॉडल ने सोचने का स्तर नहीं समझा (400) = उसी मॉडल से बिना उसके
