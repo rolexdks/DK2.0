@@ -114,6 +114,8 @@ object DkWords {
         val list = p.suggest(word, prevWord(before, word.length), SLOTS + 1).toMutableList()
         val fix = if (autocorrect && english) p.fix(word) else null
         if (fix != null) { list.remove(fix); list.add(0, fix) }
+        // ऑटो-करेक्ट बंद = TwPredict.suggest का जोड़ा सुधार भी नहीं, सिर्फ़ लिखे से शुरू होने वाले शब्द
+        else list.retainAll { it.lowercase().startsWith(word.lowercase()) }
         return list.filter { it.isNotEmpty() && it != word }.distinct().take(SLOTS)
     }
 
