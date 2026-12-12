@@ -43,6 +43,19 @@ object Ducker {
         (am ?: c.applicationContext.getSystemService(AudioManager::class.java).also { am = it })?.isMusicActive == true
     } catch (_: Exception) { false }
 
+    /**
+     * 12 दिसंबर 2026: दूसरा ऐप (गाना/वीडियो) बज रहा है? DK का अपना Live player ([ownLive]) बोली वाला है - उसे नहीं गिनते
+     * ([OthersMedia]).
+     */
+    fun othersPlaying(c: Context, ownLive: Boolean): Boolean {
+        val music = musicActive(c)
+        if (!music || !ownLive) return music
+        val players = try {
+            am?.activePlaybackConfigurations?.map { it.audioAttributes.usage to it.audioAttributes.contentType }
+        } catch (_: Exception) { null }
+        return OthersMedia.playing(music, ownLive, players)
+    }
+
     /** User bolne laga / DK se baat shuru - peeche ki awaaz dheemi karo (pehle se dheemi ho to bas "wapas badhana" radd) */
     fun duck(c: Context, why: String) {
         h.post {

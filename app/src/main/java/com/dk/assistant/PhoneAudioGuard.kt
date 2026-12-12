@@ -42,3 +42,25 @@ object PhoneAudioGuard {
 
     private fun norm(s: String) = s.lowercase().replace('.', ' ').replace(Regex("\\s+"), " ").trim()
 }
+
+/**
+ * 12 दिसंबर 2026 (मालिक: "कभी सुनता है, कभी सुनता ही नहीं"): जड़ - DK की अपनी Live आवाज़ भी मीडिया वाले रास्ते
+ * (USAGE_MEDIA, बोली = CONTENT_TYPE_SPEECH) पर बजती है और उसका AudioTrack पूरी बातचीत चालू रहता है. Android का
+ * isMusicActive उसे भी "गाना/वीडियो" गिन सकता है -> [PhoneAudioGuard] चालू -> आपकी बात Gemini तक तभी, जब उसमें
+ * "DK" नाम हो. अब: DK का अपना player चालू हो तो सिर्फ़ तब "दूसरा ऐप बज रहा" जब कोई गैर-बोली (गाना/वीडियो/गेम)
+ * player मिले. Pure - JVM test.
+ */
+object OthersMedia {
+    const val USAGE_UNKNOWN = 0
+    const val USAGE_MEDIA = 1
+    const val USAGE_GAME = 14
+    const val CONTENT_SPEECH = 1
+
+    /** [players] = (usage, contentType) सारे चालू players के; [ownLive] = DK का Live player खुला है */
+    fun playing(musicActive: Boolean, ownLive: Boolean, players: List<Pair<Int, Int>>?): Boolean {
+        if (!musicActive) return false
+        if (!ownLive || players == null) return true          // पता नहीं = पहले जैसा (सुरक्षित)
+        return players.any { (u, ct) -> (u == USAGE_MEDIA || u == USAGE_GAME || u == USAGE_UNKNOWN) && ct != CONTENT_SPEECH }
+    }
+}
+
