@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 12 दिसंबर 2026: DK Photo Typewriter Keyboard (DKKeyboardService) - Android की कीबोर्ड सूची में -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.dk.assistant.dkkb.KeyboardSetupActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype android:label="@string/dkkb_sub_en" android:imeSubtypeLocale="en_US" android:languageTag="en-US"
+        android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="AsciiCapable" android:isAsciiCapable="true" />
+</input-method>
