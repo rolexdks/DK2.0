@@ -437,65 +437,112 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         else a * exp(-(e - 35f) / 48f) * cos((e - 35f) / 40f)
     }
 
-    private val rodCols = intArrayOf(0xFF26282B.toInt(), 0xFF55585C.toInt(), 0xFF9EA1A5.toInt(), 0xFF5E6165.toInt(), 0xFF2A2C30.toInt())
-    private val rodPos = floatArrayOf(0f, 0.28f, 0.48f, 0.72f, 1f)
-    private val stemCols = intArrayOf(0xFF1C1D20.toInt(), 0xFF4A4C50.toInt(), 0xFF8C8F93.toInt(), 0xFF3D3F43.toInt(), 0xFF1A1B1E.toInt())
     private val chromeCols = intArrayOf(0xFF6F7276.toInt(), 0xFFE9EAEB.toInt(), 0xFFFFFFFF.toInt(), 0xFFB3B5B8.toInt(), 0xFF5D6064.toInt())
     private val chromePos = floatArrayOf(0f, 0.3f, 0.45f, 0.7f, 1f)
 
-    /** खड़ी धातु की छड़ (बाएँ-दाएँ गोल चमक) */
-    private fun rodV(c: Canvas, x: Float, y0: Float, y1: Float, w: Float, cols: IntArray = rodCols, r: Float = 0f) {
+    /** चपटी स्टील की पट्टी (फ़ोटो: गहरी धातु, एक किनारे पर उजली धार) + पीछे की छाया */
+    private val flatCols = intArrayOf(0xFF6B6A66.toInt(), 0xFF4A4945.toInt(), 0xFF403F3B.toInt(), 0xFF5A5955.toInt(), 0xFFD6D5D1.toInt())
+    private val flatPos = floatArrayOf(0f, 0.2f, 0.6f, 0.8f, 1f)
+    private val silverCols = intArrayOf(0xFF5E5F62.toInt(), 0xFFF2F2F2.toInt(), 0xFFC2C3C5.toInt(), 0xFF8D8F92.toInt(), 0xFF46474A.toInt())
+    private val silverPos = floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f)
+    private fun strip(c: Canvas, x: Float, y0: Float, y1: Float, w: Float, shadow: Boolean = true, silver: Boolean = false) {
         if (y1 <= y0) return
+        if (shadow) {
+            pFill.shader = null
+            pFill.color = 0x24000000
+            c.drawRoundRect(RectF(x - w / 2 + w * 0.55f, y0 + w * 0.5f, x + w / 2 + w * 0.95f, y1 + w * 0.5f), w * 0.5f, w * 0.5f, pFill)
+        }
         pFill.color = Color.BLACK
-        pFill.shader = LinearGradient(x - w / 2, 0f, x + w / 2, 0f, cols, rodPos, Shader.TileMode.CLAMP)
-        c.drawRoundRect(RectF(x - w / 2, y0, x + w / 2, y1), r, r, pFill)
+        pFill.shader = if (silver) LinearGradient(x - w / 2, 0f, x + w / 2, 0f, silverCols, silverPos, Shader.TileMode.CLAMP)
+            else LinearGradient(x - w / 2, 0f, x + w / 2, 0f, flatCols, flatPos, Shader.TileMode.CLAMP)
+        c.drawRect(x - w / 2, y0, x + w / 2, y1, pFill)
         pFill.shader = null
     }
 
+    /**
+     * फ़ोटो (ज़ूम करके): टाइप-बार के पीछे पूरी पट्टी में धँसा हुआ गहरा खाँचा; हर बार ऊपर एक काली गोल-सिर वाली झिरी
+     * से "अंदर से निकलकर" आती है - झिरी के अंदर बार का सिर मुड़ा (हुक) और अँधेरे में डूबा, नीचे बाहर चपटी पट्टी.
+     */
     private fun drawMech(c: Canvas, g: K2Geo, t: Long) {
         val pitch = (g.barR - g.barL) / (Dk2Layout.TYPEBARS - 1)
-        val bw = pitch * 0.36f
+        val sw = pitch * 0.42f
+        val bw = pitch * 0.30f
         val top = g.mechTop + g.mechH * 0.17f
+        val slotH = g.mechH * 0.56f
         val bottom = g.rowsTop + g.rowH * 2.45f
-        val hookH = g.mechH * 0.62f
+        // 1) धँसा हुआ खाँचा (फ़ोटो: #DD -> #B3, किनारे नरम)
+        val rl = g.barL - pitch * 0.75f
+        val rr = g.barR + pitch * 0.9f
+        val rt = top + slotH * 0.25f
+        val rb = bottom
+        val fade = pitch * 0.9f
+        val deep = 0xFFB4B4B2.toInt()
+        pFill.color = Color.BLACK
+        pFill.shader = LinearGradient(0f, rt, 0f, rt + slotH * 0.75f, Dk2Art.BG, deep, Shader.TileMode.CLAMP)
+        c.drawRect(rl + fade, rt, rr - fade, rb, pFill)
+        pFill.shader = LinearGradient(rl, 0f, rl + fade, 0f, 0x00B4B4B2, deep, Shader.TileMode.CLAMP)
+        c.save(); c.clipRect(rl, rt, rl + fade, rb)
+        c.drawRect(rl, rt, rl + fade, rb, pFill); c.restore()
+        pFill.shader = LinearGradient(rr - fade, 0f, rr, 0f, deep, 0x00B4B4B2, Shader.TileMode.CLAMP)
+        c.save(); c.clipRect(rr - fade, rt, rr, rb)
+        c.drawRect(rr - fade, rt, rr, rb, pFill); c.restore()
+        // खाँचे के ऊपरी किनारे की हल्की छाया (गहराई)
+        pFill.shader = LinearGradient(0f, rt, 0f, rt + slotH * 0.35f, 0x00000000, 0x14000000, Shader.TileMode.CLAMP)
+        c.drawRect(rl + fade * 0.5f, rt, rr - fade * 0.5f, rt + slotH * 0.35f, pFill)
+        pFill.shader = null
         for (i in 0 until Dk2Layout.TYPEBARS) {
             val x = g.barX(i)
             val s = barSwing(i, t)
-            c.save()
-            // दबाने पर बार ऊपर उछलकर (प्लेटन की ओर) लौटती है
-            c.translate(0f, -s * 4.5f * dp)
-            // छाया (पीछे की पट्टी पर)
-            pFill.color = 0x22000000
-            c.drawRoundRect(RectF(x - bw * 0.55f + 1.6f * dp, top + 2.5f * dp, x + bw * 0.55f + 1.6f * dp, bottom), bw / 2, bw / 2, pFill)
-            // हुक: ऊपर गोल मुड़ा, बाईं ओर छोटा गहरा पैर
-            val hook = RectF(x - bw * 0.95f, top, x + bw * 0.5f, top + hookH)
+            val slot = RectF(x - sw / 2, top, x + sw / 2, top + slotH)
+            // 2) झिरी: काली, ऊपर गोल, किनारे पर उजली धार (धातु में कटा छेद)
+            pFill.color = 0x33FFFFFF
+            c.drawRoundRect(RectF(slot.left - 0.6f * dp, slot.top - 0.3f * dp, slot.right + 0.9f * dp, slot.bottom + 0.8f * dp), sw / 2, sw / 2, pFill)
             pFill.color = Color.BLACK
-            pFill.shader = LinearGradient(hook.left, 0f, hook.right, 0f, intArrayOf(0xFF0C0C0E.toInt(), 0xFF2A2B2E.toInt(), 0xFF141416.toInt(), 0xFF3A3C40.toInt()),
-                floatArrayOf(0f, 0.35f, 0.65f, 1f), Shader.TileMode.CLAMP)
-            c.drawRoundRect(hook, bw * 0.78f, bw * 0.78f, pFill)
+            pFill.shader = LinearGradient(slot.left, 0f, slot.right, 0f, intArrayOf(0xFF2E2D2A.toInt(), 0xFF060606.toInt(), 0xFF020202.toInt(), 0xFF1C1C1C.toInt()),
+                floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(slot, sw / 2, sw / 2, pFill)
             pFill.shader = null
-            // लंबी छड़ (हुक के दाएँ हिस्से से नीचे तक)
-            rodV(c, x, top + bw * 0.35f, bottom, bw, r = bw / 2)
-            // हुक के ऊपर की गोल चमक
+            // 3) बार: दबाने पर ऊपर उछलकर (प्लेटन की ओर) लौटती है
+            c.save()
+            c.translate(0f, -s * 4.5f * dp)
+            val bx = x - sw * 0.16f
+            val hookTop = top + sw * 0.30f
+            strip(c, bx, top + slotH * 0.55f, bottom, bw)
+            // झिरी के अंदर: बार ऊपर उठकर दाईं ओर मुड़ती है (हुक), अँधेरे में
+            c.save()
+            c.clipRect(slot.left, slot.top - 8 * dp, slot.right, slot.bottom)
+            path.reset()
+            val hr = sw * 0.22f
+            path.moveTo(bx, top + slotH * 0.7f)
+            path.lineTo(bx, hookTop + hr)
+            path.arcTo(RectF(bx, hookTop, bx + hr * 2, hookTop + hr * 2), 180f, 180f, false)
+            path.lineTo(bx + hr * 2, hookTop + slotH * 0.32f)
+            pLine.color = Color.BLACK
+            pLine.strokeWidth = bw * 0.6f
+            pLine.strokeCap = Paint.Cap.BUTT
+            pLine.shader = LinearGradient(bx - bw / 2, 0f, bx + hr * 2 + bw / 2, 0f, intArrayOf(0xFFB9B8B4.toInt(), 0xFF7A7975.toInt(), 0xFF4A4945.toInt()), null, Shader.TileMode.CLAMP)
+            c.drawPath(path, pLine)
             pLine.shader = null
-            pLine.color = 0x66D8DADD; pLine.strokeWidth = max(1f, bw * 0.14f)
-            c.drawArc(RectF(hook.left + bw * 0.2f, top + bw * 0.12f, hook.right - bw * 0.1f, top + bw * 1.3f), 200f, 120f, false, pLine)
+            pLine.strokeCap = Paint.Cap.ROUND
             c.restore()
+            c.restore()
+            // 4) झिरी का अँधेरा बार के ऊपर (ऊपर घना, नीचे खुला) = बार "अंदर से निकली"
+            pFill.color = Color.BLACK
+            pFill.shader = LinearGradient(0f, slot.top, 0f, slot.bottom, intArrayOf(0xAA000000.toInt(), 0x55000000, 0x00000000), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(slot, sw / 2, sw / 2, pFill)
+            pFill.shader = null
         }
     }
 
     /** हर चाबी के नीचे की मोटी गहरी डंडी + बाएँ किनारे / बीच के पिवट (फ़ोटो जैसी जगहों पर) */
     private fun drawRods(c: Canvas, g: K2Geo, t: Long) {
-        val sw = g.u * 0.12f
+        val sw = g.u * 0.10f
         for ((i, cell) in g.cells.withIndex()) {
             if (cell.row >= g.rows.lastIndex) continue
             val p = springs.getOrNull(i)?.x ?: 0f
             val y0 = cell.cy + p * PRESS_DP * dp
             val y1 = cell.slotB + g.rowH * 0.5f
-            // छाया
-            pFill.color = 0x26000000
-            c.drawRect(cell.cx - sw / 2 + 1.5f * dp, y0, cell.cx + sw / 2 + 1.5f * dp, y1, pFill)
-            rodV(c, cell.cx, y0, y1, sw, stemCols)
+            strip(c, cell.cx, y0, y1, sw)
         }
         // पिवट (गोल घुंडी + पीछे खड़ी पतली छड़): पंक्ति 2 में पहली चाबी के बाएँ; पंक्ति 3 में 1-2, 3-4 और आख़िरी दो के बीच; पंक्ति 4 में 1-2 के बीच
         fun gap(row: Int, after: Int): Pair<Float, Float>? {
@@ -514,7 +561,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
     }
 
     private fun pivot(c: Canvas, g: K2Geo, x: Float, y: Float) {
-        rodV(c, x, y - g.rowH * 0.62f, y + g.rowH * 0.55f, g.u * 0.06f)
+        strip(c, x, y - g.rowH * 0.62f, y + g.rowH * 0.55f, g.u * 0.065f)
         val w = g.u * 0.17f
         val h = g.rowH * 0.34f
         val r = RectF(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
@@ -546,54 +593,60 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         if (sp != null && g.rows.size == 4 && sp.row == g.rows.lastIndex) {
             val p = springs.getOrNull(g.cells.indexOf(sp))?.x ?: 0f
             val off = p * PRESS_DP * dp
-            val legW = g.u * 0.085f
-            val legBot = sp.bottom + g.u * 0.62f
-            // पैर (पतली धातु की पट्टी, नीचे गोल)
-            for (f in floatArrayOf(0.093f, 0.33f, 0.73f, 0.89f)) {
+            val legW = g.u * 0.10f
+            val legTop = sp.bottom - g.u * 0.12f + off
+            val legBot = sp.bottom + g.u * 0.50f + off * 0.6f
+            // पैर: चपटी स्टील पट्टी, नीचे गोल मुड़ा सिरा (फ़ोटो: छोटे, ऊपर उठे, स्पेस इन्हीं पर टिका)
+            for (f in floatArrayOf(0.10f, 0.34f, 0.72f, 0.885f)) {
                 val x = sp.left + f * sp.w
-                pFill.color = 0x2A000000
-                c.drawRoundRect(RectF(x - legW / 2 + 1.5f * dp, sp.bottom - g.u * 0.1f + off, x + legW / 2 + 1.5f * dp, legBot + 2 * dp), legW / 2, legW / 2, pFill)
-                rodV(c, x, sp.bottom - g.u * 0.15f + off, legBot, legW, r = legW / 2)
+                strip(c, x, legTop, legBot - legW * 0.5f, legW, silver = true)
+                pFill.color = Color.BLACK
+                pFill.shader = LinearGradient(x - legW / 2, 0f, x + legW / 2, 0f, silverCols, silverPos, Shader.TileMode.CLAMP)
+                c.drawArc(RectF(x - legW / 2, legBot - legW, x + legW / 2, legBot), 0f, 180f, true, pFill)
+                pFill.shader = null
             }
-            // स्प्रिंग (आड़ी कुंडली), स्पेस दबने पर साथ नीचे
-            for ((a, b) in listOf(0.105f to 0.26f, 0.75f to 0.875f)) {
-                coilH(c, sp.left + a * sp.w, sp.left + b * sp.w, sp.bottom + g.u * 0.15f + off * 0.8f, g.u * 0.26f)
+            // स्प्रिंग: स्पेस के ठीक नीचे आड़ी मोटी कुंडली, दबने पर साथ नीचे
+            for ((a, b) in listOf(0.115f to 0.26f, 0.745f to 0.87f)) {
+                coilH(c, sp.left + a * sp.w, sp.left + b * sp.w, sp.bottom + g.u * 0.15f + off * 0.85f, g.u * 0.30f)
             }
         }
         drawGlobe(c, gx, cy, g.u * 0.21f)
         drawMicIcon(c, mx, cy, g.u * 0.21f, Dk2Art.ICON)
-        // माइक के पास छोटी चमक (✦)
-        val sx = mx + g.u * 0.27f
-        val sy = cy + g.u * 0.14f
-        val sr = g.u * 0.075f
-        path.reset()
-        path.moveTo(sx, sy - sr); path.quadTo(sx, sy, sx + sr, sy); path.quadTo(sx, sy, sx, sy + sr); path.quadTo(sx, sy, sx - sr, sy); path.quadTo(sx, sy, sx, sy - sr)
-        pFill.color = 0xFFF7F7F9.toInt()
-        c.drawPath(path, pFill)
     }
 
-    /** आड़ी स्प्रिंग: गहरा बेलन + तिरछे उजले छल्ले */
+    /** आड़ी स्प्रिंग (फ़ोटो): अंदर गहरा, ऊपर से एक-एक मोटा स्टील छल्ला - सामने उजला, नीचे गहरा */
     private fun coilH(c: Canvas, x0: Float, x1: Float, cy: Float, h: Float) {
         val r = RectF(x0, cy - h / 2, x1, cy + h / 2)
-        pFill.color = 0x30000000
-        c.drawRoundRect(RectF(r.left + 1.5f * dp, r.top + 2 * dp, r.right + 1.5f * dp, r.bottom + 2 * dp), h * 0.3f, h * 0.3f, pFill)
-        pFill.color = Color.BLACK
-        pFill.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFF6A6D71.toInt(), 0xFFB4B6B9.toInt(), 0xFF55585C.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        c.drawRoundRect(r, h * 0.3f, h * 0.3f, pFill)
         pFill.shader = null
-        val step = h * 0.30f
-        var x = x0 + step * 0.6f
-        pLine.color = Color.BLACK
-        pLine.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFF4F5F6.toInt(), 0xFFC9CBCE.toInt(), 0xFF6C6F73.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
-        pLine.strokeWidth = step * 0.55f
-        while (x < x1 - step * 0.4f) {
+        pFill.color = 0x33000000
+        c.drawRoundRect(RectF(r.left + 1.2f * dp, r.top + 2.2f * dp, r.right + 1.8f * dp, r.bottom + 2.6f * dp), h * 0.4f, h * 0.4f, pFill)
+        // चाँदी का बेलन (ऊपर उजला, बीच गहरी पट्टी, फिर चमक, नीचे गहरा)
+        pFill.color = Color.BLACK
+        pFill.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFF4F4F4.toInt(), 0xFFB5B6B8.toInt(), 0xFF6F7073.toInt(), 0xFFE2E2E3.toInt(), 0xFF8D8E91.toInt(), 0xFF3E3F42.toInt()),
+            floatArrayOf(0f, 0.22f, 0.42f, 0.62f, 0.82f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(r, h * 0.28f, h * 0.28f, pFill)
+        pFill.shader = null
+        // छल्लों के बीच की गहरी तिरछी दरारें + हर छल्ले की उजली धार
+        val pitch = h * 0.42f
+        val n = max(3, ((x1 - x0) / pitch).toInt())
+        val step = (x1 - x0) / n
+        c.save(); c.clipRect(r)
+        for (k in 1 until n) {
+            val x = x0 + k * step
             path.reset()
-            path.moveTo(x - step * 0.25f, r.top + h * 0.06f)
-            path.quadTo(x + step * 0.35f, cy, x + step * 0.05f, r.bottom - h * 0.06f)
+            path.moveTo(x - step * 0.18f, r.top)
+            path.quadTo(x + step * 0.22f, cy, x - step * 0.05f, r.bottom)
+            pLine.shader = null
+            pLine.color = 0xCC1E1F22.toInt(); pLine.strokeWidth = step * 0.22f
             c.drawPath(path, pLine)
-            x += step
+            c.save(); c.translate(-step * 0.2f, 0f)
+            pLine.color = 0x99FFFFFF.toInt(); pLine.strokeWidth = step * 0.10f
+            c.drawPath(path, pLine)
+            c.restore()
         }
-        pLine.shader = null
+        c.restore()
+        pLine.color = 0xFF4A4B4E.toInt(); pLine.strokeWidth = max(1f, 0.6f * dp)
+        c.drawRoundRect(r, h * 0.28f, h * 0.28f, pLine)
     }
 
     private fun drawGlobe(c: Canvas, x: Float, y: Float, r: Float) {
