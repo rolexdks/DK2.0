@@ -699,17 +699,6 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
             TwZone.CLEAR -> clearAll()
             TwZone.SETTINGS -> if (long) v.openQuick() else openSettings()
             TwZone.GHOST -> if (ghost?.running == true || ghostTyping) stopGhost() else startGhost()
-            // 12 दिसंबर 2026 (मालिक: "दाएँ DK quick-action"): DK Virtual Assistant ऐप खोलो
-            TwZone.DK -> openDkApp()
-        }
-    }
-
-    private fun openDkApp() {
-        runCatching {
-            packageManager.getLaunchIntentForPackage(packageName)?.let {
-                it.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(it)
-            }
         }
     }
 

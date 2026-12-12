@@ -49,3 +49,10 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 - The old canvas KB2 (`Dk2Host`, `Dk2KeyboardView`, ...) is replaced. Backup: `backup/dk-kb2-canvas-dec12`.
 - Crash fix ("DK AI keeps stopping" while typing): `TypewriterKeyView` built `SpringForce()` without a final position, so every key release threw `IllegalStateException` in `SpringAnimation.start()`. Every spring now has its rest value. Test: `DkPhotoHostTest`.
 - Lag fix: the chassis photo, bottom strip, fade and toolbar are rendered once per size into one bitmap; each frame is a single blit.
+
+## 12 दिसंबर 2026 - दोनों कीबोर्ड की ऊपर की पट्टी एक जैसी
+
+- KB1: भूत के बगल वाला DK बटन (`ic_kb1_dk`) हटा. दाएँ से: 👻 | ⚙ | सब-मिटाओ; बीच "DKAI" + लहर.
+- KB2 (`dkkb`): बाएँ "English ⌄", बीच "DKAI" + `ic_squiggle_line`, दाएँ सब-मिटाओ | ⚙ | 👻. पुराना `ic_dk_ai` (ऐप खोलता था) पट्टी से हटा.
+- KB2 का 👻 = आवाज़ से टाइपिंग (`TwGhostVoice`, KB1 वाला ही); बोला हुआ अक्षर-अक्षर खाने में, वही बटन दबता दिखे. ⚙ = कीबोर्ड सेटिंग.
+- KB2 में टाइप करते ही "English" और "DKAI" धीरे से छिपते, अभी की पंक्ति ऊपर पट्टी में; खाना खाली = तुरंत वापस.

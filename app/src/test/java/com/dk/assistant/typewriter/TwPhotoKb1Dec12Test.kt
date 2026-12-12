@@ -108,7 +108,7 @@ class TwPhotoKb1Dec12Test {
         }
     }
 
-    @Test fun toolbarKeepsSettingsAndClearAlwaysAndHasDk() {
+    @Test fun toolbarKeepsSettingsClearGhostWithoutDk() {
         val g = geo()
         val idle = TwStrip(g.strip, 0f, 0f, g.suggest, flat = true)
         val cy = g.strip.cy
@@ -118,11 +118,10 @@ class TwPhotoKb1Dec12Test {
         assertEquals(TwZone.CLEAR, idle.zone(idle.clear.cx, cy))
         assertEquals(TwZone.SETTINGS, idle.zone(idle.settings.cx, cy))
         assertEquals(TwZone.GHOST, idle.zone(idle.ghost.cx, cy))
-        assertEquals(TwZone.DK, idle.zone(idle.dk.cx, cy))
-        // क्रम (दाएँ से): DK | भूत | ⚙ | सब-मिटाओ; ⚙ भूत के ठीक बगल में
+        // 12 दिसंबर 2026 (मालिक: "भूत के बगल वाला DK हटाओ"): क्रम (दाएँ से): भूत | ⚙ | सब-मिटाओ; भूत सबसे दाएँ
         assertEquals(idle.ghost.l, idle.settings.r, 0.01f)
-        assertEquals(idle.dk.l, idle.ghost.r, 0.01f)
-        assertTrue(idle.dk.r <= g.strip.r)
+        assertTrue(idle.ghost.r <= g.strip.r)
+        assertEquals("भूत के दाएँ अब कोई बटन नहीं", TwZone.GHOST, idle.zone(g.strip.r - 1f, cy))
         assertTrue("बीच में DKAI + लहर की जगह", idle.center.w > g.strip.h * 2.5f)
         val typing = TwStrip(g.strip, 1f, 0f, g.suggest, flat = true)
         assertFalse(typing.sideButtons)
@@ -131,13 +130,11 @@ class TwPhotoKb1Dec12Test {
         assertEquals(TwZone.CLEAR, typing.zone(typing.clear.cx, cy))
         assertEquals(idle.settings, typing.settings)
         assertEquals(TwZone.GHOST, typing.zone(typing.ghost.cx, cy))
-        assertEquals(TwZone.DK, typing.zone(typing.dk.cx, cy))
         assertTrue("टाइपिंग में सुझाव चौड़े", typing.center.w > idle.center.w)
         assertEquals(TwZone.CENTER, typing.zone(g.strip.l + 2f, cy))
         assertEquals(1, typing.slotAt(typing.words.cx))
-        // पुराना (flat नहीं) व्यवहार वैसा ही: टाइपिंग में ⚙ छिपता है, DK नहीं
+        // पुराना (flat नहीं) व्यवहार वैसा ही: टाइपिंग में ⚙ छिपता है
         val old = TwStrip(g.strip, 1f)
-        assertEquals(0f, old.dk.w, 0f)
         assertEquals("पुराने रूप में टाइपिंग पर ⚙ छिपा", 0f, old.settings.w, 0.01f)
     }
 
@@ -150,12 +147,12 @@ class TwPhotoKb1Dec12Test {
     @Test fun realRasterAssetsPresentAndTransparent() {
         val d = file("src/main/res/drawable-xxhdpi")
         listOf("bg_mechanical_cavity.webp", "axle_housing.webp", "bar_toolbar.webp", "rod_lever_vertical.png", "rod_slot_guide.png",
-            "rod_spacebar_bottom_bracket.png", "ic_kb1_dk.png",
+            "rod_spacebar_bottom_bracket.png",
             "key_round_normal.png", "key_round_pressed.png", "key_pill_normal.png", "key_pill_pressed.png", "key_red_normal.png",
             "key_red_pressed.png", "key_space_normal.png", "key_space_pressed.png", "ic_squiggle_line.png", "ic_kb1_settings.png",
             "ic_kb1_clear_all.png", "ic_kb1_ghost.png", "ic_kb1_theme.png").forEach { assertTrue("$it नहीं", File(d, it).isFile) }
         // पुराना मोटा फ्रेम / दो पट्टियाँ अब नहीं
-        listOf("bg_typewriter_cavity.webp", "bar_tier1.webp", "bar_tier2.webp", "rod_vertical_lever.png").forEach { assertFalse(it, File(d, it).exists()) }
+        listOf("ic_kb1_dk.png", "bg_typewriter_cavity.webp", "bar_tier1.webp", "bar_tier2.webp", "rod_vertical_lever.png").forEach { assertFalse(it, File(d, it).exists()) }
         listOf("rod_lever_vertical.png", "rod_slot_guide.png", "rod_spacebar_bottom_bracket.png", "ic_squiggle_line.png").forEach { n ->
             val b = File(d, n).readBytes()
             // PNG IHDR: colour type 6 = RGBA (पारदर्शी पृष्ठभूमि)
@@ -184,8 +181,9 @@ class TwPhotoKb1Dec12Test {
         assertTrue(svc.contains("TwPhotoLayers(this)") && svc.contains("v.photo = layers") && svc.contains("v.typedText ="))
         val view = file("src/main/java/com/dk/assistant/typewriter/TwKeyboardView.kt").readText()
         assertTrue(view.contains("photo?.press(i, true)") && view.contains("photo?.press(i, false)"))
-        assertTrue(view.contains("R.drawable.ic_kb1_settings") && view.contains("R.drawable.ic_kb1_clear_all") && view.contains("R.drawable.ic_kb1_dk"))
+        assertTrue(view.contains("R.drawable.ic_kb1_settings") && view.contains("R.drawable.ic_kb1_clear_all") && view.contains("R.drawable.ic_kb1_ghost"))
+        assertFalse("DK बटन हटा", view.contains("ic_kb1_dk"))
         assertTrue(view.contains("BRAND = \"DKAI\""))
-        assertTrue(svc.contains("TwZone.DK -> openDkApp()"))
+        assertFalse(svc.contains("TwZone.DK") || svc.contains("openDkApp"))
     }
 }

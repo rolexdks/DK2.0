@@ -26,7 +26,11 @@ import com.dk.assistant.R
  * 12 दिसंबर 2026 (मालिक: "reference photo 1:1, असली raster assets"): DK Photo टाइपराइटर कीबोर्ड.
  * परतें (नीचे से ऊपर):
  *  L1 bg_typewriter_chassis.webp - असली धातु की डंडियाँ, ऊपर खांचे, Space के नीचे स्प्रिंग (फ़ोटो)
- *  L2 ऊपर की पट्टी 46dp - off-white, नीचे #D8D8D8 रेखा. बाएँ ic_kb_theme + "English ⌄", बीच ic_top_coil (हर बटन पर हिलता), दाएँ ic_dk_ai
+ *  L2 ऊपर की पट्टी 46dp - off-white, नीचे #D8D8D8 रेखा. बाएँ ic_kb_theme + "English ⌄", बीच "DKAI" + ic_squiggle_line
+ *     (लहर हर बटन पर हिलती), दाएँ सब-मिटाओ | ⚙ | 👻 (KB1 जैसा).
+ *     12 दिसंबर 2026 (मालिक: "KB2 में भी KB1 जैसा ऊपर DKAI, ⚙, सब-मिटाओ; 👻 दबाते ही बोलो = टाइप"):
+ *     पुराना दाएँ ic_dk_ai (ऐप खोलता था) हटा - उसकी जगह 👻 = आवाज़ से टाइपिंग ([Listener.onGhost]).
+ *     टाइप करते ही बाएँ "English" और बीच "DKAI" धीरे से छिपते, वहीं लिखा हुआ दिखता ([showTyped]); खाना खाली = तुरंत वापस.
  *  L3 TypewriterKeyView बटन (key_*.png + typewriter_serif) - हर पंक्ति ठीक अपनी डंडियों की टोपियों पर
  *  L4 नीचे की पट्टी 38dp - 🌐 (कीबोर्ड बदलना) और 🎤
  */
@@ -39,6 +43,12 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         fun onMic() {}
         fun onAi() {}
         fun onTheme() {}
+        /** 👻 = आवाज़ से टाइपिंग चालू / बंद */
+        fun onGhost() {}
+        /** ⚙ = कीबोर्ड की सेटिंग */
+        fun onSettings() {}
+        /** सब-मिटाओ = खाने का सारा लिखा एक साथ */
+        fun onClearAll() {}
     }
 
     enum class Shift { OFF, ONCE, LOCK }
@@ -110,17 +120,46 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         setOnClickListener { listener.onTheme() }
         contentDescription = context.getString(R.string.dkkb_lang_en)
     }
+    /** बीच की लहर (KB1 वाली ic_squiggle_line) - हर बटन पर हिलती */
     val coil = ImageView(context).apply {
-        setImageResource(R.drawable.ic_top_coil)
+        setImageResource(R.drawable.ic_squiggle_line)
         scaleType = ImageView.ScaleType.FIT_CENTER
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val ai = ImageView(context).apply {
-        setImageResource(R.drawable.ic_dk_ai); scaleType = ImageView.ScaleType.FIT_CENTER
-        val p = dp(9f).toInt(); setPadding(p, p, p, p)
+    /** बीच "DKAI" (typewriter_serif bold) + लहर */
+    val brand = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        addView(TextView(context).apply {
+            text = BRAND
+            setTextColor(TypewriterKeyView.INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = runCatching { ResourcesCompat.getFont(context, R.font.typewriter_serif_bold) }.getOrNull() ?: serif
+            includeFontPadding = false
+        })
+        addView(coil, LinearLayout.LayoutParams(dp(SQUIGGLE_W_DP).toInt(), dp(SQUIGGLE_H_DP).toInt()).apply { leftMargin = dp(6f).toInt() })
         contentDescription = context.getString(R.string.dkkb_ai)
-        setOnClickListener { listener.onAi() }
     }
+    /** टाइप करते समय: अभी की पंक्ति का लिखा (बाएँ से, लंबा हो तो शुरू कटे) */
+    val typed = TextView(context).apply {
+        setTextColor(TypewriterKeyView.INK)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        typeface = serif
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.START
+        visibility = INVISIBLE
+        alpha = 0f
+    }
+    private fun barIcon(res: Int, desc: Int, onTap: () -> Unit) = ImageView(context).apply {
+        setImageResource(res); scaleType = ImageView.ScaleType.FIT_CENTER
+        val p = dp(ICON_PAD_DP).toInt(); setPadding(p, p, p, p)
+        contentDescription = context.getString(desc)
+        setOnClickListener { onTap() }
+    }
+    val clearAll = barIcon(R.drawable.ic_kb1_clear_all, R.string.dkkb_clear_all) { listener.onClearAll() }
+    val settings = barIcon(R.drawable.ic_kb1_settings, R.string.dkkb_settings) { listener.onSettings() }
+    val ghost = barIcon(R.drawable.ic_kb1_ghost, R.string.dkkb_ghost) { listener.onGhost() }
     // ---- L4 नीचे की पट्टी ----
     private val globe = ImageView(context).apply {
         setImageResource(R.drawable.ic_globe); scaleType = ImageView.ScaleType.FIT_CENTER
@@ -145,7 +184,60 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     init {
         setWillNotDraw(false)
-        addView(themeBox); addView(coil); addView(ai); addView(globe); addView(mic)
+        addView(themeBox); addView(brand); addView(typed); addView(clearAll); addView(settings); addView(ghost); addView(globe); addView(mic)
+    }
+
+    /** अभी पट्टी में लिखा दिख रहा है? (बाएँ / बीच छिपे) */
+    var typingShown = false
+        private set
+
+    /**
+     * लिखा हुआ ऊपर की पट्टी में. खाली = बाएँ "English" और बीच "DKAI" तुरंत वापस (बिना animation).
+     * कुछ लिखा = वे दोनों धीरे से ग़ायब (FADE_MS), वहाँ लिखा दिखे. ⚙ / सब-मिटाओ / 👻 कभी नहीं छिपते.
+     */
+    fun showTyped(t: String) {
+        if (t.isEmpty()) {
+            typed.animate().cancel(); themeBox.animate().cancel(); brand.animate().cancel()
+            typed.text = ""; typed.alpha = 0f; typed.visibility = INVISIBLE
+            themeBox.alpha = 1f; themeBox.visibility = VISIBLE; themeBox.isEnabled = true
+            brand.alpha = 1f; brand.visibility = VISIBLE
+            typingShown = false
+            return
+        }
+        typed.text = t
+        if (typingShown) return
+        typingShown = true
+        themeBox.isEnabled = false
+        typed.visibility = VISIBLE
+        typed.animate().alpha(1f).setDuration(FADE_MS).start()
+        themeBox.animate().alpha(0f).setDuration(FADE_MS).withEndAction { if (typingShown) themeBox.visibility = INVISIBLE }.start()
+        brand.animate().alpha(0f).setDuration(FADE_MS).withEndAction { if (typingShown) brand.visibility = INVISIBLE }.start()
+    }
+
+    /** 👻 सुन रहा है: भूत लाल-सा चमके (रंग-छन्नी, कोई आकृति नहीं बनती) */
+    var ghostOn = false
+        set(v) {
+            field = v
+            if (v) ghost.setColorFilter(GHOST_ON, android.graphics.PorterDuff.Mode.SRC_ATOP) else ghost.clearColorFilter()
+            if (!v) { ghost.scaleX = 1f; ghost.scaleY = 1f }
+        }
+
+    /** बोलने की ज़ोर (rms) पर भूत थोड़ा फूले */
+    fun ghostLevel(rms: Float) {
+        if (!ghostOn) return
+        val s = 1f + (rms.coerceIn(0f, 10f) / 10f) * 0.18f
+        ghost.scaleX = s; ghost.scaleY = s
+    }
+
+    /** भूत ने अक्षर टाइप किया: वही बटन (अगर है) एक पल दबा दिखे. true = बटन मिला */
+    fun ghostTap(ch: String): Boolean {
+        val k = keys.firstOrNull { it.key.action == DkAction.CHAR && it.key.label.equals(ch, ignoreCase = true) }
+            ?: if (ch == " ") keys.firstOrNull { it.key.action == DkAction.SPACE } else null
+        k ?: return false
+        wobbleCoil()
+        k.showPressedForShot(true)
+        k.postDelayed({ k.showPressedForShot(false) }, GHOST_TAP_MS)
+        return true
     }
 
     /** हर बटन पर ऊपर का स्प्रिंग थोड़ा दबकर-हिलकर वापस (घोस्ट मोड वाली कुंडली) */
@@ -178,9 +270,21 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         val tb = toolbarH
         themeBox.measure(MeasureSpec.makeMeasureSpec(w / 2, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
         themeBox.layout(side, 0, side + themeBox.measuredWidth, tb)
-        val coilW = dp(COIL_W_DP).toInt(); val coilH = dp(COIL_H_DP).toInt()
-        coil.layout((w - coilW) / 2, (tb - coilH) / 2, (w + coilW) / 2, (tb + coilH) / 2)
-        ai.layout(w - side - tb, 0, w - side, tb)
+        // दाएँ से: 👻 | ⚙ | सब-मिटाओ (हर एक पट्टी जितना ऊँचा, थोड़ा कम चौड़ा)
+        val iw = (tb * ICON_W).toInt()
+        ghost.layout(w - side - iw, 0, w - side, tb)
+        settings.layout(w - side - 2 * iw, 0, w - side - iw, tb)
+        clearAll.layout(w - side - 3 * iw, 0, w - side - 2 * iw, tb)
+        brand.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
+        val bw = brand.measuredWidth
+        // बीच में; बाएँ / दाएँ बटनों से टकराए तो उनके बीच की खाली जगह के बीच
+        var bl = (w - bw) / 2
+        val minL = side + themeBox.measuredWidth + dp(6f).toInt(); val maxR = w - side - 3 * iw - dp(6f).toInt()
+        if (bl < minL || bl + bw > maxR) bl = (minL + maxR - bw) / 2
+        brand.layout(bl, 0, bl + bw, tb)
+        val tr = w - side - 3 * iw - dp(4f).toInt()
+        typed.measure(MeasureSpec.makeMeasureSpec(maxOf(0, tr - side), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
+        typed.layout(side, 0, tr, tb)
         val by = toolbarH + chassisH
         val ib = bottomH
         globe.layout(side, by, side + ib, by + ib)
@@ -308,8 +412,15 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         private const val FADE_DP = 12f
         private const val FADE_STEPS = 16
         private const val CAPS_RED = 0xFF8B1A1A.toInt()
-        private const val COIL_W_DP = 92f
-        private const val COIL_H_DP = 28f
+        const val BRAND = "DKAI"
+        private const val SQUIGGLE_W_DP = 40f
+        private const val SQUIGGLE_H_DP = 18f
+        /** पट्टी के बटन की चौड़ाई = ऊँचाई × */
+        const val ICON_W = 0.9f
+        private const val ICON_PAD_DP = 11f
+        const val FADE_MS = 160L
+        private const val GHOST_TAP_MS = 70L
+        private const val GHOST_ON = 0x66C0392B
         private const val COIL_SPIN = 140f
         private const val COIL_SQUEEZE = 2.2f
         /** लैंडस्केप / टैबलेट पर chassis स्क्रीन के 42% से ऊँचा नहीं */
