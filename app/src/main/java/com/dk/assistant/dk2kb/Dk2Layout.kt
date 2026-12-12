@@ -45,7 +45,7 @@ enum class K2Page { LETTERS, NUMBERS }
 object Dk2Layout {
     const val UNITS = 10f
     /** ऊपर के मैकेनिज़्म में टाइप-बार */
-    const val TYPEBARS = 16
+    const val TYPEBARS = 17
 
     private fun row(s: String, alts: Map<String, List<String>> = emptyMap()): List<K2Key> =
         s.split(' ').filter { it.isNotEmpty() }.map { K2Key(it, alts = alts[it].orEmpty()) }
@@ -149,24 +149,29 @@ class K2Geo(
     val rows: List<List<K2Key>>,
     val widthFrac: Float = 1f,
 ) {
-    val barH = 42f * dp
-    val mechH = 46f * dp * scale
-    val rowH = 52f * dp * scale
-    val baseH = 34f * dp * scale
+    // 12 दिसंबर 2026 (मालिक की फ़ोटो से नाप): चाबी का खाना u = अंदर की चौड़ाई / 10, दोनों तरफ़ 3.6% किनारा,
+    // पंक्ति की दूरी 1.153u, गोल चाबी 0.93u, पट्टी 50dp, पट्टी से पहली पंक्ति तक 0.85u (टाइप-बार), नीचे 1.23u (स्प्रिंग + ग्लोब/माइक)
     val kbW = width * widthFrac.coerceIn(0.5f, 1f)
     val kbL = (width - kbW) / 2f
-    val u = kbW / Dk2Layout.UNITS
+    val side = kbW * 0.036f
+    val u = (kbW - side * 2) / Dk2Layout.UNITS
+    /** [scale] = यूज़र का आकार (0.92 = सामान्य) */
+    private val vs = scale / 0.92f
+    val barH = 50f * dp
+    val rowH = minOf(u * 1.153f, 58f * dp) * vs
+    val mechH = rowH * 0.74f
+    val baseH = rowH * 1.07f
     val mechTop = barH
     val rowsTop = barH + mechH
     val baseTop = rowsTop + rows.size * rowH
     val height = baseTop + baseH
     /** गोल चाबी का व्यास */
-    val cap = minOf(u * 0.86f, rowH * 0.80f)
+    val cap = minOf(u * 0.93f, rowH * 0.81f)
 
     val cells: List<K2Cell> = buildList {
         rows.forEachIndexed { r, keys ->
             val total = keys.sumOf { it.w.toDouble() }.toFloat()
-            var x = kbL + (Dk2Layout.UNITS - total) / 2f * u
+            var x = kbL + side + (Dk2Layout.UNITS - total) / 2f * u
             val cy = rowsTop + r * rowH + rowH / 2f
             keys.forEachIndexed { c, k ->
                 val sw = k.w * u
@@ -182,9 +187,12 @@ class K2Geo(
         }
     }
 
-    fun barX(i: Int): Float = kbL + (i + 0.5f) / Dk2Layout.TYPEBARS * kbW
+    /** टाइप-बार सिर्फ़ बीच में (फ़ोटो: w-e के बीच से o तक), 17 छड़ें */
+    val barL = kbL + kbW * 0.214f
+    val barR = kbL + kbW * 0.775f
+    fun barX(i: Int): Float = barL + i * (barR - barL) / (Dk2Layout.TYPEBARS - 1)
 
-    fun barOf(x: Float): Int = (((x - kbL) / kbW) * Dk2Layout.TYPEBARS).toInt().coerceIn(0, Dk2Layout.TYPEBARS - 1)
+    fun barOf(x: Float): Int = Math.round((x - barL) / (barR - barL) * (Dk2Layout.TYPEBARS - 1)).coerceIn(0, Dk2Layout.TYPEBARS - 1)
 
     /** उँगली (x, y) किस चाबी पर - पंक्ति के बीच की जगह भी पास वाली चाबी की */
     fun hit(x: Float, y: Float): K2Cell? {
