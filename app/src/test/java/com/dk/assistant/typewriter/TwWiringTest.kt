@@ -13,12 +13,11 @@ class TwWiringTest {
 
     @Test fun manifestHasOnlyTypewriterIme() {
         val m = f("src/main/AndroidManifest.xml")
-        // 12 दिसंबर 2026 (मालिक: "Photorealistic Typewriter Keyboard - DKKeyboardService"): अब ठीक 2 कीबोर्ड -
-        // DK Typewriter (TwKeyboardService) + DK Photo Typewriter (dkkb.DKKeyboardService). तीसरा कोई नहीं, पुराना .keyboard. कभी नहीं
-        assertEquals("सिर्फ़ ये दो कीबोर्ड", 2, Regex("android.permission.BIND_INPUT_METHOD").findAll(m).count())
-        assertEquals(2, Regex("<action android:name=\"android.view.InputMethod\" />").findAll(m).count())
-        val photo = m.substringAfter("android:name=\".dkkb.DKKeyboardService\"").substringBefore("</service>")
-        assertTrue(photo.contains("android.permission.BIND_INPUT_METHOD") && photo.contains("android.view.InputMethod") && photo.contains("@xml/method"))
+        // 12 दिसंबर 2026 (मालिक: "दो जगह default नहीं, एक ही कीबोर्ड - फ़ोटो वाला थीम में"): फिर से ठीक 1 कीबोर्ड.
+        // DK Photo टाइपराइटर = DK Typewriter Keyboard के अंदर थीम "DK कीबोर्ड 2" (dkkb.DkPhotoHost), अलग सेवा नहीं
+        assertEquals("सिर्फ़ एक कीबोर्ड", 1, Regex("android.permission.BIND_INPUT_METHOD").findAll(m).count())
+        assertEquals(1, Regex("<action android:name=\"android.view.InputMethod\" />").findAll(m).count())
+        assertFalse("अलग फ़ोटो कीबोर्ड नहीं", m.contains("DKKeyboardService") || m.contains("KeyboardSetupActivity") || m.contains("@xml/method\""))
         val svc = m.substringAfter("android:name=\".typewriter.TwKeyboardService\"").substringBefore("</service>")
         assertTrue(svc.contains("android.permission.BIND_INPUT_METHOD"))
         assertTrue(svc.contains("android.view.InputMethod"))

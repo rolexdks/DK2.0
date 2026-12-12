@@ -74,12 +74,12 @@ object Dk2Thumb {
         }
     }
 
-    /** सेटिंग कार्ड के लिए: असली DK कीबोर्ड 2 को [w] px चौड़ा बनाकर तस्वीर */
-    /** DK कीबोर्ड 1 की तस्वीर (assets/kb2/kb1_thumb.webp) */
+        /** DK कीबोर्ड 1 की तस्वीर (assets/kb2/kb1_thumb.webp) */
     fun kb1Bitmap(c: android.content.Context): Bitmap? = runCatching { c.assets.open("kb2/kb1_thumb.webp").use { android.graphics.BitmapFactory.decodeStream(it) } }.getOrNull()
 
+    /** सेटिंग कार्ड के लिए: असली DK कीबोर्ड 2 (DK Photo टाइपराइटर) को [w] px चौड़ा बनाकर तस्वीर */
     fun kb2Bitmap(c: android.content.Context, w: Int): Bitmap? = runCatching {
-        val v = Dk2KeyboardView(c, object : Dk2KeyboardView.Listener {})
+        val v = com.dk.assistant.dkkb.DKTypewriterKeyboardView(c, object : com.dk.assistant.dkkb.DKTypewriterKeyboardView.Listener {})
         v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
             android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)

@@ -477,25 +477,6 @@
                 android:name="android.view.im"
                 android:resource="@xml/dk_typewriter_ime" />
         </service>
-        <!-- 12 दिसंबर 2026: DK Photo Typewriter Keyboard - असली फ़ोटो वाले बटन (अलग कीबोर्ड, पुराना वैसा ही) -->
-        <service
-            android:name=".dkkb.DKKeyboardService"
-            android:label="@string/dkkb_name"
-            android:icon="@mipmap/ic_launcher"
-            android:permission="android.permission.BIND_INPUT_METHOD"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.view.InputMethod" />
-            </intent-filter>
-            <meta-data
-                android:name="android.view.im"
-                android:resource="@xml/method" />
-        </service>
-        <activity
-            android:name=".dkkb.KeyboardSetupActivity"
-            android:label="@string/dkkb_name"
-            android:exported="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name=".typewriter.TwSettingsLink"
             android:label="@string/tw_name"

@@ -10,6 +10,7 @@ import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
+import com.dk.assistant.dkkb.DkPhotoHost
 import java.lang.ref.WeakReference
 
 /**
@@ -17,13 +18,14 @@ import java.lang.ref.WeakReference
  *
  * सिस्टम में कीबोर्ड एक ही है (DK कीबोर्ड 1 की सेवा). [Dk2ComponentFactory] उस सेवा का object बनते ही यहाँ दे देता है.
  * थीम 2 चुनी हो तो उसी सेवा पर `setInputView(DK कीबोर्ड 2)` - इसलिए कीबोर्ड दोबारा चालू / चुनना नहीं पड़ता.
- * सेवा खुद (घुमाने / config बदलने पर) अपना view फिर लगा दे तो [Dk2Host] हटते ही / window के layout पर KB2 वापस लगता है.
+ * सेवा खुद (घुमाने / config बदलने पर) अपना view फिर लगा दे तो [DkPhotoHost] हटते ही / window के layout पर KB2 वापस लगता है.
+ * 12 दिसंबर 2026 (मालिक: "थीम में DK कीबोर्ड 2 चुनें तो नया फ़ोटो वाला आए, अलग कीबोर्ड नहीं"): KB2 = DK Photo टाइपराइटर कीबोर्ड.
  * थीम 1 = सेवा का अपना `onCreateInputView()` - KB1 जैसा था वैसा ही.
  */
 object Dk2Switch {
     private val main = Handler(Looper.getMainLooper())
     private var ref: WeakReference<InputMethodService>? = null
-    private var host: Dk2Host? = null
+    private var host: DkPhotoHost? = null
     private var watched: WeakReference<ViewTreeObserver>? = null
 
     /** KB1 की सेवा के निजी field जिन्हें null करना है ताकि वह (insets / बटन) पुराने हटे view को न छुए */
@@ -34,7 +36,7 @@ object Dk2Switch {
 
     fun service(): InputMethodService? = ref?.get()
 
-    fun current(): Dk2Host? = host
+    fun current(): DkPhotoHost? = host
 
     /** factory से: KB1 की सेवा बनी */
     fun attach(ims: InputMethodService) {
@@ -53,7 +55,7 @@ object Dk2Switch {
 
     fun showKb2(ims: InputMethodService) {
         if (Dk2Prefs.theme(ims) != Dk2Prefs.KB2) return
-        val h = host ?: Dk2Host(ims, adapter(ims)).also { host = it }
+        val h = host ?: DkPhotoHost(ims, adapter(ims)).also { host = it }
         h.applyPrefs()
         if (inFrame(ims, h)) return
         forgetKb1(ims)
@@ -78,7 +80,7 @@ object Dk2Switch {
     }
 
     /** host window से हटा (सेवा ने अपना view लगाया / config बदला) - थीम 2 है तो वापस */
-    internal fun detached(h: Dk2Host) {
+    internal fun detached(h: DkPhotoHost) {
         if (h !== host) return
         main.post { recheck() }
     }
@@ -90,7 +92,7 @@ object Dk2Switch {
         if (h == null || !inFrame(ims, h)) showKb2(ims)
     }
 
-    private fun inFrame(ims: InputMethodService, h: Dk2Host): Boolean {
+    private fun inFrame(ims: InputMethodService, h: DkPhotoHost): Boolean {
         val decor = ims.window?.window?.decorView ?: return h.parent != null
         var p = h.parent
         while (p != null) {
@@ -132,17 +134,23 @@ object Dk2Switch {
         }
     }
 
-    private fun adapter(ims: InputMethodService) = object : Dk2Host.Ime {
+    private fun adapter(ims: InputMethodService) = object : DkPhotoHost.Ime {
         override fun ic(): InputConnection? = ims.currentInputConnection
         override fun info(): EditorInfo? = ims.currentInputEditorInfo
-        override fun nextIme() {
-            val ok = runCatching { Build.VERSION.SDK_INT >= 28 && ims.switchToNextInputMethod(false) }.getOrDefault(false)
-            if (!ok) pickIme()
-        }
         override fun pickIme() {
             runCatching { ims.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() }
         }
+        /** फ़ोन का आवाज़ वाला कीबोर्ड (Google Voice Typing आदि) - मिला तो true */
+        override fun voice(): Boolean = runCatching {
+            val imm = ims.getSystemService(InputMethodManager::class.java) ?: return@runCatching false
+            for (im in imm.enabledInputMethodList) {
+                val sub = imm.getEnabledInputMethodSubtypeList(im, true).firstOrNull { it.mode == "voice" } ?: continue
+                if (Build.VERSION.SDK_INT >= 28) { ims.switchInputMethod(im.id, sub); return@runCatching true }
+            }
+            false
+        }.getOrDefault(false)
         override fun selectTheme(n: Int) = select(ims, n)
+        override fun detached(h: DkPhotoHost) = this@Dk2Switch.detached(h)
     }
 
     /** test: सब भूलो */

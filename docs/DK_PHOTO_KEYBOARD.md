@@ -27,3 +27,13 @@ Only the materials were upgraded using the same real raster sources as the DK Ph
 - `assets/kb/tw/ic_shift|ic_backspace|ic_enter|ic_emoji.webp`: same printed glyphs as the DK Photo keyboard.
 - Font `res/font/typewriter_serif_bold.ttf`: Libre Baskerville at wght 700 (OFL, see `docs/licenses/LibreBaskerville-OFL.txt`), used for "serif_bold" (default); "serif" uses the 400 weight.
 - Sounds `tw_clack_1..3`, `tw_space`, `tw_back`, `tw_return`: real Hermes Precisa 305 recordings by Joseph Sardin, BigSoundBank (CC0): s2842, s2839, s2843, s2844.
+
+## DK Photo keyboard = theme "DK कीबोर्ड 2" (12 Dec 2026)
+
+Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewriter Keyboard, थीम में DK कीबोर्ड 2 चुनें तो फ़ोटो वाला आए".
+
+- The separate IME `dkkb.DKKeyboardService` + `KeyboardSetupActivity` + `res/xml/method.xml` are removed. Android again lists exactly one DK keyboard.
+- Settings -> कीबोर्ड -> थीम -> "DK कीबोर्ड 2" now shows the photo typewriter keyboard inside the same service (`Dk2Switch` -> `dkkb.DkPhotoHost`). "English ⌄" on the keyboard opens a small theme bar to go back to DK कीबोर्ड 1.
+- The old canvas KB2 (`Dk2Host`, `Dk2KeyboardView`, ...) is replaced. Backup: `backup/dk-kb2-canvas-dec12`.
+- Crash fix ("DK AI keeps stopping" while typing): `TypewriterKeyView` built `SpringForce()` without a final position, so every key release threw `IllegalStateException` in `SpringAnimation.start()`. Every spring now has its rest value. Test: `DkPhotoHostTest`.
+- Lag fix: the chassis photo, bottom strip, fade and toolbar are rendered once per size into one bitmap; each frame is a single blit.

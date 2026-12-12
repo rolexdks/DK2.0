@@ -64,11 +64,14 @@ class TypewriterKeyView(
     private val body = RectF()
     private val iconDst = RectF()
 
-    private val springY = SpringAnimation(this, DynamicAnimation.TRANSLATION_Y, 0f).apply { spring = bouncy() }
-    private val springSX = SpringAnimation(this, DynamicAnimation.SCALE_X, 1f).apply { spring = bouncy() }
-    private val springSY = SpringAnimation(this, DynamicAnimation.SCALE_Y, 1f).apply { spring = bouncy() }
+    // 12 दिसंबर 2026 (मालिक: "लिखते ही DK AI keeps stopping"): पहले SpringForce बिना final position (खाली constructor) था -
+    // उँगली उठाते ही start() पर IllegalStateException ("Final position of the spring must be set") = ऐप बंद.
+    // अब हर spring की मंज़िल साफ़: नीचे खिसकना 0, आकार 1.
+    private val springY = SpringAnimation(this, DynamicAnimation.TRANSLATION_Y).apply { spring = bouncy(0f) }
+    private val springSX = SpringAnimation(this, DynamicAnimation.SCALE_X).apply { spring = bouncy(1f) }
+    private val springSY = SpringAnimation(this, DynamicAnimation.SCALE_Y).apply { spring = bouncy(1f) }
 
-    private fun bouncy() = SpringForce().apply {
+    private fun bouncy(rest: Float) = SpringForce(rest).apply {
         stiffness = SpringForce.STIFFNESS_HIGH
         dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
     }
@@ -150,9 +153,31 @@ class TypewriterKeyView(
         down = false
         removeCallbacks(repeater)
         animate().cancel()
-        springY.start(); springSX.start(); springSY.start()
+        // spring सिर्फ़ main thread पर और window में हो तब; वरना सीधे अपनी जगह (कभी crash नहीं)
+        if (isAttachedToWindow && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            runCatching { springY.start(); springSX.start(); springSY.start() }.onFailure { settle() }
+        } else settle()
         invalidate()
         if (fire) listener.onKeyFire(this)
+    }
+
+    private fun settle() {
+        springY.cancel(); springSX.cancel(); springSY.cancel()
+        translationY = 0f; scaleX = 1f; scaleY = 1f
+    }
+
+    /** window से हटते समय / छिपते समय: दबा हुआ न रह जाए, ⌫ का दोहराना रुके */
+    fun reset() {
+        down = false
+        removeCallbacks(repeater)
+        animate().cancel()
+        settle()
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(repeater)
+        super.onDetachedFromWindow()
     }
 
     /** preview के लिए: बिना आवाज़ / animation के दबा हुआ दिखाना */

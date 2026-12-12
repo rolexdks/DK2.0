@@ -80,7 +80,7 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
         c.drawRoundRect(r, 14 * dp, 14 * dp, p)
         p.style = Paint.Style.STROKE
         p.strokeWidth = (if (picked) 2.5f else 1f) * dp
-        p.color = if (picked) Dk2Art.TEAL else 0xFFD5D7DC.toInt()
+        p.color = if (picked) TEAL else 0xFFD5D7DC.toInt()
         c.drawRoundRect(r, 14 * dp, 14 * dp, p)
         val th = RectF(r.left + 7 * dp, r.top + 7 * dp, r.right - 7 * dp, r.top + 7 * dp + (r.width() - 14 * dp) * 0.62f)
         if (n == 1 && bmp == null) bmp = Dk2Thumb.kb1Bitmap(context)
@@ -99,7 +99,7 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
             c.drawText("Android 9+ ज़रूरी", r.right - 10 * dp, ty, p)
         } else if (picked) {
             val cx = r.right - 18 * dp; val cy = ty - 5 * dp; val rr = 9 * dp
-            p.color = Dk2Art.TEAL
+            p.color = TEAL
             c.drawCircle(cx, cy, rr, p)
             p.style = Paint.Style.STROKE; p.strokeWidth = 2 * dp; p.color = Color.WHITE; p.strokeCap = Paint.Cap.ROUND
             path.reset(); path.moveTo(cx - rr * 0.45f, cy); path.lineTo(cx - rr * 0.1f, cy + rr * 0.38f); path.lineTo(cx + rr * 0.5f, cy - rr * 0.35f)
@@ -118,4 +118,6 @@ class Dk2ThemeCard(c: Context, val n: Int, private val usable: Boolean, private 
     }
 
     override fun performClick(): Boolean { super.performClick(); onPick(); return true }
+
+    private companion object { const val TEAL = 0xFF17A2A0.toInt() }
 }

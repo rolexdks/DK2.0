@@ -68,7 +68,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         Bitmap.createBitmap(out, w, 1, Bitmap.Config.ARGB_8888)
     }
     private val art = DkKeyArt(resources)
-    private val serif: Typeface? = runCatching { ResourcesCompat.getFont(context, R.font.typewriter_serif) }.getOrNull()
+    val serif: Typeface? = runCatching { ResourcesCompat.getFont(context, R.font.typewriter_serif) }.getOrNull()
 
     private val icShift = bmp(R.drawable.ic_shift)
     private val icBack = bmp(R.drawable.ic_backspace)
@@ -192,14 +192,27 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         }
     }
 
-    override fun onDraw(canvas: Canvas) {
+    /**
+     * 12 दिसंबर 2026 (मालिक: "लैग न करे"): पूरा पीछे का हिस्सा (chassis फ़ोटो + नीचे की पट्टी + मुलायम जोड़ + ऊपर की पट्टी)
+     * एक बार इसी नाप की एक तस्वीर में - हर बटन दबने पर सिर्फ़ एक सीधा blit, बड़ी फ़ोटो दोबारा scale नहीं होती.
+     */
+    private var bg: Bitmap? = null
+
+    private fun buildBackground(w: Int, h: Int): Bitmap? {
+        if (w <= 0 || h <= 0) return null
+        val b = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        paintBackground(Canvas(b), w.toFloat(), h.toFloat())
+        return b
+    }
+
+    private fun paintBackground(canvas: Canvas, w: Float, h: Float) {
         canvas.drawColor(baseColor)
         // L1: chassis फ़ोटो (पूरी चौड़ाई)
         chassisSrc.set(0, 0, chassis.width, chassis.height)
-        chassisDst.set(0f, toolbarH.toFloat(), width.toFloat(), (toolbarH + chassisH).toFloat())
+        chassisDst.set(0f, toolbarH.toFloat(), w, (toolbarH + chassisH).toFloat())
         canvas.drawBitmap(chassis, chassisSrc, chassisDst, paint)
         // L4 नीचे की पट्टी = फ़ोटो की आख़िरी पंक्ति का मुलायम रंग (बाएँ-दाएँ की रोशनी वैसी) - chassis और पट्टी के बीच कोई रेखा नहीं
-        chassisDst.set(0f, (toolbarH + chassisH).toFloat(), width.toFloat(), height.toFloat())
+        chassisDst.set(0f, (toolbarH + chassisH).toFloat(), w, h)
         canvas.drawBitmap(baseStrip, null, chassisDst, paint)
         // chassis के आख़िरी हिस्से पर पट्टी का रंग धीरे-धीरे चढ़ता - कोई सीधी जोड़-रेखा नहीं
         val fade = dp(FADE_DP)
@@ -207,16 +220,25 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         val bottomY = (toolbarH + chassisH).toFloat()
         for (i in 0 until steps) {
             paint.alpha = 255 * (i + 1) / (steps + 1)
-            chassisDst.set(0f, bottomY - fade + fade * i / steps, width.toFloat(), bottomY - fade + fade * (i + 1) / steps)
+            chassisDst.set(0f, bottomY - fade + fade * i / steps, w, bottomY - fade + fade * (i + 1) / steps)
             canvas.drawBitmap(baseStrip, null, chassisDst, paint)
         }
         paint.alpha = 255
         // L2: off-white पट्टी + #D8D8D8 रेखा
         paint.color = TOOLBAR_BG
-        canvas.drawRect(0f, 0f, width.toFloat(), toolbarH.toFloat(), paint)
+        canvas.drawRect(0f, 0f, w, toolbarH.toFloat(), paint)
         paint.color = DIVIDER
-        canvas.drawRect(0f, toolbarH - dp(1f), width.toFloat(), toolbarH.toFloat(), paint)
+        canvas.drawRect(0f, toolbarH - dp(1f), w, toolbarH.toFloat(), paint)
     }
+
+    override fun onDraw(canvas: Canvas) {
+        var b = bg
+        if (b == null || b.width != width || b.height != height) { b?.recycle(); b = buildBackground(width, height); bg = b }
+        if (b != null) canvas.drawBitmap(b, 0f, 0f, null) else paintBackground(canvas, width.toFloat(), height.toFloat())
+    }
+
+    /** सब बटन छोड़ो (window छिपी / हटी) */
+    fun releaseAll() = keys.forEach { it.reset() }
 
     private fun rebuildKeys() {
         if (width == 0) return
