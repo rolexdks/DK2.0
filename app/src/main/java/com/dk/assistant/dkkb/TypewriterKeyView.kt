@@ -100,7 +100,7 @@ class TypewriterKeyView(
         art.draw(canvas, key.art, down, body, paintArt)
         val ic = icon
         if (ic != null) {
-            val s = diameter * ICON
+            val s = diameter * if (key.art == DkArt.ROUND) ICON else ICON_WIDE
             val ratio = ic.width.toFloat() / ic.height
             iconDst.set(body.centerX() - s * ratio / 2f, body.centerY() - s / 2f, body.centerX() + s * ratio / 2f, body.centerY() + s / 2f)
             canvas.drawBitmap(ic, null, iconDst, paintIcon)
@@ -111,7 +111,7 @@ class TypewriterKeyView(
         paintText.typeface = if (emoji) null else serif
         paintText.textSize = diameter * when {
             emoji -> 0.40f
-            key.art != DkArt.ROUND -> 0.32f
+            key.art != DkArt.ROUND -> 0.38f
             label.length > 1 -> 0.32f
             else -> 0.46f
         }
@@ -172,10 +172,11 @@ class TypewriterKeyView(
         const val PRESS_MS = 35L
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 55L
-        /** लंबे बटन की ऊँचाई = गोल बटन का 84%; Space पतला = 62% */
-        const val PILL_H = 0.84f
-        const val SPACE_H = 0.62f
-        private const val ICON = 0.48f
+        /** लंबे बटन की ऊँचाई = गोल बटन का 90%; Space = 78% */
+        const val PILL_H = 0.90f
+        const val SPACE_H = 0.78f
+        private const val ICON = 0.50f
+        private const val ICON_WIDE = 0.62f
         private const val EMOJI_MIN = 0x2100
     }
 }

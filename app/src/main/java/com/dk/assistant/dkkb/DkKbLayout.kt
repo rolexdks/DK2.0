@@ -116,10 +116,10 @@ object DkKbLayout {
         return out
     }
 
-    /** गोल बटन का व्यास: Row1 के एक खाने का 88%, पर पंक्ति-अंतर का 80% से ज़्यादा नहीं */
+    /** गोल बटन का व्यास: Row1 के एक खाने का 94% (फ़ोटो जैसे पास-पास), पर पंक्ति-अंतर का 86% से ज़्यादा नहीं */
     fun keyDiameter(width: Float, chassisH: Float): Float {
         val unit = width * (1 - 2 * SIDE_PAD) / 10f
         val pitch = chassisH * (ROW_Y[1] - ROW_Y[0])
-        return minOf(unit * 0.88f, pitch * 0.80f)
+        return minOf(unit * 0.94f, pitch * 0.86f)
     }
 }
