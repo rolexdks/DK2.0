@@ -51,6 +51,10 @@ class TypewriterKeyView(
     var iconTint: Int? = null
         set(v) { field = v; paintIcon.colorFilter = v?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }; invalidate() }
 
+    /** अक्षर का साइज़ (⚙ लंबा दबाने वाले पैनल से; 1 = सामान्य) */
+    var textScale = 1f
+        set(v) { field = v; invalidate() }
+
     var down = false
         private set
 
@@ -117,7 +121,7 @@ class TypewriterKeyView(
             key.art != DkArt.ROUND -> 0.38f
             label.length > 1 -> 0.32f
             else -> 0.46f
-        }
+        } * textScale
         paintText.color = if (key.art == DkArt.RED) Color.WHITE else INK
         val fm = paintText.fontMetrics
         canvas.drawText(label, body.centerX(), body.centerY() - (fm.ascent + fm.descent) / 2f, paintText)

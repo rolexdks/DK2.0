@@ -1,0 +1,155 @@
+package com.dk.assistant.dkkb
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.dk.assistant.R
+import com.dk.assistant.dk2kb.Dk2Prefs
+
+/**
+ * 12 दिसंबर 2026 (मालिक: "⚙ को दबाकर रखेगा तो कीबोर्ड के अंदर की सारी चीज़ें खुल जाएँ - अक्षर का साइज़ बढ़ाना-घटाना वगैरह"):
+ * DK कीबोर्ड 2 के अंदर की सेटिंग - ऊपर की पट्टी के नीचे, बटनों की जगह पर. अलग window / activity नहीं.
+ * हर बदलाव तुरंत लगता है और [Dk2Prefs] में सहेजा जाता है.
+ * बटन असली raster PNG (key_round_normal / key_pill_normal) + typewriter_serif - कोई Canvas आकृति नहीं.
+ */
+@SuppressLint("ViewConstructor")
+class DkSettingsPanel(context: Context, private val serif: Typeface?, private val cb: Cb) : ScrollView(context) {
+    interface Cb {
+        fun changed()
+        fun fullSettings()
+        fun close()
+    }
+
+    private val dp = resources.displayMetrics.density
+    private fun px(v: Float) = (v * dp).toInt()
+    private val box = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(px(14f), px(6f), px(14f), px(12f))
+    }
+
+    val letterValue = value()
+    val heightValue = value()
+    val soundToggle = pill { toggle(Dk2Prefs.SOUND, Dk2Prefs.sound(context)) }
+    val vibrateToggle = pill { toggle(Dk2Prefs.VIBRATE, Dk2Prefs.vibrate(context)) }
+    val speeds = Dk2Prefs.GHOST_SPEEDS.mapIndexed { i, cps ->
+        pill(context.getString(SPEED_NAMES[i])) { Dk2Prefs.setInt(context, Dk2Prefs.GHOST_SPEED, cps); done() }
+    }
+
+    init {
+        setBackgroundColor(DKTypewriterKeyboardView.TOOLBAR_BG)
+        isFillViewport = true
+        isClickable = true
+        addView(box, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_title), 17f, bold = true), round("✕", R.string.dkkb_panel_close) { cb.close() }))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_letter)),
+            round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.LETTER, Dk2Prefs.letter(context), -Dk2Prefs.LETTER_STEP, Dk2Prefs.LETTER_MIN, Dk2Prefs.LETTER_MAX) },
+            letterValue,
+            round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.LETTER, Dk2Prefs.letter(context), Dk2Prefs.LETTER_STEP, Dk2Prefs.LETTER_MIN, Dk2Prefs.LETTER_MAX) }))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_height)),
+            round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.HEIGHT, Dk2Prefs.height(context), -Dk2Prefs.HEIGHT_STEP, Dk2Prefs.HEIGHT_MIN, Dk2Prefs.HEIGHT_MAX) },
+            heightValue,
+            round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.HEIGHT, Dk2Prefs.height(context), Dk2Prefs.HEIGHT_STEP, Dk2Prefs.HEIGHT_MIN, Dk2Prefs.HEIGHT_MAX) }))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_sound)), soundToggle))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_vibrate)), vibrateToggle))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_ghost)), *speeds.toTypedArray()))
+        box.addView(row(pill(context.getString(R.string.dkkb_panel_reset), wide = true) { reset() },
+            pill(context.getString(R.string.dkkb_panel_full), wide = true) { cb.fullSettings() }))
+        refresh()
+    }
+
+    /** सहेजी सेटिंग फिर से पढ़कर दिखाना */
+    fun refresh() {
+        letterValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.letter(context))
+        heightValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.height(context))
+        onOff(soundToggle, Dk2Prefs.sound(context))
+        onOff(vibrateToggle, Dk2Prefs.vibrate(context))
+        val cur = Dk2Prefs.ghostSpeed(context)
+        speeds.forEachIndexed { i, t ->
+            val on = Dk2Prefs.GHOST_SPEEDS[i] == cur
+            t.typeface = if (on) Typeface.create(serif, Typeface.BOLD) else serif
+            t.text = context.getString(SPEED_NAMES[i]) + if (on) " ✓" else ""
+        }
+    }
+
+    private fun step(k: String, cur: Int, by: Int, min: Int, max: Int) {
+        Dk2Prefs.setInt(context, k, (cur + by).coerceIn(min, max))
+        done()
+    }
+
+    private fun toggle(k: String, cur: Boolean) {
+        Dk2Prefs.setBool(context, k, !cur)
+        done()
+    }
+
+    private fun reset() {
+        Dk2Prefs.p(context).edit()
+            .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED)
+            .apply()
+        done()
+    }
+
+    private fun done() { refresh(); cb.changed() }
+
+    private fun onOff(t: TextView, on: Boolean) {
+        t.text = context.getString(if (on) R.string.dkkb_panel_on else R.string.dkkb_panel_off)
+        t.typeface = if (on) Typeface.create(serif, Typeface.BOLD) else serif
+        t.alpha = if (on) 1f else OFF_ALPHA
+    }
+
+    private fun text(s: String, sp: Float = 15f, bold: Boolean = false) = TextView(context).apply {
+        text = s
+        setTextColor(TypewriterKeyView.INK)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        typeface = if (bold) Typeface.create(serif, Typeface.BOLD) else serif
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    private fun value() = text("", 15f, bold = true).apply { gravity = Gravity.CENTER; minWidth = px(58f) }
+
+    /** गोल असली बटन (key_round_normal.png) */
+    private fun round(s: String, desc: Int, onTap: () -> Unit) = text(s, 19f).apply {
+        gravity = Gravity.CENTER
+        setBackgroundResource(R.drawable.key_round_normal)
+        contentDescription = context.getString(desc)
+        isClickable = true
+        setOnClickListener { onTap() }
+        layoutParams = LinearLayout.LayoutParams(px(ROUND_DP), px(ROUND_DP)).apply { leftMargin = px(4f) }
+    }
+
+    /** लंबा असली बटन (key_pill_normal.png) */
+    private fun pill(s: String = "", wide: Boolean = false, onTap: () -> Unit) = text(s, 14f).apply {
+        gravity = Gravity.CENTER
+        setBackgroundResource(R.drawable.key_pill_normal)
+        isClickable = true
+        setOnClickListener { onTap() }
+        setPadding(px(10f), 0, px(10f), 0)
+        layoutParams = if (wide) LinearLayout.LayoutParams(0, px(PILL_H_DP), 1f).apply { leftMargin = px(4f); rightMargin = px(4f) }
+        else LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(PILL_H_DP)).apply { leftMargin = px(4f) }
+        minWidth = px(PILL_MIN_W_DP)
+    }
+
+    /** एक पंक्ति: पहला नाम बाएँ फैलकर, बाकी बटन दाएँ */
+    private fun row(first: TextView, vararg rest: TextView) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = px(ROW_DP)
+        val wide = (first.layoutParams as? LinearLayout.LayoutParams)?.weight == 1f
+        addView(first, if (wide) first.layoutParams else LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        rest.forEach { addView(it) }
+    }
+
+    companion object {
+        private const val ROUND_DP = 40f
+        private const val PILL_H_DP = 38f
+        private const val PILL_MIN_W_DP = 66f
+        private const val ROW_DP = 48f
+        private const val OFF_ALPHA = 0.55f
+        val SPEED_NAMES = intArrayOf(R.string.dkkb_panel_slow, R.string.dkkb_panel_normal, R.string.dkkb_panel_fast)
+    }
+}

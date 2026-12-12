@@ -95,18 +95,18 @@ class DkPhotoHostTest {
         assertEquals("Hello d1", edit.text.toString().lowercase().replaceFirstChar { it.uppercase() })
     }
 
-    @Test fun shiftAndThemeBar() {
+    @Test fun shiftAndNoThemeBar() {
         val h = host()
         tap(h, "a") // वाक्य की शुरुआत = अपने-आप बड़ा
         tapAction(h, DkAction.SHIFT)
         tap(h, "b")
         tap(h, "c")
         assertEquals("ABc", edit.text.toString())
+        // 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 हटाओ, थीम बदलने का विकल्प हटे"): "English ⌄" से थीम पट्टी नहीं खुलती
         h.onTheme()
-        assertEquals(View.VISIBLE, h.themeBar.visibility)
-        (h.themeBar.getChildAt(0) as View).performClick()
-        assertEquals("DK कीबोर्ड 1 चुना", 1, theme)
-        assertEquals(View.GONE, h.themeBar.visibility)
+        assertEquals("थीम कभी नहीं चुनी गई", 0, theme)
+        val src = listOf(File("src/main/java/com/dk/assistant/dkkb"), File("app/src/main/java/com/dk/assistant/dkkb")).first { it.isDirectory }
+        assertTrue(!File(src, "DkPhotoHost.kt").readText().contains("themeBar"))
     }
 
     @Test fun releaseWhenDetachedDoesNotCrash() {

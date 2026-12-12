@@ -6,16 +6,12 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import com.dk.assistant.R
 import com.dk.assistant.typewriter.TwGhostVoice
 import com.dk.assistant.typewriter.TwPrefs
@@ -42,7 +38,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         fun info(): EditorInfo?
         fun pickIme()
         fun voice(): Boolean = false
-        fun selectTheme(n: Int)
+        fun selectTheme(n: Int) {}
         /** कीबोर्ड छिपाना (⚙ खोलते समय) */
         fun hide() {}
         /** सेवा बंद / view हटा - सेवा को बताना (Dk2Switch फिर से लगाता है) */
@@ -56,30 +52,12 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     private var lastInfo: EditorInfo? = null
     private val dp = resources.displayMetrics.density
 
-    /** थीम चुनने की पट्टी (ऊपर की पट्टी के ठीक ऊपर, कीबोर्ड के अंदर - अलग window नहीं) */
-    val themeBar = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(DKTypewriterKeyboardView.TOOLBAR_BG)
-        visibility = View.GONE
-        val pad = (8 * dp).toInt()
-        setPadding(pad, 0, pad, 0)
-        isClickable = true
-        addView(option(context.getString(R.string.dkkb_theme_1)) { pick(1) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        addView(option(context.getString(R.string.dkkb_theme_2_on)) { pick(2) }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        addView(option("✕") { visibility = View.GONE }, LinearLayout.LayoutParams((44 * dp).toInt(), ViewGroup.LayoutParams.MATCH_PARENT))
-    }
-
-    private fun option(t: String, onTap: () -> Unit) = TextView(context).apply {
-        text = t
-        gravity = Gravity.CENTER
-        setTextColor(TypewriterKeyView.INK)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        typeface = kb.serif
-        isClickable = true
-        contentDescription = t
-        setOnClickListener { onTap() }
-    }
+    /** ⚙ लंबा दबाने पर: कीबोर्ड के अंदर की पूरी सेटिंग (बटनों के ऊपर, ऊपर की पट्टी के नीचे) */
+    val panel = DkSettingsPanel(context, kb.serif, object : DkSettingsPanel.Cb {
+        override fun changed() = applyPrefs()
+        override fun fullSettings() = onSettings()
+        override fun close() = hidePanel()
+    })
 
     private val poll = object : Runnable {
         override fun run() {
@@ -91,16 +69,32 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     init {
         addView(kb, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        addView(themeBar, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kb.toolbarH, Gravity.TOP))
+        addView(panel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { topMargin = kb.toolbarH })
+        panel.visibility = View.GONE
+        applyPrefs()
     }
 
-    private fun pick(n: Int) {
-        themeBar.visibility = View.GONE
-        if (n != 2) ime.selectTheme(n)
+    private var soundOn = true
+    private var ghostCps = com.dk.assistant.dk2kb.Dk2Prefs.GHOST_SPEEDS[1]
+
+    /** ⚙ पैनल की सहेजी सेटिंग लगाना (अक्षर का साइज़, ऊँचाई, आवाज़, कंपन, भूत की रफ़्तार) */
+    fun applyPrefs() {
+        val P = com.dk.assistant.dk2kb.Dk2Prefs
+        kb.letterPct = P.letter(context)
+        kb.heightPct = P.height(context)
+        kb.vibrate = P.vibrate(context)
+        soundOn = P.sound(context)
+        ghostCps = P.ghostSpeed(context)
     }
 
-    /** सेटिंग बदली (अभी कुछ नहीं - आवाज़ फ़ोन के साइलेंट मोड से) */
-    fun applyPrefs() = Unit
+    override fun onSettingsPanel() {
+        stopGhost()
+        panel.refresh()
+        panel.visibility = View.VISIBLE
+        panel.bringToFront()
+    }
+
+    fun hidePanel() { panel.visibility = View.GONE }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -117,7 +111,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); themeBar.visibility = View.GONE; stopGhost() }
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); refreshTyped() } else { kb.releaseAll(); hidePanel(); stopGhost() }
     }
 
     fun release() {
@@ -146,6 +140,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     }
 
     override fun onKeyDown(key: DkKey) {
+        if (!soundOn) return
         sound?.play(
             when (key.action) {
                 DkAction.SPACE -> DkKbSound.Kind.SPACE
@@ -212,7 +207,6 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         if (clearArmed) return
         val live = ghostPartial
         if (live.isNotEmpty()) { kb.showTyped(live); return }
-        if (ghost?.running == true && ghostQueue.isEmpty()) { kb.showTyped(context.getString(R.string.dkkb_ghost_listen)); return }
         val before = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
         kb.showTyped(TwStrip.typedLine(before, password()))
     }
@@ -247,7 +241,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         ic.performContextMenuAction(android.R.id.selectAll)
         ic.commitText("", 1)
         ic.endBatchEdit()
-        sound?.play(DkKbSound.Kind.BACKSPACE)
+        if (soundOn) sound?.play(DkKbSound.Kind.BACKSPACE)
         if (kb.page == DkPage.LETTERS) autoShift()
         refreshTyped()
     }
@@ -312,10 +306,10 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val ic = ime.ic()
         if (ic == null) { ghostQueue.clear(); ghostTyping = false; return }
         ic.commitText(ch, 1)
-        kb.ghostTap(ch)
-        if (ch.isNotBlank() || ch == " ") sound?.play(if (ch == " ") DkKbSound.Kind.SPACE else DkKbSound.Kind.KEY)
+        // बटन मिला = वह सच में दबता है (उसी से सामान्य टाइपिंग वाली आवाज़ + कंपन); नहीं मिला (जैसे , . ?) = सिर्फ़ खट
+        if (!kb.ghostTap(ch) && ch.isNotBlank() && soundOn) sound?.play(DkKbSound.Kind.KEY)
         refreshTyped()
-        main.postDelayed(ghostRun, GHOST_CHAR_MS)
+        main.postDelayed(ghostRun, (1000L / ghostCps).coerceAtLeast(GHOST_MIN_MS))
     }
 
     override fun error(msg: String, fatal: Boolean) {
@@ -343,17 +337,16 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         }
     }
 
-    /** "English ⌄" = थीम पट्टी खोलना / बंद करना */
-    override fun onTheme() {
-        themeBar.visibility = if (themeBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-    }
+    /** "English ⌄" = फ़ोन के कीबोर्ड / भाषा चुनना (12 दिसंबर 2026: थीम बदलना हटा - सिर्फ़ यही कीबोर्ड) */
+    override fun onTheme() = ime.pickIme()
 
     companion object {
         const val POLL_MS = 700L
         const val LONG_CONFIRM = 300
         private const val CLEAR_LOOK = 5000
         private const val CONFIRM_MS = 4000L
-        private const val GHOST_CHAR_MS = 45L
+        /** भूत के दो अक्षरों के बीच कम से कम (बटन दबकर वापस दिखे) */
+        const val GHOST_MIN_MS = 30L
         private const val DEL_LOOKBACK = 16
     }
 }

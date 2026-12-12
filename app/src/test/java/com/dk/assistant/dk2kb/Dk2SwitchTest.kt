@@ -58,29 +58,27 @@ class Dk2SwitchTest {
         assertEquals("एक ही host", 1, all(s.window.window!!.decorView).count { it is DkPhotoHost })
     }
 
-    @Test fun themeSwitchBothWaysWithoutReEnabling() {
-        Dk2Prefs.setTheme(c, Dk2Prefs.KB1)
+    /** 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 हटाओ, सिर्फ़ DK कीबोर्ड 2"): पुरानी सहेजी थीम 1 हो तब भी KB2; 1 चुनना = KB2 ही */
+    @Test fun alwaysKb2EvenIfOldThemeWas1() {
+        Dk2Prefs.p(c).edit().putInt(Dk2Prefs.THEME, Dk2Prefs.KB1).commit()
+        assertEquals(Dk2Prefs.KB2, Dk2Prefs.theme(c))
         val s = Robolectric.buildService(TwKeyboardService::class.java).create().get()
         Dk2Switch.attach(s)
         idle()
-        assertFalse("थीम 1 पर KB2 नहीं", hasKb2(s))
-        Dk2Switch.select(c, Dk2Prefs.KB2)
-        idle()
-        assertEquals(Dk2Prefs.KB2, Dk2Prefs.theme(c))
-        assertTrue(hasKb2(s))
+        assertTrue("KB2 लगा", hasKb2(s))
         Dk2Switch.select(c, Dk2Prefs.KB1)
         idle()
-        assertEquals(Dk2Prefs.KB1, Dk2Prefs.theme(c))
-        assertFalse(hasKb2(s))
-        assertTrue("KB1 का view वापस", field(s, "view") != null)
-        // KB1 पर सेवा का view बदले तो KB2 ज़बरदस्ती नहीं आता
+        assertTrue("थीम 1 चुनने पर भी KB2", hasKb2(s))
         s.setInputView(s.onCreateInputView()); idle()
-        assertFalse(hasKb2(s))
+        assertTrue(hasKb2(s))
     }
 
-    @Test fun defaultThemeIsKb1() {
+    @Test fun defaultThemeIsKb2AndThemeCardGone() {
         Dk2Prefs.p(c).edit().clear().commit()
-        assertEquals(Dk2Prefs.KB1, Dk2Prefs.theme(c))
+        assertEquals(Dk2Prefs.KB2, Dk2Prefs.theme(c))
+        val k = File("src/main/java/com/dk/assistant/SettingsKeyboard.kt").readText()
+        assertFalse("सेटिंग में थीम कार्ड नहीं", k.contains("Dk2ThemeSettings") || k.contains("card(\"थीम\"") || k.contains("card(\"दिखावट\""))
+        assertFalse(File("src/main/java/com/dk/assistant/dk2kb/Dk2ThemeSettings.kt").exists())
     }
 
     @Test fun manifestChainsFactoryAndKb1Untouched() {
