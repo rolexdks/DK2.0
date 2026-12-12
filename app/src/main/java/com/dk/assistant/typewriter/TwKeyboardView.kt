@@ -316,9 +316,10 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         }
         c.save()
         c.translate(kb.left, kb.top)
-        val hd = hideNow()
+        // 12 दिसंबर 2026 (मालिक: "खाली / Done = तुरंत पूरी पट्टी वापस"): फ़ोटो रूप में खाना खाली = कभी छिपी नहीं
+        val hd = if (photoOn && typedText.isEmpty() && !ghostOn) 0f else hideNow()
         val cw = chipWidth(g)
-        if (strip?.hide != hd || strip?.rect != g.strip || (strip?.chip?.w ?: 0f) != cw) strip = TwStrip(g.strip, hd, cw, g.suggest)
+        if (strip?.hide != hd || strip?.rect != g.strip || (strip?.chip?.w ?: 0f) != cw || strip?.flat != photoOn) strip = TwStrip(g.strip, hd, cw, g.suggest, photoOn)
         if (photoOn) drawPhotoStrip(c, g)
         else {
             art.draw(c, g, this)
@@ -435,11 +436,12 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     }
 
     /**
-     * Tier 1 (बाएँ से): ic_kb1_theme + "English ▾" | बीच ic_squiggle_line (टाइपिंग में = टाइप किया टेक्स्ट) | सब-मिटाओ | ⚙ | भूत.
-     * टाइपिंग में (hide -> 1) ⌨ / भाषा / ⚙ / लहर धीरे-धीरे गायब, सब-मिटाओ + भूत रहते हैं, बीच में अक्षर-अक्षर टाइप किया टेक्स्ट.
-     * Tier 2: चिप + 3 सुझाव (बीच में पतली खड़ी रेखाएँ, फ़ोटो जैसा "I'm | I | The") या संदेश.
+     * 12 दिसंबर 2026 (मालिक: "सिर्फ़ एक flat पट्टी ~46dp"): बाएँ ic_kb1_theme + "English ▾" | बीच "DKAI" + ic_squiggle_line |
+     * दाएँ सब-मिटाओ, ⚙ (मालिक: ये दोनों हटाने नहीं), ic_kb1_ghost, ic_kb1_dk (DK ऐप खोलो).
+     * टाइपिंग (खाने में टेक्स्ट): ⌨ / भाषा / "DKAI ~" धीरे-धीरे गायब, बीच में सुझाव (टाइप किया शब्द भी) पतली रेखाओं के बीच.
+     * खाना खाली = तुरंत पहले जैसी पट्टी. भूत (आवाज़) चालू = बीच में उछलती लहर + बोला हुआ.
      */
-    private fun drawPhotoStrip(c: Canvas, g: TwGeometry) {
+    private fun drawPhotoStrip(c: Canvas, @Suppress("UNUSED_PARAMETER") g: TwGeometry) {
         val s = strip ?: return
         val ink = TwPhotoKeyView.INK
         val r1 = s.rect
@@ -450,93 +452,88 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         if (show > 0.04f) {
             c.save()
             c.clipRect(r1.l, r1.t, s.language.r, r1.b)
-            drawPic(c, com.dk.assistant.R.drawable.ic_kb1_theme, s.keyboard.cx, cy, ih * 0.72f, show, maxW = s.keyboard.w * 0.72f)
+            drawPic(c, com.dk.assistant.R.drawable.ic_kb1_theme, s.keyboard.cx, cy, ih * 0.62f, show, maxW = s.keyboard.w * 0.78f)
             paint.typeface = sans
             paint.color = fade(ink, show)
             paint.textAlign = Paint.Align.LEFT
-            paint.textSize = r1.h * 0.36f
+            paint.textSize = r1.h * 0.32f
             var title = "$langTitle ▾"
             val maxW = s.language.w - r1.h * 0.1f
             while (title.length > 3 && paint.measureText(title) > maxW) title = title.dropLast(3) + " ▾"
-            c.drawText(title, s.language.l + r1.h * 0.05f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+            c.drawText(title, s.language.l + r1.h * 0.06f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
             c.restore()
             paint.textAlign = Paint.Align.CENTER
         }
         val ce = s.center
-        val typed = typedText
-        val textOn = s.hide.coerceIn(0f, 1f).let { if (typed.isEmpty()) 0f else it }
-        if (center == Center.GHOST) {
-            // भूत (आवाज़ से टाइपिंग): लहर आवाज़ के साथ उछलती
-            val ph = (SystemClock.uptimeMillis() % 100000L) / 140f
-            val wob = 1f + 0.35f * ghostLevel.coerceIn(0f, 1f) * kotlin.math.sin(ph)
-            drawPic(c, com.dk.assistant.R.drawable.ic_squiggle_line, ce.cx, cy, r1.h * 0.52f, 1f, maxW = ce.w * 0.6f, sy = wob)
-            postInvalidateOnAnimation()
-        } else {
-            if (textOn < 0.98f) drawPic(c, com.dk.assistant.R.drawable.ic_squiggle_line, ce.cx, cy, r1.h * 0.52f, 1f - textOn, maxW = ce.w * 0.6f)
-            if (textOn > 0.02f) {
-                c.save()
-                c.clipRect(ce.l, r1.t, ce.r, r1.b)
-                paint.typeface = textTypeface ?: Typeface.SERIF
-                paint.color = fade(ink, textOn)
-                paint.textSize = r1.h * 0.42f
-                val pad = r1.h * 0.25f
-                val room = ce.w - pad * 2f
-                val line = typed.replace('\n', ' ')
-                val baseY = cy - (paint.descent() + paint.ascent()) / 2f
-                if (paint.measureText(line) <= room) {
-                    paint.textAlign = Paint.Align.LEFT
-                    c.drawText(line, ce.l + pad, baseY, paint)
-                } else {
-                    // लंबा = आख़िरी हिस्सा (जहाँ अभी टाइप हो रहा), आगे "…"
-                    val n = line.length
-                    var lo = 0
-                    while (lo < n && paint.measureText("…" + line.substring(lo)) > room) lo++
-                    paint.textAlign = Paint.Align.RIGHT
-                    c.drawText("…" + line.substring(lo.coerceAtMost(n)), ce.r - pad, baseY, paint)
-                }
-                paint.textAlign = Paint.Align.CENTER
-                c.restore()
-            }
-        }
-        // दाएँ: सब-मिटाओ (हमेशा) | ⚙ (टाइपिंग में गायब) | भूत (हमेशा)
-        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_clear_all, s.clear.cx, cy, ih * 0.62f, 1f, ink, maxW = s.clear.w * 0.62f)
-        if (show > 0.04f) drawPic(c, com.dk.assistant.R.drawable.ic_kb1_settings, s.settings.cx, cy, ih * 0.82f * show, show, ink, maxW = s.settings.w * 0.7f)
-        if (ghostOn) {
-            paint.color = (theme.accent and 0xFFFFFF) or 0x33000000
-            c.drawCircle(s.ghost.cx, cy, r1.h * 0.4f, paint)
-        }
-        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_ghost, s.ghost.cx, cy, ih * 0.88f, 1f, if (ghostOn) theme.accent else ink)
-
-        // ---- Tier 2
-        val r2 = s.suggest ?: return
-        val cy2 = r2.cy
         when (center) {
+            Center.GHOST -> {
+                // भूत (आवाज़ से टाइपिंग): लहर आवाज़ के साथ उछलती, बोला हुआ उसके बगल में
+                val ph = (SystemClock.uptimeMillis() % 100000L) / 140f
+                val wob = 1f + 0.35f * ghostLevel.coerceIn(0f, 1f) * kotlin.math.sin(ph)
+                drawPic(c, com.dk.assistant.R.drawable.ic_squiggle_line, ce.cx, cy, r1.h * 0.5f, 1f, maxW = ce.w * 0.5f, sy = wob)
+                postInvalidateOnAnimation()
+            }
             Center.SUGGEST -> {
-                chip?.let { drawChip(c, s, it) }
-                paint.textSize = r2.h * 0.42f
-                for (i in 0 until 3) {
-                    val r = s.slot(i)
-                    if (i > 0) {
-                        paint.color = (ink and 0xFFFFFF) or 0x38000000
-                        c.drawRect(r.l, r.t + r.h * 0.24f, r.l + max(1f, dp * 0.7f), r.b - r.h * 0.24f, paint)
+                if (show > 0.02f) drawBrand(c, ce, cy, r1.h, show)
+                if (show < 0.98f) {
+                    chip?.let { drawChip(c, s, it) }
+                    val a = 1f - show
+                    paint.textSize = r1.h * 0.36f
+                    val list = suggestions.ifEmpty { typedWord().takeIf { it.isNotEmpty() }?.let { listOf("", it, "") } ?: emptyList() }
+                    for (i in 0 until 3) {
+                        val r = s.slot(i)
+                        if (i > 0 && list.isNotEmpty()) {
+                            paint.color = fade((ink and 0xFFFFFF) or 0x38000000, a)
+                            c.drawRect(r.l, r.t + r.h * 0.26f, r.l + max(1f, dp * 0.7f), r.b - r.h * 0.26f, paint)
+                        }
+                        val w = list.getOrNull(i)?.takeIf { it.isNotEmpty() } ?: continue
+                        paint.color = fade(ink, a)
+                        paint.typeface = Typeface.create(Typeface.SANS_SERIF, if (i == 1) Typeface.BOLD else Typeface.NORMAL)
+                        c.drawText(ellipsize(w, r.w * 0.9f), r.cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
                     }
-                    val w = suggestions.getOrNull(i) ?: continue
-                    paint.color = ink
-                    paint.typeface = sans
-                    c.drawText(ellipsize(w, r.w * 0.9f), r.cx, cy2 - (paint.descent() + paint.ascent()) / 2f, paint)
                 }
             }
             else -> {
-                val msg = centerText.ifEmpty { if (center == Center.GHOST) "बोलिए… (टैप = रोकें)" else "" }
-                if (msg.isNotEmpty()) {
-                    paint.color = ink
-                    paint.textSize = r2.h * 0.38f
-                    paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                    c.drawText(ellipsize(msg, r2.w * 0.94f), r2.cx, cy2 - (paint.descent() + paint.ascent()) / 2f, paint)
-                }
+                paint.color = ink
+                paint.textSize = r1.h * 0.32f
+                paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                c.drawText(ellipsize(centerText, ce.w * 0.95f), ce.cx, cy - (paint.descent() + paint.ascent()) / 2f, paint)
             }
         }
+        // दाएँ: सब-मिटाओ | ⚙ | भूत | DK - चारों हमेशा
+        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_clear_all, s.clear.cx, cy, ih * 0.56f, 1f, ink, maxW = s.clear.w * 0.6f)
+        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_settings, s.settings.cx, cy, ih * 0.74f, 1f, ink, maxW = s.settings.w * 0.66f)
+        if (ghostOn) {
+            paint.color = (theme.accent and 0xFFFFFF) or 0x33000000
+            c.drawCircle(s.ghost.cx, cy, r1.h * 0.36f, paint)
+        }
+        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_ghost, s.ghost.cx, cy, ih * 0.8f, 1f, if (ghostOn) theme.accent else ink)
+        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_dk, s.dk.cx, cy, ih * 0.78f, 1f, ink, maxW = s.dk.w * 0.7f)
     }
+
+    /** "DKAI" (serif, गाढ़ा) के ठीक बाद हाथ की लहर - पूरा जोड़ा बीच में */
+    private fun drawBrand(c: Canvas, ce: TwRect, cy: Float, h: Float, alpha: Float) {
+        paint.typeface = textTypeface?.let { Typeface.create(it, Typeface.BOLD) } ?: Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        paint.textSize = h * 0.36f
+        paint.textAlign = Paint.Align.LEFT
+        val label = BRAND
+        val tw = paint.measureText(label)
+        val b = pic(com.dk.assistant.R.drawable.ic_squiggle_line)
+        var sh = h * 0.46f
+        var sw = if (b != null) sh * b.width / b.height else 0f
+        val gap = h * 0.12f
+        val room = ce.w * 0.92f - tw - gap
+        if (sw > room && sw > 0f) { sh *= (room / sw).coerceAtLeast(0f); sw = room.coerceAtLeast(0f) }
+        val total = tw + gap + sw
+        val x0 = ce.cx - total / 2f
+        paint.color = fade(TwPhotoKeyView.INK, alpha)
+        c.drawText(label, x0, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+        paint.textAlign = Paint.Align.CENTER
+        if (sw > 1f) drawPic(c, com.dk.assistant.R.drawable.ic_squiggle_line, x0 + tw + gap + sw / 2f, cy, sh, alpha, maxW = sw)
+    }
+
+    /** कर्सर के ठीक पहले वाला शब्द ([typedText] का आख़िरी हिस्सा) */
+    private fun typedWord(): String = typedText.trimEnd().substringAfterLast(' ').takeLast(24)
 
     /** चिप की चौड़ाई (0 = नहीं): चित्र = छोटा चौकोर, टेक्स्ट = नाप के हिसाब से (बीच के आधे से ज़्यादा नहीं) */
     private fun chipWidth(g: TwGeometry): Float {
@@ -1083,5 +1080,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         /** इतनी देर कुछ न दबे = टाइपिंग रुकी, ⌨ / भाषा / ⚙ वापस */
         const val TYPING_IDLE_MS = 1600L
         const val HIDE_MS = 180L
+        /** flat पट्टी के बीच का ब्रांड (मालिक की spec) */
+        const val BRAND = "DKAI"
     }
 }

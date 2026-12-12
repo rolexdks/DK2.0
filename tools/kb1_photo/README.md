@@ -1,19 +1,24 @@
-# KB1 photo layers (12 Dec 2026)
+# KB1 photo layers (12 Dec 2026, flat version)
 
 Raster assets for the "DK Typewriter Keyboard" (KB1) photo mode — `TwPhotoLayers`.
 Nothing here is drawn with Canvas / XML shapes / vectors / PIL drawing: images were AI-generated
-photographs, then only **cropped, resized and alpha-masked** (OpenCV flood-fill + Pillow).
+photographs, then only **cropped, resized, flipped and alpha-masked** (Pillow / OpenCV).
+
+Layout is flat and edge-to-edge (x = 0..width, no outer frame / tray): one 46dp toolbar, the axle housing,
+then the keys with at least 12dp side margins.
 
 | File (`res/drawable-xxhdpi/`) | Size | Notes |
 |---|---|---|
-| `bg_typewriter_cavity.webp` | 1440x1059 | Layer 1. Chrome frame + dark well + chrome axle. **No rods, no keys.** Outside of frame transparent. Axle centre at 24.0% of height, thickness 1.1%. |
-| `bar_tier1.webp`, `bar_tier2.webp` | 1440x132 / 1440x122 | Layer 2. Ivory bars, drawn as 3-slice (ends kept, middle stretched). |
-| `rod_vertical_lever.png` | 72x739 | Layer 3. One lever: hook (top ~60 px) hangs over the axle. Bar centre x = 0.809 of width, bar width = 0.348 of width. Transparent background. |
-| `rod_spacebar_bottom_bracket.png` | 200x332 | Layer 3. Two brackets peeking below the spacebar. |
-| `ic_squiggle_line.png`, `ic_kb1_theme.png`, `ic_kb1_settings.png`, `ic_kb1_clear_all.png`, `ic_kb1_ghost.png` | small | Tier-1 icons (transparent). |
+| `bar_toolbar.webp` | 1440x138 | The single off-white toolbar (flat crop of an ivory bar photo, no rounded ends). |
+| `axle_housing.webp` | 1440x96 | Dark brushed-steel housing with the chrome axle (centre at 55% of height, thickness 27%) and a black slit along the bottom. Drawn **above** the rods. |
+| `bg_mechanical_cavity.webp` | 1440x611 | Deep dark recessed floor (soft shadow under the slit). **No rods, no keys.** |
+| `rod_lever_vertical.png` | 42x760 | One straight, rigid, round chrome rod (rod = 73% of width, centred). Transparent. |
+| `rod_slot_guide.png` | 72x145 | Narrow guide block with a slot open at the bottom (slot = 33% of width, centred; drawn at 1.5 x its width). One per rod, on the housing's bottom edge, above the rod, so the rod disappears up into it. |
+| `rod_spacebar_bottom_bracket.png` | 200x332 | Twin brackets peeking below the spacebar. |
+| `ic_squiggle_line.png`, `ic_kb1_theme.png`, `ic_kb1_settings.png`, `ic_kb1_clear_all.png`, `ic_kb1_ghost.png` | small | Toolbar icons (transparent). `ic_kb1_dk.png` = DK quick action (opens the app). |
 
 Keys (`key_round|pill|red|space_normal|pressed.png`), font `typewriter_serif.ttf` (Libre Baskerville, OFL)
-and sounds (`typewriter_*.ogg`, BigSoundBank CC0) are reused from the existing assets.
+and sounds (`tw_*.ogg` / `typewriter_*.ogg`, BigSoundBank CC0) are reused from the existing assets.
 
-Constants that depend on these images live in `TwGeometry` (`PHOTO_*`) and `TwPhotoLayers` (`ROD_BAR_CX`, `ROD_BAR_W`).
-If an image is replaced, re-measure them.
+Constants that depend on these images live in `TwGeometry` (`FLAT_*`), `TwRodMap` (`SLOT_HOLE`) and `TwPhotoLayers`
+(`ROD_BAR_CX`, `ROD_BAR_W`). If an image is replaced, re-measure them.

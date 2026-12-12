@@ -28,15 +28,17 @@ Only the materials were upgraded using the same real raster sources as the DK Ph
 - Font `res/font/typewriter_serif_bold.ttf`: Libre Baskerville at wght 700 (OFL, see `docs/licenses/LibreBaskerville-OFL.txt`), used for "serif_bold" (default); "serif" uses the 400 weight.
 - Sounds `tw_clack_1..3`, `tw_space`, `tw_back`, `tw_return`: real Hermes Precisa 305 recordings by Joseph Sardin, BigSoundBank (CC0): s2842, s2839, s2843, s2844.
 
-### KB1 photo mode with moving rods (12 Dec 2026)
+### KB1 photo mode with moving rods (12 Dec 2026, flat)
 
-`TwPhotoLayers` stacks 4 layers behind/over `TwKeyboardView`: L1 `bg_typewriter_cavity.webp` (no rods), L2 two ivory bars
-(Tier 1: theme icon, "English ▾", squiggle / typed text, clear-all, settings, ghost; Tier 2: 3 suggestions with hairline
-dividers), L3 `MechanicalRodOverlay` (one `rod_vertical_lever.png` per key, Space = 2 levers + 2
-`rod_spacebar_bottom_bracket.png`, Enter = 2 levers; map key index -> its own rods, see `TwRodMap`), L4 key PNGs.
-Press: key +5dp / 0.94 in 30 ms, its rods +6dp, scaleY 0.95 (pivot top), -18% brightness; release: springs
-(STIFFNESS_HIGH, DAMPING_RATIO_MEDIUM_BOUNCY). While typing, theme icon / language / squiggle / settings fade out and
-the typed line is shown in Tier 1; clear-all and ghost stay. Asset details: `tools/kb1_photo/README.md`.
+Flat, edge-to-edge (no outer 3D frame / tray). `TwPhotoLayers` stacks behind `TwKeyboardView`: `bg_mechanical_cavity.webp`
+(dark recessed floor, no rods) -> `MechanicalRodOverlay` (one straight `rod_lever_vertical.png` per key; Space = 2 rods + 2
+`rod_spacebar_bottom_bracket.png`, Enter = 2 rods; `TwRodMap` maps key -> only its own rods) -> `axle_housing.webp` + one
+`rod_slot_guide.png` per rod (rod tops vanish into the slots) -> `bar_toolbar.webp` (the only toolbar, 46dp) -> key PNGs.
+Rows: 10 / 9 (centred) / Shift 1.5 + 7 + red Backspace 1.5 / 123 1.4 + Emoji 1 + Space 4.6 + Enter 2.2, side margins >= 12dp.
+Press: key and its rods move down 4dp together in 30 ms (key 0.96, rods -18% brightness); release = springs
+(STIFFNESS_HIGH, DAMPING_RATIO_MEDIUM_BOUNCY). Toolbar: keyboard icon + "English ▾" | "DKAI" + squiggle | clear-all,
+settings, ghost, DK (opens the app). Typing: left side and "DKAI ~" fade, suggestions / typed word show; empty field =
+default toolbar at once. Clear-all and settings always stay. Asset details: `tools/kb1_photo/README.md`.
 
 ## DK Photo keyboard = theme "DK कीबोर्ड 2" (12 Dec 2026)
 

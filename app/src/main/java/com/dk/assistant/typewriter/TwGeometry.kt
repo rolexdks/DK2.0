@@ -39,8 +39,9 @@ class TwGeometry(
     val split: Boolean = false,
     /**
      * 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 = reference फ़ोटो 1:1, असली raster + हर बटन की अपनी हिलती रॉड"):
-     * true = फ़ोटो वाला रूप ([TwPhotoLayers]) - ऊपर दो पट्टियाँ (Tier 1 = आइकन / भाषा / लहर, Tier 2 = सुझाव), उनके नीचे
-     * चमकदार आड़ी धुरी (cavity फ़ोटो में ठीक [PHOTO_AXLE] पर), फिर बटन. false = पुराना vector रूप (जैसा था).
+     * true = फ़ोटो वाला रूप ([TwPhotoLayers]). 12 दिसंबर 2026 (दूसरा बदलाव, मालिक: "flat, बिना फ्रेम, एक ही पट्टी"):
+     * ऊपर किनारे से किनारे एक पट्टी ([FLAT_BAR_DP]), उसके नीचे धुरी-housing ([housing], रॉड इसी के खाँचों में घुसती हैं),
+     * फिर बटन (दोनों ओर [FLAT_SIDE_DP]). false = पुराना vector रूप (जैसा था).
      */
     val photo: Boolean = false,
 ) {
@@ -83,6 +84,8 @@ class TwGeometry(
     val suggest: TwRect?
     /** पट्टियों के नीचे से बटन शुरू (छूना यहाँ से) */
     val stripBottom: Float get() = suggest?.b ?: strip.b
+    /** फ़ोटो (flat) रूप: पट्टी के ठीक नीचे की धुरी-housing (axle_housing.webp). पुराना रूप = धुरी के आसपास की पतली पट्टी */
+    val housing: TwRect
 
     init {
         val n = max(1, rows.size)
@@ -90,18 +93,22 @@ class TwGeometry(
         val innerR: Float
         val pillD: Float
         if (photo) {
-            // reference फ़ोटो (800 x 566, फ्रेम 750 x 517) से नापे अनुपात
-            strip = TwRect(w * PHOTO_BAR_SIDE, h * PHOTO_T1_TOP, w - w * PHOTO_BAR_SIDE, h * PHOTO_T1_BOTTOM)
-            suggest = TwRect(strip.l, strip.b, strip.r, h * PHOTO_T2_BOTTOM)
-            well = TwRect(w * 0.05f, h * PHOTO_T2_BOTTOM, w * 0.95f, h * PHOTO_WELL_BOTTOM)
+            // 12 दिसंबर 2026 (मालिक: "बाहर का मोटा 3D फ्रेम / ट्रे नहीं - Gboard जैसा flat, किनारे से किनारे; सिर्फ़ एक पट्टी ~46dp"):
+            // पट्टी (0..w) -> धुरी-housing (फ़ोटो के अनुपात में) -> बटन (दोनों ओर कम से कम 12dp) -> Space के bracket की जगह
+            val barH = (FLAT_BAR_DP * dp).coerceAtMost(h * 0.2f)
+            strip = TwRect(0f, 0f, w, barH)
+            suggest = null
+            val hh = (w * FLAT_HOUSING_ASPECT).coerceIn(16f * dp, 30f * dp).coerceAtMost(h * 0.12f)
+            housing = TwRect(0f, barH, w, barH + hh)
+            well = TwRect(0f, barH, w, h)
             tray = well
-            wellCorner = corner * 0.45f
-            sideStrip = max(3f * dp, w * 0.02f)
-            keysTop = h * PHOTO_KEYS_TOP
-            keysBottom = h * PHOTO_KEYS_BOTTOM
+            wellCorner = 0f
+            sideStrip = 0f
+            keysTop = housing.b + FLAT_GAP_DP * dp
+            keysBottom = h - max(FLAT_BOTTOM_DP * dp, h * 0.05f)
             rowPitch = (keysBottom - keysTop) / n
-            innerL = w * PHOTO_INNER
-            innerR = w - w * PHOTO_INNER
+            innerL = max(FLAT_SIDE_DP * dp, w * 0.03f)
+            innerR = w - innerL
         } else {
             // 11 दिसंबर 2026: सारे अनुपात reference फोटो (766 x 513) से नापे
             val margin = h * 0.022f
@@ -109,6 +116,7 @@ class TwGeometry(
             val sideIn = w * 0.035f
             strip = TwRect(sideIn, margin, w - sideIn, margin + stripH)
             suggest = null
+            housing = TwRect(0f, 0f, 0f, 0f)
             val topMech = (h * 0.097f).coerceIn(14f * dp, 34f * dp)
             val bottomMech = (h * 0.134f).coerceIn(18f * dp, 40f * dp)
             val frameSide = w * 0.024f
@@ -124,14 +132,14 @@ class TwGeometry(
             innerR = w - w * 0.035f
         }
         val gapW = if (split) (innerR - innerL) * 0.2f else 0f
-        val maxUnits = max(10f, rows.maxOfOrNull { r -> r.sumOf { it.width.toDouble() }.toFloat() } ?: 10f)
+        val maxUnits = max(10f, rows.maxOfOrNull { r -> r.sumOf { unitW(it).toDouble() }.toFloat() } ?: 10f)
         pitch = (innerR - innerL - gapW) / maxUnits
         if (photo) {
             // फ़ोटो: गोल बटन = खाने का ~86% (keyScale 0.8 पर), पंक्ति की ऊँचाई का ~84% तक
             capD = min(pitch * keyScale * 1.075f, rowPitch * 0.84f)
-            // धुरी cavity फ़ोटो में जहाँ है वहीं (bg_typewriter_cavity.webp)
-            rodY = h * PHOTO_AXLE
-            rodH = max(2f * dp, h * PHOTO_AXLE_H)
+            // धुरी axle_housing.webp में जहाँ है वहीं
+            rodY = housing.t + housing.h * FLAT_AXLE
+            rodH = max(2f * dp, housing.h * FLAT_AXLE_H)
             barW = max(1.6f * dp, capD * TwRodMap.BAR_FRAC)
             pillD = capD * 0.9f
         } else {
@@ -143,8 +151,8 @@ class TwGeometry(
             barW = max(1.6f * dp, capD * 0.105f)
             pillD = capD * 0.93f
         }
-        rodL = well.l + sideStrip * 0.4f
-        rodR = well.r - sideStrip * 0.4f
+        rodL = if (photo) 0f else well.l + sideStrip * 0.4f
+        rodR = if (photo) w else well.r - sideStrip * 0.4f
         screwD = rodH * 1.55f
         val inset = (pitch - capD) / 2f
         val out = ArrayList<TwKeyGeo>()
@@ -152,15 +160,15 @@ class TwGeometry(
         rows.forEachIndexed { ri, row ->
             val cy = keysTop + rowPitch * (ri + 0.5f)
             centers.add(cy)
-            val units = row.sumOf { it.width.toDouble() }.toFloat()
+            val units = row.sumOf { unitW(it).toDouble() }.toFloat()
             val splitAt = if (split) splitIndex(row) else -1
             var x = (innerL + innerR) / 2f - (units * pitch + gapW) / 2f
             val top = cy - rowPitch / 2f
             val bot = cy + rowPitch / 2f
             row.forEachIndexed { ci, k ->
                 if (ci == splitAt) x += gapW
-                val cw = k.width * pitch
-                val round = k.width <= 1.05f
+                val cw = unitW(k) * pitch
+                val round = unitW(k) <= 1.05f
                 val capW = if (round) capD else cw - inset * 2f
                 val ch = if (round) capD else pillD
                 val cap = TwRect(x + cw / 2f - capW / 2f, cy - ch / 2f, x + cw / 2f + capW / 2f, cy + ch / 2f)
@@ -184,6 +192,21 @@ class TwGeometry(
         railY = keysBottom + (h - keysBottom) * 0.34f
     }
 
+    /**
+     * फ़ोटो (flat) रूप की चौड़ाइयाँ (मालिक की spec): Shift / ⌫ 1.5, 123 1.4, ☺ 1.0, Space 4.6, Enter 2.2.
+     * सिर्फ़ अक्षरों वाले पन्ने के मानक बटन (बाकी पन्ने / Phone / split जैसे थे). पुराना रूप = [TwKey.width].
+     */
+    fun unitW(k: TwKey): Float {
+        if (!photo) return k.width
+        return when {
+            (k.kind == TwKind.SHIFT || k.kind == TwKind.DELETE || k.kind == TwKind.MORE) && abs(k.width - 1.45f) < 0.01f -> FLAT_SHIFT_W
+            (k.kind == TwKind.SYMBOLS || k.kind == TwKind.LETTERS) && abs(k.width - 1.45f) < 0.01f -> FLAT_123_W
+            k.kind == TwKind.SPACE && abs(k.width - 4.9f) < 0.01f -> FLAT_SPACE_W
+            k.kind == TwKind.ENTER && abs(k.width - 2.6f) < 0.01f -> FLAT_ENTER_W
+            else -> k.width
+        }
+    }
+
     /** यह बटन नीचे (x, y) पर? पंक्ति = y से, फिर उसमें सबसे पास वाला (बीच की खाली जगह भी किसी बटन की) */
     fun hit(x: Float, y: Float): TwKeyGeo? {
         if (keys.isEmpty() || y < stripBottom) return null
@@ -199,19 +222,20 @@ class TwGeometry(
     companion object {
         const val DEFAULT_KEY_SCALE = 0.8f
 
-        // ---- फ़ोटो रूप के अनुपात (कीबोर्ड की ऊँचाई / चौड़ाई के हिस्से)
-        const val PHOTO_BAR_SIDE = 0.045f
-        const val PHOTO_T1_TOP = 0.012f
-        const val PHOTO_T1_BOTTOM = 0.118f
-        const val PHOTO_T2_BOTTOM = 0.208f
-        /** bg_typewriter_cavity.webp में धुरी का केंद्र (ऊँचाई का 24%) - tools/kb1_photo/README.md */
-        const val PHOTO_AXLE = 0.240f
-        const val PHOTO_AXLE_H = 0.011f
-        const val PHOTO_KEYS_TOP = 0.275f
-        const val PHOTO_KEYS_BOTTOM = 0.855f
-        /** cavity का अंदरूनी तल कहाँ खत्म (नीचे का क्रीम किनारा उसके बाद) */
-        const val PHOTO_WELL_BOTTOM = 0.927f
-        const val PHOTO_INNER = 0.055f
+        // ---- 12 दिसंबर 2026 flat रूप (dp / फ़ोटो के अनुपात) - tools/kb1_photo/README.md
+        const val FLAT_BAR_DP = 46f
+        const val FLAT_SIDE_DP = 12f
+        const val FLAT_GAP_DP = 6f
+        const val FLAT_BOTTOM_DP = 12f
+        /** axle_housing.webp = 1440 x 96 (ऊँचाई / चौड़ाई) */
+        const val FLAT_HOUSING_ASPECT = 96f / 1440f
+        /** housing में धुरी का केंद्र और मोटाई (ऊँचाई का हिस्सा) */
+        const val FLAT_AXLE = 0.55f
+        const val FLAT_AXLE_H = 0.27f
+        const val FLAT_SHIFT_W = 1.5f
+        const val FLAT_123_W = 1.4f
+        const val FLAT_SPACE_W = 4.6f
+        const val FLAT_ENTER_W = 2.2f
 
         /** split: पंक्ति आधी कहाँ से (इकाइयों के हिसाब से) */
         fun splitIndex(row: List<TwKey>): Int {
