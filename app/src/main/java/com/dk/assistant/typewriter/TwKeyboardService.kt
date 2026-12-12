@@ -196,12 +196,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         applySize()
     }
 
-    private fun font(id: String): Typeface = when (id) {
-        "serif" -> Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-        "mono" -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        "sans" -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        else -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
-    }
+    private fun font(id: String): Typeface = TwFonts.typeface(this, id)
 
     private fun tablet() = resources.configuration.smallestScreenWidthDp >= 600
     private fun land() = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE

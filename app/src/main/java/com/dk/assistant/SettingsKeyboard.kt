@@ -45,12 +45,7 @@ internal fun SettingsActivity.secKeyboard() {
         v.capsLabels = TwPrefs.on(this, TwPrefs.CAPS_LABELS)
         v.rows = TwLayouts.rows(TwPrefs.lang(this), TwPage.LETTERS, false, TwPrefs.on(this, TwPrefs.NUMROW), v.split)
         v.langTitle = TwPrefs.lang(this).title
-        v.textTypeface = when (TwPrefs.str(this, TwPrefs.FONT)) {
-            "serif" -> android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.NORMAL)
-            "mono" -> android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
-            "sans" -> android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-            else -> null
-        }
+        v.textTypeface = com.dk.assistant.typewriter.TwFonts.typeface(this, TwPrefs.str(this, TwPrefs.FONT))
         // 9 दिसंबर 2026 (मालिक: "पहले preview स्क्रीन में दिखाओ"): क्लिपबोर्ड चालू = पट्टी में नमूना चिप
         v.chip = if (TwPrefs.on(this, TwPrefs.CLIP_HISTORY)) TwKeyboardView.Chip(-1L, "कॉपी किया टेक्स्ट", null, false) else null
         sound.load(this)
