@@ -197,7 +197,7 @@ object DKState {
     }
     /** Jawab abhi ban raha hai (tukdon me) - screen par dikhao, chat list me abhi mat jodo */
     /** 13 नवंबर 2026: टुकड़ों में आते जवाब में [n] निशान (और आख़िर का अधूरा "[1") नहीं दिखते - चिप जवाब पूरा होने पर */
-    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(PersonaSwitchParser.streamSafe(ReplyShape.live(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false); emit() }
+    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(PersonaSwitchParser.streamSafe(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false); emit() }
     private fun trim() { while (messages.size > 200) messages.removeAt(0); persist() }
 
     // ---- chat phone me save (app band/restart ke baad bhi baatcheet dikhe)

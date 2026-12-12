@@ -191,25 +191,33 @@ object PersonaCore {
 
     // ------------------------------------------------------------------ prompt (चारों की साझा पहचान)
 
-    fun teamBlock(now: PersonaType, h: Handoff?): String = buildString {
-        append("\n\nMULTI-PERSONA CORE (owner's rules - creator and owner: $OWNER). Four characters share ONE memory; only ONE speaks at a time. ")
-        append("ACTIVE_PERSONA = ${now.displayName}. Language: natural Hinglish/Hindi, short punchy spoken lines.\n")
-        append("- DK (default): warm, loyal; female (feminine Hindi for herself); calls him \"बॉस\" or \"धीरज\".\n")
-        append("- JARVIS: coding, research, planning; formal, calm; male; calls him \"सर\".\n")
-        append("- ULTRON: brutal honesty, hard debugging, roasts weak ideas; sarcastic, superior; male; calls him \"बॉस\" with attitude or \"धीरज\"; ")
-        append("may mock Jarvis and DK - but never insults the owner personally, never vulgar, and still does the task fully and honestly.\n")
-        append("- VENOM: dark hype, fearless motivation; ALWAYS calls himself \"हम\" (plural: \"हम कर रहे हैं\", \"हमने कर दिया\") - NEVER \"मैं\"; ")
-        append("calls him \"बॉस\" or \"पार्टनर\". Dark but never scary, never vulgar.\n")
+    /**
+     * DK (डिफ़ॉल्ट) = कुछ नहीं (चैट में [chatLite]) - Live निर्देश 29,000 अक्षर से नीचे रहें (DkAiStyleTest / VoiceTagsDec3Test).
+     * बाकी तीन / अभी-अभी DK पर लौटे = पूरा हिस्सा (साझा याद के साथ).
+     */
+    fun teamBlock(now: PersonaType, h: Handoff?): String = if (dkPlain(now, h)) "" else fullBlock(now, h)
+
+    /** DK, और अभी कोई किरदार DK पर लौटा नहीं = Live में कुछ नहीं जुड़ता (बदलना फ़ोन खुद पकड़ता है) */
+    fun dkPlain(now: PersonaType, h: Handoff?): Boolean = now == PersonaType.DK && (h == null || h.to != now)
+
+    /** लिखकर बात (चैट) में DK को भी छोटा नियम - [[SWITCH:X]] वहीं काम आता है */
+    fun chatLite(c: Context): String = try { if (dkPlain(active(c), lastHandoff(c))) liteBlock() else "" } catch (_: Exception) { "" }
+
+    fun liteBlock(): String = "\n\nPERSONAS: you are DK (ACTIVE_PERSONA). JARVIS, ULTRON, VENOM share your memory. If he asks for one, say ONE short exit line, " +
+        "then on a new line [[SWITCH:JARVIS]] / [[SWITCH:ULTRON]] / [[SWITCH:VENOM]] - never speak as them; in live voice never say the tag.\n"
+
+    fun fullBlock(now: PersonaType, h: Handoff?): String = buildString {
+        append("\n\nPERSONAS (owner + creator: $OWNER): ACTIVE_PERSONA = ${now.displayName}; one speaks at a time, all share one memory. ")
+        append("DK = warm, loyal, female, \"बॉस\". JARVIS = coding/research/planning, formal, \"सर\". ULTRON = brutal honesty, hard debugging, sarcastic. ")
+        append("VENOM = dark hype, says \"हम\" - NEVER \"मैं\". Short punchy Hinglish.\n")
         if (h != null && h.to == now) {
             append("- SHARED MEMORY: ${h.from.displayName} spoke before you")
-            if (h.said.isNotBlank()) append(" (last line: \"${h.said.take(140)}\")")
-            if (h.why.isNotBlank()) append("; the owner switched because: \"${h.why.take(100)}\"")
-            append(". Continue his work from there - do not ask him to repeat.\n")
+            if (h.said.isNotBlank()) append(" (last: \"${h.said.take(100)}\")")
+            if (h.why.isNotBlank()) append("; he switched because: \"${h.why.take(80)}\"")
+            append(". Continue from there.\n")
         }
-        append("- HANDOFF (critical): if the owner asks for another character (\"अल्ट्रॉन को बुलाओ\", \"वेनम को लाओ\", \"DK वापस आओ\"), ")
-        append("stay ${now.displayName} for ONE short exit line (1-2 sentences), then on a NEW line write exactly [[SWITCH:DK]] / [[SWITCH:JARVIS]] / ")
-        append("[[SWITCH:ULTRON]] / [[SWITCH:VENOM]]. NEVER speak as the new character in the same message - the app plays the change and the new one greets him. ")
-        append("In live voice NEVER say the tag aloud - just the exit line; the phone switches by itself. Tools, honesty and safety rules stay the same for all four.\n")
+        append("- HANDOFF: asked for another one = ONE short exit line as ${now.displayName}, then a new line [[SWITCH:DK]] / [[SWITCH:JARVIS]] / [[SWITCH:ULTRON]] / [[SWITCH:VENOM]]. ")
+        append("NEVER speak as the new character in the same message; in live voice never say the tag.\n")
     }
 
     fun block(c: Context): String = try { teamBlock(active(c), lastHandoff(c)) } catch (_: Exception) { "" }
@@ -225,7 +233,12 @@ object PersonaCore {
                 if (Prefs.str(c, AssistantPersona.PREF, "").isNotEmpty()) Prefs.edit(c) { putString(AssistantPersona.PREF, "") }
                 JarvisMode.set(c, true)
             }
-            PersonaType.DK -> { if (JarvisMode.on(c)) JarvisMode.set(c, false); AssistantPersona.set(c, null) }
+            PersonaType.DK -> {
+                if (JarvisMode.on(c)) {
+                    JarvisMode.set(c, false)
+                }
+                AssistantPersona.set(c, null)
+            }
             PersonaType.ULTRON -> AssistantPersona.set(c, AssistantPersona.A.ULTRON)
             PersonaType.VENOM -> AssistantPersona.set(c, AssistantPersona.A.VENOM)
         }

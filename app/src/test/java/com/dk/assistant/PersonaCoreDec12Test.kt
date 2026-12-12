@@ -108,8 +108,13 @@ class PersonaCoreDec12Test {
         assertTrue(b.contains("[[SWITCH:ULTRON]]") && b.contains("NEVER speak as the new character"))
         assertTrue(b.contains("NEVER \"मैं\""))
         assertTrue(b.contains("SHARED MEMORY: DK spoke before you"))
+        assertTrue(b.length < 1_000)   // Live निर्देश की सीमा
         // याद सिर्फ़ उसी के लिए जिसके पास बात आई
         assertFalse(PersonaCore.teamBlock(PersonaType.JARVIS, h).contains("SHARED MEMORY"))
+        // DK (कोई बदलाव नहीं) = Live में कुछ नहीं; चैट में छोटा नियम
+        assertEquals("", PersonaCore.teamBlock(PersonaType.DK, null))
+        assertTrue(PersonaCore.liteBlock().contains("[[SWITCH:ULTRON]]") && PersonaCore.liteBlock().length < 300)
+        assertTrue(PersonaCore.teamBlock(PersonaType.DK, PersonaCore.Handoff(PersonaType.VENOM, PersonaType.DK, "", "", 1L)).contains("ACTIVE_PERSONA = DK"))
         assertTrue(AssistantPersona.blockFor(AssistantPersona.A.VENOM, "बॉस").contains("\"हम\" - NEVER \"मैं\""))
         assertTrue(AssistantPersona.blockFor(AssistantPersona.A.ULTRON, "बॉस").contains("your name is ULTRON"))
     }
@@ -133,8 +138,9 @@ class PersonaCoreDec12Test {
         assertTrue(src("GeminiLiveCaption.kt").contains("PersonaCore.switchFor(t, PersonaCore.active(svc))"))
         assertTrue(src("DKAccessibilityService.kt").contains("PersonaCore.TYPE ->"))
         assertTrue(src("AssistantPersona.kt").contains("+ PersonaCore.block(c)"))
+        assertEquals(2, Regex(Regex.escape("append(PersonaCore.chatLite(ctx))")).findAll(src("BrainManager.kt")).count())
         assertTrue(src("OrbView.kt").contains("drawPersonaFx(c, now)"))
-        assertTrue(src("PhoneVoice.kt").contains("pitch * pp.pitch"))
+        assertTrue(src("PhoneVoice.kt").contains("pitch0 * pp.pitch"))
         assertNotNull(src("SettingsVoice.kt").let { if (it.contains("PersonaCore.ORB_PREF") && it.contains("PersonaCore.SFX_PREF")) it else null })
     }
 }
