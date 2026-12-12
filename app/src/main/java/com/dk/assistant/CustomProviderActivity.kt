@@ -22,7 +22,6 @@ import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -48,7 +47,7 @@ class CustomProviderActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        vm = ViewModelProvider(this)[CustomProviderVm::class.java]
+        vm = CustomProviderVm(this, savedInstanceState)
         vm.start(intent.getStringExtra(EXTRA_PID))
         val root = FrameLayout(this).apply { setBackgroundColor(t.bg) }
         val scroll = ScrollView(this).apply { isFillViewport = true }
@@ -62,6 +61,9 @@ class CustomProviderActivity : AppCompatActivity() {
 
     // ड्राफ़्ट पहले ही हर बदलाव पर सेव है; बैकग्राउंड जाते समय एक बार और पक्का
     override fun onPause() { vm.flush(); super.onPause() }
+
+    // saved state: सिस्टम ऐप बंद करे / स्क्रीन घूमे = यही Bundle वापस ([CustomProviderVm])
+    override fun onSaveInstanceState(outState: Bundle) { vm.saveTo(outState); super.onSaveInstanceState(outState) }
 
     private fun d() = vm.draft
     private fun set(f: (CustomProvider.Draft) -> CustomProvider.Draft) = vm.update(f(vm.draft))

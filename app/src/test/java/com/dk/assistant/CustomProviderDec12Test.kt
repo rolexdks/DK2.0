@@ -2,7 +2,7 @@ package com.dk.assistant
 
 import android.app.Application
 import android.content.Context
-import androidx.lifecycle.SavedStateHandle
+import android.os.Bundle
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,10 +125,10 @@ class CustomProviderDec12Test {
 
     @Test fun draftSurvivesNewViewModelAndBackUntilSave() {
         CustomProvider.clearDraft(c, CustomProvider.NEW)
-        val a = CustomProviderVm(app, SavedStateHandle()).apply { start(null) }
+        val a = CustomProviderVm(app, null).apply { start(null) }
         a.update(full()); a.updateKey("sk-secret")
         // ऐप बंद / स्क्रीन दोबारा = नया ViewModel, खाली saved state - फिर भी सब वापस
-        val b = CustomProviderVm(app, SavedStateHandle()).apply { start(null) }
+        val b = CustomProviderVm(app, null).apply { start(null) }
         assertEquals(full(), b.draft); assertEquals("sk-secret", b.key); assertTrue(b.restored)
         assertTrue(CustomProvider.hasDraft(c, CustomProvider.NEW))
         // गलत भरा = सेव नहीं, ड्राफ़्ट वैसा ही
@@ -152,12 +152,13 @@ class CustomProviderDec12Test {
 
     @Test fun savedStateHandleWinsAfterProcessDeath() {
         CustomProvider.clearDraft(c, CustomProvider.NEW)
-        val h = SavedStateHandle()
-        val a = CustomProviderVm(app, h).apply { start(null) }
-        a.update(full().copy(name = "हैंडल वाला"))
+        val a = CustomProviderVm(app, null).apply { start(null) }
+        a.update(full().copy(name = "हैंडल वाला")); a.updateKey("sk-secret")
+        val h = Bundle().also { a.saveTo(it) }
+        CustomProvider.clearDraft(c, CustomProvider.NEW)   // मान लो डिस्क वाला न बचा - Bundle से फिर भी
         val b = CustomProviderVm(app, h).apply { start(null) }
         assertEquals("हैंडल वाला", b.draft.name)
-        assertFalse("key Bundle में नहीं", h.keys().any { (h.get<Any>(it)?.toString() ?: "").contains("sk-") })
+        assertFalse("key Bundle में नहीं", h.keySet().any { (h.get(it)?.toString() ?: "").contains("sk-") })
         CustomProvider.clearDraft(c, CustomProvider.NEW)
     }
 
@@ -173,7 +174,7 @@ class CustomProviderDec12Test {
         listOf("कस्टम प्रोवाइडर", "अपना कस्टम API जोड़ें", "प्रोवाइडर ID (पहचान)", "डिस्प्ले नेम (दिखने वाला नाम)", "प्रोवाइडर API (प्रकार)",
             "बेस URL (मूल पता)", "API की (कुंजी)", "मॉडल लाओ", "मॉडल जोड़ें", "मॉडल मिले", "सब चुनें", "सब हटाएँ", "रद्द करें",
             "रीज़निंग (सोचने वाला)", "इमेज (तस्वीर समझने वाला)", "सबके लिए रीज़निंग बदलो", "सबके लिए इमेज बदलो", "हेडर जोड़ें",
-            "TYPE_TEXT_VARIATION_PASSWORD", "ic_menu_delete", "res.models.size == 1", "override fun onPause() { vm.flush()")
+            "TYPE_TEXT_VARIATION_PASSWORD", "ic_menu_delete", "res.models.size == 1", "override fun onPause() { vm.flush()", "vm.saveTo(outState)")
             .forEach { assertTrue(it, ui.contains(it)) }
         // क्रम: ID → नाम → API → URL → key
         val order = listOf("प्रोवाइडर ID (पहचान)", "डिस्प्ले नेम", "प्रोवाइडर API (प्रकार)", "बेस URL (मूल पता)", "API की (कुंजी)").map { ui.indexOf(it) }
