@@ -440,23 +440,33 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
     private val chromeCols = intArrayOf(0xFF6F7276.toInt(), 0xFFE9EAEB.toInt(), 0xFFFFFFFF.toInt(), 0xFFB3B5B8.toInt(), 0xFF5D6064.toInt())
     private val chromePos = floatArrayOf(0f, 0.3f, 0.45f, 0.7f, 1f)
 
-    /** चपटी स्टील की पट्टी (फ़ोटो: गहरी धातु, एक किनारे पर उजली धार) + पीछे की छाया */
-    private val flatCols = intArrayOf(0xFF6B6A66.toInt(), 0xFF4A4945.toInt(), 0xFF403F3B.toInt(), 0xFF5A5955.toInt(), 0xFFD6D5D1.toInt())
-    private val flatPos = floatArrayOf(0f, 0.2f, 0.6f, 0.8f, 1f)
-    private val silverCols = intArrayOf(0xFF5E5F62.toInt(), 0xFFF2F2F2.toInt(), 0xFFC2C3C5.toInt(), 0xFF8D8F92.toInt(), 0xFF46474A.toInt())
-    private val silverPos = floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f)
-    private fun strip(c: Canvas, x: Float, y0: Float, y1: Float, w: Float, shadow: Boolean = true, silver: Boolean = false) {
+    /**
+     * चपटी धातु की पट्टी (फ़ोटो ज़ूम): गोल नहीं - दबाकर चपटी की हुई पट्टी, दो सपाट हिस्से (आधा उजला ऊपर दिखता,
+     * आधा गहरा नीचे दबा) बीच में तीखी धार; बाएँ बारीक चमक, दाएँ बारीक काली किनारी. रंग गहरा स्टील (gunmetal), चाँदी नहीं.
+     */
+    private val flatCols = intArrayOf(0xFFC9CAC8.toInt(), 0xFF8A8B88.toInt(), 0xFF6E6F6C.toInt(), 0xFF3E3F3C.toInt(), 0xFF2E2F2D.toInt(), 0xFF141414.toInt())
+    private val flatPos = floatArrayOf(0f, 0.14f, 0.48f, 0.52f, 0.86f, 1f)
+    private val legCols = intArrayOf(0xFFF0F0EE.toInt(), 0xFFB4B5B2.toInt(), 0xFF8E8F8C.toInt(), 0xFF5A5B58.toInt(), 0xFF454643.toInt(), 0xFF1A1A1A.toInt())
+    /** [lift] 1 = ऊपर उठी (छाया दूर), 0 = पूरी अंदर दबी (छाया पास) */
+    private fun strip(c: Canvas, x: Float, y0: Float, y1: Float, w: Float, shadow: Boolean = true, silver: Boolean = false, lift: Float = 1f) {
         if (y1 <= y0) return
         if (shadow) {
             pFill.shader = null
-            pFill.color = 0x24000000
-            c.drawRoundRect(RectF(x - w / 2 + w * 0.55f, y0 + w * 0.5f, x + w / 2 + w * 0.95f, y1 + w * 0.5f), w * 0.5f, w * 0.5f, pFill)
+            pFill.color = Color.argb((40 + 14 * (1 - lift)).toInt(), 0, 0, 0)
+            val o = w * (0.35f + 0.6f * lift)
+            c.drawRect(x - w / 2 + o, y0 + o * 0.6f, x + w / 2 + o, y1 + o * 0.6f, pFill)
         }
         pFill.color = Color.BLACK
-        pFill.shader = if (silver) LinearGradient(x - w / 2, 0f, x + w / 2, 0f, silverCols, silverPos, Shader.TileMode.CLAMP)
-            else LinearGradient(x - w / 2, 0f, x + w / 2, 0f, flatCols, flatPos, Shader.TileMode.CLAMP)
+        pFill.shader = LinearGradient(x - w / 2, 0f, x + w / 2, 0f, if (silver) legCols else flatCols, flatPos, Shader.TileMode.CLAMP)
         c.drawRect(x - w / 2, y0, x + w / 2, y1, pFill)
         pFill.shader = null
+        // खड़ी बारीक घिसाई (brushed) की धारियाँ
+        pLine.shader = null
+        pLine.strokeWidth = max(0.6f, w * 0.06f)
+        pLine.color = 0x22FFFFFF
+        c.drawLine(x - w * 0.22f, y0, x - w * 0.22f, y1, pLine)
+        pLine.color = 0x1A000000
+        c.drawLine(x + w * 0.30f, y0, x + w * 0.30f, y1, pLine)
     }
 
     /**
@@ -505,32 +515,48 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
             // 3) बार: दबाने पर ऊपर उछलकर (प्लेटन की ओर) लौटती है
             c.save()
             c.translate(0f, -s * 4.5f * dp)
-            val bx = x - sw * 0.16f
-            val hookTop = top + sw * 0.30f
-            strip(c, bx, top + slotH * 0.55f, bottom, bw)
-            // झिरी के अंदर: बार ऊपर उठकर दाईं ओर मुड़ती है (हुक), अँधेरे में
+            val bx = x - sw * 0.10f
+            strip(c, bx, top + slotH * 0.62f, bottom, bw)
+            // झिरी के अंदर: पट्टी ऊपर जाकर पीछे (अंदर) की ओर नरम मोड़ लेती है - मोड़ पर चमक, ऊपर अँधेरे में गुम
             c.save()
-            c.clipRect(slot.left, slot.top - 8 * dp, slot.right, slot.bottom)
+            c.clipRect(slot.left + sw * 0.06f, slot.top, slot.right - sw * 0.16f, slot.bottom)
+            val inL = bx - bw / 2
+            val inR = bx + bw / 2
+            val bendY = top + sw * 0.62f
+            // अंदर वाला हिस्सा (ऊपर की ओर पतला होता, पीछे जाता)
             path.reset()
-            val hr = sw * 0.22f
-            path.moveTo(bx, top + slotH * 0.7f)
-            path.lineTo(bx, hookTop + hr)
-            path.arcTo(RectF(bx, hookTop, bx + hr * 2, hookTop + hr * 2), 180f, 180f, false)
-            path.lineTo(bx + hr * 2, hookTop + slotH * 0.32f)
-            pLine.color = Color.BLACK
-            pLine.strokeWidth = bw * 0.6f
-            pLine.strokeCap = Paint.Cap.BUTT
-            pLine.shader = LinearGradient(bx - bw / 2, 0f, bx + hr * 2 + bw / 2, 0f, intArrayOf(0xFFB9B8B4.toInt(), 0xFF7A7975.toInt(), 0xFF4A4945.toInt()), null, Shader.TileMode.CLAMP)
-            c.drawPath(path, pLine)
-            pLine.shader = null
-            pLine.strokeCap = Paint.Cap.ROUND
-            c.restore()
-            c.restore()
-            // 4) झिरी का अँधेरा बार के ऊपर (ऊपर घना, नीचे खुला) = बार "अंदर से निकली"
+            path.moveTo(inL, slot.bottom)
+            path.lineTo(inL, bendY + sw * 0.2f)
+            path.quadTo(inL, bendY - sw * 0.05f, inL + bw * 0.35f, bendY - sw * 0.12f)
+            path.lineTo(inR + bw * 0.1f, bendY - sw * 0.18f)
+            path.quadTo(inR + bw * 0.2f, bendY + sw * 0.1f, inR, bendY + sw * 0.35f)
+            path.lineTo(inR, slot.bottom)
+            path.close()
             pFill.color = Color.BLACK
-            pFill.shader = LinearGradient(0f, slot.top, 0f, slot.bottom, intArrayOf(0xAA000000.toInt(), 0x55000000, 0x00000000), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            pFill.shader = LinearGradient(0f, bendY - sw * 0.2f, 0f, slot.bottom, intArrayOf(0xFF1A1A1A.toInt(), 0xFFB8B9B7.toInt(), 0xFF8A8B88.toInt(), 0xFF6A6B68.toInt()),
+                floatArrayOf(0f, 0.22f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(path, pFill)
+            pFill.shader = null
+            // मोड़ (soft corner) की उजली धार
+            pLine.shader = null
+            pLine.color = 0xCCEDEDEB.toInt(); pLine.strokeWidth = max(0.8f, bw * 0.16f)
+            path.reset()
+            path.moveTo(inL + bw * 0.08f, bendY + sw * 0.45f)
+            path.quadTo(inL + bw * 0.08f, bendY + sw * 0.02f, inL + bw * 0.55f, bendY - sw * 0.06f)
+            c.drawPath(path, pLine)
+            // दाईं ओर गहरी परछाईं (पट्टी झिरी की दीवार से अंदर जाती)
+            pFill.color = 0x99000000.toInt()
+            c.drawRect(inR, bendY, inR + bw * 0.35f, slot.bottom, pFill)
+            c.restore()
+            c.restore()
+            // 4) झिरी का अँधेरा ऊपर (गहराई)
+            pFill.color = Color.BLACK
+            pFill.shader = LinearGradient(0f, slot.top, 0f, slot.top + slotH * 0.45f, 0xEE000000.toInt(), 0x00000000, Shader.TileMode.CLAMP)
             c.drawRoundRect(slot, sw / 2, sw / 2, pFill)
             pFill.shader = null
+            // झिरी की धातु-किनारी (कटे छेद का होंठ)
+            pLine.color = 0x66FFFFFF; pLine.strokeWidth = max(0.6f, 0.5f * dp)
+            c.drawArc(RectF(slot.left - 0.3f * dp, slot.top - 0.3f * dp, slot.right + 0.3f * dp, slot.top + sw + 0.3f * dp), 180f, 180f, false, pLine)
         }
     }
 
@@ -540,9 +566,11 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         for ((i, cell) in g.cells.withIndex()) {
             if (cell.row >= g.rows.lastIndex) continue
             val p = springs.getOrNull(i)?.x ?: 0f
-            val y0 = cell.cy + p * PRESS_DP * dp
-            val y1 = cell.slotB + g.rowH * 0.5f
-            strip(c, cell.cx, y0, y1, sw)
+            // दबाने पर पूरी डंडी अंदर/नीचे धँसती है (बटन उसी पर लगा, साथ जाता) - छाया पास आती
+            val off = p * PRESS_DP * dp
+            val y0 = cell.cy + off
+            val y1 = cell.slotB + g.rowH * 0.5f + off
+            strip(c, cell.cx, y0, y1, sw, lift = 1f - p.coerceIn(0f, 1f))
         }
         // पिवट (गोल घुंडी + पीछे खड़ी पतली छड़): पंक्ति 2 में पहली चाबी के बाएँ; पंक्ति 3 में 1-2, 3-4 और आख़िरी दो के बीच; पंक्ति 4 में 1-2 के बीच
         fun gap(row: Int, after: Int): Pair<Float, Float>? {
@@ -593,21 +621,39 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         if (sp != null && g.rows.size == 4 && sp.row == g.rows.lastIndex) {
             val p = springs.getOrNull(g.cells.indexOf(sp))?.x ?: 0f
             val off = p * PRESS_DP * dp
-            val legW = g.u * 0.10f
-            val legTop = sp.bottom - g.u * 0.12f + off
-            val legBot = sp.bottom + g.u * 0.50f + off * 0.6f
-            // पैर: चपटी स्टील पट्टी, नीचे गोल मुड़ा सिरा (फ़ोटो: छोटे, ऊपर उठे, स्पेस इन्हीं पर टिका)
-            for (f in floatArrayOf(0.10f, 0.34f, 0.72f, 0.885f)) {
-                val x = sp.left + f * sp.w
-                strip(c, x, legTop, legBot - legW * 0.5f, legW, silver = true)
-                pFill.color = Color.BLACK
-                pFill.shader = LinearGradient(x - legW / 2, 0f, x + legW / 2, 0f, silverCols, silverPos, Shader.TileMode.CLAMP)
-                c.drawArc(RectF(x - legW / 2, legBot - legW, x + legW / 2, legBot), 0f, 180f, true, pFill)
-                pFill.shader = null
-            }
+            val legW = g.u * 0.12f
+            // पैर पूरे स्पेस के साथ नीचे धँसते हैं
+            val legTop = sp.bottom + legW * 0.55f + off
+            val legBot = sp.bottom + g.u * 0.60f + off
             // स्प्रिंग: स्पेस के ठीक नीचे आड़ी मोटी कुंडली, दबने पर साथ नीचे
             for ((a, b) in listOf(0.115f to 0.26f, 0.745f to 0.87f)) {
                 coilH(c, sp.left + a * sp.w, sp.left + b * sp.w, sp.bottom + g.u * 0.15f + off * 0.85f, g.u * 0.30f)
+            }
+            // पैर (फ़ोटो): चपटी धातु पट्टी, ऊपर नरम कोने से मुड़ी (स्प्रिंग की ओर), नीचे सीधा कटा सिरा
+            for ((f, dir) in listOf(0.10f to 1f, 0.34f to -1f, 0.72f to 1f, 0.885f to -1f)) {
+                val x = sp.left + f * sp.w
+                val r = legW * 0.9f
+                strip(c, x, legTop + r, legBot, legW, silver = true)
+                pLine.shader = null; pLine.color = 0x66FFFFFF; pLine.strokeWidth = max(0.6f, legW * 0.12f)
+                c.drawLine(x - legW * 0.4f, legBot - legW * 0.06f, x + legW * 0.2f, legBot - legW * 0.06f, pLine)
+                // मोड़: चौथाई घेरा (सपाट पट्टी मुड़ी हुई)
+                val cxE = x + dir * r
+                val ro = r + legW / 2
+                pLine.color = Color.BLACK
+                pLine.strokeWidth = legW
+                pLine.strokeCap = Paint.Cap.BUTT
+                pLine.shader = RadialGradient(cxE, legTop + r, ro, intArrayOf(0xFF2A2B29.toInt(), 0xFF2A2B29.toInt(), 0xFF7C7D7A.toInt(), 0xFFD8D9D7.toInt(), 0xFF5E5F5C.toInt()),
+                    floatArrayOf(0f, (r - legW / 2) / ro, (r - legW * 0.1f) / ro, (r + legW * 0.25f) / ro, 1f), Shader.TileMode.CLAMP)
+                c.drawArc(RectF(cxE - r, legTop, cxE + r, legTop + 2 * r), if (dir > 0) 180f else 270f, 90f, false, pLine)
+                pLine.shader = null
+                pLine.strokeCap = Paint.Cap.ROUND
+                // ऊपर का आड़ा टुकड़ा (स्पेस के नीचे टिका)
+                val hx0 = min(cxE, cxE + dir * legW * 0.8f)
+                val hx1 = max(cxE, cxE + dir * legW * 0.8f)
+                pFill.color = Color.BLACK
+                pFill.shader = LinearGradient(0f, legTop - legW / 2, 0f, legTop + legW / 2, legCols, flatPos, Shader.TileMode.CLAMP)
+                c.drawRect(hx0, legTop - legW / 2, hx1, legTop + legW / 2, pFill)
+                pFill.shader = null
             }
         }
         drawGlobe(c, gx, cy, g.u * 0.21f)
@@ -622,7 +668,7 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         c.drawRoundRect(RectF(r.left + 1.2f * dp, r.top + 2.2f * dp, r.right + 1.8f * dp, r.bottom + 2.6f * dp), h * 0.4f, h * 0.4f, pFill)
         // चाँदी का बेलन (ऊपर उजला, बीच गहरी पट्टी, फिर चमक, नीचे गहरा)
         pFill.color = Color.BLACK
-        pFill.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFF4F4F4.toInt(), 0xFFB5B6B8.toInt(), 0xFF6F7073.toInt(), 0xFFE2E2E3.toInt(), 0xFF8D8E91.toInt(), 0xFF3E3F42.toInt()),
+        pFill.shader = LinearGradient(0f, r.top, 0f, r.bottom, intArrayOf(0xFFD6D7D4.toInt(), 0xFF8C8D8A.toInt(), 0xFF3A3B38.toInt(), 0xFFB4B5B2.toInt(), 0xFF5E5F5C.toInt(), 0xFF1E1F1D.toInt()),
             floatArrayOf(0f, 0.22f, 0.42f, 0.62f, 0.82f, 1f), Shader.TileMode.CLAMP)
         c.drawRoundRect(r, h * 0.28f, h * 0.28f, pFill)
         pFill.shader = null
@@ -637,10 +683,10 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
             path.moveTo(x - step * 0.18f, r.top)
             path.quadTo(x + step * 0.22f, cy, x - step * 0.05f, r.bottom)
             pLine.shader = null
-            pLine.color = 0xCC1E1F22.toInt(); pLine.strokeWidth = step * 0.22f
+            pLine.color = 0xEE101010.toInt(); pLine.strokeWidth = step * 0.26f
             c.drawPath(path, pLine)
             c.save(); c.translate(-step * 0.2f, 0f)
-            pLine.color = 0x99FFFFFF.toInt(); pLine.strokeWidth = step * 0.10f
+            pLine.color = 0xBBF2F2F0.toInt(); pLine.strokeWidth = step * 0.09f
             c.drawPath(path, pLine)
             c.restore()
         }
@@ -697,10 +743,13 @@ class Dk2KeyboardView(context: Context, private val l: Listener) : View(context)
         // चेहरा (रिंग + गुंबद), दबने पर नीचे खिसका और रिंग की चमक कम
         val capB: Bitmap = art.cap(w, h, red)
         val dim = (q * 10).toInt().coerceIn(0, 10)
-        pBmp.colorFilter = if (dim > 0) dimFilters.getOrPut(dim) { val m = (255 * (1f - 0.012f * dim)).toInt(); LightingColorFilter(Color.rgb(m, m, m), 0) } else null
-        val l = cell.cx - w / 2f
-        val t = cell.top + off
-        c.drawBitmap(capB, l, t, pBmp)
+        pBmp.colorFilter = if (dim > 0) dimFilters.getOrPut(dim) { val m = (255 * (1f - 0.006f * dim)).toInt(); LightingColorFilter(Color.rgb(m, m, m), 0) } else null
+        // डंडी के साथ अंदर धँसता: नीचे खिसका + ज़रा छोटा (दूर गया)
+        val ks = 1f - 0.04f * q
+        val dw = w * ks / 2f
+        val dh = h * ks / 2f
+        val ccy = cell.top + h / 2f + off
+        c.drawBitmap(capB, null, RectF(cell.cx - dw, ccy - dh, cell.cx + dw, ccy + dh), pBmp)
         pBmp.colorFilter = null
         drawLabel(c, cell, cell.cx, cell.cy + off, red)
     }

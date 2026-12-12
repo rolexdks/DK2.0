@@ -68,8 +68,9 @@ class Dk2Art(c: Context) {
         const val BAR_LINE = 0xFFCBCBCE.toInt()
 
         /**
-         * फ़ोटो की चाबी (ज़ूम): बाहर बारीक गहरी लकीर -> एकदम पतली चमकती स्टील परत (उजली, बीच में तेज़ चमक,
-         * बाहरी धार पर बारीक दाँत) -> अंदर बारीक गहरी लकीर -> हल्का गुंबद वाला सफ़ेद-क्रीम चेहरा.
+         * फ़ोटो की चाबी: नीचे सफ़ेद-क्रीम बटन, उसके ऊपर **चढ़ाई हुई गोल धातु की रिंग** (bezel) - रिंग का कटाव गोल
+         * (torus): बाहर ढलान पर काले दाँत (knurl), ऊपर की चोटी पर तेज़ चमक, अंदर की ढलान गहरी; रिंग चेहरे पर
+         * अंदर की ओर हल्की परछाईं डालती है (ऊपर उभरी हुई). चेहरे पर बारीक गोल घिसाई.
          */
         fun drawCap(w: Int, h: Int, red: Boolean): Bitmap {
             val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -77,76 +78,109 @@ class Dk2Art(c: Context) {
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             val fw = w.toFloat()
             val fh = h.toFloat()
-            val ring = fh * 0.092f
+            val ring = fh * 0.095f
             fun rr(inset: Float) = RectF(inset, inset, fw - inset, fh - inset)
             fun round(c: Canvas, r: RectF, paint: Paint) = c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, paint)
+            fun band(inset: Float, width: Float, color: Int, shader: Shader? = null) {
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = width + 0.6f
+                p.color = color
+                p.shader = shader
+                round(cv, rr(inset + width / 2f), p)
+                p.shader = null
+                p.style = Paint.Style.FILL
+            }
 
-            // 1) बाहर की गहरी पतली लकीर
-            p.color = 0xFF55565A.toInt()
-            round(cv, rr(0f), p)
-            // 2) स्टील परत: उजली क्रोम - ऊपर-बाएँ लगभग सफ़ेद, बीच धूसर पट्टी, नीचे-दाएँ फिर चमक (असली क्रोम का प्रतिबिंब)
-            p.shader = LinearGradient(0f, 0f, fw * 0.35f, fh, intArrayOf(0xFFF4F4F4.toInt(), 0xFFC9CACC.toInt(), 0xFF7E8084.toInt(), 0xFFC6C7C9.toInt(), 0xFFEDEDED.toInt(), 0xFF6F7175.toInt()),
-                floatArrayOf(0f, 0.25f, 0.45f, 0.62f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            round(cv, rr(fh * 0.012f + 0.4f), p)
+            // 1) बटन का चेहरा (रिंग के नीचे तक फैला)
+            val face = rr(ring * 0.6f)
+            if (red) {
+                p.shader = RadialGradient(face.centerX(), face.top + face.height() * 0.42f, maxOf(face.width(), face.height()) * 0.6f,
+                    intArrayOf(0xFFEA3633.toInt(), RED, 0xFFCB1F1D.toInt(), 0xFFA81616.toInt()), floatArrayOf(0f, 0.45f, 0.85f, 1f), Shader.TileMode.CLAMP)
+            } else {
+                p.shader = RadialGradient(face.centerX() - face.width() * 0.05f, face.top + face.height() * 0.4f, maxOf(face.width(), face.height()) * 0.6f,
+                    intArrayOf(0xFFF6F6F3.toInt(), 0xFFEEEDE9.toInt(), 0xFFE2E1DC.toInt(), 0xFFD2D1CC.toInt()), floatArrayOf(0f, 0.5f, 0.86f, 1f), Shader.TileMode.CLAMP)
+            }
+            round(cv, face, p)
             p.shader = null
-            // 3) दाँत (knurl): परत की बाहरी आधी चौड़ाई पर बारीक लकीरें
-            val path = Path().apply { addRoundRect(rr(ring * 0.36f), (fh - ring * 0.72f) / 2f, (fh - ring * 0.72f) / 2f, Path.Direction.CW) }
+            // घिसाई (तय seed)
+            val rnd = java.util.Random(7L * w + h)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = (fh * 0.006f).coerceAtLeast(0.5f)
+            val maxR = face.height() / 2f
+            val ex = (face.width() - face.height()).coerceAtLeast(0f) / 2f
+            var rad = maxR * 0.06f
+            while (rad < maxR) {
+                p.color = if (rnd.nextBoolean()) Color.argb(10 + rnd.nextInt(10), 255, 255, 255) else Color.argb(6 + rnd.nextInt(8), 0, 0, 0)
+                cv.drawRoundRect(RectF(face.centerX() - rad - ex, face.centerY() - rad, face.centerX() + rad + ex, face.centerY() + rad), rad, rad, p)
+                rad += p.strokeWidth * (1.6f + rnd.nextFloat() * 1.6f)
+            }
+            p.style = Paint.Style.FILL
+            // 2) रिंग की परछाईं चेहरे पर (अंदर की ओर, नीचे-दाएँ ज़्यादा) - रिंग ऊपर उभरी दिखे
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = ring * 0.55f
+            p.shader = LinearGradient(0f, 0f, fw * 0.3f, fh, if (red) 0x30200000 else 0x22000000, if (red) 0x66200000 else 0x48000000, Shader.TileMode.CLAMP)
+            round(cv, rr(ring + ring * 0.2f), p)
+            p.shader = null
+            p.style = Paint.Style.FILL
+
+            // 3) धातु की रिंग - गोल कटाव: बाहर से अंदर तक रोशनी का प्रोफ़ाइल
+            // गोल कटाव: बाहर (0) मध्यम, 40% पर चोटी (सबसे उजली), अंदर की ढलान धीरे गहरी - चिकना, धारीदार नहीं
+            val steps = 18
+            val bw = ring / steps
+            for (i in 0 until steps) {
+                val u = (i + 0.5f) / steps
+                val t = 0.12f + 0.88f * kotlin.math.cos(((u - 0.40f) * 3.0f).coerceIn(-1.5f, 1.5f)).coerceAtLeast(0f)
+                val g = (50 + 200 * t).toInt().coerceIn(0, 255)
+                band(i * bw, bw, Color.rgb(g, g, (g - 3).coerceAtLeast(0)))
+            }
+            // ऊपर-बाएँ से रोशनी: रिंग पर तिरछी उजली/गहरी परत
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = ring
+            p.shader = LinearGradient(fw * 0.1f, 0f, fw * 0.9f, fh, intArrayOf(0x50FFFFFF, 0x00FFFFFF, 0x30000000, 0x60000000), floatArrayOf(0f, 0.4f, 0.7f, 1f), Shader.TileMode.CLAMP)
+            round(cv, rr(ring / 2f), p)
+            p.shader = null
+            // 4) दाँत (knurl): बाहरी ढलान पर बारीक काली लकीरें
+            val km = bw * 3.5f
+            val path = Path().apply { addRoundRect(rr(km), (fh - km * 2) / 2f, (fh - km * 2) / 2f, Path.Direction.CW) }
             val pm = PathMeasure(path, true)
             val len = pm.length
-            val n = (len / (fh * 0.030f).coerceAtLeast(1.8f)).toInt()
+            val n = (len / (fh * 0.034f).coerceAtLeast(2f)).toInt()
             val pos = FloatArray(2)
             val tan = FloatArray(2)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = (fh * 0.009f).coerceAtLeast(0.7f)
+            p.strokeWidth = (fh * 0.013f).coerceAtLeast(0.8f)
             for (i in 0 until n) {
                 pm.getPosTan(i * len / n, pos, tan)
                 val nx = -tan[1]
                 val ny = tan[0]
-                val shade = (pos[1] / fh).coerceIn(0f, 1f)
-                p.color = Color.argb((95 + 100 * shade).toInt(), 34, 34, 38)
-                val l = ring * 0.28f
+                val l = bw * 2.6f
+                p.color = 0xC8141414.toInt()
                 cv.drawLine(pos[0] - nx * l, pos[1] - ny * l, pos[0] + nx * l, pos[1] + ny * l, p)
             }
-            // 4) परत पर तेज़ सफ़ेद चमक (ऊपर-बाएँ और नीचे-दाएँ)
-            p.strokeWidth = ring * 0.30f
+            // 5) चोटी पर तेज़ चमक (पतली गोल लाइनिंग) - ऊपर-बाएँ और नीचे-दाएँ टुकड़े
             p.strokeCap = Paint.Cap.ROUND
-            val mid = rr(ring * 0.58f)
-            p.color = 0xE6FFFFFF.toInt()
+            p.strokeWidth = bw * 1.8f
+            val peak = rr(bw * 7.5f)
+            p.color = 0xF0FFFFFF.toInt()
             if (w <= h * 1.15f) {
-                cv.drawArc(mid, 200f, 60f, false, p)
-                p.color = 0x99FFFFFF.toInt()
-                cv.drawArc(mid, 20f, 40f, false, p)
+                cv.drawArc(peak, 195f, 75f, false, p)
+                p.color = 0xA0FFFFFF.toInt()
+                cv.drawArc(peak, 15f, 45f, false, p)
             } else {
-                val rad = mid.height() / 2f
-                cv.drawLine(mid.left + rad, mid.top, mid.left + rad + (mid.width() - 2 * rad) * 0.45f, mid.top, p)
-                cv.drawArc(RectF(mid.left, mid.top, mid.left + 2 * rad, mid.bottom), 200f, 70f, false, p)
-                p.color = 0x99FFFFFF.toInt()
-                cv.drawLine(mid.right - rad - (mid.width() - 2 * rad) * 0.35f, mid.bottom, mid.right - rad, mid.bottom, p)
+                val rd = peak.height() / 2f
+                cv.drawLine(peak.left + rd, peak.top, peak.left + rd + (peak.width() - 2 * rd) * 0.5f, peak.top, p)
+                cv.drawArc(RectF(peak.left, peak.top, peak.left + 2 * rd, peak.bottom), 195f, 75f, false, p)
+                p.color = 0xA0FFFFFF.toInt()
+                cv.drawLine(peak.right - rd - (peak.width() - 2 * rd) * 0.3f, peak.bottom, peak.right - rd, peak.bottom, p)
             }
             p.strokeCap = Paint.Cap.BUTT
+            // 6) सबसे बाहर और रिंग-चेहरे के जोड़ पर बारीक काली लकीर
+            p.strokeWidth = (fh * 0.012f).coerceAtLeast(0.7f)
+            p.color = 0xFF1E1E1D.toInt()
+            round(cv, rr(p.strokeWidth / 2f), p)
+            p.strokeWidth = (fh * 0.008f).coerceAtLeast(0.6f)
+            p.color = 0x881E1E1D.toInt()
+            round(cv, rr(ring), p)
             p.style = Paint.Style.FILL
-            // 5) अंदर की बारीक गहरी लकीर
-            p.color = 0xFF6E7074.toInt()
-            round(cv, rr(ring * 0.94f), p)
-            // 6) चेहरा: हल्का गुंबद
-            val face = rr(ring * 1.06f)
-            if (red) {
-                p.shader = RadialGradient(face.centerX(), face.top + face.height() * 0.42f, maxOf(face.width(), face.height()) * 0.62f,
-                    intArrayOf(0xFFEA3633.toInt(), RED, 0xFFCB1F1D.toInt(), 0xFFA81616.toInt()), floatArrayOf(0f, 0.45f, 0.85f, 1f), Shader.TileMode.CLAMP)
-            } else {
-                p.shader = RadialGradient(face.centerX() - face.width() * 0.05f, face.top + face.height() * 0.38f, maxOf(face.width(), face.height()) * 0.64f,
-                    intArrayOf(0xFFF6F6F4.toInt(), 0xFFEEEEEB.toInt(), 0xFFE3E2DE.toInt(), 0xFFCFCECA.toInt()), floatArrayOf(0f, 0.5f, 0.86f, 1f), Shader.TileMode.CLAMP)
-            }
-            round(cv, face, p)
-            // ऊपर के किनारे पर परत की परछाईं (चेहरा ज़रा अंदर बैठा)
-            p.shader = LinearGradient(0f, face.top, 0f, face.top + face.height() * 0.2f, if (red) 0x55300000 else 0x38000000, 0, Shader.TileMode.CLAMP)
-            round(cv, face, p)
-            p.shader = null
-            // 7) चेहरे के नीचे के किनारे की उजली लकीर
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = (fh * 0.012f).coerceAtLeast(0.8f)
-            p.shader = LinearGradient(0f, face.top, 0f, face.bottom, 0x00FFFFFF, if (red) 0x66FFB0A8 else 0xAAFFFFFF.toInt(), Shader.TileMode.CLAMP)
-            round(cv, RectF(face.left + p.strokeWidth / 2, face.top + p.strokeWidth / 2, face.right - p.strokeWidth / 2, face.bottom - p.strokeWidth / 2), p)
             return b
         }
     }
