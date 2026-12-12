@@ -813,7 +813,10 @@ class SevenTeam(
                 ev(Agent.DEBUGGER, "असली जड़ मिली — इसी काम ने ये फ़ाइलें हटाई/आधी कर दी थीं, एरर इन्हीं के नामों के हैं:\n" +
                     restored.joinToString("\n") { "• ${it.path}" + if (it.names.isNotEmpty()) " (${it.names.take(5).joinToString()})" else "" } + "\nमुख्य branch से हूबहू वापस लाई — अब सिर्फ़ ज़रूरी छोटा बदलाव")
             }
-            val triedNote = if (repeat && tried.isNotEmpty()) "THE SAME PLACE FAILED AGAIN. These root causes / fixes were ALREADY TRIED and did NOT work - find a DIFFERENT real cause (re-read the exact current file lines, check the real names/types/resources):\n" +
+            // 12 दिसंबर 2026 (मालिक: "अलग-अलग नीति बनाकर ठीक ही कर दे"): हर fix-राउंड की अलग नीति ([FixPolicy])
+            val policy = FixPolicy.note(sigs.size, repeat)
+            ev(Agent.MANAGER, FixPolicy.hi(sigs.size, repeat))
+            val triedNote = policy + if (repeat && tried.isNotEmpty()) "THE SAME PLACE FAILED AGAIN. These root causes / fixes were ALREADY TRIED and did NOT work - find a DIFFERENT real cause (re-read the exact current file lines, check the real names/types/resources):\n" +
                 tried.takeLast(4).joinToString("\n") { "- $it" } + "\n\n" else ""
             // नवंबर 2026 (तेज़): "Unresolved reference" किसी R.<type>.x का है जो रिपो में है ही नहीं = पक्की जड़ + मौजूद नाम (AI अंदाज़ा नहीं)
             val resNote = resourceNote(t.log)
@@ -823,7 +826,7 @@ class SevenTeam(
                 soloFixes++
                 tried.add("सुधार $soloFixes: " + (errs.ifBlank { FixLoop.signature(t.log) }).lines().first().take(150))
                 ev(Agent.CODER, "✗ जाँच fail — वही कोडर असली गलती पढ़कर जड़ से ठीक कर रहा है (राउंड $soloFixes)")
-                val extra = (if (resNote.isNotBlank()) resNote + "\n" else "") + if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") else ""
+                val extra = policy + (if (resNote.isNotBlank()) resNote + "\n" else "") + if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") else ""
                 if (!soloWork(Solo.failOrder(soloFixes, errs, lean(t.log), t.url, extra, tried.dropLast(1), repeat), Solo.FIX_TURNS))
                     return finish(false, lastBlock)
                 save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
