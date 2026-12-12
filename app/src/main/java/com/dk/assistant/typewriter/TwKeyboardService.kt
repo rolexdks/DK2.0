@@ -132,6 +132,13 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
     override fun onCreateInputView(): View {
         val r = object : FrameLayout(this) {}
         val v = TwKeyboardView(this, this)
+        // 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 = reference फ़ोटो 1:1"): असली फ़ोटो वाली 4 परतें view के ठीक पीछे.
+        // तस्वीरें न खुलें (कम memory वगैरह) तो पुराना vector रूप - कीबोर्ड कभी बंद नहीं होता.
+        val layers = runCatching { TwPhotoLayers(this) }.onFailure { com.dk.assistant.Quiet.note(it) }.getOrNull()
+        if (layers != null) {
+            r.addView(layers, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            v.photo = layers
+        }
         r.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.BOTTOM))
         r.setOnApplyWindowInsetsListener { _, ins ->
             v.navInset = navBottom(ins)
@@ -189,6 +196,7 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         v.swipeOn = TwPrefs.on(this, TwPrefs.SWIPE)
         v.capsLabels = TwPrefs.on(this, TwPrefs.CAPS_LABELS)
         v.textTypeface = font(TwPrefs.str(this, TwPrefs.FONT))
+        v.photo?.typeface = v.textTypeface
         sound?.load(this)
         clips.ttl = clearMs()
         refreshChip()
@@ -577,6 +585,8 @@ class TwKeyboardService : InputMethodService(), TwKeyboardView.Listener, TwVoice
         v.fieldHasText = ic?.let { c ->
             runCatching { !c.getTextBeforeCursor(1, 0).isNullOrEmpty() || !c.getTextAfterCursor(1, 0).isNullOrEmpty() }.getOrNull()
         }
+        // 12 दिसंबर 2026 (मालिक: "जो टाइप करेगा वह अक्षर ऊपर की पट्टी में दिखे"): कर्सर से पहले की एक लाइन, password = बिंदु
+        v.typedText = ic?.let { c -> runCatching { TwStrip.typedLine(c.getTextBeforeCursor(TwStrip.TYPED_MAX, 0)?.toString().orEmpty(), field.password) }.getOrNull() }.orEmpty()
         // 12 दिसंबर 2026 (मालिक: "कॉपी किया OTP सुझाव में आए, टैप पर अपने-आप भर जाए"): नंबर कीबोर्ड की पट्टी में कोड
         if (page == TwPage.PHONE) {
             val code = copiedCode()

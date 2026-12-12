@@ -28,6 +28,16 @@ Only the materials were upgraded using the same real raster sources as the DK Ph
 - Font `res/font/typewriter_serif_bold.ttf`: Libre Baskerville at wght 700 (OFL, see `docs/licenses/LibreBaskerville-OFL.txt`), used for "serif_bold" (default); "serif" uses the 400 weight.
 - Sounds `tw_clack_1..3`, `tw_space`, `tw_back`, `tw_return`: real Hermes Precisa 305 recordings by Joseph Sardin, BigSoundBank (CC0): s2842, s2839, s2843, s2844.
 
+### KB1 photo mode with moving rods (12 Dec 2026)
+
+`TwPhotoLayers` stacks 4 layers behind/over `TwKeyboardView`: L1 `bg_typewriter_cavity.webp` (no rods), L2 two ivory bars
+(Tier 1: theme icon, "English ▾", squiggle / typed text, clear-all, settings, ghost; Tier 2: 3 suggestions with hairline
+dividers), L3 `MechanicalRodOverlay` (one `rod_vertical_lever.png` per key, Space = 2 levers + 2
+`rod_spacebar_bottom_bracket.png`, Enter = 2 levers; map key index -> its own rods, see `TwRodMap`), L4 key PNGs.
+Press: key +5dp / 0.94 in 30 ms, its rods +6dp, scaleY 0.95 (pivot top), -18% brightness; release: springs
+(STIFFNESS_HIGH, DAMPING_RATIO_MEDIUM_BOUNCY). While typing, theme icon / language / squiggle / settings fade out and
+the typed line is shown in Tier 1; clear-all and ghost stay. Asset details: `tools/kb1_photo/README.md`.
+
 ## DK Photo keyboard = theme "DK कीबोर्ड 2" (12 Dec 2026)
 
 Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewriter Keyboard, थीम में DK कीबोर्ड 2 चुनें तो फ़ोटो वाला आए".

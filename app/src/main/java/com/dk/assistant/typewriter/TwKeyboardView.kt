@@ -3,10 +3,13 @@ package com.dk.assistant.typewriter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -79,8 +82,25 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     var longPressMs = 380L
     var swipeOn = true
     override var shift = 0
-        set(v) { field = v; invalidate() }
+        set(v) { field = v; photo?.refreshLabels(this); invalidate() }
     override var capsLabels = true
+        set(v) { field = v; photo?.refreshLabels(this) }
+
+    /**
+     * 12 दिसंबर 2026 (मालिक: "DK कीबोर्ड 1 = reference फ़ोटो 1:1, हर बटन की अपनी हिलती रॉड"): असली फ़ोटो वाली परतें
+     * ([TwPhotoLayers], इस view के ठीक पीछे). null = पुराना vector रूप. यह view तब सिर्फ़ ऊपर की पट्टियों पर आइकन / अक्षर
+     * लिखता है और छूना सँभालता है; बटन + रॉड की चाल परतें करती हैं.
+     */
+    var photo: TwPhotoLayers? = null
+        set(v) { field = v; geo = null; requestLayout(); invalidate() }
+    val photoOn: Boolean get() = photo != null
+
+    /**
+     * 12 दिसंबर 2026 (मालिक: "टाइप करते समय वह सब गायब, उसी पट्टी में जो टाइप करेगा वह अक्षर दिखे"): खाने में कर्सर से पहले का
+     * टेक्स्ट (सेवा देती है; password खाने में बिंदु). फ़ोटो रूप में टाइपिंग के समय Tier 1 के बीच यही दिखता है.
+     */
+    var typedText = ""
+        set(v) { if (field != v) { field = v; invalidate() } }
     var langTitle = "English"
     var suggestions: List<String> = emptyList()
         set(v) { field = v; invalidate() }
@@ -209,14 +229,24 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         kb.set(left, top, left + fw, bottom)
         var g = geo
         if (g == null || changed) {
-            g = TwGeometry(fw, kh, dp, rows, keyScale, split)
+            g = TwGeometry(fw, kh, dp, rows, keyScale, split, photo = photoOn)
             geo = g
-            strip = TwStrip(g.strip)
+            strip = TwStrip(g.strip, suggest = g.suggest)
             if (downAt.size != g.keys.size) {
                 downAt = LongArray(g.keys.size); upAt = LongArray(g.keys.size); upFrom = FloatArray(g.keys.size); held = BooleanArray(g.keys.size)
             }
         }
+        if (g !== synced) { synced = g; photo?.sync(this, g) }
         return g
+    }
+
+    /** किस geometry पर फ़ोटो परतें आख़िरी बार लगीं */
+    private var synced: TwGeometry? = null
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val p = photo ?: return
+        p.post { if (photo === p) { synced = null; ensure() } }
     }
 
     fun geometry(): TwGeometry = ensure()
@@ -244,6 +274,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         if (i !in held.indices) return
         held[i] = true
         downAt[i] = SystemClock.uptimeMillis()
+        photo?.press(i, true)
         invalidate()
     }
 
@@ -252,6 +283,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         upFrom[i] = press(i).coerceAtLeast(0.35f)
         held[i] = false
         upAt[i] = SystemClock.uptimeMillis()
+        photo?.press(i, false)
         invalidate()
     }
 
@@ -279,16 +311,19 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         }
         // नीचे navigation bar वाली जगह ढाँचे के रंग से (कीबोर्ड ज़मीन से जुड़ा दिखे)
         if (navInset > 0 && !resizing && size.bottomDp <= 0f && oneHand == 0) {
-            paint.color = t.body2
+            paint.color = photo?.baseColor ?: t.body2
             c.drawRect(kb.left, height - navInset - g.corner, kb.right, height.toFloat(), paint)
         }
         c.save()
         c.translate(kb.left, kb.top)
         val hd = hideNow()
         val cw = chipWidth(g)
-        if (strip?.hide != hd || strip?.rect != g.strip || (strip?.chip?.w ?: 0f) != cw) strip = TwStrip(g.strip, hd, cw)
-        art.draw(c, g, this)
-        drawStrip(c, g)
+        if (strip?.hide != hd || strip?.rect != g.strip || (strip?.chip?.w ?: 0f) != cw) strip = TwStrip(g.strip, hd, cw, g.suggest)
+        if (photoOn) drawPhotoStrip(c, g)
+        else {
+            art.draw(c, g, this)
+            drawStrip(c, g)
+        }
         alts?.let { drawAlts(c, g, it) }
         if (quickOpen) drawQuick(c, g)
         c.restore()
@@ -376,6 +411,133 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         art.ghostIcon(c, s.ghost.cx, cy, ic * 1.05f, if (ghostOn) t.accent else ink, ghostOn)
     }
 
+    // ---------------- फ़ोटो रूप: ऊपर की दो पट्टियों पर असली PNG आइकन + अक्षर ----------------
+
+    private val noScale = BitmapFactory.Options().apply { inScaled = false }
+    private val photoIcons = HashMap<Int, Bitmap?>()
+    private fun pic(id: Int): Bitmap? = photoIcons.getOrPut(id) { runCatching { BitmapFactory.decodeResource(resources, id, noScale) }.getOrNull() }
+    private val picPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val picDst = RectF()
+    private val picTints = HashMap<Int, PorterDuffColorFilter>()
+
+    /** PNG आइकन [h] ऊँचाई (या [maxW] चौड़ाई) में, बीच ([cx], [cy]) पर. [tint] = null -> PNG का अपना रंग */
+    private fun drawPic(c: Canvas, id: Int, cx: Float, cy: Float, h: Float, alpha: Float, tint: Int? = null, maxW: Float = Float.MAX_VALUE, sx: Float = 1f, sy: Float = 1f) {
+        if (alpha <= 0.02f || h <= 0f) return
+        val b = pic(id) ?: return
+        var hh = h
+        var ww = h * b.width / b.height
+        if (ww > maxW) { ww = maxW; hh = ww * b.height / b.width }
+        ww *= sx; hh *= sy
+        picDst.set(cx - ww / 2f, cy - hh / 2f, cx + ww / 2f, cy + hh / 2f)
+        picPaint.alpha = (255 * alpha.coerceIn(0f, 1f)).toInt()
+        picPaint.colorFilter = tint?.let { t -> picTints.getOrPut(t) { PorterDuffColorFilter(t, PorterDuff.Mode.SRC_IN) } }
+        c.drawBitmap(b, null, picDst, picPaint)
+    }
+
+    /**
+     * Tier 1 (बाएँ से): ic_kb1_theme + "English ▾" | बीच ic_squiggle_line (टाइपिंग में = टाइप किया टेक्स्ट) | सब-मिटाओ | ⚙ | भूत.
+     * टाइपिंग में (hide -> 1) ⌨ / भाषा / ⚙ / लहर धीरे-धीरे गायब, सब-मिटाओ + भूत रहते हैं, बीच में अक्षर-अक्षर टाइप किया टेक्स्ट.
+     * Tier 2: चिप + 3 सुझाव (बीच में पतली खड़ी रेखाएँ, फ़ोटो जैसा "I'm | I | The") या संदेश.
+     */
+    private fun drawPhotoStrip(c: Canvas, g: TwGeometry) {
+        val s = strip ?: return
+        val ink = TwPhotoKeyView.INK
+        val r1 = s.rect
+        val cy = r1.cy
+        val ih = r1.h * 0.5f
+        val show = 1f - s.hide
+        val sans = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        if (show > 0.04f) {
+            c.save()
+            c.clipRect(r1.l, r1.t, s.language.r, r1.b)
+            drawPic(c, com.dk.assistant.R.drawable.ic_kb1_theme, s.keyboard.cx, cy, ih * 0.72f, show, maxW = s.keyboard.w * 0.72f)
+            paint.typeface = sans
+            paint.color = fade(ink, show)
+            paint.textAlign = Paint.Align.LEFT
+            paint.textSize = r1.h * 0.36f
+            var title = "$langTitle ▾"
+            val maxW = s.language.w - r1.h * 0.1f
+            while (title.length > 3 && paint.measureText(title) > maxW) title = title.dropLast(3) + " ▾"
+            c.drawText(title, s.language.l + r1.h * 0.05f, cy - (paint.descent() + paint.ascent()) / 2f, paint)
+            c.restore()
+            paint.textAlign = Paint.Align.CENTER
+        }
+        val ce = s.center
+        val typed = typedText
+        val textOn = s.hide.coerceIn(0f, 1f).let { if (typed.isEmpty()) 0f else it }
+        if (center == Center.GHOST) {
+            // भूत (आवाज़ से टाइपिंग): लहर आवाज़ के साथ उछलती
+            val ph = (SystemClock.uptimeMillis() % 100000L) / 140f
+            val wob = 1f + 0.35f * ghostLevel.coerceIn(0f, 1f) * kotlin.math.sin(ph)
+            drawPic(c, com.dk.assistant.R.drawable.ic_squiggle_line, ce.cx, cy, r1.h * 0.52f, 1f, maxW = ce.w * 0.6f, sy = wob)
+            postInvalidateOnAnimation()
+        } else {
+            if (textOn < 0.98f) drawPic(c, com.dk.assistant.R.drawable.ic_squiggle_line, ce.cx, cy, r1.h * 0.52f, 1f - textOn, maxW = ce.w * 0.6f)
+            if (textOn > 0.02f) {
+                c.save()
+                c.clipRect(ce.l, r1.t, ce.r, r1.b)
+                paint.typeface = textTypeface ?: Typeface.SERIF
+                paint.color = fade(ink, textOn)
+                paint.textSize = r1.h * 0.42f
+                val pad = r1.h * 0.25f
+                val room = ce.w - pad * 2f
+                val line = typed.replace('\n', ' ')
+                val baseY = cy - (paint.descent() + paint.ascent()) / 2f
+                if (paint.measureText(line) <= room) {
+                    paint.textAlign = Paint.Align.LEFT
+                    c.drawText(line, ce.l + pad, baseY, paint)
+                } else {
+                    // लंबा = आख़िरी हिस्सा (जहाँ अभी टाइप हो रहा), आगे "…"
+                    val n = line.length
+                    var lo = 0
+                    while (lo < n && paint.measureText("…" + line.substring(lo)) > room) lo++
+                    paint.textAlign = Paint.Align.RIGHT
+                    c.drawText("…" + line.substring(lo.coerceAtMost(n)), ce.r - pad, baseY, paint)
+                }
+                paint.textAlign = Paint.Align.CENTER
+                c.restore()
+            }
+        }
+        // दाएँ: सब-मिटाओ (हमेशा) | ⚙ (टाइपिंग में गायब) | भूत (हमेशा)
+        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_clear_all, s.clear.cx, cy, ih * 0.62f, 1f, ink, maxW = s.clear.w * 0.62f)
+        if (show > 0.04f) drawPic(c, com.dk.assistant.R.drawable.ic_kb1_settings, s.settings.cx, cy, ih * 0.82f * show, show, ink, maxW = s.settings.w * 0.7f)
+        if (ghostOn) {
+            paint.color = (theme.accent and 0xFFFFFF) or 0x33000000
+            c.drawCircle(s.ghost.cx, cy, r1.h * 0.4f, paint)
+        }
+        drawPic(c, com.dk.assistant.R.drawable.ic_kb1_ghost, s.ghost.cx, cy, ih * 0.88f, 1f, if (ghostOn) theme.accent else ink)
+
+        // ---- Tier 2
+        val r2 = s.suggest ?: return
+        val cy2 = r2.cy
+        when (center) {
+            Center.SUGGEST -> {
+                chip?.let { drawChip(c, s, it) }
+                paint.textSize = r2.h * 0.42f
+                for (i in 0 until 3) {
+                    val r = s.slot(i)
+                    if (i > 0) {
+                        paint.color = (ink and 0xFFFFFF) or 0x38000000
+                        c.drawRect(r.l, r.t + r.h * 0.24f, r.l + max(1f, dp * 0.7f), r.b - r.h * 0.24f, paint)
+                    }
+                    val w = suggestions.getOrNull(i) ?: continue
+                    paint.color = ink
+                    paint.typeface = sans
+                    c.drawText(ellipsize(w, r.w * 0.9f), r.cx, cy2 - (paint.descent() + paint.ascent()) / 2f, paint)
+                }
+            }
+            else -> {
+                val msg = centerText.ifEmpty { if (center == Center.GHOST) "बोलिए… (टैप = रोकें)" else "" }
+                if (msg.isNotEmpty()) {
+                    paint.color = ink
+                    paint.textSize = r2.h * 0.38f
+                    paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+                    c.drawText(ellipsize(msg, r2.w * 0.94f), r2.cx, cy2 - (paint.descent() + paint.ascent()) / 2f, paint)
+                }
+            }
+        }
+    }
+
     /** चिप की चौड़ाई (0 = नहीं): चित्र = छोटा चौकोर, टेक्स्ट = नाप के हिसाब से (बीच के आधे से ज़्यादा नहीं) */
     private fun chipWidth(g: TwGeometry): Float {
         val ch = chip ?: return 0f
@@ -394,13 +556,14 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
         val u = ((SystemClock.uptimeMillis() - chipAt) / CHIP_IN_MS.toFloat()).coerceIn(0f, 1f)
         if (u < 1f) postInvalidateOnAnimation()
         val e = 1f - (1f - u) * (1f - u) * (1f - u)
-        val dx = -(r0.r - s.center.l) * (1f - e)
+        val area = s.chipArea
+        val dx = -(r0.r - area.l) * (1f - e)
         val padY = r0.h * 0.16f
         val l = r0.l + r0.h * 0.08f + dx; val r = r0.r - r0.h * 0.12f + dx
         val tp = r0.t + padY; val b = r0.b - padY
         val rad = (b - tp) * 0.32f
         c.save()
-        c.clipRect(s.center.l, s.rect.t, s.center.r, s.rect.b)
+        c.clipRect(area.l, area.t, area.r, area.b)
         // छाया
         paint.shader = null
         paint.color = 0x30000000
@@ -434,7 +597,7 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
             art.clipIcon(c, iconX, (y0 + y1) / 2f + ih * 0.03f, ih * 0.3f, t.stripInk)
             paint.color = t.stripInk
             paint.typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
-            paint.textSize = s.rect.h * 0.32f
+            paint.textSize = area.h * 0.32f
             paint.textAlign = Paint.Align.LEFT
             val tx = iconX + ih * 0.42f
             c.drawText(ellipsize(ch.text.replace('\n', ' '), x1 - tx - ih * 0.25f), tx, (y0 + y1) / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
@@ -773,7 +936,8 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
                 val lx = x - kb.left
                 val ly = y - kb.top
                 if (lx < 0 || lx > g.w || ly < 0 || ly > g.h) return true
-                val zone = strip?.takeIf { ly < g.strip.b + g.strip.h * 0.15f }?.zone(lx, ly)
+                val zone = strip?.takeIf { ly < g.stripBottom + g.strip.h * 0.15f }?.zone(lx, ly)
+                if (zone == null && ly < g.stripBottom && photoOn) return true
                 val k = if (zone == null) g.keys.indexOf(g.hit(lx, ly) ?: return true) else -1
                 val p = Ptr(id, k, zone, x, y, SystemClock.uptimeMillis())
                 ptrs[id] = p
@@ -895,12 +1059,13 @@ class TwKeyboardView(context: Context, private val cb: Listener) : View(context)
     /** पैनल (इमोजी / क्लिपबोर्ड / भाषाएँ) किस जगह खुलें: पट्टी के नीचे से कीबोर्ड के नीचे तक */
     fun panelRect(): RectF {
         val g = ensure()
-        return RectF(kb.left + g.tray.l, kb.top + g.strip.b + g.strip.h * 0.1f, kb.left + g.tray.r, kb.top + g.tray.b)
+        return RectF(kb.left + g.tray.l, kb.top + g.stripBottom + g.strip.h * 0.1f, kb.left + g.tray.r, kb.top + g.tray.b)
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         idleHandler.removeCallbacks(idle)
+        photo?.resetAll()
         ptrs.values.forEach { p -> p.longRun?.let { removeCallbacks(it) }; p.repeat?.let { removeCallbacks(it) } }
         ptrs.clear()
     }

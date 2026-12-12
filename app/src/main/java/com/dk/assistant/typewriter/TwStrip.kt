@@ -12,7 +12,12 @@ package com.dk.assistant.typewriter
  */
 enum class TwZone { KEYBOARD, LANGUAGE, CENTER, CLEAR, SETTINGS, GHOST, CHIP }
 
-class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f) {
+/*
+ * 12 दिसंबर 2026 (मालिक: "फ़ोटो जैसा: ऊपर Tier 1 + नीचे Tier 2; भूत के बगल में ⚙ और सब-मिटाओ रहें; टाइप करते समय बाकी
+ * गायब और उसी पट्टी में टाइप किए अक्षर दिखें"): [suggest] != null = फ़ोटो रूप. तब [rect] = Tier 1 (⌨ भाषा | लहर / टाइप किया
+ * टेक्स्ट | सब-मिटाओ ⚙ 👻) और [suggest] = Tier 2 (चिप + 3 सुझाव). Tier 1 का बीच छूने पर कुछ नहीं (null).
+ */
+class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f, val suggest: TwRect? = null) {
     val icon: Float = rect.h
     private val show = 1f - hide.coerceIn(0f, 1f)
     val keyboard = TwRect(rect.l + icon * 0.15f, rect.t, rect.l + icon * 0.15f + icon * show, rect.b)
@@ -22,9 +27,11 @@ class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f) {
     val clear = TwRect(settings.l - icon * 0.95f, rect.t, settings.l, rect.b)
     val center = TwRect(language.r, rect.t, clear.l, rect.b)
     /** क्लिपबोर्ड चिप (नहीं = null) */
-    val chip: TwRect? = if (chipW > 0f) TwRect(center.l, rect.t, center.l + chipW.coerceAtMost(center.w * 0.5f), rect.b) else null
+    /** चिप + सुझाव किस हिस्से में: फ़ोटो रूप = पूरी Tier 2, पुराना = बीच का हिस्सा */
+    val chipArea: TwRect = suggest ?: TwRect(center.l, rect.t, center.r, rect.b)
+    val chip: TwRect? = if (chipW > 0f) TwRect(chipArea.l, chipArea.t, chipArea.l + chipW.coerceAtMost(chipArea.w * 0.5f), chipArea.b) else null
     /** सुझाव वाला हिस्सा (चिप के बाद) */
-    val words: TwRect = chip?.let { TwRect(it.r, rect.t, center.r, rect.b) } ?: center
+    val words: TwRect = chip?.let { TwRect(it.r, chipArea.t, chipArea.r, chipArea.b) } ?: chipArea
 
     /** ⌨ / भाषा / ⚙ अभी दिख रहे? (छूने लायक) */
     val sideButtons: Boolean get() = show > 0.5f
@@ -36,6 +43,18 @@ class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f) {
     }
 
     fun zone(x: Float, y: Float): TwZone? {
+        if (suggest != null) {
+            if (y < rect.t - rect.h * 0.3f || y > suggest.b + suggest.h * 0.2f) return null
+            if (y >= rect.b) return if (chip != null && x >= chip.l && x < chip.r) TwZone.CHIP else TwZone.CENTER
+            return when {
+                x < keyboard.r -> if (sideButtons) TwZone.KEYBOARD else null
+                x < language.r -> if (sideButtons) TwZone.LANGUAGE else null
+                x < clear.l -> null
+                x < settings.l -> TwZone.CLEAR
+                x < ghost.l -> if (sideButtons) TwZone.SETTINGS else TwZone.GHOST
+                else -> TwZone.GHOST
+            }
+        }
         if (y < rect.t - rect.h * 0.3f || y > rect.b + rect.h * 0.2f) return null
         return when {
             x < keyboard.r -> if (sideButtons) TwZone.KEYBOARD else TwZone.CENTER
@@ -49,4 +68,15 @@ class TwStrip(val rect: TwRect, val hide: Float = 0f, chipW: Float = 0f) {
     }
 
     fun slotAt(x: Float, n: Int = 3): Int = (((x - words.l) / words.w) * n).toInt().coerceIn(0, n - 1)
+
+    companion object {
+        /** खाने से कितने अक्षर पढ़ें (पट्टी में आख़िरी हिस्सा ही दिखता है) */
+        const val TYPED_MAX = 80
+
+        /** पट्टी में दिखने वाली लाइन: कर्सर वाली लाइन का हिस्सा; password खाने में हर अक्षर की जगह बिंदु */
+        fun typedLine(before: String, password: Boolean): String {
+            val line = before.substringAfterLast('\n')
+            return if (password) "•".repeat(line.codePointCount(0, line.length)) else line
+        }
+    }
 }
