@@ -28,7 +28,7 @@ object Dk2Prefs {
     const val SOUND = "sound"
     const val VIBRATE = "vibrate"
     const val GHOST_SPEED = "ghost_cps"
-    const val LETTER_MIN = 80; const val LETTER_MAX = 140; const val LETTER_STEP = 10
+    const val LETTER_MIN = 80; const val LETTER_MAX = 200; const val LETTER_STEP = 10
     const val HEIGHT_MIN = 80; const val HEIGHT_MAX = 120; const val HEIGHT_STEP = 5
     /** भूत: धीमा / सामान्य / तेज़ (अक्षर प्रति सेकंड) */
     val GHOST_SPEEDS = intArrayOf(10, 18, 30)

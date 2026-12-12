@@ -91,25 +91,32 @@ class DkKb2ToolbarDec12Test {
         shot(h, "10_kb2_toolbar_idle")
     }
 
-    /** 12 दिसंबर 2026 (बाद में, मालिक): टाइपिंग में सिर्फ़ 👻 रहे - English, DKAI, ⚙, सब-मिटाओ सब छिपें; खाली = सब वापस */
-    @Test fun typingKeepsOnlyGhostAndRestoresWhenEmpty() {
+    /**
+     * 12 दिसंबर 2026 (बाद में, मालिक): टाइपिंग में English, DKAI, ⚙ छिपें; खाली = सब वापस.
+     * 12 दिसंबर 2026 (तीसरा बदलाव, मालिक: "लिखा हुआ नहीं, सही शब्द का सुझाव; सब-मिटाओ और 👻 रहें"): पट्टी पर सुझाव, सब-मिटाओ दिखता.
+     */
+    @Test fun typingShowsSuggestionsKeepsClearAndGhostAndRestoresWhenEmpty() {
+        DkWords.loadNow(c)
         val h = host()
-        for (l in listOf("h", "e", "y")) tap(h, l)
+        for (l in listOf("h", "e", "l")) tap(h, l)
         val kb = h.kb
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
         assertTrue(kb.typingShown)
-        assertEquals("hey", kb.typed.text.toString().lowercase())
-        assertEquals(View.VISIBLE, kb.typed.visibility)
-        for (v in listOf(kb.brand, kb.clearAll, kb.settings)) { assertEquals(View.INVISIBLE, v.visibility); assertFalse(v.isEnabled) }
-        assertEquals(View.VISIBLE, kb.ghost.visibility); assertEquals(1f, kb.ghost.alpha, 0f)
-        assertTrue("लिखा 👻 तक फैला", kb.typed.right > kb.settings.left)
-        assertTrue(kb.typed.right <= kb.ghost.left)
+        assertEquals("लिखा हुआ नहीं दिखता", View.INVISIBLE, kb.typed.visibility)
+        assertEquals(View.VISIBLE, kb.sugBar.visibility)
+        assertTrue("सुझाव आए", kb.suggestions.isNotEmpty())
+        assertFalse("लिखा शब्द ही सुझाव नहीं", kb.suggestions.any { it.equals("hel", ignoreCase = true) })
+        assertTrue("आगे पूरा होने वाला शब्द", kb.suggestions.any { it.lowercase().startsWith("hel") && it.length > 3 })
+        for (v in listOf(kb.brand, kb.settings)) { assertEquals(View.INVISIBLE, v.visibility); assertFalse(v.isEnabled) }
+        for (v in listOf(kb.clearAll, kb.ghost)) { assertEquals(View.VISIBLE, v.visibility); assertEquals(1f, v.alpha, 0f); assertTrue(v.isEnabled) }
+        assertTrue("सुझाव सब-मिटाओ तक", kb.sugBar.right <= kb.clearAll.left)
         shot(h, "11_kb2_toolbar_typing")
         // खाना खाली = सब तुरंत वापस
         edit.setText(""); h.refreshTyped()
         assertFalse(kb.typingShown)
         for (v in listOf(kb.brand, kb.clearAll, kb.settings)) { assertEquals(View.VISIBLE, v.visibility); assertEquals(1f, v.alpha, 0f); assertTrue(v.isEnabled) }
         assertEquals(View.INVISIBLE, kb.typed.visibility)
+        assertEquals(View.INVISIBLE, kb.sugBar.visibility)
         // सब-मिटाओ (खाली नहीं हो तब)
         edit.setText("abc"); edit.setSelection(0)
         kb.clearAll.performClick(); idle()
@@ -165,6 +172,13 @@ class DkKb2ToolbarDec12Test {
         assertEquals("120%", h.panel.letterValue.text.toString())
         assertEquals(1.2f, h.kb.keyView("q")!!.textScale, 0.001f)
         row(1).getChildAt(1).performClick()
+        assertEquals(110, P.letter(c))
+        // 12 दिसंबर 2026 (मालिक): अक्षर का साइज़ 200% तक
+        repeat(15) { row(1).getChildAt(3).performClick() }
+        assertEquals(200, P.letter(c))
+        assertEquals("200%", h.panel.letterValue.text.toString())
+        assertEquals(2f, h.kb.keyView("q")!!.textScale, 0.001f)
+        repeat(9) { row(1).getChildAt(1).performClick() }
         assertEquals(110, P.letter(c))
         // ऊँचाई
         val before = h.kb.chassisH

@@ -15,6 +15,12 @@
     <string name="dkkb_ai">DK AI</string>
     <string name="dkkb_settings">कीबोर्ड सेटिंग</string>
     <string name="dkkb_clear_all">सब मिटाएँ</string>
+    <string name="dkkb_clip_paste">%1$s चिपकाएँ</string>
+    <string name="dkkb_clip_shot">स्क्रीनशॉट</string>
+    <string name="dkkb_clip_image">इमेज</string>
+    <string name="dkkb_clip_no_image">यह ऐप इमेज नहीं लेता - इमेज कॉपी कर दी, लंबा दबाकर चिपकाएँ</string>
+    <string name="dkkb_panel_shots">📋 स्क्रीनशॉट</string>
+    <string name="dkkb_shots_perm">स्क्रीनशॉट दिखाने के लिए गैलरी की इजाज़त दें</string>
     <string name="dkkb_clear_confirm">सब %1$d अक्षर मिटाएँ? फिर से दबाएँ = हाँ</string>
     <string name="dkkb_ghost">भूत - बोलकर टाइप करें</string>
     <string name="dkkb_ghost_mic">माइक की इजाज़त दें, फिर 👻 दबाएँ</string>
