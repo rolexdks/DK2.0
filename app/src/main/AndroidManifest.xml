@@ -269,6 +269,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 13 दिसंबर 2026: फ़ोन का खुद का कैलिब्रेशन (परिचय के बाद एक बार, Settings से दोबारा) -->
+        <activity
+            android:name=".onboard.CalibrationActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
         <activity
             android:name=".MemoryActivity"
             android:exported="false"

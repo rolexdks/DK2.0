@@ -50,8 +50,8 @@ class LiveDietDec06Test {
         val before = tokens(old); val after = tokens(new)
         assertTrue("after=$after", after <= 8_000)
         assertTrue("before=$before after=$after", after * 2 < before)
-        assertTrue(sys(new).length < 16_000)
-        assertTrue(new.getJSONArray("tools").toString().length < 13_000)
+        assertTrue("sys=${sys(new).length}", sys(new).length < 16_000)
+        assertTrue("tools=${new.getJSONArray("tools").toString().length}", new.getJSONArray("tools").toString().length < 13_000)
     }
 
     @Test fun noToolLostAndParametersUnchanged() {

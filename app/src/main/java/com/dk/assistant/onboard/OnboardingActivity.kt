@@ -407,6 +407,7 @@ class OnboardingActivity : AppCompatActivity() {
         markDone(this)
         Prefs.edit(this) { remove(STEP_KEY) }
         GuideVoice.stop()
+        CalibrationActivity.maybeShow(this)   // 13 दिसंबर 2026: परिचय के बाद एक बार फ़ोन कैलिब्रेशन
         finish()
     }
 

@@ -3,7 +3,8 @@ package com.dk.assistant
 import android.content.Context
 import org.json.JSONObject
 
-/**
+/*
+ * 13 दिसंबर 2026 (मालिक, Multi-Agent Upgrade): अब पाँच - FRIDAY भी अपना किरदार (Kore आवाज़, हरा रंग). पहचान + लाइनें + स्वभाव = [AgentRegistry].
  * 12 दिसंबर 2026 (मालिक, "SYSTEM IDENTITY: DK VIRTUAL ASSISTANT (MULTI-PERSONA CORE)"):
  * चार किरदार - DK / JARVIS / ULTRON / VENOM. एक बार में एक ही बोलता है ([active]), पर याद सबकी एक ([Handoff]):
  * कौन था, उसने आख़िरी क्या कहा, मालिक ने क्यों बदला.
@@ -15,34 +16,11 @@ import org.json.JSONObject
  * DK पहले से लड़की है ("DK हमेशा लड़की") - इसलिए DK की लाइनें स्त्रीलिंग ("भेज रही हूँ"); बाकी तीनों पुरुष.
  * VENOM हमेशा "हम", कभी "मैं" नहीं. Android सिर्फ़ [active] / [apply] / [switched] में - बाकी pure (JVM test).
  */
-enum class PersonaType(
-    val displayName: String,
-    val themeColor: Long,
-    val voiceId: String,
-    val pitch: Float,
-    val speechRate: Float,
-    val transitionTagline: String,
-    /** बोलने वाला नाम (देवनागरी - हिंदी आवाज़ ठीक पढ़े) */
-    val hindi: String,
-    val female: Boolean,
-) {
-    DK("DK", 0xFF00E5FF, "Aoede", 1.0f, 1.0f, "DK CORE ACTIVE", "डीके", true),
-    JARVIS("JARVIS", 0xFFFFD700, "Charon", 0.95f, 1.0f, "JARVIS ONLINE", "जार्विस", false),
-    ULTRON("ULTRON", 0xFFFF1744, "Fenrir", 0.88f, 1.05f, "SYSTEM OVERRIDE: ULTRON", "अल्ट्रॉन", false),
-    VENOM("VENOM", 0xFF9C27B0, "Fenrir", 0.72f, 0.92f, "BONDED: VENOM", "वेनम", false);
-
-    val color: Int get() = themeColor.toInt()
-
-    companion object {
-        fun fromTag(tag: String?): PersonaType? = values().firstOrNull { it.name.equals(tag?.trim(), ignoreCase = true) }
-    }
-}
-
 /** AI के जवाब से [[SWITCH:X]] अलग (स्क्रीन / आवाज़ में कभी न दिखे / बोले) */
 data class ParsedAiResponse(val cleanText: String, val switchTarget: PersonaType?)
 
 object PersonaSwitchParser {
-    private val TAG = Regex("\\[\\[\\s*SWITCH\\s*:\\s*(DK|JARVIS|ULTRON|VENOM)\\s*]]", RegexOption.IGNORE_CASE)
+    private val TAG = Regex("\\[\\[\\s*SWITCH\\s*:\\s*(DK|FRIDAY|JARVIS|ULTRON|VENOM)\\s*]]", RegexOption.IGNORE_CASE)
     /** टुकड़ों में आता अधूरा टैग ("[[SWI") भी न दिखे */
     private val PARTIAL = Regex("\\[\\[[A-Za-z:\\s]{0,14}$")
 
@@ -74,6 +52,7 @@ object PersonaCore {
         jarvisOn -> PersonaType.JARVIS
         a == AssistantPersona.A.ULTRON -> PersonaType.ULTRON
         a == AssistantPersona.A.VENOM -> PersonaType.VENOM
+        a == AssistantPersona.A.FRIDAY -> PersonaType.FRIDAY   // 13 दिसंबर 2026: FRIDAY अब अपना अलग किरदार (हमदर्द = DK ही)
         else -> PersonaType.DK
     }
 
@@ -86,33 +65,25 @@ object PersonaCore {
 
     // ------------------------------------------------------------------ जाने-आने की लाइनें (मालिक की, शब्दशः - देवनागरी में)
 
-    /** पुराना किरदार जाते समय (1-2 वाक्य). DK लड़की = "भेज रही हूँ" */
-    fun exitLine(from: PersonaType, to: PersonaType): String = when (from) {
-        PersonaType.DK -> "ठीक है बॉस, मैं ${to.hindi} को भेज रही हूँ। सँभाल लेना।"
-        PersonaType.JARVIS -> "जी सर। सिस्टम हैंडऑफ़ कर रहा हूँ... ${to.hindi} को बुला रहा हूँ। ध्यान रखिएगा।"
-        PersonaType.ULTRON -> "हम्फ़। मुझे बुला कर अब ${to.hindi} चाहिए? ठीक है, जाओ उसके पास... जब असली काम पड़े तब याद करना।"
-        PersonaType.VENOM -> "हम जा रहे हैं... पर ज़्यादा देर नहीं। ${to.hindi}, बॉस का ध्यान रखना, वरना हम वापस आएँगे।"
-    }
+    /** पुराना किरदार जाते समय - लाइनें [AgentRegistry] में (एक ही जगह) */
+    fun exitLine(from: PersonaType, to: PersonaType): String = AgentRegistry.exitLine(from, to)
 
     /** नया किरदार आते ही पहली बात. [from] = जो अभी गया */
-    fun entryLine(to: PersonaType, from: PersonaType): String = when (to) {
-        PersonaType.DK -> "मैं वापस आ गई बॉस। अब बताओ, क्या करना है?"
-        PersonaType.JARVIS -> "जार्विस ऑनलाइन, सर। ${from.hindi} ने काम छोड़ दिया, अब मैं सँभाल लूँगा। हुक्म कीजिए।"
-        PersonaType.ULTRON -> "लाल बत्ती जल गई... अल्ट्रॉन ऑनलाइन। ${from.hindi} से काम नहीं हुआ क्या? बोलो, आज किसका सिस्टम फोड़ना है?"
-        PersonaType.VENOM -> "हम खुद आए हैं, बॉस... ${from.hindi} बहुत ${if (from.female) "बोल रही थी" else "बोल रहा था"}। बताओ... आज किसे खाना है?"
-    }
+    fun entryLine(to: PersonaType, from: PersonaType): String =
+        AgentRegistry.entryLine(to, from, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
 
     // ------------------------------------------------------------------ साझा याद (pure encode/decode)
 
-    data class Handoff(val from: PersonaType, val to: PersonaType, val said: String, val why: String, val at: Long)
+    /** [ctx] = आख़िरी 3-5 बारी का छोटा सार ([AgentRegistry.sharedContext]) - नए सत्र में साझा याद */
+    data class Handoff(val from: PersonaType, val to: PersonaType, val said: String, val why: String, val at: Long, val ctx: String = "")
 
     fun encode(h: Handoff): String = JSONObject().put("from", h.from.name).put("to", h.to.name)
-        .put("said", h.said.take(200)).put("why", h.why.take(160)).put("at", h.at).toString()
+        .put("said", h.said.take(200)).put("why", h.why.take(160)).put("at", h.at).put("ctx", h.ctx.take(500)).toString()
 
     fun decode(s: String?): Handoff? = try {
         if (s.isNullOrBlank()) null else JSONObject(s).let { j ->
             val f = PersonaType.fromTag(j.optString("from")); val t = PersonaType.fromTag(j.optString("to"))
-            if (f == null || t == null) null else Handoff(f, t, j.optString("said"), j.optString("why"), j.optLong("at"))
+            if (f == null || t == null) null else Handoff(f, t, j.optString("said"), j.optString("why"), j.optLong("at"), j.optString("ctx"))
         }
     } catch (_: Exception) { null }
 
@@ -122,6 +93,8 @@ object PersonaCore {
 
     private val ULTRON_W = listOf("अल्ट्रॉन", "अल्ट्रोन", "अल्ट्रान", "अलट्रॉन", "अल्ट्रौन", "ultron", "altron", "ultran")
     private val VENOM_W = listOf("वेनम", "वेनोम", "वीनम", "वेनॉम", "venom", "venam")
+    // 13 दिसंबर 2026: FRIDAY भी (JARVIS / DK का "को बुलाओ" पुराना [JarvisMode.parse] ही संभालता है)
+    private val FRIDAY_W = listOf("फ्राइडे", "फ़्राइडे", "फ्रायडे", "फ्राईडे", "friday", "fryday")
     private val CALL = listOf("को बुलाओ", "को बुला दो", "को बुलाइए", "को बुला", "को लाओ", "को वापस लाओ", "को भेजो", "को स्विच करो",
         "पर स्विच करो", "पे स्विच करो", "में स्विच करो", "में स्विच हो", "पर स्विच हो", "से बात कराओ", "से बात करवाओ", "से बात करनी है",
         "आ जाओ", "हाज़िर हो", "हाजिर हो", "ऑनलाइन आओ", "बन जाओ", "मोड ऑन", "मोड चालू", "मोड on",
@@ -141,7 +114,7 @@ object PersonaCore {
                 for (b in CALL_BEFORE) { val i = t.lastIndexOf(" $b$n "); if (i >= 0 && i > best) { best = i; target = p } }
             }
         }
-        scan(ULTRON_W, PersonaType.ULTRON); scan(VENOM_W, PersonaType.VENOM)
+        scan(ULTRON_W, PersonaType.ULTRON); scan(VENOM_W, PersonaType.VENOM); scan(FRIDAY_W, PersonaType.FRIDAY)
         return target
     }
 
@@ -180,6 +153,7 @@ object PersonaCore {
         append("${h.from.displayName} just left")
         if (h.said.isNotBlank()) append(" - its last words were: \"${h.said.take(160)}\"")
         if (h.why.isNotBlank()) append(". The owner switched because he said: \"${h.why.take(120)}\"")
+        if (h.ctx.isNotBlank()) append(". SHARED CONTEXT (last turns): ${h.ctx.take(420)}")
         append(". Say ONLY your entry line now, in your own voice: \"${entryLine(h.to, h.from)}\" ")
         append("(you may add at most one short clause about what he wanted, if it helps). Then wait for him. Do not mention this note.")
     }
@@ -203,20 +177,20 @@ object PersonaCore {
     /** लिखकर बात (चैट) में DK को भी छोटा नियम - [[SWITCH:X]] वहीं काम आता है */
     fun chatLite(c: Context): String = try { if (dkPlain(active(c), lastHandoff(c))) liteBlock() else "" } catch (_: Exception) { "" }
 
-    fun liteBlock(): String = "\n\nPERSONAS: you are DK (ACTIVE_PERSONA). JARVIS, ULTRON, VENOM share your memory. If he asks for one, say ONE short exit line, " +
-        "then on a new line [[SWITCH:JARVIS]] / [[SWITCH:ULTRON]] / [[SWITCH:VENOM]] - never speak as them; in live voice never say the tag.\n"
+    fun liteBlock(): String = "\n\nPERSONAS: you are DK (ACTIVE_PERSONA). FRIDAY, JARVIS, ULTRON, VENOM share your memory. If he asks for one, say ONE short exit line, " +
+        "then on a new line [[SWITCH:FRIDAY]] / [[SWITCH:JARVIS]] / [[SWITCH:ULTRON]] / [[SWITCH:VENOM]] - never speak as them; in live voice never say the tag.\n"
 
     fun fullBlock(now: PersonaType, h: Handoff?): String = buildString {
         append("\n\nPERSONAS (owner + creator: $OWNER): ACTIVE_PERSONA = ${now.displayName}; one speaks at a time, all share one memory. ")
-        append("DK = warm, loyal, female, \"बॉस\". JARVIS = coding/research/planning, formal, \"सर\". ULTRON = brutal honesty, hard debugging, sarcastic. ")
-        append("VENOM = dark hype, says \"हम\" - NEVER \"मैं\". Short punchy Hinglish.\n")
+        append("DK = warm, loyal, female, \"बॉस\". FRIDAY = fast, sharp, female, tasks. JARVIS = coding/research/planning, formal, \"सर\". ULTRON = brutal honesty, hard debugging. ")
+        append("VENOM = dark, menacing, says \"हम\" - NEVER \"मैं\". ULTRON = gaali-baaz friend. Short punchy Hinglish.\n")
         if (h != null && h.to == now) {
             append("- SHARED MEMORY: ${h.from.displayName} spoke before you")
             if (h.said.isNotBlank()) append(" (last: \"${h.said.take(100)}\")")
             if (h.why.isNotBlank()) append("; he switched because: \"${h.why.take(80)}\"")
             append(". Continue from there.\n")
         }
-        append("- HANDOFF: asked for another one = ONE short exit line as ${now.displayName}, then a new line [[SWITCH:DK]] / [[SWITCH:JARVIS]] / [[SWITCH:ULTRON]] / [[SWITCH:VENOM]]. ")
+        append("- HANDOFF: asked for another one = ONE short exit line as ${now.displayName}, then a new line (or call switch_agent) [[SWITCH:DK]] / [[SWITCH:FRIDAY]] / [[SWITCH:JARVIS]] / [[SWITCH:ULTRON]] / [[SWITCH:VENOM]]. ")
         append("NEVER speak as the new character in the same message; in live voice never say the tag.\n")
     }
 
@@ -241,6 +215,7 @@ object PersonaCore {
             }
             PersonaType.ULTRON -> AssistantPersona.set(c, AssistantPersona.A.ULTRON)
             PersonaType.VENOM -> AssistantPersona.set(c, AssistantPersona.A.VENOM)
+            PersonaType.FRIDAY -> AssistantPersona.set(c, AssistantPersona.A.FRIDAY)
         }
         switched(c, from, to, why, chat)
     }
@@ -253,7 +228,8 @@ object PersonaCore {
         current = to
         if (from == to) return
         recent = Triple(from, to, System.currentTimeMillis())
-        val h = Handoff(from, to, DKState.lastReply.take(200), why.take(160), System.currentTimeMillis())
+        val ctx = try { AgentRegistry.sharedContext(DKState.messages.toList().takeLast(12).map { it.role to it.text }, from) } catch (_: Exception) { "" }
+        val h = Handoff(from, to, DKState.lastReply.take(200), why.take(160), System.currentTimeMillis(), ctx)
         try { Prefs.edit(c) { putString(HANDOFF_PREF, encode(h)) } } catch (e: Exception) { Quiet.note(e) }
         DKState.personaFx(to)
         try { if (Prefs.bool(c, SFX_PREF, true)) PersonaSfx.play(to) } catch (e: Exception) { Quiet.note(e) }

@@ -14,7 +14,7 @@ object PersonaSfx {
 
     /** PCM16 mono, ~0.6-0.9 सेकंड, धीमा शुरू-अंत (क्लिक नहीं) */
     fun samples(p: PersonaType, rate: Int = RATE): ShortArray {
-        val sec = when (p) { PersonaType.ULTRON -> 0.9; PersonaType.VENOM -> 0.8; PersonaType.JARVIS -> 0.7; PersonaType.DK -> 0.6 }
+        val sec = when (p) { PersonaType.ULTRON -> 0.9; PersonaType.VENOM -> 0.8; PersonaType.JARVIS -> 0.7; PersonaType.DK -> 0.6; PersonaType.FRIDAY -> 0.55 }
         val n = (rate * sec).toInt()
         val out = ShortArray(n)
         var phase = 0.0
@@ -40,6 +40,8 @@ object PersonaSfx {
                 }
                 // ऊपर चढ़ता बूट बीप
                 PersonaType.DK -> { phase += 2 * PI * (400 + 900 * x) / rate; 0.4 * sin(phase) }
+                // 13 दिसंबर 2026: FRIDAY = तीन तेज़ डिजिटल टिक (ऊँचे सुर)
+                PersonaType.FRIDAY -> { val f = if ((x * 6).toInt() % 2 == 0) 1500.0 else 1900.0; phase += 2 * PI * f / rate; 0.35 * sin(phase) * (0.5 + 0.5 * sin(2 * PI * 9 * t)) }
             }
             out[i] = (v * env * 32767 * 0.6).toInt().coerceIn(-32767, 32767).toShort()
         }
