@@ -28,6 +28,7 @@
     <string name="dkkb_panel_close">बंद करें</string>
     <string name="dkkb_panel_letter">अक्षर का साइज़</string>
     <string name="dkkb_panel_height">कीबोर्ड की ऊँचाई</string>
+    <string name="dkkb_panel_keys">कीबोर्ड साइज़ (सिर्फ़ बटन)</string>
     <string name="dkkb_panel_less">घटाएँ</string>
     <string name="dkkb_panel_more">बढ़ाएँ</string>
     <string name="dkkb_panel_pct">%1$d%%</string>

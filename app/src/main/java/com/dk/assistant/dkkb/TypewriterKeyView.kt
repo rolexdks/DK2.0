@@ -150,6 +150,7 @@ class TypewriterKeyView(
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         listener.onKeyDown(this)
         invalidate()
+        (parent as? android.view.View)?.invalidate()
         if (key.repeats) {
             listener.onKeyFire(this)
             postDelayed(repeater, REPEAT_START_MS)
@@ -166,6 +167,7 @@ class TypewriterKeyView(
             runCatching { springY.start(); springSX.start(); springSY.start() }.onFailure { settle() }
         } else settle()
         invalidate()
+        (parent as? android.view.View)?.invalidate()
         if (fire) listener.onKeyFire(this)
     }
 
@@ -195,15 +197,17 @@ class TypewriterKeyView(
         scaleX = if (on) PRESS_SCALE else 1f
         scaleY = scaleX
         invalidate()
+        (parent as? android.view.View)?.invalidate()
     }
 
     companion object {
         /** spec: Typography #262320 */
         const val INK = 0xFF262320.toInt()
-        const val PRESS_DP = 3.5f
+        /** 13 दिसंबर 2026 (मालिक: typewriter spec "ACTION_DOWN पर बटन 2dp नीचे, परछाईं कम, पीछे की डंडी ऊपर"): 3.5 → 2dp */
+        const val PRESS_DP = 2f
         /** अक्षर बटन की चौड़ाई का ज़्यादा से ज़्यादा इतना */
         const val MAX_TEXT_OF_BODY = 0.86f
-        const val PRESS_SCALE = 0.95f
+        const val PRESS_SCALE = 0.97f
         const val PRESS_MS = 35L
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 55L

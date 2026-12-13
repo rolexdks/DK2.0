@@ -30,6 +30,8 @@ data class DkKey(
 data class DkRow(val keys: List<DkKey>, val sideMargin: Float = 0f)
 
 object DkKbLayout {
+    /** अक्षरों के पन्ने पर Space की चौड़ाई (Period जुड़ने के बाद) */
+    const val SPACE_W_LETTERS = 3.8f
     /** Row2 के दोनों ओर 5% हाशिया (spec) */
     const val ROW2_MARGIN = 0.05f
 
@@ -44,8 +46,13 @@ object DkKbLayout {
     private val del = DkKey("del", DkAction.DELETE, 1.5f, DkArt.RED)
     private val space = DkKey(" ", DkAction.SPACE, 4.8f, DkArt.SPACE)
     private val enter = DkKey("enter", DkAction.ENTER, 2.2f, DkArt.PILL)
+    /** 13 दिसंबर 2026 (मालिक: typewriter spec "123, Emoji, Space, Period (.), Enter"): अक्षरों के पन्ने पर Space के बाद गोल "." */
+    private val spaceLetters = DkKey(" ", DkAction.SPACE, SPACE_W_LETTERS, DkArt.SPACE)
+    private val period = DkKey(".")
 
     private fun bottom(pageKey: DkKey, second: DkKey) = DkRow(listOf(pageKey, second, space, enter))
+    /** अक्षरों के पन्ने की नीचे की पंक्ति: 123 1.4 + Emoji 1.0 + Space 3.8 + . 1.0 + Enter 2.2 (कुल चौड़ाई पहले जैसी 9.4) */
+    private fun bottomLetters() = DkRow(listOf(DkKey("123", DkAction.PAGE_NUM, 1.4f, DkArt.PILL), DkKey("emoji", DkAction.PAGE_EMOJI), spaceLetters, period, enter))
 
     /**
      * 12 दिसंबर 2026 (मालिक: "KB2 में भी भाषा बदल पाए"): हिंदी / मराठी / ગુજરાતી / বাংলা / ਪੰਜਾਬੀ = KB1 वाले ही बटन
@@ -60,14 +67,14 @@ object DkKbLayout {
                     else -> DkKey(k.label)
                 }
             }, if (r.size <= 9) ROW2_MARGIN else 0f)
-        } + bottom(DkKey("123", DkAction.PAGE_NUM, 1.4f, DkArt.PILL), DkKey("emoji", DkAction.PAGE_EMOJI))
+        } + bottomLetters()
 
     fun rows(page: DkPage): List<DkRow> = when (page) {
         DkPage.LETTERS -> listOf(
             DkRow(chars("qwertyuiop")),
             DkRow(chars("asdfghjkl"), ROW2_MARGIN),
             DkRow(listOf(shift) + chars("zxcvbnm") + del),
-            bottom(DkKey("123", DkAction.PAGE_NUM, 1.4f, DkArt.PILL), DkKey("emoji", DkAction.PAGE_EMOJI)),
+            bottomLetters(),
         )
         DkPage.NUM -> listOf(
             DkRow(chars("1234567890")),
@@ -153,4 +160,20 @@ object DkKbLayout {
         val pitch = chassisH * (ROW_Y[1] - ROW_Y[0])
         return minOf(unit * 0.94f, pitch * 0.86f)
     }
+
+    /**
+     * 13 दिसंबर 2026 (मालिक: "Keyboard Size Slider 85%-115%, सिर्फ़ बटन बड़े-छोटे, पीछे का chassis वैसा ही"):
+     * [pct] = बटन का साइज़. 100 = पहले जैसा. बड़ा करने पर भी बटन आपस में / किनारे से न टकराएँ:
+     * व्यास कभी खाने के 99% और पंक्ति-अंतर के 96% से ज़्यादा नहीं.
+     */
+    fun keyDiameter(width: Float, chassisH: Float, pct: Int): Float {
+        val unit = width * (1 - 2 * SIDE_PAD) / 10f
+        val pitch = chassisH * (ROW_Y[1] - ROW_Y[0])
+        val p = pct.coerceIn(KEYS_MIN, KEYS_MAX) / 100f
+        return minOf(keyDiameter(width, chassisH) * p, unit * MAX_OF_UNIT, pitch * MAX_OF_PITCH)
+    }
+    const val KEYS_MIN = 85
+    const val KEYS_MAX = 115
+    const val MAX_OF_UNIT = 0.99f
+    const val MAX_OF_PITCH = 0.96f
 }

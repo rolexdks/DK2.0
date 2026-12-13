@@ -37,18 +37,18 @@ import com.dk.assistant.R
  *     टाइपिंग में पट्टी पर 3 शब्द-सुझाव ([sugViews] - सही किया शब्द + आगे पूरा होने वाले / अगला शब्द), छूते ही वह शब्द खाने में.
  *     छिपते सिर्फ़ English, DKAI, ⚙; सब-मिटाओ और 👻 रहते हैं. लिखा हुआ ([typed]) सिर्फ़ 👻 के सुनते समय / सब-मिटाओ की पुष्टि में.
  *  L3 TypewriterKeyView बटन (key_*.png + typewriter_serif) - हर पंक्ति ठीक अपनी डंडियों की टोपियों पर
- *  L4 नीचे की पट्टी 38dp - 🌐 (कीबोर्ड बदलना) और 🎤
+ *  L4 13 दिसंबर 2026 (मालिक: "नीचे का माइक और भाषा वाला बटन हटा देना"): नीचे की 38dp पट्टी (🌐 + 🎤) पूरी हटी.
+ *     भाषा अब ऊपर "English ⌄" से ([Listener.onTheme] = भाषा का पन्ना, लंबा दबाओ = फ़ोन के कीबोर्ड), आवाज़ = ऊपर 👻.
+ *     कीबोर्ड की ऊँचाई = ऊपर की पट्टी + chassis, chassis फ़ोटो नीचे स्क्रीन के किनारे तक.
+ *  बटन का साइज़ ([keyPct] 85-115%): सिर्फ़ बटन (व्यास / दूरी) छोटे-बड़े, chassis फ़ोटो और कीबोर्ड की ऊँचाई / चौड़ाई वही.
  */
 @SuppressLint("ViewConstructor")
 class DKTypewriterKeyboardView(context: Context, private val listener: Listener) : ViewGroup(context), TypewriterKeyView.Listener {
     interface Listener {
         fun onKey(key: DkKey, shown: String) {}
         fun onKeyDown(key: DkKey) {}
-        /** 🌐 = अगली भाषा */
-        fun onGlobe() {}
-        /** 🌐 / "English ⌄" लंबा दबाना = फ़ोन के कीबोर्ड चुनना */
+        /** "English ⌄" लंबा दबाना = फ़ोन के कीबोर्ड चुनना */
         fun onGlobeLong() {}
-        fun onMic() {}
         fun onAi() {}
         fun onTheme() {}
         /** 👻 = आवाज़ से टाइपिंग चालू / बंद */
@@ -104,7 +104,6 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     private val icEmoji = bmp(R.drawable.ic_emoji)
 
     val toolbarH = dp(TOOLBAR_DP).toInt()
-    val bottomH = dp(BOTTOM_DP).toInt()
     var chassisH = 0
         private set
 
@@ -234,20 +233,6 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         setOnLongClickListener { listener.onSettingsPanel(); true }
     }
     val ghost = barIcon(R.drawable.ic_kb1_ghost, R.string.dkkb_ghost) { listener.onGhost() }
-    // ---- L4 नीचे की पट्टी ----
-    val globe = ImageView(context).apply {
-        setImageResource(R.drawable.ic_globe); scaleType = ImageView.ScaleType.FIT_CENTER
-        val p = dp(8f).toInt(); setPadding(p, p, p, p)
-        contentDescription = context.getString(R.string.dkkb_globe)
-        setOnClickListener { listener.onGlobe() }
-        setOnLongClickListener { listener.onGlobeLong(); true }
-    }
-    private val mic = ImageView(context).apply {
-        setImageResource(R.drawable.ic_mic); scaleType = ImageView.ScaleType.FIT_CENTER
-        val p = dp(8f).toInt(); setPadding(p, p, p, p)
-        contentDescription = context.getString(R.string.dkkb_mic)
-        setOnClickListener { listener.onMic() }
-    }
 
     private val coilRot = SpringAnimation(coil, DynamicAnimation.ROTATION, 0f).apply {
         spring = SpringForce(0f).apply { stiffness = SpringForce.STIFFNESS_MEDIUM; dampingRatio = SpringForce.DAMPING_RATIO_HIGH_BOUNCY }
@@ -259,7 +244,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     init {
         setWillNotDraw(false)
-        addView(themeBox); addView(brand); addView(typed); addView(sugBar); addView(clearAll); addView(settings); addView(ghost); addView(globe); addView(mic)
+        addView(themeBox); addView(brand); addView(typed); addView(sugBar); addView(clearAll); addView(settings); addView(ghost)
     }
 
     /** अभी पट्टी में लिखा दिख रहा है? (बाएँ / बीच छिपे) */
@@ -371,6 +356,9 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         set(v) { field = v; keys.forEach { it.textScale = v / 100f } }
     var heightPct = 100
         set(v) { if (field != v) { field = v; requestLayout() } }
+    /** 13 दिसंबर 2026: बटन का साइज़ 85-115% - सिर्फ़ बटन, chassis / कीबोर्ड की ऊँचाई नहीं बदलती */
+    var keyPct = 100
+        set(v) { val c = v.coerceIn(DkKbLayout.KEYS_MIN, DkKbLayout.KEYS_MAX); if (field != c) { field = c; rebuildKeys() } }
     var vibrate = true
         set(v) { field = v; keys.forEach { it.isHapticFeedbackEnabled = v } }
 
@@ -404,7 +392,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val screenH = resources.displayMetrics.heightPixels
         chassisH = (minOf(w * DkKbLayout.CHASSIS_ASPECT, screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
-        val h = toolbarH + chassisH + bottomH
+        val h = toolbarH + chassisH
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(toolbarH, MeasureSpec.AT_MOST))
@@ -441,10 +429,6 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             v.measure(MeasureSpec.makeMeasureSpec(maxOf(0, tr - side), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
             v.layout(side, 0, tr, tb)
         }
-        val by = toolbarH + chassisH
-        val ib = bottomH
-        globe.layout(side, by, side + ib, by + ib)
-        mic.layout(w - side - ib, by, w - side, by + ib)
         for (k in keys) {
             val c = k.cell
             k.measure(MeasureSpec.makeMeasureSpec(c.w.toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(c.h.toInt(), MeasureSpec.EXACTLY))
@@ -471,19 +455,11 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         chassisSrc.set(0, 0, chassis.width, chassis.height)
         chassisDst.set(0f, toolbarH.toFloat(), w, (toolbarH + chassisH).toFloat())
         canvas.drawBitmap(chassis, chassisSrc, chassisDst, paint)
-        // L4 नीचे की पट्टी = फ़ोटो की आख़िरी पंक्ति का मुलायम रंग (बाएँ-दाएँ की रोशनी वैसी) - chassis और पट्टी के बीच कोई रेखा नहीं
-        chassisDst.set(0f, (toolbarH + chassisH).toFloat(), w, h)
-        canvas.drawBitmap(baseStrip, null, chassisDst, paint)
-        // chassis के आख़िरी हिस्से पर पट्टी का रंग धीरे-धीरे चढ़ता - कोई सीधी जोड़-रेखा नहीं
-        val fade = dp(FADE_DP)
-        val steps = FADE_STEPS
-        val bottomY = (toolbarH + chassisH).toFloat()
-        for (i in 0 until steps) {
-            paint.alpha = 255 * (i + 1) / (steps + 1)
-            chassisDst.set(0f, bottomY - fade + fade * i / steps, w, bottomY - fade + fade * (i + 1) / steps)
+        // (नीचे की पट्टी हटी - chassis फ़ोटो ही नीचे के किनारे तक; h से नीचे कुछ बचा तो baseColor)
+        if (h > toolbarH + chassisH) {
+            chassisDst.set(0f, (toolbarH + chassisH).toFloat(), w, h)
             canvas.drawBitmap(baseStrip, null, chassisDst, paint)
         }
-        paint.alpha = 255
         // L2: off-white पट्टी + #D8D8D8 रेखा
         paint.color = TOOLBAR_BG
         canvas.drawRect(0f, 0f, w, toolbarH.toFloat(), paint)
@@ -495,6 +471,36 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         var b = bg
         if (b == null || b.width != width || b.height != height) { b?.recycle(); b = buildBackground(width, height); bg = b }
         if (b != null) canvas.drawBitmap(b, 0f, 0f, null) else paintBackground(canvas, width.toFloat(), height.toFloat())
+        drawLiftedRods(canvas)
+    }
+
+    // ---- 13 दिसंबर 2026 (मालिक: "ACTION_DOWN पर पीछे की डंडी थोड़ी ऊपर उठे"): दबे बटन की typebar डंडी ----
+    // कोई Canvas-आकृति नहीं: chassis फ़ोटो की वही असली डंडी (बटन के ऊपर की पतली पट्टी) [ROD_LIFT_DP] ऊपर खिसकाकर दोबारा
+    private val rodSrc = Rect()
+    private val rodDst = RectF()
+
+    /** दबे बटन के ऊपर की डंडी कहाँ खिंचती है (उठने के बाद) - बटन के बीच से ऊपर */
+    fun liftedRodRect(k: TypewriterKeyView, out: RectF = RectF()): RectF {
+        val c = k.cell
+        val half = maxOf(dp(2f), k.diameter * ROD_HALF_W)
+        val lift = dp(ROD_LIFT_DP)
+        val top = maxOf(toolbarH.toFloat(), c.cy - c.h * ROD_LEN)
+        out.set(c.artCx - half, top - lift, c.artCx + half, c.cy - lift)
+        return out
+    }
+
+    private fun drawLiftedRods(canvas: Canvas) {
+        if (chassisH <= 0 || width <= 0) return
+        val sx = chassis.width / width.toFloat()
+        val sy = chassis.height / chassisH.toFloat()
+        val lift = dp(ROD_LIFT_DP)
+        for (k in keys) {
+            if (!k.down) continue
+            val d = liftedRodRect(k, rodDst)
+            // फ़ोटो में वही जगह (उठने से पहले की) - फिर lift ऊपर खींचना
+            rodSrc.set((d.left * sx).toInt(), ((d.top + lift - toolbarH) * sy).toInt(), (d.right * sx).toInt(), ((d.bottom + lift - toolbarH) * sy).toInt())
+            canvas.drawBitmap(chassis, rodSrc, d, paint)
+        }
     }
 
     /** सब बटन छोड़ो (window छिपी / हटी) */
@@ -506,7 +512,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         keys.clear()
         val wf = width.toFloat()
         val ch = chassisH.toFloat()
-        val dia = DkKbLayout.keyDiameter(wf, ch)
+        val dia = DkKbLayout.keyDiameter(wf, ch, keyPct)
         val unit = wf * (1 - 2 * DkKbLayout.SIDE_PAD) / 10f
         val rows = DkKbLayout.rows(page, lang, shift != Shift.OFF)
         for (cell in DkKbLayout.cells(rows, wf, toolbarH.toFloat(), ch)) {
@@ -515,7 +521,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             v.isHapticFeedbackEnabled = vibrate
             // 10 से ज़्यादा खानों वाली पंक्ति (हिंदी की ⇧ पंक्ति) में बटन थोड़े छोटे - एक-दूसरे पर न चढ़ें
             val rowUnit = cell.artW / cell.key.weight
-            val d = minOf(dia, rowUnit * 0.94f)
+            val d = minOf(dia, rowUnit * minOf(0.94f * keyPct / 100f, DkKbLayout.MAX_OF_UNIT))
             v.diameter = d
             v.gap = minOf(unit, rowUnit) - d
             keys += v
@@ -567,12 +573,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     companion object {
         const val TOOLBAR_DP = 46f
-        const val BOTTOM_DP = 38f
+        /** दबे बटन की डंडी कितनी ऊपर उठे (dp), बटन-खाने की ऊँचाई का कितना लंबा, बटन के व्यास का कितना मोटा */
+        const val ROD_LIFT_DP = 3f
+        private const val ROD_LEN = 0.95f
+        private const val ROD_HALF_W = 0.12f
         const val TOOLBAR_BG = 0xFFF7F5F0.toInt()
         const val DIVIDER = 0xFFD8D8D8.toInt()
         private const val EDGE_BLUR = 90
-        private const val FADE_DP = 12f
-        private const val FADE_STEPS = 16
         private const val CAPS_RED = 0xFF8B1A1A.toInt()
         const val BRAND = "DKAI"
         private const val SQUIGGLE_W_DP = 40f

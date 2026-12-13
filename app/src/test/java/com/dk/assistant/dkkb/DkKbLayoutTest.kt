@@ -21,9 +21,11 @@ class DkKbLayoutTest {
         assertEquals("zxcvbnm", r3.subList(1, 8).joinToString("") { it.label })
         assertEquals(DkAction.DELETE, r3.last().action); assertEquals(1.5f, r3.last().weight, 0f); assertEquals(DkArt.RED, r3.last().art)
         val r4 = rows[3].keys
-        assertEquals(listOf(1.4f, 1.0f, 4.8f, 2.2f), r4.map { it.weight })
-        assertEquals(listOf(DkAction.PAGE_NUM, DkAction.PAGE_EMOJI, DkAction.SPACE, DkAction.ENTER), r4.map { it.action })
+        // 13 दिसंबर 2026 (मालिक: typewriter spec "123, Emoji, Space, Period (.), Enter"): Space 4.8 → 3.8 + गोल "." 1.0 (कुल 9.4 वही)
+        assertEquals(listOf(1.4f, 1.0f, 3.8f, 1.0f, 2.2f), r4.map { it.weight })
+        assertEquals(listOf(DkAction.PAGE_NUM, DkAction.PAGE_EMOJI, DkAction.SPACE, DkAction.CHAR, DkAction.ENTER), r4.map { it.action })
         assertEquals(DkArt.SPACE, r4[2].art)
+        assertEquals(".", r4[3].label); assertEquals(DkArt.ROUND, r4[3].art)
     }
 
     @Test fun everyPageHasFourRowsAndBackspace() {
@@ -56,7 +58,7 @@ class DkKbLayoutTest {
             rc.zipWithNext().forEach { (a, b) -> assertEquals(a.right, b.left, 0.01f) }
         }
         val r4 = cells.filter { it.row == 3 }
-        assertEquals(4.8f / 1.4f, r4[2].artW / r4[0].artW, 0.01f)
+        assertEquals(3.8f / 1.4f, r4[2].artW / r4[0].artW, 0.01f)
         assertTrue(DkKbLayout.keyDiameter(w, 626f) < (w * (1 - 2 * DkKbLayout.SIDE_PAD) / 10f))
     }
 

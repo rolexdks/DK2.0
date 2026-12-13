@@ -104,11 +104,14 @@ class DkKb2LangEmojiDec12Test {
         shot(h, "13_kb2_hindi")
     }
 
-    @Test fun globeCyclesLanguagesAndMarathiGujaratiWork() {
+    // 13 दिसंबर 2026 (मालिक: "नीचे का माइक और भाषा वाला बटन हटा देना"): नीचे का 🌐 हटा - भाषा अब ऊपर "English ⌄" वाले पन्ने से
+    @Test fun langPanelSwitchesLanguagesAndMarathiGujaratiWork() {
         val h = host()
-        h.kb.globe.performClick(); idle()
+        h.onTheme(); idle()
+        h.langPanel.buttons.getValue(TwLang.HI).performClick(); idle()
         assertEquals(TwLang.HI, h.kb.lang)
-        h.kb.globe.performClick(); idle()
+        h.onTheme(); idle()
+        h.langPanel.buttons.getValue(TwLang.MR).performClick(); idle()
         assertEquals(TwLang.MR, h.kb.lang)
         assertTrue(h.kb.keys.any { it.key.label == "ळ" })
         h.setLang(TwLang.GU); idle()
