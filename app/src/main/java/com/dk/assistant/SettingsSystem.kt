@@ -331,6 +331,7 @@ internal fun SettingsActivity.secAbout() {
         row(box,
             button("परिचय दोबारा देखें") { startActivity(android.content.Intent(this, com.dk.assistant.onboard.OnboardingActivity::class.java)) },
             button("परमिशन") { startActivity(android.content.Intent(this, SettingsActivity::class.java).putExtra("section", "perms")) })
+        row(box, button("कैलिब्रेशन दोबारा चलाएँ") { com.dk.assistant.onboard.CalibrationActivity.start(this) })
     }
 }
 

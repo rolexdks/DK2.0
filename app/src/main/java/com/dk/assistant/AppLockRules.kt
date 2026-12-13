@@ -96,7 +96,7 @@ object AppLockRules {
         "MainActivity", "ChatActivity", "SettingsActivity", "MemoryActivity", "ComputerActivity", "CodingActivity",
         "StoryWriterActivity", "TeacherActivity", "studio.StudioActivity", "forge.ForgeActivity",
         "template.TemplateSettingsActivity", "auto.AutoSettingsActivity", "backup.BackupActivity", "connect.ConnectorsActivity",
-        "onboard.OnboardingActivity", "WatchmanActivity", "FaceWhoActivity",
+        "onboard.OnboardingActivity", "onboard.CalibrationActivity", "WatchmanActivity", "FaceWhoActivity",
     )
 
     /** ये सामने आएँ तो "ऐप बदला" नहीं माना जाता (ऊपर का पैनल, कीबोर्ड, शेयर / परमिशन वाले खाने) */

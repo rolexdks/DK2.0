@@ -434,6 +434,7 @@ class GeminiClient(key: String, private val model: String) : AiClient {
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Lang.sys(system)))))
             .put("contents", contents)
             .put("generationConfig", gen)
+        AgentRegistry.safetySettings(PersonaCore.current)?.let { body.put("safetySettings", it) }   // 13 दिसंबर 2026: ULTRON = BLOCK_NONE
         if (search) body.put("tools", JSONArray().put(JSONObject().put("googleSearch", JSONObject())))
         val req = Request.Builder()
             .url("https://generativelanguage.googleapis.com/v1beta/models/$m:streamGenerateContent?alt=sse")
@@ -537,6 +538,7 @@ class GeminiClient(key: String, private val model: String) : AiClient {
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Lang.sys(system)))))
             .put("contents", contents)
             .put("generationConfig", gen)
+        AgentRegistry.safetySettings(PersonaCore.current)?.let { body.put("safetySettings", it) }   // 13 दिसंबर 2026: ULTRON = BLOCK_NONE
         val req = Request.Builder()
             .url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
             .header("x-goog-api-key", key)

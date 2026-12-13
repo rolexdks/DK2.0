@@ -488,6 +488,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: com.dk.assistant.plus.tools.PlusTools.runOrNull(svc, name, args)
                 ?: when (name) {
                 "phone_task" -> phoneTask(args.optString("request"))
+                AgentRegistry.SWITCH_TOOL -> switchAgentTool(args.optString("target_agent"))
                 MultiGate.DUP_TOOL -> MultiGate.dupNote()
                 "task_status" -> TaskStatus.summary()
                 // 7 दिसंबर 2026 (मालिक): फ़ोन का अपना रिमाइंडर / जन्मदिन + नोटबुक / हिसाब (बिना AI, फ़ोन के SQLite में)
@@ -758,6 +759,19 @@ internal fun GeminiLive.ignoreTools(calls: JSONArray) {
 internal fun privacyTapNote(tool: String, yes: Boolean): String =
     if (yes) "SYSTEM NOTE: the user tapped हाँ on DK's privacy card (\"${PrivacyGate.QUESTION}\"). Now call $tool again right away and finish this one task in one go - do not ask again."
     else "SYSTEM NOTE: the user tapped नहीं on DK's privacy card - do NOT look. Tell him in one short line that you did not look."
+
+/**
+ * 13 दिसंबर 2026 (मालिक, Multi-Agent): Gemini ने switch_agent(target_agent) बुलाया = फ़ोन किरदार बदले
+ * (पुराना सत्र अपनी Exit Line बोले -> सत्र बंद -> नई आवाज़ का सत्र + साझा याद -> Entry Line, [PersonaCore.switched]).
+ */
+internal suspend fun GeminiLive.switchAgentTool(target: String): String {
+    val to = PersonaType.fromTag(target) ?: return "ERROR: unknown agent '$target'. Use one of: ${PersonaType.values().joinToString { it.name }}."
+    val from = PersonaCore.active(svc)
+    if (to == from) return "Already ${to.displayName}. Just continue as ${to.displayName}."
+    log("switch_agent: ${from.displayName} -> ${to.displayName}")
+    if (PersonaCore.switchOnce(to, System.currentTimeMillis())) NativeActionEngine.exec(svc, PersonaCore.quick(to, from), "Gemini switch_agent")
+    return PersonaCore.exitNote(from, to)
+}
 
 /**
  * 30 नवंबर 2026: इस बारी में मालिक ने JARVIS ⇄ DK बदलने को कहा और Gemini ने कोई दूसरा tool चुना (screen_guard / सेटिंग / phone_task में कुछ और) =

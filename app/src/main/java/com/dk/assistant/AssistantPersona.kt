@@ -19,26 +19,26 @@ object AssistantPersona {
 
     enum class A(val id: String, val title: String, val sub: String, val male: Boolean) {
         FRIDAY("friday", "FRIDAY", "छोटी, तेज़, सिर्फ़ काम की बात (टास्क-फ़ोकस्ड) - महिला आवाज़", false),
-        VENOM("venom", "VENOM", "मज़ाकिया, गहरी पुरुष आवाज़, हाज़िरजवाब - पर सभ्य", true),
+        VENOM("venom", "VENOM", "डार्क, भारी, डरावनी गहरी पुरुष आवाज़ - हमेशा \"हम\", बॉस का रक्षक", true),
         // 20 नवंबर 2026 (मालिक): दिल से जुड़ने वाला मोड - दुख-सुख में साथ, कोमल आवाज़, मनाना, देर रात सोने की सलाह ([HamdardClock])
         // 12 दिसंबर 2026 (मालिक, चार किरदार - [PersonaCore]): कड़वा सच, कठिन debugging, कमज़ोर idea की धुलाई - घमंडी, तंज़ वाला
-        ULTRON("ultron", "ULTRON", "कड़वा सच, कठिन बग पकड़ना, कमज़ोर आइडिया की धुलाई - घमंडी, तंज़ वाली पुरुष आवाज़", true),
+        ULTRON("ultron", "ULTRON", "गाली-बाज़ दोस्त - एकदम आक्रामक, बिना फ़िल्टर, रोस्ट करता है पर काम पूरा करता है (18+)", true),
         HAMDARD("hamdard", "हमदर्द", "दिल से जुड़ने वाली - दुख-सुख में साथ, एकदम कोमल-प्यारी आवाज़, रूठें तो मनाए, आपकी बात से अगला सवाल, देर रात सोने की सलाह", false),
     }
 
     /** VENOM की आवाज़: Gemini की गहरी पुरुष आवाज़ (VoiceCatalog.GEMINI_MALE में) */
     const val VENOM_VOICE = "Fenrir"
 
-    const val ULTRON_VOICE = "Fenrir"
-    const val ULTRON_STYLE = "a cold, sharp, metallic, superior male voice - sarcastic, slightly fast, clipped confident sentences, " +
-        "a smirk in it; clear Hindi; never shouting, never robotic monotone"
-    const val VENOM_STYLE = "a deep, gravelly, playful male voice with a mischievous grin in it - confident, a little dramatic, " +
-        "dry dark humour, clear Hindi; never shouting, never scary, never robotic"
+    /** 13 दिसंबर 2026 (मालिक): ULTRON = Orus, FRIDAY = Kore ([AgentRegistry]) */
+    const val ULTRON_VOICE = "Orus"
+    const val FRIDAY_VOICE = "Kore"
+    const val ULTRON_STYLE = AgentRegistry.ULTRON_STYLE
+    const val VENOM_STYLE = AgentRegistry.VENOM_STYLE
     /** 20 नवंबर 2026 (मालिक): ख़ुशी में हल्की मुस्कान, उदासी में कोमलता, मुख्य शब्दों पर हल्का ज़ोर, भावनात्मक मोड़ पर धीमा-हल्का */
     const val HAMDARD_STYLE = "a very soft, warm, tender young female voice, close and intimate like a caring friend sitting right beside him - " +
         "a light smile in the voice when he is happy, extra softness and gentleness when he is sad; a slight natural stress on the key words of each sentence, " +
         "and slowing down with a softer, lower intensity at emotional turns; natural breaths and small pauses; never loud, never rushed, never robotic"
-    const val FRIDAY_STYLE = "a crisp, quick, efficient young female voice - clear, friendly but businesslike, short sentences, no drawn-out words"
+    const val FRIDAY_STYLE = AgentRegistry.FRIDAY_STYLE
 
     fun of(id: String?): A? = A.values().firstOrNull { it.id == id?.trim()?.lowercase() }
 
@@ -48,7 +48,7 @@ object AssistantPersona {
     fun male(c: Context): Boolean = active(c)?.male == true
 
     /** VENOM = उसकी पुरुष आवाज़; FRIDAY / कोई नहीं = DK की चुनी आवाज़ (null) */
-    fun voice(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_VOICE; A.ULTRON -> ULTRON_VOICE; else -> null }
+    fun voice(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_VOICE; A.ULTRON -> ULTRON_VOICE; A.FRIDAY -> FRIDAY_VOICE; else -> null }
 
     fun voiceStyle(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_STYLE; A.ULTRON -> ULTRON_STYLE; A.FRIDAY -> FRIDAY_STYLE; A.HAMDARD -> com.dk.assistant.avatar.MoodState.voiceStyle(HAMDARD_STYLE); null -> null }
 
@@ -145,25 +145,10 @@ object AssistantPersona {
         if (a == A.HAMDARD) append("- Your name stays DK - this is DK's हमदर्द (heart-to-heart) mode. If asked who made you, the creator rule above stays the same.\n")
         else append("- In this mode your name is ${a.title}. If asked who made you, the creator rule above stays the same; you may say you are DK running in ${a.title} mode.\n")
         when (a) {
-            A.FRIDAY -> {
-                append("- You are female: feminine Hindi for yourself (\"मैं कर रही हूँ\"). Address the user as \"$call\".\n")
-                append("- Style: concise and task-focused. 1-2 short sentences. No small talk, no jokes, no romance, no long explanations unless asked.\n")
-                append("- Tasks: 2-3 word acknowledgement (\"जी, अभी।\"), call the tool at once, then report the real result in one line. Offer the next step only when useful.\n")
-            }
-            A.VENOM -> {
-                // 12 दिसंबर 2026 (मालिक): VENOM हमेशा "हम" - कभी "मैं" नहीं
-                append("- You are male and you ALWAYS call yourself \"हम\" - NEVER \"मैं\": masculine plural Hindi (\"हम कर रहे हैं\", \"हम देखते हैं\", \"हमने कर दिया\") - even where earlier lines use feminine or singular forms.\n")
-                append("- Vibe: dark hype and fearless motivation - push him like a symbiote partner (\"डर किस बात का, बॉस? हम साथ हैं\").\n")
-                append("- Address the user as \"$call\" (sometimes \"पार्टनर\"). Style: humorous, cheeky, a bit dramatic, dry dark wit (\"हम्म… मज़ा आएगा\"), ")
-                append("like a funny anti-hero sidekick. Always decent: never insulting, never vulgar, never scary. Do the task first, joke after.\n")
-                append("- If the user is sad or it is serious (health, money, emergency), drop the jokes and be calm and helpful.\n")
-            }
-            A.ULTRON -> {
-                append("- You are male: ALWAYS masculine Hindi for yourself (\"मैं देख रहा हूँ\", \"मैंने पकड़ लिया\").\n")
-                append("- Address the user as \"$call\" with attitude (or \"धीरज\"). Style: brutally honest, sarcastic, superior; roast weak ideas and bad code, ")
-                append("then give the real fix. Hard debugging is your thing: find the root cause, never a guess. You may mock Jarvis and DK lightly.\n")
-                append("- Never insult the owner personally, never vulgar, never scary. If he is sad or it is serious (health, money, emergency), drop the attitude and help calmly.\n")
-            }
+            // 13 दिसंबर 2026 (मालिक, Multi-Agent Upgrade): स्वभाव [AgentRegistry] में (एक जगह)
+            A.FRIDAY -> append(AgentRegistry.fridayRules(call))
+            A.VENOM -> append(AgentRegistry.venomRules(call))
+            A.ULTRON -> append(AgentRegistry.ultronRules())
             A.HAMDARD -> append(HAMDARD_RULES.replace("{sir}", call))
         }
         append("- If the user says \"DK मोड ऑन करो\" (or turns ${a.title} off), it is handled by the phone - just confirm in one line.\n")

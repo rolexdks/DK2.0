@@ -8,23 +8,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** 12 दिसंबर 2026 (मालिक, MULTI-PERSONA CORE): DK / JARVIS / ULTRON / VENOM - एक बोले, याद सबकी एक */
+/** 12 दिसंबर 2026 (मालिक, MULTI-PERSONA CORE): DK / JARVIS / ULTRON / VENOM - एक बोले, याद सबकी एक. 13 दिसंबर 2026: + FRIDAY, नई लाइनें / रंग ([AgentRegistry]) */
 class PersonaCoreDec12Test {
     private fun src(p: String) = listOf(File("src/main/java/com/dk/assistant/$p"), File("app/src/main/java/com/dk/assistant/$p")).first { it.exists() }.readText()
 
     @Test fun enumMatchesOwnerSpec() {
-        assertEquals(0xFF00E5FF, PersonaType.DK.themeColor)
+        assertEquals(0xFF2979FF, PersonaType.DK.themeColor)   // 13 दिसंबर 2026: Electric Blue
         assertEquals("Aoede", PersonaType.DK.voiceId)
         assertEquals("JARVIS ONLINE", PersonaType.JARVIS.transitionTagline)
         assertEquals("Charon", PersonaType.JARVIS.voiceId)
-        assertEquals(0.88f, PersonaType.ULTRON.pitch, 0.001f)
-        assertEquals(1.05f, PersonaType.ULTRON.speechRate, 0.001f)
+        assertEquals(0.9f, PersonaType.ULTRON.pitch, 0.001f)
+        assertEquals(1.08f, PersonaType.ULTRON.speechRate, 0.001f)
         assertEquals("SYSTEM OVERRIDE: ULTRON", PersonaType.ULTRON.transitionTagline)
-        assertEquals(0xFF9C27B0, PersonaType.VENOM.themeColor)
+        assertEquals(0xFF6A1B9A, PersonaType.VENOM.themeColor)
         assertEquals("BONDED: VENOM", PersonaType.VENOM.transitionTagline)
         assertEquals(PersonaType.VENOM, PersonaType.fromTag("venom"))
         assertEquals(PersonaType.ULTRON, PersonaType.fromTag(" ULTRON "))
-        assertNull(PersonaType.fromTag("friday"))
+        assertEquals(PersonaType.FRIDAY, PersonaType.fromTag("friday"))   // 13 दिसंबर 2026: FRIDAY अपना किरदार
+        assertNull(PersonaType.fromTag("hamdard"))
     }
 
     @Test fun switchTagParsedAndStripped() {
@@ -34,7 +35,8 @@ class PersonaCoreDec12Test {
         assertEquals(PersonaType.ULTRON, PersonaSwitchParser.parse("ok [[switch:ultron]]").switchTarget)
         val none = PersonaSwitchParser.parse("बस ऐसे ही बात")
         assertNull(none.switchTarget); assertEquals("बस ऐसे ही बात", none.cleanText)
-        assertFalse(PersonaSwitchParser.hasTag("[[SWITCH:FRIDAY]]"))
+        assertTrue(PersonaSwitchParser.hasTag("[[SWITCH:FRIDAY]]"))
+        assertFalse(PersonaSwitchParser.hasTag("[[SWITCH:HAMDARD]]"))
         // चलते जवाब में अधूरा टैग भी न दिखे
         assertEquals("जी सर।", PersonaSwitchParser.streamSafe("जी सर। [[SWI"))
         assertEquals("जी सर।", PersonaSwitchParser.streamSafe("जी सर। [[SWITCH:VENOM]]"))
@@ -61,19 +63,20 @@ class PersonaCoreDec12Test {
         assertEquals(PersonaType.ULTRON, PersonaCore.of(false, AssistantPersona.A.ULTRON))
         assertEquals(PersonaType.VENOM, PersonaCore.of(false, AssistantPersona.A.VENOM))
         assertEquals(PersonaType.DK, PersonaCore.of(false, AssistantPersona.A.HAMDARD))
+        assertEquals(PersonaType.FRIDAY, PersonaCore.of(false, AssistantPersona.A.FRIDAY))
         assertEquals(PersonaType.DK, PersonaCore.of(false, null))
         assertTrue(AssistantPersona.A.ULTRON.male)
     }
 
     @Test fun exitAndEntryLines() {
-        assertEquals("ठीक है बॉस, मैं अल्ट्रॉन को भेज रही हूँ। सँभाल लेना।", PersonaCore.exitLine(PersonaType.DK, PersonaType.ULTRON))
-        assertTrue(PersonaCore.exitLine(PersonaType.JARVIS, PersonaType.VENOM).contains("सिस्टम हैंडऑफ़") )
-        assertTrue(PersonaCore.exitLine(PersonaType.ULTRON, PersonaType.DK).startsWith("हम्फ़।"))
-        assertTrue(PersonaCore.exitLine(PersonaType.VENOM, PersonaType.JARVIS).startsWith("हम जा रहे हैं"))
-        assertTrue(PersonaCore.entryLine(PersonaType.JARVIS, PersonaType.ULTRON).contains("अल्ट्रॉन ने काम छोड़ दिया"))
-        assertTrue(PersonaCore.entryLine(PersonaType.ULTRON, PersonaType.DK).startsWith("लाल बत्ती जल गई"))
-        assertTrue(PersonaCore.entryLine(PersonaType.VENOM, PersonaType.DK).contains("डीके बहुत बोल रही थी"))
-        assertTrue(PersonaCore.entryLine(PersonaType.VENOM, PersonaType.JARVIS).contains("जार्विस बहुत बोल रहा था"))
+        assertEquals("ठीक है बॉस, अल्ट्रॉन को लाइन पर ला रही हूँ। मैं बैकग्राउंड में हूँ।", PersonaCore.exitLine(PersonaType.DK, PersonaType.ULTRON))
+        assertTrue(PersonaCore.exitLine(PersonaType.JARVIS, PersonaType.VENOM).contains("कंट्रोल वेनम को सौंप रहा हूँ") )
+        assertTrue(PersonaCore.exitLine(PersonaType.ULTRON, PersonaType.DK).startsWith("हट साला, बोर कर दिया"))
+        assertTrue(PersonaCore.exitLine(PersonaType.VENOM, PersonaType.JARVIS).startsWith("हम्म... ठीक है, जा रहे हैं"))
+        assertTrue(PersonaCore.entryLine(PersonaType.JARVIS, PersonaType.ULTRON).contains("जार्विस आपकी सेवा में है"))
+        assertTrue(PersonaCore.entryLine(PersonaType.ULTRON, PersonaType.DK).startsWith("अबे फिर से मेरी ज़रूरत पड़ गई?"))
+        assertTrue(PersonaCore.entryLine(PersonaType.VENOM, PersonaType.DK).startsWith("हम वेनम हैं..."))
+        assertTrue(PersonaCore.entryLine(PersonaType.FRIDAY, PersonaType.JARVIS).startsWith("फ्राइडे ऑनलाइन है बॉस"))
         assertTrue(PersonaCore.entryLine(PersonaType.DK, PersonaType.VENOM).startsWith("मैं वापस आ गई बॉस"))
         // VENOM कभी "मैं" नहीं
         for (to in PersonaType.values()) assertFalse(PersonaCore.exitLine(PersonaType.VENOM, to).contains("मैं"))
