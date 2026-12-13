@@ -69,6 +69,8 @@ class CalibrationActivity : AppCompatActivity() {
     private var permWait: CompletableDeferred<Boolean>? = null
     private var done = false
 
+    override fun attachBaseContext(newBase: android.content.Context) { super.attachBaseContext(com.dk.assistant.UiFit.tablet(newBase)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -439,7 +441,8 @@ class DkParticleView(c: Context, private val color: Int) : View(c) {
         // कण
         for (p in ps) {
             p.x += p.vx * (if (speaking) 2.2f else 1f); p.y += p.vy * (if (speaking) 2.2f else 1f)
-            if (p.x < 0) p.x += w; if (p.x > w) p.x -= w; if (p.y < 0) p.y += h; if (p.y > h) p.y -= h
+            p.x = wrap(p.x, w)
+            p.y = wrap(p.y, h)
             paint.color = withA(color, (p.a * woke).toInt())
             c.drawCircle(p.x, p.y, p.r, paint)
         }
@@ -449,6 +452,12 @@ class DkParticleView(c: Context, private val color: Int) : View(c) {
         edge.shader = LinearGradient(0f, 0f, w, h, intArrayOf(withA(color, (40 + 150 * pulse * woke).toInt()), Color.TRANSPARENT, withA(color, (40 + 150 * (1 - pulse) * woke).toInt())), null, Shader.TileMode.CLAMP)
         c.drawRoundRect(ew / 2, ew / 2, w - ew / 2, h - ew / 2, 40f, 40f, edge)
         postInvalidateOnAnimation()
+    }
+
+    private fun wrap(v: Float, max: Float) = when {
+        v < 0 -> v + max
+        v > max -> v - max
+        else -> v
     }
 
     private fun withA(c: Int, a: Int) = Color.argb(a.coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))

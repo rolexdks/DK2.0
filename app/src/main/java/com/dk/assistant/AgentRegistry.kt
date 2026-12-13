@@ -154,8 +154,7 @@ object AgentRegistry {
     // ------------------------------------------------------------------ Live tool (switch_agent)
 
     fun switchToolDeclaration(): JSONObject = JSONObject().put("name", SWITCH_TOOL)
-        .put("description", "Hand the conversation to another DK agent (each has its own voice). Call it AT ONCE when the owner asks for one " +
-            "(\"वेनम को बुलाओ\", \"जार्विस को बुलाओ\", \"फ्राइडे को लाओ\", \"अल्ट्रॉन को बुलाओ\", \"डीके को वापस लाओ\"). Then say only the exit line it returns.")
+        .put("description", "Hand over to another DK agent (own voice) when the owner asks (\"वेनम को बुलाओ\"). Then say only the returned exit line.")
         .put("parameters", JSONObject().put("type", "OBJECT")
             .put("properties", JSONObject().put("target_agent", JSONObject().put("type", "STRING")
                 .put("enum", JSONArray().apply { PersonaType.values().forEach { put(it.name) } })))
