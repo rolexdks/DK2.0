@@ -177,7 +177,8 @@ class CustomProviderDec12Test {
             "TYPE_TEXT_VARIATION_PASSWORD", "ic_menu_delete", "res.models.size == 1", "override fun onPause() { vm.flush()", "vm.saveTo(outState)")
             .forEach { assertTrue(it, ui.contains(it)) }
         // क्रम: ID → नाम → API → URL → key
-        val order = listOf("प्रोवाइडर ID (पहचान)", "डिस्प्ले नेम", "प्रोवाइडर API (प्रकार)", "बेस URL (मूल पता)", "API की (कुंजी)").map { ui.indexOf(it) }
+        val order = listOf("label(\"प्रोवाइडर ID (पहचान)\")", "label(\"डिस्प्ले नेम", "label(\"प्रोवाइडर API (प्रकार)\")", "label(\"बेस URL (मूल पता)\")", "label(\"API की (कुंजी)")
+            .map { ui.indexOf(it).also { i -> assertTrue(it, i >= 0) } }
         assertEquals(order.sorted(), order)
         assertFalse("पीछे जाने पर ड्राफ़्ट नहीं मिटता", ui.contains("clearDraft"))
         assertTrue(src("AndroidManifest.xml").contains(".CustomProviderActivity"))

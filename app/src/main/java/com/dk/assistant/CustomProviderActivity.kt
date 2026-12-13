@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
  * हर बदलाव [CustomProviderVm] से तुरंत स्थायी ड्राफ़्ट में; सिर्फ़ सेव सफल होने पर मिटता है. "पीछे" = ड्राफ़्ट वैसा ही.
  */
 class CustomProviderActivity : AppCompatActivity() {
-    override fun attachBaseContext(newBase: Context) { super.attachBaseContext(UiFit.tablet(newBase)) }
+    override fun attachBaseContext(newBase: android.content.Context) { super.attachBaseContext(UiFit.tablet(newBase)) }
     private val dp get() = resources.displayMetrics.density
     private lateinit var vm: CustomProviderVm
     private lateinit var col: LinearLayout
