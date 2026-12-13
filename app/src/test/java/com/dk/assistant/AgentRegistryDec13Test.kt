@@ -84,6 +84,9 @@ class AgentRegistryDec13Test {
         assertTrue(d.getJSONObject("parameters").getJSONObject("properties").has("target_agent"))
         assertTrue(src("GeminiLiveSetup.kt").contains("AgentRegistry.switchToolDeclaration()"))
         assertTrue(src("GeminiLiveTools.kt").contains("AgentRegistry.SWITCH_TOOL ->"))
-        assertTrue(src("LiveToolSlim.kt").contains("\"switch_agent\""))
+        // छोटे setup में router के पीछे - फिर भी पहुँचे
+        val (tool, args) = LiveToolSlim.unwrap("dk_agent", org.json.JSONObject().put("tool", "switch_agent").put("args_json", "{\"target_agent\":\"VENOM\"}"))
+        assertEquals("switch_agent", tool)
+        assertEquals("VENOM", args.getString("target_agent"))
     }
 }

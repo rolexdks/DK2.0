@@ -153,8 +153,12 @@ object AgentRegistry {
 
     // ------------------------------------------------------------------ Live tool (switch_agent)
 
+    /**
+     * Live setup की 13,000 अक्षर वाली सीमा (LiveDiet, 6 दिसंबर 2026) के कारण छोटे setup में यह dk_agent router के पीछे जाता है
+     * (dk_agent tool=switch_agent); पूरा setup = सीधा. सबसे तेज़ रास्ता फिर भी आवाज़ के शब्द ([PersonaCore.parseCall]) और [[SWITCH:X]] tag.
+     */
     fun switchToolDeclaration(): JSONObject = JSONObject().put("name", SWITCH_TOOL)
-        .put("description", "Hand over to another DK agent (own voice) when the owner asks (\"वेनम को बुलाओ\"). Then say only the returned exit line.")
+        .put("description", "Switch to another DK agent when the owner asks (\"वेनम को बुलाओ\"). Then say only the returned exit line.")
         .put("parameters", JSONObject().put("type", "OBJECT")
             .put("properties", JSONObject().put("target_agent", JSONObject().put("type", "STRING")
                 .put("enum", JSONArray().apply { PersonaType.values().forEach { put(it.name) } })))
