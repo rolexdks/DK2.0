@@ -210,6 +210,12 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 12 दिसंबर 2026: "कस्टम प्रोवाइडर" - अपना कस्टम API (कई मॉडल, हेडर); भरा हुआ ड्राफ़्ट कभी नहीं मिटता -->
+        <activity
+            android:name=".CustomProviderActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <!-- 25 नवंबर 2026: "पेज दिखाओ" - DK कंप्यूटर का चलता ब्राउज़र पूरी स्क्रीन पर -->
         <activity
             android:name=".BrowserShowActivity"

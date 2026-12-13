@@ -606,7 +606,9 @@ class OpenAiCompatClient(
         throw last ?: AiException(0, "$name: कोई मॉडल नहीं चला")
     }
 
-    private fun completeOnce(model: String, system: String, history: List<Turn>, prompt: String, imageB64: String?): String {
+    private fun completeOnce(model: String, system: String, history: List<Turn>, prompt: String, image: String?): String {
+        // 12 दिसंबर 2026: कस्टम प्रोवाइडर में "इमेज" का निशान नहीं = तस्वीर नहीं भेजते (मॉडल 400 न दे)
+        val imageB64 = image?.takeUnless { CustomProvider.noImage(baseUrl, model) }
         val msgs = JSONArray().put(JSONObject().put("role", "system").put("content", Lang.sys(system)))
         // खाली पुरानी बात (जवाब नहीं आया था) कई सर्वर 400 से लौटाते हैं - भेजो ही मत
         history.filter { it.text.isNotBlank() }.forEach {
@@ -628,6 +630,7 @@ class OpenAiCompatClient(
             .header("Authorization", "Bearer $key")
             .header("HTTP-Referer", "https://github.com/dk-assistant")
             .header("X-Title", "DK Assistant")
+            .let { CustomProvider.applyHeaders(it, baseUrl) }   // 12 दिसंबर 2026: कस्टम प्रोवाइडर के अपने headers
             .post(body.toString().toRequestBody(JSON_TYPE))
             .build()
         val resp = JSONObject(try { execute(req()) } catch (e: AiException) {
@@ -673,6 +676,7 @@ class OpenAiCompatClient(
             .header("Authorization", "Bearer $key")
             .header("HTTP-Referer", "https://github.com/dk-assistant")
             .header("X-Title", "DK Assistant")
+            .let { CustomProvider.applyHeaders(it, baseUrl) }   // 12 दिसंबर 2026: कस्टम प्रोवाइडर के अपने headers
             .post(body.toString().toRequestBody(JSON_TYPE)).build()
         val full = StringBuilder()
         val tf = ThinkFilter()
