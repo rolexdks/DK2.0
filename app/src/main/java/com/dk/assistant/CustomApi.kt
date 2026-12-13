@@ -305,16 +305,32 @@ object CustomApi {
         .callTimeout(30, TimeUnit.SECONDS).build() }
 
     /**
+     * 13 दिसंबर 2026 (issue #663): key सिर्फ़ सादे अंग्रेज़ी अक्षर / अंक / चिह्न (ASCII 0x21-0x7E). "" = ठीक / खाली.
+     * "•" मिला = स्क्रीन पर छुपी (••••) key कॉपी हो गई - असली key दोबारा चिपकाने को कहो. pure (JUnit)
+     */
+    fun keyProblem(key: String): String {
+        val k = key.trim()
+        val bad = k.firstOrNull { it.code !in 0x21..0x7E } ?: return ""
+        return when {
+            bad == '•' || bad == '●' -> "API key में छुपे अक्षर (•••) हैं — यह असली key नहीं, कंपनी की साइट से असली key कॉपी करके दोबारा चिपकाएँ"
+            bad.isWhitespace() -> "API key के बीच में खाली जगह है — उसे हटाकर Test करें"
+            else -> "API key में गलत अक्षर \"$bad\" है — सिर्फ़ अंग्रेज़ी अक्षर, अंक और चिह्न चलते हैं"
+        }
+    }
+
+    /**
      * Test बटन (IO thread पर): एक असली छोटी request (max_tokens 5). "" = सफल, नहीं तो साफ़ कारण ([testError]).
      * key सिर्फ़ Authorization header में - log / संदेश में कभी नहीं.
      */
     fun test(base: String, model: String, key: String): String {
         problem(base, model).takeIf { it.isNotEmpty() }?.let { return it }
+        // 13 दिसंबर 2026 (issue #663): key में "•" (छुपी key की कॉपी) / हिंदी / बीच की जगह = OkHttp header पर crash था
+        keyProblem(key).takeIf { it.isNotEmpty() }?.let { return it }
         val body = JSONObject().put("model", model.trim()).put("max_tokens", 5)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with one word: ok")))
-        val rq = Request.Builder().url(normBase(base) + "/chat/completions").post(body.toString().toRequestBody(JSON))
-        if (key.isNotBlank()) rq.header("Authorization", "Bearer ${key.trim()}")
         return try {
+            val rq = Request.Builder().url(normBase(base) + "/chat/completions").post(body.toString().toRequestBody(JSON))
+            if (key.isNotBlank()) rq.header("Authorization", "Bearer ${key.trim()}")
             http.newCall(rq.build()).execute().use { r ->
                 if (!r.isSuccessful) return testError(r.code)
                 val ok = try { JSONObject(r.body?.string().orEmpty()).optJSONArray("choices")?.length() ?: 0 } catch (_: Exception) { 0 }
