@@ -30,11 +30,17 @@ object Dk2Prefs {
     const val GHOST_SPEED = "ghost_cps"
     const val LETTER_MIN = 80; const val LETTER_MAX = 200; const val LETTER_STEP = 10
     const val HEIGHT_MIN = 80; const val HEIGHT_MAX = 120; const val HEIGHT_STEP = 5
+    /** 13 दिसंबर 2026 (मालिक: "Keyboard Size Slider 85%-115%"): सिर्फ़ बटन का साइज़ - chassis वही */
+    const val KEYS = "key_pct"
+    const val KEYS_MIN = com.dk.assistant.dkkb.DkKbLayout.KEYS_MIN
+    const val KEYS_MAX = com.dk.assistant.dkkb.DkKbLayout.KEYS_MAX
+    const val KEYS_STEP = 5
     /** भूत: धीमा / सामान्य / तेज़ (अक्षर प्रति सेकंड) */
     val GHOST_SPEEDS = intArrayOf(10, 18, 30)
 
     fun letter(c: Context) = p(c).getInt(LETTER, 100).coerceIn(LETTER_MIN, LETTER_MAX)
     fun height(c: Context) = p(c).getInt(HEIGHT, 100).coerceIn(HEIGHT_MIN, HEIGHT_MAX)
+    fun keys(c: Context) = p(c).getInt(KEYS, 100).coerceIn(KEYS_MIN, KEYS_MAX)
     fun sound(c: Context) = p(c).getBoolean(SOUND, true)
     fun vibrate(c: Context) = p(c).getBoolean(VIBRATE, true)
     fun ghostSpeed(c: Context) = p(c).getInt(GHOST_SPEED, GHOST_SPEEDS[1]).let { v -> GHOST_SPEEDS.firstOrNull { it == v } ?: GHOST_SPEEDS[1] }

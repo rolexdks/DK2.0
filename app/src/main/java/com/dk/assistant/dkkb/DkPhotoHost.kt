@@ -135,6 +135,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val P = com.dk.assistant.dk2kb.Dk2Prefs
         kb.letterPct = P.letter(context)
         kb.heightPct = P.height(context)
+        kb.keyPct = P.keys(context)
         kb.vibrate = P.vibrate(context)
         soundOn = P.sound(context)
         ghostCps = P.ghostSpeed(context)
@@ -151,9 +152,6 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         kb.lang = l
         autoShift()
     }
-
-    /** 🌐 = अगली चालू भाषा */
-    override fun onGlobe() = setLang(TwLang.next(kb.lang, TwPrefs.langs(context)))
 
     override fun onGlobeLong() = ime.pickIme()
 
@@ -564,11 +562,6 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     private fun toast(id: Int) = android.widget.Toast.makeText(context, id, android.widget.Toast.LENGTH_SHORT).show()
 
-
-    /** 🎤 = फ़ोन का आवाज़ वाला कीबोर्ड - न हो तो बताना */
-    override fun onMic() {
-        if (!ime.voice()) android.widget.Toast.makeText(context, R.string.dkkb_no_voice, android.widget.Toast.LENGTH_SHORT).show()
-    }
 
     override fun onAi() {
         runCatching {

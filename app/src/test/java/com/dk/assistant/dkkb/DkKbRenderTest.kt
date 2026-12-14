@@ -45,7 +45,8 @@ class DkKbRenderTest {
 
     @Test fun letters() {
         val v = view(); layout(v)
-        assertEquals(10 + 9 + 9 + 4, v.keys.size)
+        // 13 दिसंबर 2026 (मालिक: typewriter spec): नीचे की पंक्ति में "." जुड़ा - 4 → 5
+        assertEquals(10 + 9 + 9 + 5, v.keys.size)
         val b = shot(v, "01_letters")
         // ऊपर की पट्टी off-white, नीचे #D8D8D8 रेखा
         assertEquals(DKTypewriterKeyboardView.TOOLBAR_BG, b.getPixel(v.width / 4, 4))

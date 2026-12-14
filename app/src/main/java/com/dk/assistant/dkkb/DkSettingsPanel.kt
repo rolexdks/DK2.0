@@ -35,6 +35,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
 
     val letterValue = value()
     val heightValue = value()
+    /** 13 दिसंबर 2026: सिर्फ़ बटन का साइज़ (85-115%) - आख़िरी पंक्ति */
+    val keysValue = value()
     val soundToggle = pill { toggle(Dk2Prefs.SOUND, Dk2Prefs.sound(context)) }
     val vibrateToggle = pill { toggle(Dk2Prefs.VIBRATE, Dk2Prefs.vibrate(context)) }
     /** 12 दिसंबर 2026: नया स्क्रीनशॉट कीबोर्ड पर (गैलरी की इजाज़त माँगता है) */
@@ -63,6 +65,10 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         box.addView(row(pill(context.getString(R.string.dkkb_panel_reset), wide = true) { reset() },
             pill(context.getString(R.string.dkkb_panel_full), wide = true) { cb.fullSettings() }))
         box.addView(row(text(context.getString(R.string.dkkb_panel_shots)), shotsToggle))
+        box.addView(row(text(context.getString(R.string.dkkb_panel_keys)),
+            round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.KEYS, Dk2Prefs.keys(context), -Dk2Prefs.KEYS_STEP, Dk2Prefs.KEYS_MIN, Dk2Prefs.KEYS_MAX) },
+            keysValue,
+            round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.KEYS, Dk2Prefs.keys(context), Dk2Prefs.KEYS_STEP, Dk2Prefs.KEYS_MIN, Dk2Prefs.KEYS_MAX) }))
         refresh()
     }
 
@@ -70,6 +76,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
     fun refresh() {
         letterValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.letter(context))
         heightValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.height(context))
+        keysValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.keys(context))
         onOff(soundToggle, Dk2Prefs.sound(context))
         onOff(vibrateToggle, Dk2Prefs.vibrate(context))
         onOff(shotsToggle, DkClipboard.shotsOn(context) && com.dk.assistant.typewriter.TwClipStore.hasShotPermission(context))
@@ -106,7 +113,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
 
     private fun reset() {
         Dk2Prefs.p(context).edit()
-            .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED)
+            .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED).remove(Dk2Prefs.KEYS)
             .apply()
         done()
     }
