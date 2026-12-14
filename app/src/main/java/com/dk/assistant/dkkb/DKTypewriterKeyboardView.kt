@@ -86,6 +86,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
      */
     private var base: Bitmap = bmp(R.drawable.tw_chassis_base)
     private var rods: Bitmap = bmp(R.drawable.tw_chassis_rods)
+    /**
+     * 14 दिसंबर 2026 (मालिक: "धातु पीछे की सफ़ेद प्लेट से जुड़ी नहीं, उसके ऊपर रखी है; कटा-फटा नहीं, पूरी फ़िनिशिंग"):
+     * अब तीन परतें - [base] = सिर्फ़ सादी प्लेट + 17 खांचे (कोई धातु नहीं), [rods] = 17 पूरी typebar + Space की छड़
+     * (अपनी परछाईं के साथ, पारदर्शी), [top] = बाकी सारी धातु (टोपियाँ, जोड़, लीवर) जो typebar के ऊपर रखी है.
+     * दबाने पर सिर्फ़ डंडी (और उसकी परछाईं) नीचे खिसकती है, प्लेट कभी नहीं खिंचती; टोपियाँ ऊपर ही रहती हैं.
+     */
+    private var top: Bitmap = bmp(R.drawable.tw_chassis_top)
     /** chassis फ़ोटो के नीचे का रंग - नीचे की पट्टी भी वैसी ही, कोई जोड़ न दिखे */
     private var baseColor = base.getPixel(base.width / 2, base.height - 2)
     /** फ़ोटो की आख़िरी पंक्ति, बाएँ-दाएँ धुँधली (डंडियों की परछाईं के धब्बे नहीं) - 1px ऊँची पट्टी */
@@ -146,9 +153,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         set(v) {
             if (field == v) return
             field = v
-            base.recycle(); rods.recycle(); baseStrip.recycle()
+            base.recycle(); rods.recycle(); top.recycle(); baseStrip.recycle()
             base = bmp(if (v) R.drawable.tw_chassis_base_dark else R.drawable.tw_chassis_base)
             rods = bmp(if (v) R.drawable.tw_chassis_rods_dark else R.drawable.tw_chassis_rods)
+            top = bmp(if (v) R.drawable.tw_chassis_top_dark else R.drawable.tw_chassis_top)
             baseColor = base.getPixel(base.width / 2, base.height - 2)
             baseStrip = strip(base)
             bg?.recycle(); bg = null
@@ -517,6 +525,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         chassisDst.set(0f, toolbarH.toFloat(), w, (toolbarH + chassisH).toFloat())
         canvas.drawBitmap(base, chassisSrc, chassisDst, paint)
         canvas.drawBitmap(rods, chassisSrc, chassisDst, paint)
+        canvas.drawBitmap(top, chassisSrc, chassisDst, paint)
         // (नीचे की पट्टी हटी - chassis फ़ोटो ही नीचे के किनारे तक; h से नीचे कुछ बचा तो baseColor)
         if (h > toolbarH + chassisH) {
             chassisDst.set(0f, (toolbarH + chassisH).toFloat(), w, h)
@@ -575,18 +584,49 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         for (i in BAR_X.indices) {
             val o = rodOff[i]
             if (o <= 0.01f) continue
-            moveRect(canvas, BAR_X[i] - BAR_HALF, BAR_TOP, BAR_X[i] + BAR_HALF, BAR_BOTTOM, o, sx, sy)
+            moveRect(canvas, colLeft(i), colRight(i), o, sx, sy)
         }
-        if (spring > 0.01f) for (r in SPRING_X) moveRect(canvas, r[0], SPRING_TOP, r[1], SPRING_BOTTOM, spring, sx, sy)
+        if (spring > 0.01f) for (r in SPRING_X) moveShaft(canvas, r[0], r[1], spring, sx, sy)
     }
 
-    /** chassis px का एक हिस्सा: पहले खाली chassis (डंडी हटी, खाना वहीं), फिर वही डंडी [o] px नीचे */
-    private fun moveRect(canvas: Canvas, l: Int, t: Int, r: Int, b: Int, o: Float, sx: Float, sy: Float) {
-        rodSrc.set(l, t, r, b)
-        rodDst.set(l * sx, toolbarH + t * sy, r * sx, toolbarH + b * sy)
-        canvas.drawBitmap(base, rodSrc, rodDst, paint)
-        rodDst.offset(0f, o)
+    /** typebar [i] का खाना (chassis px): पड़ोसी डंडियों के बीचों-बीच तक, किनारे वाली [BAR_EDGE] तक */
+    private fun colLeft(i: Int) = if (i == 0) BAR_X[0] - BAR_EDGE else (BAR_X[i - 1] + BAR_X[i]) / 2
+    private fun colRight(i: Int) = if (i == BAR_X.size - 1) BAR_X[i] + BAR_EDGE else (BAR_X[i] + BAR_X[i + 1]) / 2
+
+    /**
+     * typebar का खाना दोबारा: सादी प्लेट (खाली खांचा) -> वही डंडी [o] px नीचे -> ऊपर की धातु अपनी जगह.
+     * प्लेट का कोई हिस्सा नहीं खिसकता, सिर्फ़ डंडी अपनी परछाईं समेत.
+     */
+    private fun moveRect(canvas: Canvas, l: Int, r: Int, o: Float, sx: Float, sy: Float) {
+        val y0 = toolbarH + BAR_TOP * sy
+        val y1 = minOf(toolbarH + BAR_BOTTOM * sy + o, (toolbarH + chassisH).toFloat())
+        val extra = BAR_BOTTOM + (o / sy).toInt() + 2
+        canvas.save()
+        canvas.clipRect(l * sx, y0, r * sx, y1)
+        blit(canvas, base, l, BAR_TOP, r, extra, 0f, sx, sy)
+        blit(canvas, rods, l, BAR_TOP, r, BAR_BOTTOM, o, sx, sy)
+        blit(canvas, top, l, BAR_TOP, r, extra, 0f, sx, sy)
+        canvas.restore()
+    }
+
+    private fun blit(canvas: Canvas, b: Bitmap, l: Int, t: Int, r: Int, bt: Int, o: Float, sx: Float, sy: Float) {
+        val bb = minOf(bt, b.height)
+        rodSrc.set(l, t, r, bb)
+        rodDst.set(l * sx, toolbarH + t * sy + o, r * sx, toolbarH + bb * sy + o)
+        canvas.drawBitmap(b, rodSrc, rodDst, paint)
+    }
+
+    /** Space: ऊपर के स्प्रिंग [o] px खिंचते (कोई कटी दरार नहीं), छड़ + रोलर पूरे [o] px नीचे; ऊपर की धातु अपनी जगह */
+    private fun moveShaft(canvas: Canvas, l: Int, r: Int, o: Float, sx: Float, sy: Float) {
+        canvas.save()
+        canvas.clipRect(l * sx, toolbarH + SPRING_TOP * sy, r * sx, (toolbarH + chassisH).toFloat())
+        blit(canvas, base, l, SPRING_TOP, r, base.height, 0f, sx, sy)
+        rodSrc.set(l, SPRING_TOP, r, SPRING_MID)
+        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy, r * sx, toolbarH + SPRING_MID * sy + o)
         canvas.drawBitmap(rods, rodSrc, rodDst, paint)
+        blit(canvas, rods, l, SPRING_MID, r, SPRING_BOTTOM, o, sx, sy)
+        blit(canvas, top, l, SPRING_TOP, r, top.height, 0f, sx, sy)
+        canvas.restore()
     }
 
     // दबे बटन के नीचे की परछाईं: बटन जितना नीचे, परछाईं उतनी सिकुड़ी और गहरी (बटन के PNG की अपनी परछाईं के ऊपर से)
@@ -597,6 +637,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     private fun drawPressShadows(canvas: Canvas) {
         val travel = dp(TypewriterKeyView.PRESS_DP)
         for (k in keys) {
+            if (k.visibility != android.view.View.VISIBLE) continue
             val t = k.translationY
             if (t <= 0.01f) continue
             val f = (t / travel).coerceIn(0f, 1f)
@@ -684,15 +725,22 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     companion object {
         const val TOOLBAR_DP = 46f
         /** 17 typebar डंडियों के बीच (chassis फ़ोटो के px, 1240 चौड़ी) - tw_chassis_base / tw_chassis_rods में यही काटी गईं */
-        val BAR_X = intArrayOf(270, 312, 357, 401, 443, 489, 532, 574, 615, 657, 700, 743, 786, 831, 875, 919, 962)
+        val BAR_X = intArrayOf(267, 311, 355, 398, 443, 487, 532, 573, 616, 656, 699, 743, 787, 832, 875, 918, 963)
         const val BAR_HALF = 18
+        /** पहली / आख़िरी typebar के खाने का बाहरी किनारा (हुक + परछाईं समेत) */
+        const val BAR_EDGE = 30
         /** डंडी वाला हिस्सा: खांचे के ऊपर से पहली-दूसरी पंक्ति की टोपियों के नीचे तक */
-        const val BAR_TOP = 24
+        const val BAR_TOP = 14
         const val BAR_BOTTOM = 352
-        /** Space के नीचे के दो स्प्रिंग-ब्रैकेट (chassis px) */
-        val SPRING_X = arrayOf(intArrayOf(372, 548), intArrayOf(712, 866))
-        const val SPRING_TOP = 588
-        const val SPRING_BOTTOM = 708
+        /**
+         * 14 दिसंबर 2026 (मालिक: "फ़ोटो वाला गहरा gunmetal ढाँचा"): Space के नीचे अब एक लंबी आड़ी छड़ (shaft) +
+         * दो खड़े स्प्रिंग + दो रोलर. पूरा हिस्सा (chassis px) एक साथ: [SPRING_TOP]..[SPRING_MID] (छड़ के ऊपर के स्प्रिंग)
+         * खिंचते हैं, [SPRING_MID]..[SPRING_BOTTOM] (छड़ + रोलर + ब्रैकेट) Space के साथ नीचे.
+         */
+        val SPRING_X = arrayOf(intArrayOf(362, 884))
+        const val SPRING_TOP = 500
+        const val SPRING_MID = 554
+        const val SPRING_BOTTOM = 712
         const val SPRING_BAR = -1
         /** बटन की पंक्ति कहाँ से कहाँ तक (चौड़ाई का हिस्सा) - इसी पर बाएँ-दाएँ typebar चुनी जाती है */
         private const val KEY_X0 = 0.07f
