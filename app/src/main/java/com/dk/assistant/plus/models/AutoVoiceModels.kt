@@ -15,14 +15,19 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - सेटअप पूरा ([com.dk.assistant.Prefs.onboarded]) होते ही, और हर बार ऐप शुरू होने पर (अपडेट वाले फ़ोन भी) -
  *    जो फ़ाइल फ़ोन में नहीं वही [ModelManager.enqueue] (आधी हो तो वहीं से आगे, SHA-256 जाँच वही).
  *  - क्या: ऑफ़लाइन आवाज़ Supertonic 3 ([com.dk.assistant.voice.st3.St3Store.neededSet] + चुनी हुई आवाज़)
- *    और सुनने वाला IndicConformer ([ModelCatalog.STT_SHERPA]). कुल ~300 MB, इसलिए सिर्फ़ Wi-Fi पर
- *    (मोबाइल डेटा पर चुपचाप इंतज़ार - Wi-Fi मिलते ही WorkManager खुद शुरू करता है).
+ *    और सुनने वाला IndicConformer ([ModelCatalog.STT_SHERPA]). कुल ~300 MB.
+ *  - 14 दिसंबर 2026 (मालिक: "मोबाइल डेटा पर भी, मोबाइल डेटा / Wi-Fi - डाउनलोडिंग शुरू हो जानी चाहिए"):
+ *    default = कोई भी इंटरनेट (मोबाइल डेटा या Wi-Fi). Settings → आवाज़ में "सिर्फ़ Wi-Fi पर" का विकल्प ([wifiOnly]).
+ *    विकल्प बदला (या पुराने build ने Wi-Fi वाली कतार लगाई थी) = कतार नए नियम से दोबारा ([MODE]).
  *  - एक बार सब पूरा = [DONE] याद; उसके बाद मालिक Settings से मॉडल हटाए तो फिर अपने-आप नहीं उतरता.
  *  - डाउनलोड चलते समय नोटिफ़िकेशन: "DK की आवाज़ और सुनने वाला मॉडल डाउनलोड हो रहा है - 45%". पूरा = "तैयार".
  */
 object AutoVoiceModels {
     private const val PREF = "dk_auto_voice_models"
     const val DONE = "done_v1"
+    const val WIFI_ONLY = "wifi_only"
+    /** कतार किस नियम से लगी थी ("wifi" / "any") - पिछले build में सिर्फ़ Wi-Fi था, इसलिए न हो = "wifi" */
+    const val MODE = "net_mode"
     const val CH = "dk_models"
     const val NOTE_ID = 7301
     const val TITLE = "DK की आवाज़ और सुनने वाला मॉडल डाउनलोड हो रहा है"
@@ -31,6 +36,19 @@ object AutoVoiceModels {
     private val running = AtomicInteger(0)
     private fun p(c: Context) = c.applicationContext.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     fun done(c: Context): Boolean = p(c).getBoolean(DONE, false)
+
+    /** सिर्फ़ Wi-Fi पर डाउनलोड? default नहीं = मोबाइल डेटा पर भी */
+    fun wifiOnly(c: Context): Boolean = p(c).getBoolean(WIFI_ONLY, false)
+
+    /** Settings का विकल्प - बदलते ही बाकी फ़ाइलों की कतार नए नियम से (Wi-Fi का इंतज़ार कर रही फ़ाइल भी तुरंत चल पड़े) */
+    fun setWifiOnly(c: Context, on: Boolean) {
+        p(c).edit().putBoolean(WIFI_ONLY, on).apply()
+        start(c)
+    }
+
+    fun mode(wifiOnly: Boolean): String = if (wifiOnly) "wifi" else "any"
+    /** कतार दोबारा लगानी है? (नियम बदला) */
+    fun needsRequeue(savedMode: String?, wifiOnly: Boolean): Boolean = (savedMode ?: "wifi") != mode(wifiOnly)
 
     /** फ़ोन के लिए ज़रूरी फ़ाइलें: ऑफ़लाइन आवाज़ (इंजन + चुनी आवाज़) + सुनने वाला मॉडल */
     fun assets(c: Context): List<ModelCatalog.Asset> {
@@ -66,8 +84,11 @@ object AutoVoiceModels {
                 Plan.Wait, Plan.Skip -> Unit
                 Plan.AllReady -> p(app).edit().putBoolean(DONE, true).apply()
                 is Plan.Fetch -> {
-                    DKLog.d("AutoVoiceModels: अपने-आप डाउनलोड (Wi-Fi पर): ${pl.ids}")
-                    pl.ids.mapNotNull { ModelCatalog.byId(it) }.forEach { ModelManager.enqueue(app, it, wifi = true, auto = true) }
+                    val wifi = wifiOnly(app)
+                    val again = needsRequeue(p(app).getString(MODE, null), wifi)
+                    DKLog.d("AutoVoiceModels: अपने-आप डाउनलोड (${if (wifi) "सिर्फ़ Wi-Fi" else "मोबाइल डेटा / Wi-Fi"}, दोबारा=$again): ${pl.ids}")
+                    pl.ids.mapNotNull { ModelCatalog.byId(it) }.forEach { ModelManager.enqueue(app, it, wifi = wifi, auto = true, replace = again) }
+                    p(app).edit().putString(MODE, mode(wifi)).apply()
                 }
             }
         } catch (e: Exception) { DKLog.caught("AutoVoiceModels.start", e) }
@@ -94,7 +115,7 @@ object AutoVoiceModels {
         val total = all.sumOf { it.bytes }
         val have = all.sumOf { a -> if (ModelManager.ready(app, a)) a.bytes else java.io.File(ModelManager.dir(app), a.fileName + ".part").length() }
         val pc = percent(have, total)
-        post(app, TITLE, "$pc% • ${mb(have)} / ${mb(total)} MB • Wi-Fi पर", pc)
+        post(app, TITLE, "$pc% • ${mb(have)} / ${mb(total)} MB", pc)
     }
 
     private fun post(c: Context, title: String, text: String, pc: Int) {

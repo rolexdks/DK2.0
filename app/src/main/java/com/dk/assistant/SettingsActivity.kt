@@ -123,7 +123,7 @@ class SettingsActivity : AppCompatActivity() {
             "brain_chat" -> { title.text = "AI दिमाग • DK चैट"; if (planKeys()) secBrain() else planLockCard("अलग key (DK चैट)") }
             "brain_coder" -> { title.text = "AI दिमाग • कोडिंग एजेंट"; if (planKeys()) secBrainScope(ApiScopes.CODER) else planLockCard("कोडिंग एजेंट") }
             "brain_pc" -> { title.text = "AI दिमाग • DK कंप्यूटर"; if (planKeys()) secBrainScope(ApiScopes.PC) else planLockCard("DK कंप्यूटर") }
-            "voice" -> { title.text = "आवाज़"; secVoice(); secTalk(); st3Entry(); voiceGuardianCard(); voiceFamilyCard() }
+            "voice" -> { title.text = "आवाज़"; secVoice(); secTalk(); st3Entry(); autoModelsCard(); voiceGuardianCard(); voiceFamilyCard() }
             "persona" -> { title.text = "DK का स्वभाव और मोड"; secDkLive() }
             "memory" -> { title.text = "याददाश्त और सच्चा दोस्त"; secDkMemory() }
             // 22 नवंबर 2026 (मालिक): DK लाइव के अंदर लाइव वॉलपेपर (होम + लॉक स्क्रीन, इंटरनेट से डाउनलोड)
