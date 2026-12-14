@@ -13,6 +13,7 @@ import com.dk.assistant.DKLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -99,18 +100,27 @@ object ModelManager {
 
     private fun work(a: ModelCatalog.Asset) = "dk_model_${a.id}"
 
-    /** WorkManager से डाउनलोड (पहले से चल रहा हो तो वही रहे) */
-    fun enqueue(c: Context, a: ModelCatalog.Asset) {
+    /**
+     * WorkManager से डाउनलोड (पहले से चल रहा हो तो वही रहे).
+     * 14 दिसंबर 2026: [wifi] = सिर्फ़ Wi-Fi पर; [auto] = [AutoVoiceModels] का अपने-आप वाला (नोटिफ़िकेशन में प्रतिशत,
+     * और Wi-Fi के इंतज़ार में Settings पर "चल रहा" नहीं दिखता). मालिक खुद दबाए और वही फ़ाइल auto में Wi-Fi का इंतज़ार
+     * कर रही हो = उसकी जगह नया (मोबाइल डेटा वाला नियम), ताकि बटन दबाकर भी रुका न रहे.
+     */
+    fun enqueue(c: Context, a: ModelCatalog.Asset, wifi: Boolean = ModelCatalog.wifiOnly(a), auto: Boolean = false) {
         if (ready(c, a)) { put(a.id, St.Ready); return }
         paused.remove(a.id)
-        put(a.id, St.Running(part(c, a).length(), a.bytes))
+        val policy = if (!auto && autoWaiting.remove(a.id)) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        if (auto) autoWaiting.add(a.id) else put(a.id, St.Running(part(c, a).length(), a.bytes))
         val req = OneTimeWorkRequestBuilder<Worker>()
-            .setInputData(workDataOf("id" to a.id))
+            .setInputData(workDataOf("id" to a.id, "auto" to auto))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(
-                if (ModelCatalog.wifiOnly(a)) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
+                if (wifi) NetworkType.UNMETERED else NetworkType.CONNECTED).build())
             .build()
-        WorkManager.getInstance(c).enqueueUniqueWork(work(a), ExistingWorkPolicy.KEEP, req)
+        WorkManager.getInstance(c).enqueueUniqueWork(work(a), policy, req)
     }
+
+    /** [AutoVoiceModels] ने कतार में डाले, अभी शुरू नहीं हुए (Wi-Fi का इंतज़ार) */
+    private val autoWaiting: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
     /** सीधा (suspend) डाउनलोड - Worker और वह code जो मॉडल तुरंत चाहता है, दोनों यही बुलाते हैं. null = सफल */
     suspend fun download(c: Context, a: ModelCatalog.Asset): String? = withContext(Dispatchers.IO) {
@@ -174,7 +184,20 @@ object ModelManager {
     class Worker(ctx: Context, p: WorkerParameters) : CoroutineWorker(ctx, p) {
         override suspend fun doWork(): Result {
             val a = ModelCatalog.byId(inputData.getString("id").orEmpty()) ?: return Result.failure()
-            val r = download(applicationContext, a)
+            val auto = inputData.getBoolean("auto", false)
+            if (!auto) return result(download(applicationContext, a))
+            autoWaiting.remove(a.id)
+            AutoVoiceModels.begin(applicationContext)
+            val r = try {
+                kotlinx.coroutines.coroutineScope {
+                    val tick = launch { while (true) { kotlinx.coroutines.delay(1500); AutoVoiceModels.show(applicationContext) } }
+                    try { download(applicationContext, a) } finally { tick.cancel() }
+                }
+            } finally { AutoVoiceModels.end(applicationContext) }
+            return result(r)
+        }
+
+        private fun result(r: String?): Result {
             return when (r) { null -> Result.success(); PAUSED -> Result.failure(); else -> Result.retry() }
         }
     }
