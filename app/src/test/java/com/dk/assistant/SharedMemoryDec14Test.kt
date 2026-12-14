@@ -115,7 +115,7 @@ class SharedMemoryDec14Test {
         assertTrue(st.contains("SharedMemoryManager.recordUser(appCtx, t)"))
         assertTrue(st.contains("SharedMemoryManager.record(appCtx, SharedMemoryManager.label(speaker)"))
         val setup = src("GeminiLiveSetup.kt")
-        assertTrue(setup.contains("historyRule() + SharedMemoryManager.liveBlock(svc, PersonaCore.active(svc))"))
+        assertTrue(setup.contains("DoneTasks.contextFor(svc) + SharedMemoryManager.liveBlock(svc, PersonaCore.active(svc))"))
         assertTrue(setup.contains("if (txt) put(\"maxOutputTokens\", MAX_OUT_TOKENS_TEXT)"))
         assertTrue(src("PersonaCore.kt").contains("SharedMemoryManager.recentLine(c)"))
     }
