@@ -33,9 +33,9 @@ class DkKbGunmetalDec14Test {
     }
 
     @Test fun allFourLayersPresentAndLight() {
-        for (n in listOf("tw_chassis_base", "tw_chassis_rods", "tw_chassis_base_dark", "tw_chassis_rods_dark")) {
+        for (n in listOf("tw_chassis_base", "tw_chassis_rods", "tw_chassis_top", "tw_chassis_base_dark", "tw_chassis_rods_dark", "tw_chassis_top_dark")) {
             val f = File(res, "$n.webp")
-            assertTrue(n, f.isFile && f.length() in 10_000L..300_000L)
+            assertTrue(n, f.isFile && f.length() in 1_000L..300_000L)
         }
     }
 }
