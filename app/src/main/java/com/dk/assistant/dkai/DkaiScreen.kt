@@ -149,6 +149,9 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private var landTried: String? = null
     private var tabsGlass: android.graphics.drawable.Drawable? = null
     private lateinit var centerLogo: Logo3D
+    /** 14 दिसंबर 2026 (मालिक, "Dynamic Multi-Agent Home Orb"): Friday / Venom / Jarvis / Ultron का अपना orb ([DynamicAgentOrb]) */
+    private lateinit var centerAgent: DynamicAgentOrb
+    private var centerAgentFor: com.dk.assistant.PersonaType? = null
     private var centerSig = ""
     private var centerAt = 0L
     /** होम का लाइव टेक्स्ट बॉक्स (यूज़र की बात -> DK की बात) */
@@ -602,6 +605,10 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; visibility = View.GONE }
         glow.addView(centerOrb, FrameLayout.LayoutParams(d(200f), d(200f), Gravity.CENTER))
         glow.addView(centerClassic, FrameLayout.LayoutParams(d(200f), d(200f), Gravity.CENTER))
+        centerAgent = DynamicAgentOrb(c).apply { level = homeLevel; active = homeActive; call = homeCall
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; visibility = View.GONE
+            onSettled = { if (!activity.isDestroyed) { centerSig = ""; renderCenter() } } }
+        glow.addView(centerAgent, FrameLayout.LayoutParams(d(200f), d(200f), Gravity.CENTER))
         glow.addView(centerAvatar, FrameLayout.LayoutParams(-1, -1))
         // पहले वाला DK लोगो (3D) ORB के बीच में ही रहता है - अवतार चुनने पर छिपता है
         centerLogo = Logo3D(c, R.drawable.ic_dk).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; isClickable = false }
@@ -1338,7 +1345,14 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // 7 दिसंबर 2026: Energy Core = वही GPU Core view, साथ में DK अक्षर / platform / धाराएँ (रंग Settings से)
         val energy = DkaiOrbs.get(c) == DkaiOrbs.ENERGY && !coreFailed
         val energyLook = if (energy) com.dk.assistant.dkai.core.EnergyPrefs.sig(c) else ""
-        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core|$energyLook"
+        // 14 दिसंबर 2026 (मालिक, "Dynamic Multi-Agent Home Orb"): DK = Settings में चुना ORB (पहले जैसा); दूसरा किरदार = उसका अपना
+        // orb (रंग + बनावट). बदलते समय ~500ms घुलकर बदलता ([DynamicAgentOrb]), फिर DK पर लौटे तो वापस चुना ORB
+        val who = com.dk.assistant.AgentState.activeAgentState.value
+        centerAgentFor = who
+        centerAgent.sync()
+        val agentOn = com.dk.assistant.Prefs.bool(c, com.dk.assistant.PersonaCore.ORB_PREF, true) && bmp == null && spirit == null && !full &&
+            (who != com.dk.assistant.PersonaType.DK || centerAgent.morphing)
+        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core|$energyLook|$who|$agentOn"
         val look = OrbLook.sig(c)                              // Settings › ORB / कैरेक्टर का साइज़ और रंग
         if (sig == centerSig && look == centerLook) return
         centerSig = sig; centerLook = look
@@ -1390,7 +1404,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         centerGlow?.layoutParams = avatarArea(showAv || showSpirit || full || energyFull, k)
         // चलता ORB भी उसी साइज़ में (स्क्रीन की चौड़ाई से बड़ा नहीं)
         val orbPx = minOf(d(200f * k), (c.resources.displayMetrics.widthPixels * 0.72f).toInt())
-        for (v in listOf<View>(centerOrb, centerClassic)) v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
+        for (v in listOf<View>(centerOrb, centerClassic, centerAgent)) v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
         centerLogo.layoutParams = (centerLogo.layoutParams as FrameLayout.LayoutParams).apply { width = d(92f * k); height = d(92f * k) }
         centerGlow?.background?.alpha = if (showAv || showSpirit || full || energyFull) 0 else 255
         // पीछे की गोल चमक भी ORB के साइज़ के साथ (छोटे डिब्बे में बड़ी चमक = चौकोर किनारे)
@@ -1404,7 +1418,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         renderBack()
         // 29 नवंबर 2026 (मालिक: 3D Particle Core): Core चुना = उसी ORB वाली जगह, उसी साइज़ में (बीच में, खिंचा नहीं).
         // Core के अंदर कोई लिखावट / लोगो / बटन नहीं - इसलिए DK लोगो छुपा (बीच का चमकता nucleus ही Core का दिल)
-        val showCore = !showAv && (core || energy) && !classic && !showSpirit && !full
+        val showCore = !showAv && (core || energy) && !classic && !showSpirit && !full && !agentOn
         if (showCore && centerCore == null) {
             centerCore = com.dk.assistant.dkai.core.DKCoreView(c).apply {
                 mic = com.dk.assistant.dkai.core.DKCoreView.Level { coreMic() }
@@ -1430,6 +1444,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         centerClassic.visibility = if (!showAv && classic && !showSpirit && !full) View.VISIBLE else View.GONE
         centerLogo.visibility = if (showAv || showSpirit || full) View.GONE else View.VISIBLE
         if (showCore) centerLogo.visibility = View.GONE
+        centerAgent.visibility = if (agentOn) View.VISIBLE else View.GONE
+        if (agentOn) { centerOrb.visibility = View.GONE; centerClassic.visibility = View.GONE; centerLogo.visibility = View.GONE }
         // 26 नवंबर 2026 (मालिक): ethereal महिला / पुरुष = ORB वाली जगह पर, आवाज़ की हालत के साथ चमक
         if (showSpirit && centerSpirit == null) {
             centerSpirit = SpiritCharacterHost(c)
@@ -1556,6 +1572,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // चलता है और renderCenter हर बार main thread पर कैरेक्टर की bitmap / फ़ाइल जाँच + prefs पढ़ता था. बीच का हिस्सा हालत से नहीं
         // बदलता (हालत का रंग / चाल ORB खुद देखता है) - इसलिए ज़्यादा से ज़्यादा सेकंड में एक बार; Settings से लौटे / तस्वीर आई = तुरंत
         val nowMs = android.os.SystemClock.uptimeMillis()
+        if (::centerAgent.isInitialized && com.dk.assistant.AgentState.activeAgentState.value != centerAgentFor) centerSig = ""   // किरदार बदला = orb तुरंत
         if (centerSig.isEmpty() || nowMs - centerAt >= CENTER_EVERY_MS) { centerAt = nowMs; renderCenter() }
         renderLive(st)
         renderAlerts()

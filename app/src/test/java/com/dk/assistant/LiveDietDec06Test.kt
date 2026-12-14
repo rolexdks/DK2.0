@@ -50,7 +50,14 @@ class LiveDietDec06Test {
         val before = tokens(old); val after = tokens(new)
         assertTrue("after=$after", after <= 8_000)
         assertTrue("before=$before after=$after", after * 2 < before)
-        assertTrue("sys=${sys(new).length}", sys(new).length < 16_000)
+        // 14 दिसंबर 2026 (मालिक, "Team Awareness + Shared Memory हर एजेंट के हर Live सत्र में"): पुराना 16,000 अक्षर का
+        // नियम वैसा ही - पर मालिक का नया TEAM AWARENESS + साझा याद वाला हिस्सा अलग गिना जाता है (वह भी सीमित, नीचे).
+        // कुल token वाली 8,000 की सीमा (ऊपर) बिना बदलाव.
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val shared = SharedMemoryManager.liveBlock(app, PersonaCore.active(app))
+        val base = sys(new).replace(shared, "")
+        assertTrue("sys=${base.length}", base.length < 16_000)
+        assertTrue("shared=${shared.length}", shared.length < 2_400 + SharedMemoryManager.WINDOW * (SharedMemoryManager.TURN_CHARS + 12) + SharedMemoryManager.SUMMARY_WORDS * 12)
         assertTrue("tools=${new.getJSONArray("tools").toString().length}", new.getJSONArray("tools").toString().length < 13_000)
     }
 

@@ -113,7 +113,7 @@ object DKState {
         // chat screen ne yahi message "Send" dabate hi khud dikha diya tha (optimistic) - dobara mat jodo
         val opt = optimistic
         if (opt != null && opt.first == t && System.currentTimeMillis() - opt.second < 15_000) { optimistic = null; emit(); return }
-        if (!t.endsWith("…") && t.isNotBlank()) { messages.add(Msg("u", t)); trim(); LocalMemory.record(appCtx, "u", t, if (live) "voice" else "text") }
+        if (!t.endsWith("…") && t.isNotBlank()) { messages.add(Msg("u", t)); trim(); LocalMemory.record(appCtx, "u", t, if (live) "voice" else "text"); SharedMemoryManager.recordUser(appCtx, t) }
         emit()
     }
 
@@ -134,6 +134,7 @@ object DKState {
         optimistic = t to sentAt
         messages.add(Msg("u", t)); trim()
         LocalMemory.record(appCtx, "u", t, "text")     // v3.88: लोकल याददाश्त - तुरंत
+        SharedMemoryManager.recordUser(appCtx, t)      // 14 दिसंबर 2026: पाँचों किरदारों की साझा याद
         mode = Mode.THINKING; level = 0f      // typing indicator turant (listener seedha, post ka intezaar nahi)
         val copy = synchronized(listeners) { listeners.toList() }
         if (Looper.myLooper() == Looper.getMainLooper()) copy.forEach { it() } else main.post { copy.forEach { it() } }
@@ -175,6 +176,7 @@ object DKState {
     fun reply(raw0: String, sources: List<Pair<String, String>> = emptyList(), g: GroundCite.G? = null) {
         // 12 दिसंबर 2026 (चार किरदार): AI का [[SWITCH:X]] कभी न दिखे - फ़ोन खुद किरदार बदले
         val sw = PersonaSwitchParser.parse(raw0)
+        val speaker = PersonaCore.current   // 14 दिसंबर 2026: [[SWITCH]] से बदलने से पहले जिसने कहा, याद में उसी का नाम
         val raw = if (PersonaSwitchParser.hasTag(raw0)) sw.cleanText else raw0
         sw.switchTarget?.let { to -> appCtx?.let { c -> try { PersonaCore.onTag(c, to) } catch (e: Exception) { Quiet.note(e) } } }
         // 14 नवंबर 2026 (मालिक): पहले से लिखी लाइन का "बॉस" = "जी <प्रोफ़ाइल का नाम>"
@@ -185,7 +187,8 @@ object DKState {
         lastReply = t; liveReply = ""; hintText = ""; lastSources = src; lastGround = g
         TeacherBoard.onReply(WebCite.strip(t), final = true)   // v3.87: पढ़ाई का जवाब टीचर के पन्ने पर (बिना [n] निशान)
         // 13 नवंबर 2026: चैट में [n] निशान रहते हैं (वहीं चिप बनते हैं); याद में बिना निशान
-        if (t.isNotBlank()) { messages.add(Msg("d", t, src = src, g = g)); trim(); LocalMemory.record(appCtx, "d", WebCite.strip(t), if (live) "voice" else "text") }
+        if (t.isNotBlank()) { messages.add(Msg("d", t, src = src, g = g)); trim(); LocalMemory.record(appCtx, "d", WebCite.strip(t), if (live) "voice" else "text")
+            SharedMemoryManager.record(appCtx, SharedMemoryManager.label(speaker), WebCite.strip(t)) }
         emit()
     }
     /** 20 नवंबर 2026 ([FluxImage]): बनी इमेज / छोटी सूचना चैट में - lastReply, बोलना, DK लाइव की कतार कुछ नहीं छूता */

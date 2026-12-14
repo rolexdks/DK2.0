@@ -148,7 +148,7 @@ class MemoryPanel(private val a: AppCompatActivity, private val onBack: (() -> U
         localCard.addView(turnList)
         localCard.addView(button("सारी लोकल याददाश्त मिटाएँ") {
             confirm("फ़ोन में सेव पूरी बातचीत और सारे सार मिटा दें? यह वापस नहीं आएगा।") {
-                a.lifecycleScope.launch { LocalMemory.clearAll(a); refreshLocal(); toast("लोकल याददाश्त मिटा दी") }
+                a.lifecycleScope.launch { LocalMemory.clearAll(a); SharedMemoryManager.clear(a); refreshLocal(); toast("लोकल याददाश्त मिटा दी") }
             }
         })
 

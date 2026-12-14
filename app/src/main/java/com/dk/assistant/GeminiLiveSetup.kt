@@ -539,10 +539,13 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
                 if (thinkOff && m.startsWith("gemini-2.5")) put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
             }
             .apply { if (ex.affective && !txt && LiveSetupRules.sendAffective(m)) put("enableAffectiveDialog", true) }
+            // 14 दिसंबर 2026 (मालिक: "हर एजेंट के जवाब छोटे - 2-3 लाइन, टोकन कम"): लिखे जवाब (TEXT) की सीमा. AUDIO में नहीं -
+            // वहाँ आवाज़ के token गिने जाते हैं, सीमा लगते ही आवाज़ बीच शब्द में कटती. छोटा जवाब = [SharedMemoryManager.teamBlock] BREVITY नियम
+            .apply { if (txt) put("maxOutputTokens", MAX_OUT_TOKENS_TEXT) }
             .apply { if (!txt) put("speechConfig", JSONObject().put("voiceConfig", JSONObject()
                 .put("prebuiltVoiceConfig", JSONObject().put("voiceName", ex.voice)))
                 .apply { if (ex.lang && LiveSetupRules.sendLanguageCode(m)) put("languageCode", LiveVoice.LANGUAGE) }) })
-        .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Lang.sys((if (diet) brain.liveCorePrompt() else brain.liveSystemPrompt(withMemory = false)).let { if (txt) it else com.dk.assistant.voice.engine.ExprTags.forLiveAudio(it) }) + FAST_START + LiveListen.RULE + NetSpeed.promptNote() + carryNote(resume) + historyRule() + DoneTasks.contextFor(svc) + LiveDkServer.keyNote(askKey).also { if (it.isNotEmpty()) askKey = false } + (if (connSplit) SPLIT_NOTE + (if (txt) MOOD_TAG_NOTE else "") else
+        .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", Lang.sys((if (diet) brain.liveCorePrompt() else brain.liveSystemPrompt(withMemory = false)).let { if (txt) it else com.dk.assistant.voice.engine.ExprTags.forLiveAudio(it) }) + FAST_START + LiveListen.RULE + NetSpeed.promptNote() + carryNote(resume) + historyRule() + DoneTasks.contextFor(svc) + SharedMemoryManager.liveBlock(svc, PersonaCore.active(svc)) + LiveDkServer.keyNote(askKey).also { if (it.isNotEmpty()) askKey = false } + (if (connSplit) SPLIT_NOTE + (if (txt) MOOD_TAG_NOTE else "") else
             com.dk.assistant.voice.engine.LiveNativeEngine.styleNote(com.dk.assistant.voice.engine.LiveNativeEngine.style(svc).ifBlank { CalmPersona.VOICE_STYLE }))))))
         .put("tools", LiveStay.cleanTools(tools))
         .put("realtimeInputConfig", JSONObject()
@@ -609,3 +612,6 @@ internal const val NOTEBOOK_DESC = "DK's notebook on the phone: \"नोट क�
 internal const val PLAY_VOICE_DESC = "Play a WhatsApp voice message that DK itself SENT earlier, aloud on the phone speaker (\"प्ले करके सुनाओ\", \"जो वॉइस मैसेज भेजा वो प्ले करो\", " +
     "\"वो मैसेज सुनाओ\", \"अपनी आवाज़ में भेजा हुआ सुनाओ\", \"play it\", \"सुनाओ वो वाला\", \"राहुल को जो भेजा वो सुनाओ\"). Call it at once - never say it is not possible and never ask whether to play. " +
     "contact_name only if he names the person. Then say only what it returns (usually just \"ठीक है, सुनाता हूँ\")."
+
+/** 14 दिसंबर 2026 (मालिक: "Max Output Tokens - जवाब 2-3 लाइन"): Live के लिखे (TEXT) जवाब की सीमा - 2-3 हिंदी लाइन + tool call आराम से */
+internal const val MAX_OUT_TOKENS_TEXT = 400
