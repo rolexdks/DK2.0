@@ -106,10 +106,11 @@ object ModelManager {
      * और Wi-Fi के इंतज़ार में Settings पर "चल रहा" नहीं दिखता). मालिक खुद दबाए और वही फ़ाइल auto में Wi-Fi का इंतज़ार
      * कर रही हो = उसकी जगह नया (मोबाइल डेटा वाला नियम), ताकि बटन दबाकर भी रुका न रहे.
      */
-    fun enqueue(c: Context, a: ModelCatalog.Asset, wifi: Boolean = ModelCatalog.wifiOnly(a), auto: Boolean = false) {
+    fun enqueue(c: Context, a: ModelCatalog.Asset, wifi: Boolean = ModelCatalog.wifiOnly(a), auto: Boolean = false, replace: Boolean = false) {
         if (ready(c, a)) { put(a.id, St.Ready); return }
         paused.remove(a.id)
-        val policy = if (!auto && autoWaiting.remove(a.id)) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
+        // [replace] = नियम (Wi-Fi / मोबाइल डेटा) बदला - पुरानी कतार की जगह नई (चलती हो तो आधी फ़ाइल से आगे)
+        val policy = if (replace || (!auto && autoWaiting.remove(a.id))) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         if (auto) autoWaiting.add(a.id) else put(a.id, St.Running(part(c, a).length(), a.bytes))
         val req = OneTimeWorkRequestBuilder<Worker>()
             .setInputData(workDataOf("id" to a.id, "auto" to auto))

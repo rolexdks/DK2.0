@@ -101,7 +101,7 @@ internal fun SettingsActivity.secTalk() {
         // ---------------------------------------------------------------- Sherpa-ONNX मॉडल डाउनलोड (दो फ़ाइलें, Wi-Fi पर)
         val enc = ModelCatalog.STT_ENCODER
         label(box, "IndicConformer मॉडल (डाउनलोड)")
-        hint(box, "${enc.title} • ${mb(sttBytes())} • स्रोत: Hugging Face (AI4Bharat IndicConformer हिंदी, int8: ngiftsun/indicconformer-hi-int8-sherpa, एक तय संस्करण) • License ${enc.license}. मॉडल ऐप (APK) में नहीं - फ़ोन की ऐप-स्टोरेज में रहता है, कभी भी हटा सकते हैं. सिर्फ़ Wi-Fi पर उतरता है. बीच में रुका / नेट गया = जहाँ रुका वहीं से आगे; पूरा होने पर SHA-256 से जाँच. माइक बटन, अलग तरीका और DK Live की लिखावट - तीनों यही एक मॉडल.")
+        hint(box, "${enc.title} • ${mb(sttBytes())} • स्रोत: Hugging Face (AI4Bharat IndicConformer हिंदी, int8: ngiftsun/indicconformer-hi-int8-sherpa, एक तय संस्करण) • License ${enc.license}. मॉडल ऐप (APK) में नहीं - फ़ोन की ऐप-स्टोरेज में रहता है, कभी भी हटा सकते हैं. मोबाइल डेटा या Wi-Fi पर उतरता है (नीचे \"मॉडल अपने-आप डाउनलोड\" में \"सिर्फ़ Wi-Fi\" चुना हो तो सिर्फ़ Wi-Fi). बीच में रुका / नेट गया = जहाँ रुका वहीं से आगे; पूरा होने पर SHA-256 से जाँच. माइक बटन, अलग तरीका और DK Live की लिखावट - तीनों यही एक मॉडल.")
         if (!SherpaStt.supported()) hint(box, "⚠ " + SherpaStt.whyNot(this) + " - DK Android की पहचान से सुनेगा.")
         val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; visibility = android.view.View.GONE }
         box.addView(bar)
@@ -112,7 +112,7 @@ internal fun SettingsActivity.secTalk() {
                 is ModelManager.St.Running -> { bar.visibility = android.view.View.VISIBLE; bar.progress = s.pct; dl.text = UiLang.s("डाउनलोड हो रहा है: ${s.pct}% (${mb(s.done)} / ${enc.mb})") }
                 is ModelManager.St.Paused -> { bar.visibility = android.view.View.VISIBLE; bar.progress = s.pct; dl.text = UiLang.s("रुका हुआ: ${s.pct}% (${mb(s.done)} / ${enc.mb}) - \"फिर शुरू\" दबाएँ, वहीं से आगे चलेगा") }
                 is ModelManager.St.Ready -> { bar.visibility = android.view.View.GONE; dl.text = UiLang.s(if (SherpaStt.hasModel(this)) "✓ मॉडल पूरा डाउनलोड हुआ, जाँच (SHA-256) सही" else "शब्द-टुकड़ों की फ़ाइल उतर रही है…") }
-                is ModelManager.St.Failed -> { bar.visibility = android.view.View.GONE; dl.text = UiLang.s("✗ डाउनलोड नहीं हुआ (${s.why}) - Wi-Fi देखकर \"डाउनलोड / फिर शुरू\" दबाएँ (जहाँ रुका वहीं से चलेगा)") }
+                is ModelManager.St.Failed -> { bar.visibility = android.view.View.GONE; dl.text = UiLang.s("✗ डाउनलोड नहीं हुआ (${s.why}) - इंटरनेट देखकर \"डाउनलोड / फिर शुरू\" दबाएँ (जहाँ रुका वहीं से चलेगा)") }
                 else -> { bar.visibility = android.view.View.GONE; dl.text = UiLang.s("मॉडल अभी फ़ोन में नहीं") }
             }
             refresh()
@@ -128,9 +128,11 @@ internal fun SettingsActivity.secTalk() {
                 if (SherpaStt.hasModel(this)) { toast("मॉडल पहले से तैयार है"); return@button }
                 val free = try { ModelManager.dir(this).usableSpace } catch (_: Exception) { Long.MAX_VALUE }
                 if (free < sttBytes() + 50L * 1024 * 1024) { toast("फ़ोन में जगह कम है - करीब ${mb(sttBytes())} + 50 MB खाली जगह चाहिए"); return@button }
-                if (!NetProbe.online(this)) toast("अभी इंटरनेट नहीं - Wi-Fi आते ही डाउनलोड अपने-आप शुरू होगा")
-                else toast("Wi-Fi पर डाउनलोड होगा - मोबाइल डेटा पर नहीं")
-                SherpaStt.assets().forEach { ModelManager.enqueue(this, it) }
+                // 14 दिसंबर 2026 (मालिक): मोबाइल डेटा पर भी - "सिर्फ़ Wi-Fi" वाला विकल्प ([autoModelsCard]) ही नियम
+                val wifi = com.dk.assistant.plus.models.AutoVoiceModels.wifiOnly(this)
+                if (!NetProbe.online(this)) toast("अभी इंटरनेट नहीं - " + (if (wifi) "Wi-Fi" else "इंटरनेट") + " आते ही डाउनलोड अपने-आप शुरू होगा")
+                else toast(if (wifi) "Wi-Fi पर डाउनलोड होगा - मोबाइल डेटा पर नहीं" else "डाउनलोड शुरू - मोबाइल डेटा या Wi-Fi")
+                SherpaStt.assets().forEach { ModelManager.enqueue(this, it, wifi = wifi) }
             } catch (e: Exception) { toast("डाउनलोड शुरू नहीं हुआ: ${e.message ?: "अनजानी गलती"}") }
         }, button("रोकें") {
             try { SherpaStt.assets().forEach { ModelManager.pause(this, it) }; toast("डाउनलोड रोका - आधी फ़ाइल सुरक्षित है") } catch (e: Exception) { toast("रोक नहीं पाया: ${e.message}") }

@@ -52,7 +52,19 @@ class AutoVoiceModelsDec14Test {
         val mm = src("src/main/java/com/dk/assistant/plus/models/ModelManager.kt")
         assertTrue(mm.contains("AutoVoiceModels.begin(") && mm.contains("AutoVoiceModels.show(") && mm.contains("AutoVoiceModels.end("))
         val av = src("src/main/java/com/dk/assistant/plus/models/AutoVoiceModels.kt")
-        assertTrue("Wi-Fi पर", av.contains("wifi = true"))
+        // 14 दिसंबर 2026 (मालिक: "मोबाइल डेटा, Wi-Fi - डाउनलोडिंग शुरू हो जाए"): नेट-नियम Settings के विकल्प से, default मोबाइल डेटा भी
+        assertTrue("विकल्प से नेट-नियम", av.contains("wifi = wifi") && av.contains("getBoolean(WIFI_ONLY, false)"))
+        assertTrue("Settings → आवाज़ में विकल्प", src("src/main/java/com/dk/assistant/SettingsActivity.kt").contains("autoModelsCard()"))
+        assertTrue(src("src/main/java/com/dk/assistant/SettingsAutoModels.kt").contains("AutoVoiceModels.setWifiOnly(this, on)"))
         assertTrue("नोटिफ़िकेशन में प्रतिशत", av.contains("setProgress(100, pc"))
+    }
+
+    @Test fun mobileDataByDefaultAndRequeueOnRuleChange() {
+        assertEquals("any", AutoVoiceModels.mode(false))
+        assertEquals("wifi", AutoVoiceModels.mode(true))
+        assertTrue("पिछले build की Wi-Fi वाली कतार -> मोबाइल डेटा वाली", AutoVoiceModels.needsRequeue(null, wifiOnly = false))
+        assertTrue(AutoVoiceModels.needsRequeue("any", wifiOnly = true))
+        assertTrue(!AutoVoiceModels.needsRequeue("any", wifiOnly = false))
+        assertTrue(!AutoVoiceModels.needsRequeue("wifi", wifiOnly = true))
     }
 }
