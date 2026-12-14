@@ -140,6 +140,9 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         soundOn = P.sound(context)
         ghostCps = P.ghostSpeed(context)
         kb.lang = TwPrefs.lang(context)
+        // 14 दिसंबर 2026: दो परत वाली थीम (बटन की टोपी + Match Dark Mode)
+        kb.darkmatter = P.darkmatter(context)
+        kb.darkMode = P.matchDark(context)
     }
 
     // ------------------------------------------------------------ भाषा
@@ -341,7 +344,13 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val clip = clipShow()
         if (!suggestOn()) { if (clip != null) kb.showTyped(line, emptyList(), clip) else kb.showTyped(line); return }
         if (line.isEmpty() && clip == null) { kb.showTyped(line); return }
-        kb.showTyped(line, if (line.isEmpty()) emptyList() else currentSuggestions(before), clip)
+        kb.showTyped(line, if (line.isEmpty()) emptyList() else barSuggestions(before), clip)
+    }
+
+    /** पट्टी के 3 खाने: "लिखा हुआ" + 2 अनुमान ([DkWords.bar]) */
+    fun barSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> {
+        val lit = if (hinglish() && roman.isNotEmpty()) roman.toString() else DkWords.currentWord(before)
+        return DkWords.bar(currentSuggestions(before), lit, kb.lang == TwLang.EN)
     }
 
     /** पट्टी की 📋 चिप (नहीं = null). नंबर / OTP खाने में सिर्फ़ कॉपी किया कोड (अंक) */
@@ -496,9 +505,25 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     val ghostListening: Boolean get() = ghost?.running == true
 
+    /**
+     * 14 दिसंबर 2026 (मालिक: "👻 पर टैप करके बोलें तो जब तक यूज़र खुद 👻 दोबारा टैप न करे, तब तक लिखता ही रहे"):
+     * [ghostWanted] = यूज़र ने 👻 चालू किया है. बोली-इंजन बीच में रुके (चुप्पी, एक वाक्य पूरा, थोड़ी गड़बड़) तो अपने-आप
+     * [GHOST_RESTART_MS] बाद फिर सुनना - 👻 हिलता ही रहता है. बंद सिर्फ़: 👻 दोबारा टैप, कीबोर्ड छिपा / पासवर्ड खाना,
+     * या सच में ठीक न होने वाली गड़बड़ी (माइक की इजाज़त नहीं, भाषा नहीं, बार-बार तुरंत बंद).
+     */
+    var ghostWanted = false
+        internal set
+    private var ghostRestarts = 0
+    private var ghostRestartAt = 0L
+    private val ghostRestart = Runnable {
+        if (!ghostWanted) return@Runnable
+        if (password() || !kb.isShown && kb.isAttachedToWindow) { stopGhost(); return@Runnable }
+        runCatching { ghost?.start(TwPrefs.lang(context)) }.onFailure { com.dk.assistant.Quiet.note(it); stopGhost() }
+    }
+
     /** 👻 दबाया: सुन रहा हो तो बंद, नहीं तो बोलना शुरू - बोला हुआ सीधे खाने में टाइप */
     override fun onGhost() {
-        if (ghost?.running == true) { stopGhost(); return }
+        if (ghostWanted || ghost?.running == true) { stopGhost(); return }
         if (password()) { toast(R.string.dkkb_ghost_password); return }
         commitRoman()
         if (context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -509,11 +534,15 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val g = ghost ?: TwGhostVoice(context, this).also { ghost = it }
         ghostPartial = ""
         kb.ghostOn = true
-        runCatching { g.start(TwPrefs.lang(context)) }.onFailure { com.dk.assistant.Quiet.note(it); kb.ghostOn = false }
+        ghostWanted = true
+        ghostRestarts = 0
+        runCatching { g.start(TwPrefs.lang(context)) }.onFailure { com.dk.assistant.Quiet.note(it); kb.ghostOn = false; ghostWanted = false }
         refreshTyped()
     }
 
     fun stopGhost() {
+        ghostWanted = false
+        main.removeCallbacks(ghostRestart)
         ghost?.stop()
         ghostPartial = ""
         kb.ghostOn = false
@@ -522,9 +551,10 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun ready() { ghostPartial = ""; refreshTyped() }
     override fun level(rms: Float) = kb.ghostLevel(rms)
-    override fun partial(t: String) { if (kb.ghostOn) { ghostPartial = t; refreshTyped() } }
+    override fun partial(t: String) { if (kb.ghostOn) { ghostRestarts = 0; ghostPartial = t; refreshTyped() } }
 
     override fun final(t: String) {
+        ghostRestarts = 0
         ghostPartial = ""
         val ic = ime.ic() ?: return
         val before = runCatching { ic.getTextBeforeCursor(64, 0) }.getOrNull()?.toString().orEmpty() + ghostQueue.joinToString("")
@@ -555,10 +585,28 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun error(msg: String, fatal: Boolean) {
         android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-        if (fatal) { kb.ghostOn = false; ghostPartial = ""; refreshTyped() }
+        if (fatal) { ghostWanted = false; main.removeCallbacks(ghostRestart); kb.ghostOn = false; ghostPartial = ""; refreshTyped() }
     }
 
-    override fun stopped() { kb.ghostOn = false; ghostPartial = ""; refreshTyped() }
+    override fun stopped() {
+        ghostPartial = ""
+        if (ghostWanted) {
+            // इंजन खुद रुका, यूज़र ने नहीं = फिर सुनो (👻 चालू ही दिखे). बहुत जल्दी-जल्दी बार-बार रुके = सच में गड़बड़ी, बंद
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - ghostRestartAt > GHOST_RESTART_WINDOW_MS) ghostRestarts = 0
+            ghostRestartAt = now
+            if (++ghostRestarts <= GHOST_MAX_RESTARTS) {
+                main.removeCallbacks(ghostRestart)
+                main.postDelayed(ghostRestart, GHOST_RESTART_MS)
+                refreshTyped()
+                return
+            }
+            ghostWanted = false
+            toast(R.string.dkkb_ghost_failed)
+        }
+        kb.ghostOn = false
+        refreshTyped()
+    }
 
     private fun toast(id: Int) = android.widget.Toast.makeText(context, id, android.widget.Toast.LENGTH_SHORT).show()
 
@@ -580,6 +628,10 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         private const val CONFIRM_MS = 4000L
         /** भूत के दो अक्षरों के बीच कम से कम (बटन दबकर वापस दिखे) */
         const val GHOST_MIN_MS = 30L
+        /** 👻 अपने-आप फिर सुनने से पहले रुकना; इतनी देर में इतनी बार से ज़्यादा तुरंत रुके = बंद */
+        const val GHOST_RESTART_MS = 250L
+        const val GHOST_MAX_RESTARTS = 8
+        const val GHOST_RESTART_WINDOW_MS = 15_000L
         private const val DEL_LOOKBACK = 16
         private const val WORD_LOOK = 64
     }

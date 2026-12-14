@@ -41,7 +41,26 @@ class DkKeyArt(res: Resources) {
         DkArt.SPACE to load(res, R.drawable.key_space_pressed, 4, 3, 3, 3),
     )
 
-    fun img(art: DkArt, down: Boolean): Img = (if (down) pressed else normal).getValue(art)
+    // 14 दिसंबर 2026 (मालिक: "Darkmatter Edition - सिर्फ़ गोल बटन काले, अक्षर हल्के; ⌫ लाल ही"):
+    // वही असली PNG, सिर्फ़ cream चेहरा काला (धातु की रिंग, परछाईं, insets सब वही) - key_dm_*.png
+    private val dmNormal = mapOf(
+        DkArt.ROUND to load(res, R.drawable.key_dm_round_normal, 2, 1, 3, 5),
+        DkArt.PILL to load(res, R.drawable.key_dm_pill_normal, 2, 2, 4, 6),
+        DkArt.SPACE to load(res, R.drawable.key_dm_space_normal, 3, 3, 7, 8),
+    )
+    private val dmPressed = mapOf(
+        DkArt.ROUND to load(res, R.drawable.key_dm_round_pressed, 2, 2, 2, 2),
+        DkArt.PILL to load(res, R.drawable.key_dm_pill_pressed, 2, 2, 2, 2),
+        DkArt.SPACE to load(res, R.drawable.key_dm_space_pressed, 4, 3, 3, 3),
+    )
+
+    /** true = Darkmatter (काले बटन); ⌫ (RED) हमेशा लाल */
+    var darkmatter = false
+
+    fun img(art: DkArt, down: Boolean): Img {
+        if (darkmatter) (if (down) dmPressed else dmNormal)[art]?.let { return it }
+        return (if (down) pressed else normal).getValue(art)
+    }
 
     private val src = Rect()
     private val dst = RectF()

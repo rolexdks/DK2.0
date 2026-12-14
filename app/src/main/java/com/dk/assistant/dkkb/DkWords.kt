@@ -120,4 +120,21 @@ object DkWords {
     }
 
     const val SLOTS = 3
+
+    /** 14 दिसंबर 2026 (मालिक: "खाली में the | to | I"): अंग्रेज़ी में कोई अनुमान न हो तो ये 3 */
+    val STARTERS = listOf("the", "to", "I")
+
+    /**
+     * 14 दिसंबर 2026 (मालिक: "बाएँ खाने में जैसा लिखा वैसा ही \"tat\" - छूने पर बिना autocorrect वही; बीच-दाएँ 2 अनुमान"):
+     * पट्टी के ठीक 3 खाने. [literal] = अभी लिखा अधूरा शब्द (या Hinglish का रोमन) - खाली नहीं तो पहला खाना "उद्धरण में",
+     * बाकी 2 = [sug] में से (वही शब्द दोबारा नहीं). शब्द ख़त्म / कुछ नहीं लिखा = अगले शब्द के अनुमान, कम हों तो [STARTERS] (अंग्रेज़ी).
+     */
+    fun bar(sug: List<String>, literal: String, english: Boolean): List<String> {
+        if (literal.isNotEmpty()) {
+            return listOf("\"$literal\"") + sug.filter { it.isNotEmpty() && !it.equals(literal, ignoreCase = false) }.distinct().take(SLOTS - 1)
+        }
+        val out = sug.filter { it.isNotEmpty() }.distinct().take(SLOTS).toMutableList()
+        if (english) for (w in STARTERS) { if (out.size >= SLOTS) break; if (out.none { it.equals(w, ignoreCase = true) }) out += w }
+        return out
+    }
 }

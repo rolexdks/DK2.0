@@ -16,7 +16,12 @@ import com.dk.assistant.DKState
  * - DK का अपना माइक (हॉटवर्ड / लाइव) इतनी देर चुप ([DKState.setMicMuted]), बाद में पहले जैसा.
  * - ऑफ़लाइन: सिर्फ़ तब जब फ़ोन का इंजन ऑफ़लाइन भाषा-पैक रखता हो (हम दावा नहीं करते - Android खुद तय करता है).
  */
-class TwVoice(private val c: Context, private val cb: Cb) {
+/**
+ * 14 दिसंबर 2026 (मालिक: "👻 जब तक यूज़र खुद बंद न करे, लिखता ही रहे"): [continuous] = true (👻 वाला) -
+ * चुप रहने पर कभी अपने-आप बंद नहीं; थोड़ी देर की गड़बड़ी (इंटरनेट धीमा, सर्वर, माइक व्यस्त, आवाज़) = थोड़ा रुककर फिर सुनो
+ * ([MAX_RETRIES] लगातार तक). सिर्फ़ इजाज़त / भाषा न होना जैसी पक्की गड़बड़ी पर बंद. false = पहले जैसा (2 बार चुप = बंद).
+ */
+class TwVoice(private val c: Context, private val cb: Cb, private val continuous: Boolean = false) {
     interface Cb {
         fun ready()
         fun level(rms: Float)
@@ -33,6 +38,7 @@ class TwVoice(private val c: Context, private val cb: Cb) {
     private var wasMuted = false
     private var mutedByUs = false
     private var emptyRuns = 0
+    private var retries = 0
 
     val isRunning: Boolean get() = running
 
@@ -89,13 +95,14 @@ class TwVoice(private val c: Context, private val cb: Cb) {
                 val t = first(results)
                 if (t.isNotBlank()) {
                     emptyRuns = 0
+                    retries = 0
                     cb.final(t)
                 }
                 again()
             }
             override fun onPartialResults(partialResults: Bundle?) {
                 val t = first(partialResults)
-                if (t.isNotBlank()) cb.partial(t)
+                if (t.isNotBlank()) { retries = 0; cb.partial(t) }
             }
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
         })
@@ -112,8 +119,22 @@ class TwVoice(private val c: Context, private val cb: Cb) {
         if (running) h.postDelayed({ listen() }, 150)
     }
 
+    /** लगातार 👻: थोड़ी देर की गड़बड़ी = रुककर फिर सुनो; true = संभाल लिया */
+    private fun retry(e: Int): Boolean {
+        if (!continuous) return false
+        when (e) {
+            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> { emptyRuns = 0; again(); return true }
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS, ERROR_LANGUAGE_NOT_SUPPORTED, ERROR_LANGUAGE_UNAVAILABLE -> return false
+        }
+        if (++retries > MAX_RETRIES) return false
+        val wait = minOf(RETRY_MAX_MS, RETRY_MS * retries)
+        h.postDelayed({ listen() }, wait)
+        return true
+    }
+
     private fun onErr(e: Int) {
         if (!running) return
+        if (retry(e)) return
         when (e) {
             SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                 // चुप रहे = थोड़ी देर और सुनो, फिर अपने-आप बंद
@@ -161,6 +182,9 @@ class TwVoice(private val c: Context, private val cb: Cb) {
     companion object {
         const val DK_MIC_FREE_MS = 600L
         const val MAX_SILENT_RUNS = 2
+        const val MAX_RETRIES = 6
+        const val RETRY_MS = 400L
+        const val RETRY_MAX_MS = 2000L
         // API 31 / 33 वाले अंक (minSdk 26 पर नाम सीधे नहीं ले सकते)
         const val ERROR_SERVER_DISCONNECTED = 11
         const val ERROR_LANGUAGE_NOT_SUPPORTED = 12

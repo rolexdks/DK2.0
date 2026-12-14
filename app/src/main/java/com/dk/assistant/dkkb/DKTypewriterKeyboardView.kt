@@ -77,14 +77,24 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     private val noScale = BitmapFactory.Options().apply { inScaled = false }
     private fun bmp(id: Int): Bitmap = BitmapFactory.decodeResource(resources, id, noScale)
 
-    private val chassis = bmp(R.drawable.bg_typewriter_chassis)
+    /**
+     * 14 दिसंबर 2026 (मालिक: "रॉड दबाने पर नीचे आए, सिर्फ़ वायर - खाना नहीं; दबाए रखो तो नीचे ही रहे; ऊपर खाना खाली दिखे"):
+     * chassis फ़ोटो अब दो परतों में (offline, असली फ़ोटो से ही काटकर):
+     *  [base] = 17 typebar डंडियों के बिना chassis (खांचे वहीं, अंदर खाली काला) + Space के नीचे के स्प्रिंग के बिना
+     *  [rods] = सिर्फ़ वे डंडियाँ / स्प्रिंग (RGBA). आराम में दोनों मिलकर बिल्कुल पुरानी फ़ोटो.
+     * Match Dark Mode = वही दो परतें गहरे रंग में (धातु चमकदार, डंडियाँ साफ़ दिखें).
+     */
+    private var base: Bitmap = bmp(R.drawable.tw_chassis_base)
+    private var rods: Bitmap = bmp(R.drawable.tw_chassis_rods)
     /** chassis फ़ोटो के नीचे का रंग - नीचे की पट्टी भी वैसी ही, कोई जोड़ न दिखे */
-    private val baseColor = chassis.getPixel(chassis.width / 2, chassis.height - 2)
+    private var baseColor = base.getPixel(base.width / 2, base.height - 2)
     /** फ़ोटो की आख़िरी पंक्ति, बाएँ-दाएँ धुँधली (डंडियों की परछाईं के धब्बे नहीं) - 1px ऊँची पट्टी */
-    private val baseStrip: Bitmap = run {
-        val w = chassis.width
+    private var baseStrip: Bitmap = strip(base)
+
+    private fun strip(src: Bitmap): Bitmap {
+        val w = src.width
         val row = IntArray(w)
-        chassis.getPixels(row, 0, w, 0, chassis.height - 1, w, 1)
+        src.getPixels(row, 0, w, 0, src.height - 1, w, 1)
         val out = IntArray(w)
         for (x in 0 until w) {
             var r = 0; var g = 0; var b = 0; var n = 0
@@ -93,7 +103,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             }
             out[x] = Color.rgb(r / n, g / n, b / n)
         }
-        Bitmap.createBitmap(out, w, 1, Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(out, w, 1, Bitmap.Config.ARGB_8888)
     }
     private val art = DkKeyArt(resources)
     val serif: Typeface? = runCatching { ResourcesCompat.getFont(context, R.font.typewriter_serif) }.getOrNull()
@@ -125,6 +135,33 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         set(v) { field = v; refreshLabels() }
 
     val keys = ArrayList<TypewriterKeyView>()
+
+    /**
+     * 14 दिसंबर 2026 (मालिक: "दो परत वाली थीम"): परत 1 = बटन की टोपी ([darkmatter] = काले गोल बटन, हल्के अक्षर; ⌫ लाल ही,
+     * chassis cream ही). परत 2 = [darkMode] (Match Dark Mode): पूरा chassis + ऊपर की सुझाव-पट्टी गहरे, डंडियाँ / ⌫ साफ़ दिखें.
+     */
+    var darkmatter = false
+        set(v) { if (field != v) { field = v; art.darkmatter = v; refreshLabels(); keys.forEach { it.ink = keyInk(); it.invalidate() } } }
+    var darkMode = false
+        set(v) {
+            if (field == v) return
+            field = v
+            base.recycle(); rods.recycle(); baseStrip.recycle()
+            base = bmp(if (v) R.drawable.tw_chassis_base_dark else R.drawable.tw_chassis_base)
+            rods = bmp(if (v) R.drawable.tw_chassis_rods_dark else R.drawable.tw_chassis_rods)
+            baseColor = base.getPixel(base.width / 2, base.height - 2)
+            baseStrip = strip(base)
+            bg?.recycle(); bg = null
+            applyBarColors()
+            invalidate()
+        }
+
+    /** बटन के अक्षर का रंग (Darkmatter = हल्का) */
+    private fun keyInk() = if (darkmatter) TypewriterKeyView.INK_LIGHT else TypewriterKeyView.INK
+    /** ऊपर की पट्टी का लिखा (गहरी पट्टी = हल्का) */
+    val barInk: Int get() = if (darkMode) TypewriterKeyView.INK_LIGHT else TypewriterKeyView.INK
+    val barBg: Int get() = if (darkMode) TOOLBAR_BG_DARK else TOOLBAR_BG
+    private val barDivider: Int get() = if (darkMode) DIVIDER_DARK else DIVIDER
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val chassisDst = RectF()
@@ -185,7 +222,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         TextView(context).apply {
             setTextColor(TypewriterKeyView.INK)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = if (i == 0) Typeface.create(serif, Typeface.BOLD) else serif
+            // 14 दिसंबर 2026: बायाँ = "लिखा हुआ" (सादा), बीच = सबसे अच्छा अनुमान (गाढ़ा)
+            typeface = if (i == 1) Typeface.create(serif, Typeface.BOLD) else serif
             gravity = Gravity.CENTER
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -201,12 +239,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             }
         }
     }
+    private val sugDividers = ArrayList<android.view.View>()
     /** सुझावों की पट्टी (बीच में पतली खड़ी रेखाएँ = असली View, Canvas नहीं) */
     val sugBar = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         sugViews.forEachIndexed { i, t ->
-            if (i > 0) addView(android.view.View(context).apply { setBackgroundColor(DIVIDER) }, LinearLayout.LayoutParams(dp(1f).toInt(), dp(22f).toInt()))
+            if (i > 0) addView(android.view.View(context).apply { setBackgroundColor(DIVIDER) }.also { sugDividers += it }, LinearLayout.LayoutParams(dp(1f).toInt(), dp(22f).toInt()))
             addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
         visibility = INVISIBLE
@@ -233,6 +272,18 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         setOnLongClickListener { listener.onSettingsPanel(); true }
     }
     val ghost = barIcon(R.drawable.ic_kb1_ghost, R.string.dkkb_ghost) { listener.onGhost() }
+
+    /** Match Dark Mode: पट्टी का लिखा / रेखाएँ / काले आइकन हल्के (आइकन PNG वही, सिर्फ़ tint) */
+    private fun applyBarColors() {
+        val ink = barInk
+        langLabel.setTextColor(ink)
+        (brand.getChildAt(0) as? TextView)?.setTextColor(ink)
+        typed.setTextColor(ink)
+        sugViews.forEach { it.setTextColor(ink) }
+        sugDividers.forEach { it.setBackgroundColor(barDivider) }
+        val tint = if (darkMode) android.content.res.ColorStateList.valueOf(TypewriterKeyView.INK_LIGHT) else null
+        for (v in listOf(clearAll, settings, ghost, coil)) v.imageTintList = tint
+    }
 
     private val coilRot = SpringAnimation(coil, DynamicAnimation.ROTATION, 0f).apply {
         spring = SpringForce(0f).apply { stiffness = SpringForce.STIFFNESS_MEDIUM; dampingRatio = SpringForce.DAMPING_RATIO_HIGH_BOUNCY }
@@ -265,7 +316,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             typed.text = ""; typed.alpha = 0f; typed.visibility = INVISIBLE
             setSuggestions(emptyList(), null); sugBar.alpha = 0f; sugBar.visibility = INVISIBLE
             for (v in hideWhileTyping) { v.animate().cancel(); v.alpha = 1f; v.visibility = VISIBLE; v.isEnabled = true }
-            typingShown = false
+            if (typingShown) { typingShown = false; requestLayout() }
             return
         }
         val showOn: android.view.View; val showOff: android.view.View
@@ -278,6 +329,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         }
         if (typingShown) return
         typingShown = true
+        requestLayout()
         for (v in hideWhileTyping) {
             v.isEnabled = false
             v.animate().alpha(0f).setDuration(FADE_MS).withEndAction { if (typingShown) v.visibility = INVISIBLE }.start()
@@ -415,7 +467,16 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         val iw = (tb * ICON_W).toInt()
         ghost.layout(w - side - iw, 0, w - side, tb)
         settings.layout(w - side - 2 * iw, 0, w - side - iw, tb)
-        clearAll.layout(w - side - 3 * iw, 0, w - side - 2 * iw, tb)
+        // 14 दिसंबर 2026 (मालिक: "सब हटें तो कट वाला निशान 👻 के पास हो जाए, बहुत दूर हो जाता है"):
+        // टाइपिंग में ⚙ छिपता है = सब-मिटाओ खिसककर ठीक 👻 के बगल में (हल्का slide), खाली = वापस अपनी जगह
+        val clearSlot = if (typingShown) 2 else 3
+        val oldLeft = clearAll.left
+        clearAll.layout(w - side - clearSlot * iw, 0, w - side - (clearSlot - 1) * iw, tb)
+        if (oldLeft != 0 && oldLeft != clearAll.left && isAttachedToWindow) {
+            clearAll.animate().cancel()
+            clearAll.translationX = (oldLeft - clearAll.left).toFloat()
+            clearAll.animate().translationX(0f).setDuration(FADE_MS).start()
+        }
         brand.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
         val bw = brand.measuredWidth
         // बीच में; बाएँ / दाएँ बटनों से टकराए तो उनके बीच की खाली जगह के बीच
@@ -424,7 +485,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         if (bl < minL || bl + bw > maxR) bl = (minL + maxR - bw) / 2
         brand.layout(bl, 0, bl + bw, tb)
         // टाइपिंग में सिर्फ़ ⚙ छिपता है - लिखा / सुझाव सब-मिटाओ तक
-        val tr = w - side - 3 * iw - dp(4f).toInt()
+        val tr = w - side - clearSlot * iw - dp(4f).toInt()
         for (v in listOf(typed, sugBar)) {
             v.measure(MeasureSpec.makeMeasureSpec(maxOf(0, tr - side), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
             v.layout(side, 0, tr, tb)
@@ -451,19 +512,20 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     private fun paintBackground(canvas: Canvas, w: Float, h: Float) {
         canvas.drawColor(baseColor)
-        // L1: chassis फ़ोटो (पूरी चौड़ाई)
-        chassisSrc.set(0, 0, chassis.width, chassis.height)
+        // L1: chassis (डंडियों के बिना) + डंडियाँ आराम की जगह पर = असली फ़ोटो जैसा
+        chassisSrc.set(0, 0, base.width, base.height)
         chassisDst.set(0f, toolbarH.toFloat(), w, (toolbarH + chassisH).toFloat())
-        canvas.drawBitmap(chassis, chassisSrc, chassisDst, paint)
+        canvas.drawBitmap(base, chassisSrc, chassisDst, paint)
+        canvas.drawBitmap(rods, chassisSrc, chassisDst, paint)
         // (नीचे की पट्टी हटी - chassis फ़ोटो ही नीचे के किनारे तक; h से नीचे कुछ बचा तो baseColor)
         if (h > toolbarH + chassisH) {
             chassisDst.set(0f, (toolbarH + chassisH).toFloat(), w, h)
             canvas.drawBitmap(baseStrip, null, chassisDst, paint)
         }
-        // L2: off-white पट्टी + #D8D8D8 रेखा
-        paint.color = TOOLBAR_BG
+        // L2: off-white (गहरे में गहरी) पट्टी + रेखा
+        paint.color = barBg
         canvas.drawRect(0f, 0f, w, toolbarH.toFloat(), paint)
-        paint.color = DIVIDER
+        paint.color = barDivider
         canvas.drawRect(0f, toolbarH - dp(1f), w, toolbarH.toFloat(), paint)
     }
 
@@ -471,35 +533,81 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         var b = bg
         if (b == null || b.width != width || b.height != height) { b?.recycle(); b = buildBackground(width, height); bg = b }
         if (b != null) canvas.drawBitmap(b, 0f, 0f, null) else paintBackground(canvas, width.toFloat(), height.toFloat())
-        drawLiftedRods(canvas)
+        drawMovingRods(canvas)
+        drawPressShadows(canvas)
     }
 
-    // ---- 13 दिसंबर 2026 (मालिक: "ACTION_DOWN पर पीछे की डंडी थोड़ी ऊपर उठे"): दबे बटन की typebar डंडी ----
-    // कोई Canvas-आकृति नहीं: chassis फ़ोटो की वही असली डंडी (बटन के ऊपर की पतली पट्टी) [ROD_LIFT_DP] ऊपर खिसकाकर दोबारा
+    // ---- 14 दिसंबर 2026 (मालिक: "रॉड नीचे आए, सिर्फ़ वायर; दबाए रखो तो नीचे ही रहे; ऊपर का खाना वहीं, खाली दिखे") ----
+    // हर बटन = 17 typebar में से एक (बाएँ से दाएँ उसी हिसाब से). डंडी की दूरी = उसी बटन का नीचे जाना (translationY) -
+    // एक ही animation, इसलिए बटन और डंडी हर frame साथ: तेज़ नीचे, दबाए रखो = नीचे टिकी, छोड़ो = स्प्रिंग से उछलकर ऊपर.
+    // Space = नीचे के दोनों स्प्रिंग-ब्रैकेट साथ नीचे. सिर्फ़ bitmap blit (GPU), कोई नई allocation नहीं.
     private val rodSrc = Rect()
     private val rodDst = RectF()
+    private val rodOff = FloatArray(BAR_X.size)
 
-    /** दबे बटन के ऊपर की डंडी कहाँ खिंचती है (उठने के बाद) - बटन के बीच से ऊपर */
-    fun liftedRodRect(k: TypewriterKeyView, out: RectF = RectF()): RectF {
-        val c = k.cell
-        val half = maxOf(dp(2f), k.diameter * ROD_HALF_W)
-        val lift = dp(ROD_LIFT_DP)
-        val top = maxOf(toolbarH.toFloat(), c.cy - c.h * ROD_LEN)
-        out.set(c.artCx - half, top - lift, c.artCx + half, c.cy - lift)
-        return out
+    /** इस बटन की typebar (0..16); Space = -1 (नीचे के स्प्रिंग) */
+    fun barFor(k: TypewriterKeyView): Int {
+        if (k.key.action == DkAction.SPACE) return SPRING_BAR
+        if (width <= 0) return 0
+        val f = ((k.cell.artCx / width - KEY_X0) / (KEY_X1 - KEY_X0)).coerceIn(0f, 1f)
+        return Math.round(f * (BAR_X.size - 1))
     }
 
-    private fun drawLiftedRods(canvas: Canvas) {
+    /** typebar [i] अभी कितनी नीचे (px) - test / preview */
+    fun barOffset(i: Int): Float {
+        var o = 0f
+        for (k in keys) if (barFor(k) == i) o = maxOf(o, k.translationY)
+        return o
+    }
+
+    private fun drawMovingRods(canvas: Canvas) {
         if (chassisH <= 0 || width <= 0) return
-        val sx = chassis.width / width.toFloat()
-        val sy = chassis.height / chassisH.toFloat()
-        val lift = dp(ROD_LIFT_DP)
+        java.util.Arrays.fill(rodOff, 0f)
+        var spring = 0f
         for (k in keys) {
-            if (!k.down) continue
-            val d = liftedRodRect(k, rodDst)
-            // फ़ोटो में वही जगह (उठने से पहले की) - फिर lift ऊपर खींचना
-            rodSrc.set((d.left * sx).toInt(), ((d.top + lift - toolbarH) * sy).toInt(), (d.right * sx).toInt(), ((d.bottom + lift - toolbarH) * sy).toInt())
-            canvas.drawBitmap(chassis, rodSrc, d, paint)
+            val t = k.translationY
+            if (t <= 0.01f) continue
+            val i = barFor(k)
+            if (i == SPRING_BAR) spring = maxOf(spring, t) else rodOff[i] = maxOf(rodOff[i], t)
+        }
+        val sx = width / base.width.toFloat()
+        val sy = chassisH / base.height.toFloat()
+        for (i in BAR_X.indices) {
+            val o = rodOff[i]
+            if (o <= 0.01f) continue
+            moveRect(canvas, BAR_X[i] - BAR_HALF, BAR_TOP, BAR_X[i] + BAR_HALF, BAR_BOTTOM, o, sx, sy)
+        }
+        if (spring > 0.01f) for (r in SPRING_X) moveRect(canvas, r[0], SPRING_TOP, r[1], SPRING_BOTTOM, spring, sx, sy)
+    }
+
+    /** chassis px का एक हिस्सा: पहले खाली chassis (डंडी हटी, खाना वहीं), फिर वही डंडी [o] px नीचे */
+    private fun moveRect(canvas: Canvas, l: Int, t: Int, r: Int, b: Int, o: Float, sx: Float, sy: Float) {
+        rodSrc.set(l, t, r, b)
+        rodDst.set(l * sx, toolbarH + t * sy, r * sx, toolbarH + b * sy)
+        canvas.drawBitmap(base, rodSrc, rodDst, paint)
+        rodDst.offset(0f, o)
+        canvas.drawBitmap(rods, rodSrc, rodDst, paint)
+    }
+
+    // दबे बटन के नीचे की परछाईं: बटन जितना नीचे, परछाईं उतनी सिकुड़ी और गहरी (बटन के PNG की अपनी परछाईं के ऊपर से)
+    private val shadowBmp: Bitmap = bmp(R.drawable.key_press_shadow)
+    private val shadowPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val keyBody = RectF()
+
+    private fun drawPressShadows(canvas: Canvas) {
+        val travel = dp(TypewriterKeyView.PRESS_DP)
+        for (k in keys) {
+            val t = k.translationY
+            if (t <= 0.01f) continue
+            val f = (t / travel).coerceIn(0f, 1f)
+            k.bodyRect(keyBody)
+            keyBody.offset(k.left.toFloat(), k.top.toFloat() + t)
+            val w = keyBody.width() * (1f - SHADOW_SHRINK * f)
+            val h = keyBody.height() * SHADOW_H
+            val cx = keyBody.centerX(); val by = keyBody.bottom - h * 0.35f
+            rodDst.set(cx - w / 2f, by - h / 2f, cx + w / 2f, by + h / 2f)
+            shadowPaint.alpha = (SHADOW_ALPHA * f).toInt()
+            canvas.drawBitmap(shadowBmp, null, rodDst, shadowPaint)
         }
     }
 
@@ -532,14 +640,16 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     }
 
     private fun refreshLabels() {
+        val capInk = if (darkmatter) TypewriterKeyView.INK_LIGHT else null
         for (v in keys) {
             val k = v.key
-            v.iconTint = null
+            v.iconTint = capInk
             v.icon = null
+            v.ink = keyInk()
             when (k.action) {
                 DkAction.SHIFT -> {
                     v.icon = icShift
-                    v.iconTint = when (shift) { Shift.OFF -> null; Shift.ONCE -> TypewriterKeyView.INK; Shift.LOCK -> CAPS_RED }
+                    v.iconTint = when (shift) { Shift.OFF -> capInk; Shift.ONCE -> if (darkmatter) SHIFT_ON_DM else TypewriterKeyView.INK; Shift.LOCK -> CAPS_RED }
                     v.contentDescription = context.getString(R.string.dkkb_shift)
                 }
                 DkAction.DELETE -> { v.icon = icBack; v.iconTint = Color.WHITE; v.contentDescription = context.getString(R.string.dkkb_delete) }
@@ -573,14 +683,32 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     companion object {
         const val TOOLBAR_DP = 46f
-        /** दबे बटन की डंडी कितनी ऊपर उठे (dp), बटन-खाने की ऊँचाई का कितना लंबा, बटन के व्यास का कितना मोटा */
-        const val ROD_LIFT_DP = 3f
-        private const val ROD_LEN = 0.95f
-        private const val ROD_HALF_W = 0.12f
+        /** 17 typebar डंडियों के बीच (chassis फ़ोटो के px, 1240 चौड़ी) - tw_chassis_base / tw_chassis_rods में यही काटी गईं */
+        val BAR_X = intArrayOf(270, 312, 357, 401, 443, 489, 532, 574, 615, 657, 700, 743, 786, 831, 875, 919, 962)
+        const val BAR_HALF = 18
+        /** डंडी वाला हिस्सा: खांचे के ऊपर से पहली-दूसरी पंक्ति की टोपियों के नीचे तक */
+        const val BAR_TOP = 24
+        const val BAR_BOTTOM = 352
+        /** Space के नीचे के दो स्प्रिंग-ब्रैकेट (chassis px) */
+        val SPRING_X = arrayOf(intArrayOf(372, 548), intArrayOf(712, 866))
+        const val SPRING_TOP = 588
+        const val SPRING_BOTTOM = 708
+        const val SPRING_BAR = -1
+        /** बटन की पंक्ति कहाँ से कहाँ तक (चौड़ाई का हिस्सा) - इसी पर बाएँ-दाएँ typebar चुनी जाती है */
+        private const val KEY_X0 = 0.07f
+        private const val KEY_X1 = 0.93f
+        private const val SHADOW_SHRINK = 0.12f
+        private const val SHADOW_H = 0.30f
+        private const val SHADOW_ALPHA = 150
         const val TOOLBAR_BG = 0xFFF7F5F0.toInt()
         const val DIVIDER = 0xFFD8D8D8.toInt()
+        /** Match Dark Mode की पट्टी / रेखा */
+        const val TOOLBAR_BG_DARK = 0xFF1E1E21.toInt()
+        const val DIVIDER_DARK = 0xFF3A3A40.toInt()
         private const val EDGE_BLUR = 90
         private const val CAPS_RED = 0xFF8B1A1A.toInt()
+        /** Darkmatter पर ⇧ एक बार = हल्का सुनहरा */
+        private const val SHIFT_ON_DM = 0xFFE8C07A.toInt()
         const val BRAND = "DKAI"
         private const val SQUIGGLE_W_DP = 40f
         private const val SQUIGGLE_H_DP = 18f

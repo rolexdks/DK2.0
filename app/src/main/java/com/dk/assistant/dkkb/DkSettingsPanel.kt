@@ -33,6 +33,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         setPadding(px(14f), px(6f), px(14f), px(12f))
     }
 
+    /** पैनल के सब नाम - Match Dark Mode में हल्के रंग */
+    private val labels = ArrayList<TextView>()
     val letterValue = value()
     val heightValue = value()
     /** 13 दिसंबर 2026: सिर्फ़ बटन का साइज़ (85-115%) - आख़िरी पंक्ति */
@@ -41,6 +43,14 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
     val vibrateToggle = pill { toggle(Dk2Prefs.VIBRATE, Dk2Prefs.vibrate(context)) }
     /** 12 दिसंबर 2026: नया स्क्रीनशॉट कीबोर्ड पर (गैलरी की इजाज़त माँगता है) */
     val shotsToggle = pill { toggleShots() }
+    /** 14 दिसंबर 2026: बटन की थीम - Cream / Darkmatter Edition */
+    val capCream = pill(context.getString(R.string.dkkb_cap_cream)) { Dk2Prefs.setKeycap(context, Dk2Prefs.CAP_CREAM); done() }
+    val capDark = pill(context.getString(R.string.dkkb_cap_darkmatter)) { Dk2Prefs.setKeycap(context, Dk2Prefs.CAP_DARKMATTER); done() }
+    /** 14 दिसंबर 2026: Match Dark Mode - असली Switch */
+    val matchDark = android.widget.Switch(context).apply {
+        contentDescription = context.getString(R.string.dkkb_panel_match_dark)
+        setOnCheckedChangeListener { _, on -> if (on != Dk2Prefs.matchDark(context)) { Dk2Prefs.setBool(context, Dk2Prefs.MATCH_DARK, on); done() } }
+    }
     val speeds = Dk2Prefs.GHOST_SPEEDS.mapIndexed { i, cps ->
         pill(context.getString(SPEED_NAMES[i])) { Dk2Prefs.setInt(context, Dk2Prefs.GHOST_SPEED, cps); done() }
     }
@@ -50,25 +60,33 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         isFillViewport = true
         isClickable = true
         addView(box, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_title), 17f, bold = true), round("✕", R.string.dkkb_panel_close) { cb.close() }))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_letter)),
+        box.addView(row(label(context.getString(R.string.dkkb_panel_title), 17f, bold = true), round("✕", R.string.dkkb_panel_close) { cb.close() }))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_letter)),
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.LETTER, Dk2Prefs.letter(context), -Dk2Prefs.LETTER_STEP, Dk2Prefs.LETTER_MIN, Dk2Prefs.LETTER_MAX) },
             letterValue,
             round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.LETTER, Dk2Prefs.letter(context), Dk2Prefs.LETTER_STEP, Dk2Prefs.LETTER_MIN, Dk2Prefs.LETTER_MAX) }))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_height)),
+        box.addView(row(label(context.getString(R.string.dkkb_panel_height)),
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.HEIGHT, Dk2Prefs.height(context), -Dk2Prefs.HEIGHT_STEP, Dk2Prefs.HEIGHT_MIN, Dk2Prefs.HEIGHT_MAX) },
             heightValue,
             round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.HEIGHT, Dk2Prefs.height(context), Dk2Prefs.HEIGHT_STEP, Dk2Prefs.HEIGHT_MIN, Dk2Prefs.HEIGHT_MAX) }))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_sound)), soundToggle))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_vibrate)), vibrateToggle))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_ghost)), *speeds.toTypedArray()))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_sound)), soundToggle))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_vibrate)), vibrateToggle))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_ghost)), *speeds.toTypedArray()))
         box.addView(row(pill(context.getString(R.string.dkkb_panel_reset), wide = true) { reset() },
             pill(context.getString(R.string.dkkb_panel_full), wide = true) { cb.fullSettings() }))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_shots)), shotsToggle))
-        box.addView(row(text(context.getString(R.string.dkkb_panel_keys)),
+        box.addView(row(label(context.getString(R.string.dkkb_panel_shots)), shotsToggle))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_keys)),
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.KEYS, Dk2Prefs.keys(context), -Dk2Prefs.KEYS_STEP, Dk2Prefs.KEYS_MIN, Dk2Prefs.KEYS_MAX) },
             keysValue,
             round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.KEYS, Dk2Prefs.keys(context), Dk2Prefs.KEYS_STEP, Dk2Prefs.KEYS_MIN, Dk2Prefs.KEYS_MAX) }))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_keycap)), capCream, capDark))
+        box.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(ROW_DP)
+            addView(label(context.getString(R.string.dkkb_panel_match_dark)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(matchDark)
+        })
         refresh()
     }
 
@@ -80,6 +98,18 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         onOff(soundToggle, Dk2Prefs.sound(context))
         onOff(vibrateToggle, Dk2Prefs.vibrate(context))
         onOff(shotsToggle, DkClipboard.shotsOn(context) && com.dk.assistant.typewriter.TwClipStore.hasShotPermission(context))
+        val dm = Dk2Prefs.darkmatter(context)
+        for ((t, on) in listOf(capCream to !dm, capDark to dm)) {
+            t.typeface = if (on) Typeface.create(serif, Typeface.BOLD) else serif
+            t.alpha = if (on) 1f else OFF_ALPHA
+        }
+        capCream.text = context.getString(R.string.dkkb_cap_cream) + if (!dm) " ✓" else ""
+        capDark.text = context.getString(R.string.dkkb_cap_darkmatter) + if (dm) " ✓" else ""
+        val dark = Dk2Prefs.matchDark(context)
+        if (matchDark.isChecked != dark) matchDark.isChecked = dark
+        // गहरा = पैनल भी गहरा, लिखा हल्का
+        setBackgroundColor(if (dark) DKTypewriterKeyboardView.TOOLBAR_BG_DARK else DKTypewriterKeyboardView.TOOLBAR_BG)
+        labels.forEach { it.setTextColor(if (dark) TypewriterKeyView.INK_LIGHT else TypewriterKeyView.INK) }
         val cur = Dk2Prefs.ghostSpeed(context)
         speeds.forEachIndexed { i, t ->
             val on = Dk2Prefs.GHOST_SPEEDS[i] == cur
@@ -114,6 +144,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
     private fun reset() {
         Dk2Prefs.p(context).edit()
             .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED).remove(Dk2Prefs.KEYS)
+            .remove(Dk2Prefs.KEYCAP).remove(Dk2Prefs.MATCH_DARK)
             .apply()
         done()
     }
@@ -126,6 +157,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         t.alpha = if (on) 1f else OFF_ALPHA
     }
 
+    private fun label(s: String, sp: Float = 15f, bold: Boolean = false) = text(s, sp, bold).also { labels += it }
+
     private fun text(s: String, sp: Float = 15f, bold: Boolean = false) = TextView(context).apply {
         text = s
         setTextColor(TypewriterKeyView.INK)
@@ -134,7 +167,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         gravity = Gravity.CENTER_VERTICAL
     }
 
-    private fun value() = text("", 15f, bold = true).apply { gravity = Gravity.CENTER; minWidth = px(58f) }
+    private fun value() = label("", 15f, bold = true).apply { gravity = Gravity.CENTER; minWidth = px(58f) }
 
     /** गोल असली बटन (key_round_normal.png) */
     private fun round(s: String, desc: Int, onTap: () -> Unit) = text(s, 19f).apply {

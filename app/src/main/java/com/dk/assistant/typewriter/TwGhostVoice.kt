@@ -39,7 +39,7 @@ class TwGhostVoice(private val c: Context, private val cb: TwVoice.Cb) {
             thread = Thread({ loop() }, "dk-tw-ghost").also { it.start() }
         } else {
             engine = "Android बोली-पहचान"
-            phone = TwVoice(c, cb).also { it.start(lang.speech) }
+            phone = TwVoice(c, cb, continuous = true).also { it.start(lang.speech) }
         }
     }
 
@@ -105,7 +105,7 @@ class TwGhostVoice(private val c: Context, private val cb: TwVoice.Cb) {
         active = false
         QuietMic.off(c)
         engine = "Android बोली-पहचान"
-        phone = TwVoice(c, cb).also { it.start(TwLang.HI.speech) }
+        phone = TwVoice(c, cb, continuous = true).also { it.start(TwLang.HI.speech) }
     }
 
     companion object {

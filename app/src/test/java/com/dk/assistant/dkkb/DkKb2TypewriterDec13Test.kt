@@ -103,19 +103,25 @@ class DkKb2TypewriterDec13Test {
         v.keyPct = 10; assertEquals(DkKbLayout.KEYS_MIN, v.keyPct)
     }
 
-    @Test fun pressMovesKey2dpAndLiftsRod() {
+    /**
+     * 14 दिसंबर 2026 (मालिक का बदलाव: "6-8dp नीचे; पीछे की डंडी ऊपर नहीं, नीचे आए - सिर्फ़ वायर, खाना वहीं"):
+     * पहले यहाँ 2dp और डंडी ऊपर उठना जाँचा जाता था. अब वही test नए नियम से: 7dp, और उसी बटन की typebar उतनी ही नीचे.
+     */
+    @Test fun pressMovesKey7dpAndRodDown() {
         val v = view(); layout(v)
-        assertEquals(2f, TypewriterKeyView.PRESS_DP, 0f)
+        assertEquals(7f, TypewriterKeyView.PRESS_DP, 0f)
         val k = v.keys.first { it.key.label == "g" }
-        val rest = v.liftedRodRect(k)
+        val bar = v.barFor(k)
+        assertTrue(bar in DKTypewriterKeyboardView.BAR_X.indices)
+        assertEquals(0f, v.barOffset(bar), 0f)
         k.showPressedForShot(true)
-        assertEquals(2f * c.resources.displayMetrics.density, k.translationY, 0.01f)
-        // डंडी बटन के ऊपर, बटन के बीच से ऊपर उठी
-        assertTrue(rest.bottom < k.cell.cy)
-        assertEquals(k.cell.artCx, rest.centerX(), 0.5f)
+        val travel = 7f * c.resources.displayMetrics.density
+        assertEquals(travel, k.translationY, 0.01f)
+        assertEquals("डंडी बटन जितनी नीचे", travel, v.barOffset(bar), 0.01f)
         shot(v, "23_kb2_pressed_rod")
         k.showPressedForShot(false)
         assertEquals(0f, k.translationY, 0f)
+        assertEquals(0f, v.barOffset(bar), 0f)
     }
 
     @Test fun backspaceStaysRed() {

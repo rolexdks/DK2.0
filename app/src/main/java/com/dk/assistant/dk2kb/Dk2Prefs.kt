@@ -44,6 +44,19 @@ object Dk2Prefs {
     fun sound(c: Context) = p(c).getBoolean(SOUND, true)
     fun vibrate(c: Context) = p(c).getBoolean(VIBRATE, true)
     fun ghostSpeed(c: Context) = p(c).getInt(GHOST_SPEED, GHOST_SPEEDS[1]).let { v -> GHOST_SPEEDS.firstOrNull { it == v } ?: GHOST_SPEEDS[1] }
+    // ---- 14 दिसंबर 2026 (मालिक: "दो परत वाली थीम - Cream / Darkmatter Edition + Match Dark Mode")
+    /** बटन की टोपी: [CAP_CREAM] (असली cream) / [CAP_DARKMATTER] (सिर्फ़ गोल बटन काले, अक्षर हल्के; ⌫ लाल) */
+    const val KEYCAP = "keycap"
+    const val CAP_CREAM = "cream"
+    const val CAP_DARKMATTER = "darkmatter"
+    /** Match Dark Mode: बंद = chassis + पट्टी cream; चालू = पूरा chassis और सुझाव-पट्टी गहरे (डंडियाँ साफ़ दिखें) */
+    const val MATCH_DARK = "match_dark"
+
+    fun keycap(c: Context) = if (p(c).getString(KEYCAP, CAP_CREAM) == CAP_DARKMATTER) CAP_DARKMATTER else CAP_CREAM
+    fun darkmatter(c: Context) = keycap(c) == CAP_DARKMATTER
+    fun matchDark(c: Context) = p(c).getBoolean(MATCH_DARK, false)
+    fun setKeycap(c: Context, v: String) { p(c).edit().putString(KEYCAP, if (v == CAP_DARKMATTER) CAP_DARKMATTER else CAP_CREAM).apply() }
+
     fun setInt(c: Context, k: String, v: Int) { p(c).edit().putInt(k, v).apply() }
     fun setBool(c: Context, k: String, v: Boolean) { p(c).edit().putBoolean(k, v).apply() }
 }
