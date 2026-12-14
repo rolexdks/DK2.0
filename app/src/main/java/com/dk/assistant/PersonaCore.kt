@@ -58,6 +58,7 @@ object PersonaCore {
 
     /** आख़िरी पता किरदार - ORB / बिना Context वाली जगहें ([active] हर बार ताज़ा करता है) */
     @Volatile var current: PersonaType = PersonaType.DK
+        set(v) { field = v; AgentState.set(v) }   // 14 दिसंबर 2026: होम का Dynamic Orb ([AgentState.activeAgentState])
 
     fun active(c: Context): PersonaType = try {
         of(JarvisMode.on(c), AssistantPersona.active(c)).also { current = it }
@@ -228,7 +229,8 @@ object PersonaCore {
         current = to
         if (from == to) return
         recent = Triple(from, to, System.currentTimeMillis())
-        val ctx = try { AgentRegistry.sharedContext(DKState.messages.toList().takeLast(12).map { it.role to it.text }, from) } catch (_: Exception) { "" }
+        // 14 दिसंबर 2026 (मालिक: "Unified Shared Memory"): सही नाम के साथ ([User] / [DK] / [Jarvis] ...) - पहले हर जवाब पुराने किरदार के नाम लिखा जाता था
+        val ctx = try { SharedMemoryManager.recentLine(c).ifBlank { AgentRegistry.sharedContext(DKState.messages.toList().takeLast(12).map { it.role to it.text }, from) } } catch (_: Exception) { "" }
         val h = Handoff(from, to, DKState.lastReply.take(200), why.take(160), System.currentTimeMillis(), ctx)
         try { Prefs.edit(c) { putString(HANDOFF_PREF, encode(h)) } } catch (e: Exception) { Quiet.note(e) }
         DKState.personaFx(to)
