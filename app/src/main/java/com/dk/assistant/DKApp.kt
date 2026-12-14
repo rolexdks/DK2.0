@@ -64,6 +64,8 @@ class DKApp : Application() {
             deleteSharedPreferences("dk_charge")
             getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel("dk_charge")
         } catch (ex: Throwable) { DKLog.caught("DKApp.onCreate/charge-gone", ex) }
+        // 14 दिसंबर 2026 (मालिक): सेटअप हो चुका हो (अपडेट वाले फ़ोन भी) = DK की ऑफ़लाइन आवाज़ + सुनने वाला मॉडल अपने-आप (Wi-Fi पर)
+        com.dk.assistant.plus.models.AutoVoiceModels.start(this)
         UpdateJob.schedule(this)        // v3.6: हर 6 घंटे अपडेट जाँच + नोटिफ़िकेशन (ऐप बंद हो तब भी)
         OfflineQueue.install(this)
         AiRouter.install(this)          // 17 नवंबर 2026: DK सर्वर (keys के बाद) - ऐप का context

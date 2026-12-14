@@ -406,6 +406,8 @@ class OnboardingActivity : AppCompatActivity() {
         saveStep()
         markDone(this)
         Prefs.edit(this) { remove(STEP_KEY) }
+        // 14 दिसंबर 2026 (मालिक: "सब सेटअप करने के बाद अपने-आप डाउनलोड"): ऑफ़लाइन आवाज़ + सुनने वाला मॉडल, नोटिफ़िकेशन में प्रतिशत
+        com.dk.assistant.plus.models.AutoVoiceModels.start(this)
         GuideVoice.stop()
         CalibrationActivity.maybeShow(this)   // 13 दिसंबर 2026: परिचय के बाद एक बार फ़ोन कैलिब्रेशन
         finish()
@@ -536,7 +538,7 @@ class OnboardingActivity : AppCompatActivity() {
                 val hasName = Prefs.userName(a).isNotBlank()
                 val inProgress = Prefs.str(a, STEP_KEY, "").isNotBlank()
                 if (OnboardingRules.shouldShow(onboarded, fresh, hasName, inProgress)) a.startActivity(Intent(a, OnboardingActivity::class.java))
-                else markDone(a)
+                else { markDone(a); com.dk.assistant.plus.models.AutoVoiceModels.start(a) }   // पुराना उपयोगकर्ता (अपडेट) - मॉडल भी
             } catch (e: Exception) { DKLog.caught("Onboarding.maybeShow", e) }
         }
     }
