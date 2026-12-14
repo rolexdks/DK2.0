@@ -134,7 +134,10 @@ object DkWords {
             return listOf("\"$literal\"") + sug.filter { it.isNotEmpty() && !it.equals(literal, ignoreCase = false) }.distinct().take(SLOTS - 1)
         }
         val out = sug.filter { it.isNotEmpty() }.distinct().take(SLOTS).toMutableList()
-        if (english) for (w in STARTERS) { if (out.size >= SLOTS) break; if (out.none { it.equals(w, ignoreCase = true) }) out += w }
+        if (english) {
+            val extra = STARTERS.filter { w -> out.none { it.equals(w, ignoreCase = true) } }
+            out += extra.take((SLOTS - out.size).coerceAtLeast(0))
+        }
         return out
     }
 }
