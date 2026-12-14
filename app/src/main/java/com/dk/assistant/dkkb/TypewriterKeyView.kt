@@ -58,6 +58,13 @@ class TypewriterKeyView(
     var down = false
         private set
 
+    /** अक्षर का रंग (Darkmatter = हल्का; ⌫ पर हमेशा सफ़ेद) */
+    var ink = INK
+        set(v) { field = v; invalidate() }
+
+    /** हर frame पर पीछे की डंडी / परछाईं भी साथ खिसके (बटन और डंडी एक ही animation से) */
+    private val moveParent = Runnable { (parent as? View)?.invalidate() }
+
     // ANTI_ALIAS नहीं: टुकड़ों के किनारे धुँधले होकर जोड़ पर रेखा बनाते. PNG के अपने किनारे पहले से मुलायम हैं
     private val paintArt = Paint(Paint.FILTER_BITMAP_FLAG)
     private val paintIcon = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -71,7 +78,10 @@ class TypewriterKeyView(
     // 12 दिसंबर 2026 (मालिक: "लिखते ही DK AI keeps stopping"): पहले SpringForce बिना final position (खाली constructor) था -
     // उँगली उठाते ही start() पर IllegalStateException ("Final position of the spring must be set") = ऐप बंद.
     // अब हर spring की मंज़िल साफ़: नीचे खिसकना 0, आकार 1.
-    private val springY = SpringAnimation(this, DynamicAnimation.TRANSLATION_Y).apply { spring = bouncy(0f) }
+    private val springY = SpringAnimation(this, DynamicAnimation.TRANSLATION_Y).apply {
+        spring = bouncy(0f)
+        addUpdateListener { _, _, _ -> moveParent.run() }
+    }
     private val springSX = SpringAnimation(this, DynamicAnimation.SCALE_X).apply { spring = bouncy(1f) }
     private val springSY = SpringAnimation(this, DynamicAnimation.SCALE_Y).apply { spring = bouncy(1f) }
 
@@ -126,7 +136,7 @@ class TypewriterKeyView(
         val maxW = body.width() * MAX_TEXT_OF_BODY
         val tw = paintText.measureText(label)
         if (tw > maxW && tw > 0f) paintText.textSize = paintText.textSize * maxW / tw
-        paintText.color = if (key.art == DkArt.RED) Color.WHITE else INK
+        paintText.color = if (key.art == DkArt.RED) Color.WHITE else ink
         val fm = paintText.fontMetrics
         canvas.drawText(label, body.centerX(), body.centerY() - (fm.ascent + fm.descent) / 2f, paintText)
     }
@@ -146,7 +156,9 @@ class TypewriterKeyView(
         if (down) return
         down = true
         springY.cancel(); springSX.cancel(); springSY.cancel()
-        animate().translationY(PRESS_DP * dp).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS).start()
+        // 14 दिसंबर 2026 (मालिक: "6-8dp नीचे, तेज़"): 7dp, 45ms, शुरू में तेज़ (Decelerate) - टाइपराइटर की तरह झटके से नीचे
+        animate().translationY(PRESS_DP * dp).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS)
+            .setInterpolator(PRESS_EASE).setUpdateListener { moveParent.run() }.start()
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         listener.onKeyDown(this)
         invalidate()
@@ -174,6 +186,7 @@ class TypewriterKeyView(
     private fun settle() {
         springY.cancel(); springSX.cancel(); springSY.cancel()
         translationY = 0f; scaleX = 1f; scaleY = 1f
+        moveParent.run()
     }
 
     /** window से हटते समय / छिपते समय: दबा हुआ न रह जाए, ⌫ का दोहराना रुके */
@@ -203,12 +216,18 @@ class TypewriterKeyView(
     companion object {
         /** spec: Typography #262320 */
         const val INK = 0xFF262320.toInt()
-        /** 13 दिसंबर 2026 (मालिक: typewriter spec "ACTION_DOWN पर बटन 2dp नीचे, परछाईं कम, पीछे की डंडी ऊपर"): 3.5 → 2dp */
-        const val PRESS_DP = 2f
+        /** Darkmatter बटन / गहरी पट्टी पर हल्का लिखा */
+        const val INK_LIGHT = 0xFFEDE7DC.toInt()
+        /**
+         * 13 दिसंबर 2026: 3.5 → 2dp. 14 दिसंबर 2026 (मालिक: "6 से 8 dp नीचे, असली गहराई, flat रंग नहीं"): 2 → 7dp,
+         * साथ में परछाईं सिकुड़कर गहरी ([DKTypewriterKeyboardView]) और पीछे की डंडी उतनी ही नीचे.
+         */
+        const val PRESS_DP = 7f
+        private val PRESS_EASE = android.view.animation.DecelerateInterpolator(1.6f)
         /** अक्षर बटन की चौड़ाई का ज़्यादा से ज़्यादा इतना */
         const val MAX_TEXT_OF_BODY = 0.86f
         const val PRESS_SCALE = 0.97f
-        const val PRESS_MS = 35L
+        const val PRESS_MS = 45L
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 55L
         /** लंबे बटन की ऊँचाई = गोल बटन का 90%; Space = 78% */

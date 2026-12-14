@@ -91,7 +91,9 @@ class DkKb2SuggestDec12Test {
         type(h, "hel")
         val kb = h.kb
         assertEquals(View.VISIBLE, kb.sugBar.visibility)
-        val pick = kb.sugViews.first { it.text.isNotEmpty() }
+        // 14 दिसंबर 2026 (मालिक: पहला खाना = "लिखा हुआ" उद्धरण में): अनुमान वाला पहला खाना चुनो
+        assertEquals("\"hel\"", kb.sugViews[0].text.toString())
+        val pick = kb.sugViews.first { it.text.isNotEmpty() && !it.text.startsWith("\"") }
         val w = pick.text.toString()
         assertTrue(w.lowercase().startsWith("hel"))
         pick.performClick(); idle()

@@ -40,7 +40,8 @@ class DkKbSound(context: Context) {
     fun release() = pool.release()
 
     companion object {
-        private const val MAX_STREAMS = 6
+        /** 14 दिसंबर 2026 (मालिक: "SoundPool maxStreams >= 8, तेज़ टाइपिंग में आवाज़ें आपस में कटें नहीं"): 6 → 8 */
+        const val MAX_STREAMS = 8
         private const val VOLUME = 0.85f
         const val PITCH_MIN = 0.95f
         const val PITCH_MAX = 1.05f

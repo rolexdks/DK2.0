@@ -28,6 +28,11 @@
     <string name="dkkb_panel_close">बंद करें</string>
     <string name="dkkb_panel_letter">अक्षर का साइज़</string>
     <string name="dkkb_panel_height">कीबोर्ड की ऊँचाई</string>
+    <string name="dkkb_ghost_failed">👻 बोली-पहचान बार-बार रुक रही है - थोड़ी देर बाद फिर टैप करें</string>
+    <string name="dkkb_panel_keycap">बटन की थीम</string>
+    <string name="dkkb_cap_cream">Cream</string>
+    <string name="dkkb_cap_darkmatter">Darkmatter Edition</string>
+    <string name="dkkb_panel_match_dark">Match Dark Mode (पूरा गहरा)</string>
     <string name="dkkb_panel_keys">कीबोर्ड साइज़ (सिर्फ़ बटन)</string>
     <string name="dkkb_panel_less">घटाएँ</string>
     <string name="dkkb_panel_more">बढ़ाएँ</string>
