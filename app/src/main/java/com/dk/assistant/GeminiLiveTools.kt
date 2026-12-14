@@ -302,6 +302,18 @@ internal suspend fun GeminiLive.waHinglish(args: JSONObject) {
     com.dk.assistant.agent.social.WaHinglish.clean(out, msg)?.let { args.put("message", it); log("WhatsApp संदेश Hinglish में बदला") }
 }
 
+/**
+ * 14 दिसंबर 2026 (मालिक: "जो एजेंट बात कर रहा, वही अपने नाम से मैसेज शुरू करे - अपने अंदाज़ में"):
+ * ULTRON / VENOM / JARVIS / FRIDAY का टेक्स्ट मैसेज उनके परिचय से शुरू ([com.dk.assistant.agent.social.WaVoiceRules.withIntro]). DK = वैसा ही.
+ */
+internal fun GeminiLive.agentIntro(args: JSONObject) {
+    val p = PersonaCore.active(svc)
+    if (p == PersonaType.DK) return
+    val msg = args.optString("message")
+    val out = com.dk.assistant.agent.social.WaVoiceRules.withIntro(p, WaVoiceNote.ownerName(svc), msg)
+    if (out != msg) { args.put("message", out); log("WhatsApp संदेश: ${p.displayName} के परिचय से शुरू") }
+}
+
 /** v3.41: फ़ोन के notification (DKNotifListener -> NotifStore) */
 internal fun GeminiLive.notifTool(app: String): String {
     if (!DKNotifListener.enabled(svc)) {
@@ -625,6 +637,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                         if (f.fromHistory) log("WhatsApp: बातचीत से भरा - नाम \"${f.contact}\", संदेश ${f.message.length} अक्षर")
                         MsgDraft.missingNote(f) ?: run {
                             waHinglish(args)
+                            agentIntro(args)
                             com.dk.assistant.agent.android.SocialAgent.start(svc, args, com.dk.assistant.agent.social.Platform.WHATSAPP)
                         }
                     }

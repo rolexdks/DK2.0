@@ -36,7 +36,7 @@ object WaVoiceNote {
     fun dir(c: Context) = File(c.cacheDir, DIR)
 
     /** IO thread: आवाज़ की फ़ाइल (OGG Opus = WhatsApp वॉइस नोट; न बने तो पुराना M4A; वह भी नहीं तो WAV) या null */
-    suspend fun make(c: Context, script: String): File? {
+    suspend fun make(c: Context, script: String, voice: String? = null, style: String = STYLE): File? {
         val d = dir(c).apply { mkdirs() }
         // 7 दिसंबर 2026 (मालिक: "भेजा हुआ वॉइस मैसेज प्ले करके सुनाओ"): भेजे गए आख़िरी [WaVoicePlayRules.KEEP] की फ़ाइल कभी नहीं मिटती;
         // सिर्फ़ बिना भेजी (अधूरी) 24 घंटे पुरानी फ़ाइलें
@@ -47,7 +47,7 @@ object WaVoiceNote {
         // 6 दिसंबर 2026 (मालिक: "वॉइस मैसेज फ़ोन की ऑफलाइन आवाज़ में गया - Gemini TTS की आवाज़ जानी चाहिए"): जड़ - Gemini का
         // एक ही प्रयास (22 s की सीमा, सिर्फ़ Live वाली keys) न चले तो चुपचाप फ़ोन की TTS. अब: आवाज़ वाली key + Live keys, छोटा फिर
         // लंबी सीमा वाला रास्ता, 2 बार; फ़ोन की आवाज़ कभी नहीं ([VoicePolicy.PHONE_TTS_ALLOWED] = false) - न बने तो सच बताओ.
-        val ok = withContext(Dispatchers.IO) { geminiWav(c, script, wav) } ||
+        val ok = withContext(Dispatchers.IO) { geminiWav(c, script, wav, voice, style) } ||
             (VoicePolicy.PHONE_TTS_ALLOWED && phoneTts(c, script, wav))
         if (!ok || !wav.isFile || wav.length() < 1000) return null
         return withContext(Dispatchers.IO) { ogg(wav, d) ?: DkaiCastTts.shareable(wav, d) }
@@ -90,12 +90,12 @@ object WaVoiceNote {
     /** Gemini TTS (DK की चुनी आवाज़) -> [out]. सब keys, 2 तरीके, 2 बार */
     internal fun geminiKeys(c: Context): List<String> = (listOf(Prefs.ttsGeminiKey(c)) + DkaiCastTts.keys(c)).filter { it.isNotBlank() }.distinct()
 
-    private suspend fun geminiWav(c: Context, script: String, out: File): Boolean {
+    private suspend fun geminiWav(c: Context, script: String, out: File, voiceOverride: String? = null, style: String = STYLE): Boolean {
         val keys = geminiKeys(c)
         if (keys.isEmpty()) { DKLog.d("वॉइस मैसेज: Gemini की key नहीं"); return false }
-        val voice = Prefs.geminiVoice(c)
+        val voice = voiceOverride?.takeIf { it.isNotBlank() } ?: Prefs.geminiVoice(c)
         for (round in 0 until 2) {
-            val w = try { GeminiTts.synthesizeAny(keys, script, voice, STYLE) } catch (e: Exception) {
+            val w = try { GeminiTts.synthesizeAny(keys, script, voice, style) } catch (e: Exception) {
                 DKLog.d("वॉइस मैसेज: Gemini आवाज़ (तेज़ रास्ता) नहीं बनी: ${e.message?.take(80)}")
                 try { GeminiTts.synthesizeDialog(keys, listOf("DK" to script), mapOf("DK" to voice), "warm, clear, polite personal assistant") } catch (e2: Exception) {
                     DKLog.d("वॉइस मैसेज: Gemini आवाज़ (लंबा रास्ता) नहीं बनी: ${e2.message?.take(80)}"); null
@@ -143,14 +143,25 @@ object WaVoiceNote {
         DKState.set(Mode.WORKING)
         // 7 दिसंबर 2026 (मालिक): "नमस्ते / Good evening, मैं DK हूँ, धीरज सर का असिस्टेंट। उन्होंने कहा है कि ..."
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        val script = WaVoiceRules.greetScript(owner, msg, hour, args.optString("greet"))
-        val f = make(svc, script) ?: return WaVoiceRules.TTS_FAILED
+        // 14 दिसंबर 2026 (मालिक): जो किरदार अभी बात कर रहा (ULTRON / VENOM / JARVIS / FRIDAY) वही अपने नाम, आवाज़ और अंदाज़ से
+        val p = PersonaCore.active(svc)
+        val script = if (p == PersonaType.DK) WaVoiceRules.greetScript(owner, msg, hour, args.optString("greet"))
+            else WaVoiceRules.agentScript(p, owner, msg, hour, args.optString("greet"))
+        val f = (if (p == PersonaType.DK) make(svc, script) else make(svc, script, agentVoice(svc, p), WaVoiceRules.voiceStyle(p)))
+            ?: return WaVoiceRules.TTS_FAILED
         DKLog.d("वॉइस मैसेज: \"${script.take(60)}\" -> ${f.name} (${f.length() / 1024} KB), $contact को WhatsApp पर")
         val a = JSONObject().put("action", "send_file").put("contact", contact).put("file", FILE_PREFIX + f.absolutePath)
         val r = com.dk.assistant.agent.android.SocialAgent.start(svc, a, com.dk.assistant.agent.social.Platform.WHATSAPP, ownerAsked = true)
         if (r.contains("\"error\"") || r.startsWith("FAILED") || r.startsWith("ERROR")) return r
         remember(svc, WaVoicePlayRules.Note(f.absolutePath, contact, System.currentTimeMillis(), script))
         return r + "\n" + WaVoiceRules.sentNote(contact)
+    }
+
+    /** किरदार की Gemini आवाज़: JARVIS = Settings वाली, बाकी = उनकी अपनी (DK = चुनी हुई) */
+    fun agentVoice(c: Context, p: PersonaType): String = when (p) {
+        PersonaType.DK -> Prefs.geminiVoice(c)
+        PersonaType.JARVIS -> JarvisMode.voice(c)
+        else -> p.voiceId
     }
 
     // ------------------------------------------------------------------ 7 दिसंबर 2026: भेजे गए वॉइस मैसेज याद + सुनाना
