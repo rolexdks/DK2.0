@@ -577,7 +577,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             if (o <= 0.01f) continue
             moveRect(canvas, BAR_X[i] - BAR_HALF, BAR_TOP, BAR_X[i] + BAR_HALF, BAR_BOTTOM, o, sx, sy)
         }
-        if (spring > 0.01f) for (r in SPRING_X) moveRect(canvas, r[0], SPRING_TOP, r[1], SPRING_BOTTOM, spring, sx, sy)
+        if (spring > 0.01f) for (r in SPRING_X) moveShaft(canvas, r[0], r[1], spring, sx, sy)
     }
 
     /** chassis px का एक हिस्सा: पहले खाली chassis (डंडी हटी, खाना वहीं), फिर वही डंडी [o] px नीचे */
@@ -586,6 +586,19 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         rodDst.set(l * sx, toolbarH + t * sy, r * sx, toolbarH + b * sy)
         canvas.drawBitmap(base, rodSrc, rodDst, paint)
         rodDst.offset(0f, o)
+        canvas.drawBitmap(rods, rodSrc, rodDst, paint)
+    }
+
+    /** Space: ऊपर के स्प्रिंग [o] px खिंचते (कोई कटी दरार नहीं), छड़ + रोलर पूरे [o] px नीचे */
+    private fun moveShaft(canvas: Canvas, l: Int, r: Int, o: Float, sx: Float, sy: Float) {
+        rodSrc.set(l, SPRING_TOP, r, SPRING_BOTTOM)
+        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy, r * sx, toolbarH + SPRING_BOTTOM * sy)
+        canvas.drawBitmap(base, rodSrc, rodDst, paint)
+        rodSrc.set(l, SPRING_TOP, r, SPRING_MID)
+        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy, r * sx, toolbarH + SPRING_MID * sy + o)
+        canvas.drawBitmap(rods, rodSrc, rodDst, paint)
+        rodSrc.set(l, SPRING_MID, r, SPRING_BOTTOM)
+        rodDst.set(l * sx, toolbarH + SPRING_MID * sy + o, r * sx, toolbarH + SPRING_BOTTOM * sy + o)
         canvas.drawBitmap(rods, rodSrc, rodDst, paint)
     }
 
@@ -684,15 +697,20 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     companion object {
         const val TOOLBAR_DP = 46f
         /** 17 typebar डंडियों के बीच (chassis फ़ोटो के px, 1240 चौड़ी) - tw_chassis_base / tw_chassis_rods में यही काटी गईं */
-        val BAR_X = intArrayOf(270, 312, 357, 401, 443, 489, 532, 574, 615, 657, 700, 743, 786, 831, 875, 919, 962)
+        val BAR_X = intArrayOf(268, 312, 355, 399, 444, 487, 532, 574, 616, 657, 699, 743, 787, 832, 873, 918, 961)
         const val BAR_HALF = 18
         /** डंडी वाला हिस्सा: खांचे के ऊपर से पहली-दूसरी पंक्ति की टोपियों के नीचे तक */
-        const val BAR_TOP = 24
+        const val BAR_TOP = 14
         const val BAR_BOTTOM = 352
-        /** Space के नीचे के दो स्प्रिंग-ब्रैकेट (chassis px) */
-        val SPRING_X = arrayOf(intArrayOf(372, 548), intArrayOf(712, 866))
-        const val SPRING_TOP = 588
-        const val SPRING_BOTTOM = 708
+        /**
+         * 14 दिसंबर 2026 (मालिक: "फ़ोटो वाला गहरा gunmetal ढाँचा"): Space के नीचे अब एक लंबी आड़ी छड़ (shaft) +
+         * दो खड़े स्प्रिंग + दो रोलर. पूरा हिस्सा (chassis px) एक साथ: [SPRING_TOP]..[SPRING_MID] (छड़ के ऊपर के स्प्रिंग)
+         * खिंचते हैं, [SPRING_MID]..[SPRING_BOTTOM] (छड़ + रोलर + ब्रैकेट) Space के साथ नीचे.
+         */
+        val SPRING_X = arrayOf(intArrayOf(362, 884))
+        const val SPRING_TOP = 500
+        const val SPRING_MID = 554
+        const val SPRING_BOTTOM = 712
         const val SPRING_BAR = -1
         /** बटन की पंक्ति कहाँ से कहाँ तक (चौड़ाई का हिस्सा) - इसी पर बाएँ-दाएँ typebar चुनी जाती है */
         private const val KEY_X0 = 0.07f
