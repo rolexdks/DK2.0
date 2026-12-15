@@ -16,7 +16,8 @@ class DkKbWideDec15Test {
     @Test fun onlyLandscapeOrTabletIsWide() {
         assertFalse("फ़ोन खड़ा = पुराना", DkKbLayout.wide(landscape = false, smallestWidthDp = 411))
         assertTrue("फ़ोन लेटा", DkKbLayout.wide(landscape = true, smallestWidthDp = 393))
-        assertTrue("टैबलेट खड़ा", DkKbLayout.wide(landscape = false, smallestWidthDp = 800))
+        // 15 दिसंबर 2026 (मालिक): टैबलेट सीधा = पहले वाला धातु वाला कीबोर्ड, घुमाने पर ही चौड़ा
+        assertFalse("टैबलेट खड़ा = पुराना धातु वाला", DkKbLayout.wide(landscape = false, smallestWidthDp = 800))
         assertTrue("टैबलेट लेटा", DkKbLayout.wide(landscape = true, smallestWidthDp = 800))
     }
 
@@ -28,10 +29,23 @@ class DkKbWideDec15Test {
         // वही बटन-तस्वीरें (कोई नया रूप नहीं)
         assertTrue(pad.flatMap { it.keys }.all { it.art in DkArt.values() })
         assertTrue(pad.flatMap { it.keys }.filter { it.label[0].isDigit() }.all { it.art == DkArt.ROUND })
-        assertTrue(DkKbLayout.widePad(DkPage.LETTERS) && DkKbLayout.widePad(DkPage.NUM) && DkKbLayout.widePad(DkPage.SYM2))
+        assertTrue(DkKbLayout.widePad(DkPage.LETTERS))
+        // 15 दिसंबर 2026 (मालिक: "दो-दो जगह नहीं"): 123 / #+= पर अंक पहले से - वहाँ नंबर-पैड नहीं
+        assertFalse(DkKbLayout.widePad(DkPage.NUM) || DkKbLayout.widePad(DkPage.SYM2))
         assertFalse(DkKbLayout.widePad(DkPage.PHONE))
         // लंबी (⌫ / ⏎) तस्वीर वाले बटन गोल खाने से चौड़े, ताकि निशान न कटे
         assertTrue(pad.flatMap { it.keys }.filter { it.art != DkArt.ROUND }.all { it.weight > 1f })
+    }
+
+    /** 15 दिसंबर 2026 (मालिक): चौड़े रूप में ⌫ / ⏎ / Space / "." एक ही जगह - दो-दो नहीं */
+    @Test fun wideHasEachActionOnce() {
+        for (page in listOf(DkPage.LETTERS, DkPage.NUM, DkPage.SYM2)) {
+            val pad = if (DkKbLayout.widePad(page)) DkKbLayout.numPad() else emptyList()
+            val all = DkKbLayout.rows(page).flatMap { it.keys } + pad.flatMap { it.keys }
+            for (a in listOf(DkAction.DELETE, DkAction.ENTER, DkAction.SPACE)) assertEquals("$page $a", 1, all.count { it.action == a })
+            val labels = all.filter { it.action == DkAction.CHAR }.map { it.label }
+            assertEquals("$page: कोई अक्षर दो बार नहीं", labels.size, labels.toSet().size)
+        }
     }
 
     private fun check(widthDp: Float, screenHdp: Float, tag: String) {

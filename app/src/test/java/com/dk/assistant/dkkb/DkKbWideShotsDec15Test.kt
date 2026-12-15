@@ -88,7 +88,13 @@ class DkKbWideShotsDec15Test {
     fun phoneLandscapeDark() { val v = view(dark = true); padChecks(v); plainBehindKeys(v, "phone_land_dark") }
 
     @Test @Config(sdk = [34], application = Application::class, qualifiers = "sw800dp-w800dp-h1280dp-port-mdpi")
-    fun tabletPortrait() { val v = view(dark = true); padChecks(v); plainBehindKeys(v, "tab_port_dark") }
+    fun tabletPortrait() {
+        // 15 दिसंबर 2026 (मालिक): टैबलेट सीधा = पहले वाला धातु वाला कीबोर्ड (रॉड वाली फ़ोटो), नंबर-पैड नहीं
+        val v = view(dark = true)
+        assertFalse("टैबलेट खड़ा = पुराना रूप", v.wide)
+        assertFalse("नंबर-पैड नहीं", v.keys.any { it.key.label == "5" })
+        shot(v, "74_tab_port_metal")
+    }
 
     @Test @Config(sdk = [34], application = Application::class, qualifiers = "sw800dp-w1280dp-h800dp-land-mdpi")
     fun tabletLandscape() { val v = view(dark = true); padChecks(v); plainBehindKeys(v, "tab_land_dark") }

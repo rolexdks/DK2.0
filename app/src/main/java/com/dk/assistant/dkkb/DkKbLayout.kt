@@ -178,8 +178,13 @@ object DkKbLayout {
     /** टैबलेट = सबसे छोटी चौड़ाई इतने dp या ज़्यादा */
     const val TABLET_DP = 600
 
-    /** चौड़ा रूप (रॉड छिपी + बाएँ अक्षर / दाएँ नंबर-पैड): फ़ोन लेटा हो या टैबलेट. फ़ोन खड़ा = false (पहले जैसा) */
-    fun wide(landscape: Boolean, smallestWidthDp: Int): Boolean = landscape || smallestWidthDp >= TABLET_DP
+    /**
+     * चौड़ा रूप (रॉड छिपी + बाएँ अक्षर / दाएँ नंबर-पैड): सिर्फ़ स्क्रीन लेटी (घुमाई) हो - फ़ोन हो या टैबलेट.
+     * 15 दिसंबर 2026 (मालिक: "टैबलेट सीधा पकड़ा हो तो पहले वाला धातु वाला कीबोर्ड, घुमाने पर ही चौड़ा काला वाला"):
+     * खड़ा = false (पुराना धातु वाला रूप), टैबलेट का भी. [smallestWidthDp] अब फ़ैसले में नहीं.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun wide(landscape: Boolean, smallestWidthDp: Int): Boolean = landscape
 
     /** अक्षरों का हिस्सा = 10 खाने, बीच की दरार, नंबर-पैड = 4 खाने */
     const val WIDE_LEFT_U = 10f
@@ -195,15 +200,19 @@ object DkKbLayout {
     const val WIDE_PITCH_FILL = 0.9f
 
     /** पन्ने जिन पर दाएँ नंबर-पैड आता है (PHONE पहले से नंबर-पैड है, EMOJI पर अलग पैनल) */
-    fun widePad(page: DkPage): Boolean = page == DkPage.LETTERS || page == DkPage.NUM || page == DkPage.SYM2
+    // 15 दिसंबर 2026 (मालिक: "दो-दो जगह नहीं"): 123 / #+= पन्नों पर अंक और - + * पहले से हैं, वहाँ नंबर-पैड नहीं (पूरी चौड़ाई)
+    fun widePad(page: DkPage): Boolean = page == DkPage.LETTERS
 
-    /** दाएँ नंबर-पैड: 1-9, 0 + − + ⌫ ↵ , . (सब वही बटन, वही धातु वाला रूप) */
+    /**
+     * दाएँ नंबर-पैड: 0-9 + - * / = (सब वही गोल बटन).
+     * 15 दिसंबर 2026 (मालिक: "मिटाने वाला और Enter दो-दो जगह नहीं, एक ही जगह"): ⌫ / ⏎ / "." सिर्फ़ बाएँ अक्षरों वाले हिस्से में
+     * (वहाँ पहले से हैं) - नंबर-पैड में दोबारा नहीं.
+     */
     fun numPad(): List<DkRow> = listOf(
-        DkRow(chars("123") + DkKey("-")),
-        DkRow(chars("456") + DkKey("+")),
-        DkRow(chars("789.")),
-        // ⌫ / ⏎ वाली लंबी तस्वीरें गोल खाने में दबती थीं - इन्हें डेढ़ खाना
-        DkRow(chars("0") + DkKey("del", DkAction.DELETE, 1.5f, DkArt.RED) + DkKey("enter", DkAction.ENTER, 1.5f, DkArt.PILL)),
+        DkRow(chars("123-")),
+        DkRow(chars("456+")),
+        DkRow(chars("789*")),
+        DkRow(chars("/0=%")),
     )
 
     /** चौड़े रूप में chassis की ऊँचाई: पास-पास गोल बटन वाली ऊँचाई, पर [maxH] से ज़्यादा नहीं (किसी भी पन्ने पर वही) */
