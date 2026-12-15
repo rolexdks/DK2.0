@@ -157,19 +157,16 @@ class CustomApiDec07Test {
         assertTrue(src("CoderAi.kt").contains("AiRouter.customReady()"))
         val brain = src("SettingsBrain.kt")
         val menu = brain.substringAfter("fun SettingsActivity.secBrainMenu()").substringBefore("toolAgentCard()")
-        assertTrue(menu.contains("customApiSection()"))
+        // 15 दिसंबर 2026 (मालिक: "अलग कस्टम API हटाओ, सिर्फ़ एक कस्टम प्रोवाइडर"): पुराना बॉक्स हटा, उसकी जगह कस्टम प्रोवाइडर
+        // (Test → ताला, Remove पूछकर, key ताले में - CustomProviderDec15Test / CustomProviderDec12Test)
+        assertFalse(menu.contains("customApiSection()"))
+        assertTrue(menu.contains("customProviderSection()"))
         assertFalse(brain.contains("customApiCard("))
         val ui = src("SettingsCustomApi.kt")
-        // Test सफल = तभी Save; कुछ बदला = फिर Test; Remove पूछकर; 10 पूरे = बंद
-        assertTrue(ui.contains("CustomApi.test(b, m, k)"))
-        assertTrue(ui.contains("if (why.isEmpty()) {"))
-        assertTrue(ui.contains("setSave(false)"))
         assertTrue(ui.contains("AlertDialog.Builder"))
-        assertTrue(ui.contains("CustomApi.delete(this, m.id)"))
-        assertTrue(ui.contains("CustomApi.FULL_TEXT"))
-        assertTrue(ui.contains("secret = true"))
+        assertTrue(ui.contains("CustomProvider.delete(this, p.pid)"))
         assertFalse("आम सेव में नहीं", ui.contains("keyFields"))
         assertFalse("key log में नहीं", src("CustomApi.kt").contains("DKLog.d(\"\$key") || src("CustomApi.kt").contains("s.key}"))
-        assertEquals(1, SettingsSearch.ENTRIES.count { it.card.startsWith("कस्टम API") })
+        assertEquals(1, SettingsSearch.ENTRIES.count { it.card.startsWith("कस्टम प्रोवाइडर") })
     }
 }

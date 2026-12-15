@@ -388,7 +388,7 @@ object CoderPick {
     private fun customChain(c: Context, chosen: String, trySink: (String, String) -> Unit, quiet: Boolean): CoderAi? {
         val list = CustomApi.setups(c, ApiScopes.CODER)
         if (list.isEmpty()) {
-            if (!quiet) CoderSession.add("s", "कस्टम API नहीं भरी — Settings → AI दिमाग → कस्टम API में जोड़ें (अभी पहले जैसा चलेगा)")
+            if (!quiet) CoderSession.add("s", "कस्टम API नहीं भरी — Settings → AI दिमाग → कस्टम प्रोवाइडर में जोड़ें (अभी पहले जैसा चलेगा)")
             return null
         }
         // सेटिंग का क्रम (ऊपर वाली पहले), लगातार फेल वाली कुछ देर पीछे ([CustomApi.runOrder])

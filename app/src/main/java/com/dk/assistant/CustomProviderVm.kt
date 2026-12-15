@@ -44,6 +44,9 @@ class CustomProviderVm(ctx: Context, saved: Bundle?) {
         draft = fromHandle ?: fromDisk ?: saved ?: CustomProvider.Draft()
         restored = (fromHandle ?: fromDisk)?.isEmpty() == false
         key = CustomProvider.loadDraftKey(c, target) ?: editing?.let { Prefs.raw(c, CustomProvider.keyPref(it)) }.orEmpty()
+        // 15 दिसंबर 2026 (मालिक): सेव प्रोवाइडर (key वाला) खोलते ही key ताले में - फ़िंगरप्रिंट / फ़ोन-लॉक से ही खुले
+        if (fromHandle == null && fromDisk == null && saved != null && key.isNotBlank()) draft = draft.copy(locked = true)
+        if (key.isBlank() && draft.locked) draft = draft.copy(locked = false)
         stateJson = CustomProvider.encode(draft)
     }
 
@@ -60,6 +63,15 @@ class CustomProviderVm(ctx: Context, saved: Bundle?) {
         CustomProvider.saveDraftKey(c, target, k)
         CustomProvider.saveDraft(c, target, draft)   // key अकेली भरी हो तब भी "ड्राफ़्ट है" पता रहे
     }
+
+    /** 15 दिसंबर 2026 (मालिक): ताला - [on] = Test सफल; false = सिर्फ़ फ़िंगरप्रिंट / फ़ोन-लॉक के बाद (Activity) */
+    fun lock(on: Boolean) { if (draft.locked != on) update(draft.copy(locked = on)) }
+
+    /** लाए गए मॉडल (सिर्फ़ इस स्क्रीन तक - सेव / ड्राफ़्ट में सिर्फ़ टिक वाले) */
+    var fetched: List<CustomProvider.ModelRow> = emptyList()
+    var filter = CustomProvider.Filter.ALL
+    /** आख़िरी बार किस पता/key से लाए ([CustomProvider.fetchSig] - key का hash) */
+    var lastSig = ""
 
     /** onPause / बैकग्राउंड: एक बार और पक्का */
     fun flush() {
