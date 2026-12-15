@@ -81,7 +81,8 @@ internal fun GeminiLive.onCaption(t: String, final: Boolean) {
         // 24 नवंबर 2026: ढीली पहचान से सिर्फ़ इरादा (Gemini का phone_task unlock आए तो PIN रुके नहीं); DK की गूँज नहीं
         if (!(isPlaying() || System.currentTimeMillis() - playEnd < 1500)) com.dk.assistant.voice.UnlockGuard.said(t)
         // 30 नवंबर 2026 (मालिक: "डीके, सब काम रोक दो" = फटाक से) - पक्का text आते ही, Gemini के tool का इंतज़ार नहीं. DK की गूँज = नहीं
-        if (StopAll.match(t) && System.currentTimeMillis() - StopAll.stoppedAt > 3_000) {
+        // 15 दिसंबर 2026 (मालिक): काम चलते समय छोटा "रुको / stop / बस करो" भी (पहले सिर्फ़ "सब काम रोको")
+        if (StopAll.quick(t, StopAll.busy(svc)) && System.currentTimeMillis() - StopAll.stoppedAt > 3_000) {
             val dkNear = isPlaying() || System.currentTimeMillis() - playEnd < 1500
             if (!(dkNear && BargeGate.isEcho(t, dkHeardNow()))) { log("सब काम रोको (caption): \"${t.take(30)}\""); StopAll.now(svc, "caption") }
         }

@@ -144,6 +144,7 @@ class DKAccessibilityService : AccessibilityService() {
         floatOrb = FloatOrb(this) { onOrbTap() }.also { it.sync() }
         // 12 नवंबर 2026 (मालिक): DK Island (ऊपर), DK Privacy, Live की notification में कॉल काटें / म्यूट
         try { DKIsland.start(this) } catch (e: Exception) { DKLog.d("island: ${e.message}") }
+        try { TaskPad.start(this) } catch (e: Exception) { DKLog.d("काम पॉपअप: ${e.message}") }   // 15 दिसंबर 2026: छोटा काम-नोटबुक पॉपअप
         try { PrivacyScreen.start(this) } catch (e: Exception) { DKLog.d("प्राइवेसी: ${e.message}") }
         try { LiveNotify.install(this) } catch (e: Exception) { DKLog.d("लाइव notification: ${e.message}") }
         workAwake = WorkAwake(this).also { it.start() }
@@ -205,6 +206,7 @@ class DKAccessibilityService : AccessibilityService() {
         DKState.earUp = { true }
         AppVisible.onChange = null
         floatOrb?.release(); floatOrb = null
+        try { TaskPad.stop() } catch (e: Exception) { Quiet.note(e) }
         try { DKIsland.stop(); PrivacyScreen.stop(); LiveNotify.release(this) } catch (e: Exception) { Quiet.note(e) }
         try { AppLock.stop(this) } catch (e: Exception) { Quiet.note(e) }
         workAwake?.release(); workAwake = null
