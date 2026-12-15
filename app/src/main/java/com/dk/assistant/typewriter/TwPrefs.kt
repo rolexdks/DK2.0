@@ -149,6 +149,10 @@ object TwPrefs {
     /** रोमन Hinglish के आम शब्द (assets/kb/hinglish_words.txt) */
     fun hinglishWords(c: Context): List<String> = asset(c, "hinglish_words.txt")
 
+    /** 15 दिसंबर 2026: पहले से भरे अगले-शब्द (assets/kb/next_words.txt) का कच्चा लिखा - न मिले तो खाली */
+    fun nextWordsText(c: Context): String =
+        runCatching { c.assets.open("kb/next_words.txt").bufferedReader().use { it.readText() } }.getOrDefault("")
+
     /**
      * 9 दिसंबर 2026 (मालिक: "हिंदी, इंग्लिश और हिंग्लिश सब के सही सुझाव"): सबसे आम अंग्रेज़ी शब्द -> रोमन Hinglish (kya, hai ...
      * अब ऑटो-करेक्ट इन्हें नहीं बिगाड़ता) -> बाकी अंग्रेज़ी (SCOWL) -> आम हिंदी शब्द -> Hinglish सूची के देवनागरी शब्द.

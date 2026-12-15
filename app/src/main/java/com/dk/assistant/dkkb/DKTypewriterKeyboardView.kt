@@ -451,13 +451,34 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val screenH = resources.displayMetrics.heightPixels
-        chassisH = (minOf(w * DkKbLayout.CHASSIS_ASPECT, screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
+        val nowWide = isWideScreen()
+        if (nowWide != wide) { wide = nowWide; bg?.recycle(); bg = null; if (width > 0) post { rebuildKeys() } }
+        chassisH = if (wide) (DkKbLayout.wideChassisH(w.toFloat(), screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
+        else (minOf(w * DkKbLayout.CHASSIS_ASPECT, screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
         val h = toolbarH + chassisH
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(toolbarH, MeasureSpec.AT_MOST))
         }
         setMeasuredDimension(w, h)
+    }
+
+    /**
+     * 15 दिसंबर 2026 (मालिक: "सिर्फ़ Landscape और Tablet ठीक करो, Phone Portrait 100% वैसा ही"):
+     * true = फ़ोन लेटा या टैबलेट -> रॉड वाली chassis फ़ोटो नहीं (खिंचकर बिगड़ती थी), सिर्फ़ उसी प्लेट का सादा रंग
+     * ([baseColor]); बाएँ QWERTY, दाएँ नंबर-पैड ([DkKbLayout.wideCells]). false = पुराना रास्ता, एक लाइन भी अलग नहीं.
+     */
+    var wide = false
+        private set
+
+    /** test: फ़ोन लेटा / टैबलेट ज़बरदस्ती (null = स्क्रीन से) */
+    internal var forceWide: Boolean? = null
+        set(v) { field = v; requestLayout() }
+
+    private fun isWideScreen(): Boolean {
+        forceWide?.let { return it }
+        val c = resources.configuration
+        return DkKbLayout.wide(c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE, c.smallestScreenWidthDp)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -520,6 +541,14 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     private fun paintBackground(canvas: Canvas, w: Float, h: Float) {
         canvas.drawColor(baseColor)
+        if (wide) {
+            // लेटा / टैबलेट: रॉड-फ़ोटो नहीं, सिर्फ़ प्लेट का वही सादा रंग; ऊपर की पट्टी वैसी ही
+            paint.color = barBg
+            canvas.drawRect(0f, 0f, w, toolbarH.toFloat(), paint)
+            paint.color = barDivider
+            canvas.drawRect(0f, toolbarH - dp(1f), w, toolbarH.toFloat(), paint)
+            return
+        }
         // L1: chassis (डंडियों के बिना) + डंडियाँ आराम की जगह पर = असली फ़ोटो जैसा
         chassisSrc.set(0, 0, base.width, base.height)
         chassisDst.set(0f, toolbarH.toFloat(), w, (toolbarH + chassisH).toFloat())
@@ -570,7 +599,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     }
 
     private fun drawMovingRods(canvas: Canvas) {
-        if (chassisH <= 0 || width <= 0) return
+        if (chassisH <= 0 || width <= 0 || wide) return
         java.util.Arrays.fill(rodOff, 0f)
         var spring = 0f
         for (k in keys) {
@@ -659,6 +688,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         if (width == 0) return
         keys.forEach { removeView(it) }
         keys.clear()
+        if (wide) { rebuildWide(); return }
         val wf = width.toFloat()
         val ch = chassisH.toFloat()
         val dia = DkKbLayout.keyDiameter(wf, ch, keyPct)
@@ -673,6 +703,27 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             val d = minOf(dia, rowUnit * minOf(0.94f * keyPct / 100f, DkKbLayout.MAX_OF_UNIT))
             v.diameter = d
             v.gap = minOf(unit, rowUnit) - d
+            keys += v
+            addView(v)
+        }
+        refreshLabels()
+        requestLayout()
+    }
+
+    /** चौड़ा रूप: वही [TypewriterKeyView] बटन, बस जगह [DkKbLayout.wideCells] से */
+    private fun rebuildWide() {
+        val rows = DkKbLayout.rows(page, lang, shift != Shift.OFF)
+        val g = DkKbLayout.wideCells(rows, if (DkKbLayout.widePad(page)) DkKbLayout.numPad() else null,
+            width.toFloat(), toolbarH.toFloat(), chassisH.toFloat())
+        val dia = DkKbLayout.wideDiameter(g.unit, g.pitch, keyPct)
+        for (cell in g.cells) {
+            val v = TypewriterKeyView(context, cell, art, serif, this)
+            v.textScale = letterPct / 100f
+            v.isHapticFeedbackEnabled = vibrate
+            val rowUnit = cell.artW / cell.key.weight
+            val d = minOf(dia, rowUnit * minOf(0.94f * keyPct / 100f, DkKbLayout.MAX_OF_UNIT))
+            v.diameter = d
+            v.gap = minOf(g.unit, rowUnit) - d
             keys += v
             addView(v)
         }

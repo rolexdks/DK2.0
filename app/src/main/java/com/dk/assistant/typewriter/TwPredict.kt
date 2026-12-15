@@ -15,6 +15,28 @@ class TwPredict(base: List<String>) {
     private val words = ArrayList<String>()
     private val user = HashMap<String, Int>()
     private val pairs = HashMap<String, HashMap<String, Int>>()
+    /**
+     * 15 दिसंबर 2026 (मालिक: "लिख रहा है तो आगे का शब्द फटाफट आए - English और Hinglish दोनों"):
+     * पहले से भरे अगले-शब्द (assets/kb/next_words.txt) - पिछला शब्द -> अगले (सबसे आम पहले). अपना सीखा इनसे ऊपर.
+     */
+    private val seed = HashMap<String, MutableList<String>>()
+    /** देवनागरी पिछला शब्द -> उसका रोमन (Hinglish मोड में अधूरे रोमन को अगले-शब्द से पूरा करने के लिए) */
+    private val seedRoman = HashMap<String, String>()
+
+    /** अगले-शब्द जोड़ो (पहले से हों तो पीछे, दोहराव नहीं) */
+    fun addSeed(prev: String, next: List<String>, roman: String? = null) {
+        val k = prev.trim().lowercase()
+        if (k.isEmpty()) return
+        val l = seed.getOrPut(k) { ArrayList() }
+        next.map { it.trim() }.filter { it.isNotEmpty() && it !in l }.forEach { l.add(it) }
+        if (roman != null && roman != k) seedRoman[k] = roman.lowercase()
+    }
+
+    /** पिछले शब्द के बाद के पहले-से-भरे अगले शब्द (देवनागरी पिछला = उसके रोमन वाले) - रोमन में */
+    fun seedNextRoman(prev: String?): List<String> {
+        val k = prev?.trim()?.lowercase() ?: return emptyList()
+        return seed[seedRoman[k] ?: k].orEmpty()
+    }
 
     init { base.forEach { addBase(it) } }
 
@@ -56,6 +78,8 @@ class TwPredict(base: List<String>) {
         for (w in words) add(w, score(w))
         for (w in user.keys) add(w, score(w))
         after?.forEach { (w, c) -> add(w, score(w) + c * 120.0) }
+        // 15 दिसंबर 2026: पहले से भरे अगले-शब्द ("how a" -> "are", "kya k" -> "kar") - अपने सीखे से नीचे, आम शब्दों से ऊपर
+        prev?.lowercase()?.let { seed[it] }?.forEachIndexed { i, w -> add(w, score(w) + SEED_BOOST / (1 + i * 0.35)) }
         val out = cand.entries.sortedByDescending { it.value }.map { likeCase(prefix, special(it.key)) }
             .filter { it.lowercase() != p || it != prefix }.distinct().take(n).toMutableList()
         // सुधार (अगर पक्का हो) सबसे पहले. 9 दिसंबर 2026: अधूरे शब्द का बेतुका सुधार नहीं ("wor" -> "for" नहीं, "work" आए)
@@ -79,18 +103,64 @@ class TwPredict(base: List<String>) {
      * Hinglish (रोमन लिखते समय): [exact] = लिखे का देवनागरी (बीच में), फिर आम Hinglish शब्द जो इसी से शुरू (पूरा शब्द),
      * आख़िर में लिखा हुआ वैसा ही ("\"kya\""). [hinglish] क्रम-सूची, [toDev] = रोमन -> देवनागरी.
      */
-    fun hinglish(roman: String, exact: List<String>, hinglish: List<String>, toDev: (String) -> String): List<String> {
+    fun hinglish(roman: String, exact: List<String>, hinglish: List<String>, context: List<String> = emptyList(), toDev: (String) -> String): List<String> {
         val r = roman.lowercase()
         val more = (user.entries.sortedByDescending { it.value }.map { it.key } + hinglish)
             .filter { it.length > r.length && it.startsWith(r) && it.all { ch -> ch in 'a'..'z' } }
             .map(toDev).filter { it !in exact }.distinct()
+        // 15 दिसंबर 2026: पिछले शब्द के बाद आम अगला शब्द इसी से शुरू हो ("क्या" के बाद "k" -> "कर") = सबसे पहले
+        val ctx = context.firstOrNull { it.length > r.length && it.startsWith(r) && it.all { ch -> ch in 'a'..'z' } }?.let(toDev)
+        if (ctx != null) return (listOfNotNull(ctx, exact.firstOrNull()) + "\"$roman\"").distinct().take(3)
         return (listOfNotNull(exact.firstOrNull(), more.firstOrNull() ?: exact.getOrNull(1)) + "\"$roman\"").distinct().take(3)
     }
 
     /** अगला शब्द: पिछले के बाद आप क्या लिखते हैं */
     fun next(prev: String?, n: Int = 3): List<String> {
-        val m = prev?.lowercase()?.let { pairs[it] } ?: return emptyList()
-        return m.entries.sortedByDescending { it.value }.map { special(it.key) }.take(n)
+        val k = prev?.lowercase() ?: return emptyList()
+        val mine = pairs[k]?.entries?.sortedByDescending { it.value }?.map { special(it.key) }.orEmpty()
+        // 15 दिसंबर 2026: अपने सीखे के बाद पहले से भरे अगले-शब्द, ताकि नए फ़ोन पर भी तुरंत आए
+        return (mine + seed[k].orEmpty().map { special(it) }).distinct().take(n)
+    }
+
+    /**
+     * 15 दिसंबर 2026 (मालिक: "English में गलत लिखा तो सही शब्द सुझाए"): 2 अक्षर तक की गलती वाले जाने शब्द
+     * (छूटा / ज़्यादा / बदला / उलटा - Damerau). सिर्फ़ सुझाव-पट्टी के लिए, स्पेस पर अपने-आप नहीं बदलता ([fix] वैसा ही).
+     * पहला अक्षर वही, लंबाई +-2, कम दूरी + आम शब्द पहले.
+     */
+    fun close(word: String, n: Int = 2): List<String> {
+        val l = word.lowercase()
+        if (l.length < 3 || l.any { it !in 'a'..'z' && it != '\'' } || known(l)) return emptyList()
+        val maxD = if (l.length >= 5) 2 else 1
+        val cand = ArrayList<Pair<String, Double>>()
+        fun consider(w: String) {
+            val c = w.lowercase()
+            if (c.isEmpty() || c[0] != l[0] || kotlin.math.abs(c.length - l.length) > maxD || c.any { it !in 'a'..'z' && it != '\'' }) return
+            val d = dist(l, c, maxD)
+            if (d in 1..maxD) cand += c to score(c) / (d * d)
+        }
+        words.forEach { consider(it) }
+        user.keys.forEach { if (!rank.containsKey(it)) consider(it) }
+        return cand.sortedByDescending { it.second }.map { likeCase(word, special(it.first)) }.distinct().take(n)
+    }
+
+    /** Damerau-Levenshtein (उलटे पास वाले अक्षर = 1), [max] से ज़्यादा = max+1 */
+    private fun dist(a: String, b: String, max: Int): Int {
+        val n = a.length; val m = b.length
+        var pp = IntArray(m + 1); var p = IntArray(m + 1) { it }; var cur = IntArray(m + 1)
+        for (i in 1..n) {
+            cur[0] = i
+            var best = cur[0]
+            for (j in 1..m) {
+                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+                var v = minOf(p[j] + 1, cur[j - 1] + 1, p[j - 1] + cost)
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) v = minOf(v, pp[j - 2] + 1)
+                cur[j] = v
+                if (v < best) best = v
+            }
+            if (best > max) return max + 1
+            val t = pp; pp = p; p = cur; cur = t
+        }
+        return p[m]
     }
 
     private fun special(w: String) = if (w == "i") "I" else CONTRACT[w] ?: w
@@ -181,6 +251,27 @@ class TwPredict(base: List<String>) {
         const val MAX_USER = 4000
         const val MAX_WORD = 30
         private const val MIN_SCORE = 6.0
+        /** पहले से भरे अगले-शब्द का सबसे ऊपर वाला कितना आगे (आम शब्द ~ 1000/(क्रम+20)) */
+        const val SEED_BOOST = 160.0
+
+        /**
+         * next_words.txt पढ़ो: "पिछला<TAB>अगला<TAB>अगला..." ; "# ---- Hinglish" के बाद वाली पंक्तियाँ = Hinglish (third = true).
+         */
+        fun parseSeed(s: String): List<Triple<String, List<String>, Boolean>> {
+            var hi = false
+            val out = ArrayList<Triple<String, List<String>, Boolean>>()
+            for (raw in s.lineSequence()) {
+                val line = raw.trim()
+                if (line.isEmpty()) continue
+                if (line.startsWith("#")) {
+                    if (line.contains("Hinglish", ignoreCase = true) && line.startsWith("# ----")) hi = true
+                    continue
+                }
+                val f = line.split('\t', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+                if (f.size >= 2) out += Triple(f[0].lowercase(), f.drop(1), hi)
+            }
+            return out
+        }
 
         private val CONTRACT = mapOf(
             "dont" to "don't", "cant" to "can't", "wont" to "won't", "didnt" to "didn't", "doesnt" to "doesn't", "isnt" to "isn't",
