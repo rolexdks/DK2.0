@@ -132,6 +132,15 @@ class DKAccessibilityService : AccessibilityService() {
             try { if (talk) speaker.speak(say) } catch (e: Exception) { Quiet.note(e) }
         } }
         OfflineQueue.drain(this)        // v3.88: पिछली बार नेटवर्क न होने से रुका काम
+        // 15 दिसंबर 2026 (मालिक: "क्रैश / सेवा बंद होने के बाद भी वहीं से आगे"): 10 मिनट के अंदर कटी काम-सूची = अपने-आप आगे
+        scope.launch {
+            kotlinx.coroutines.delay(8_000)
+            val left = QueueSave.autoResume(this@DKAccessibilityService)
+            if (left.isNotEmpty() && gemLive.taskQueue?.running != true) {
+                LifeLog.add("काम-सूची: कटी थी, ${left.size} काम वहीं से आगे")
+                gemLive.startQueue(left.flatMap { t -> TaskQueue.split(t).ifEmpty { listOf(TaskQueue.Item(t, "other")) } })
+            }
+        }
         // 7 दिसंबर 2026: आती कॉल = किनारों पर धड़कन वाली झलक (Notification Glow चालू हो तो)
         calls = CallManager(this) { who -> com.dk.assistant.fx.EdgeGlowPulse.notification(this, call = true); scope.launch { onIncomingCall(who) } }
         CallCmd.liveCheck = { calls.ringing || calls.inCall }   // v4.1: घंटी/कॉल में कॉल-कमांड बिना DK

@@ -2035,6 +2035,9 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     // ---------------- v3.87: एक साथ कई काम (कतार) ----------------
     @Volatile internal var taskQueue: TaskRunQueue? = null
     @Volatile internal var queueAnswer: CompletableDeferred<String>? = null
+    /** 15 दिसंबर 2026: आख़िरी सूची के नहीं हुए काम - "दोबारा करूँ?" पर हाँ = यही फिर से ([TaskChain.AGAIN_YES]) */
+    @Volatile internal var againItems: List<TaskQueue.Item> = emptyList()
+    @Volatile internal var againAt = 0L
 
     // ================================================================ mic -> stream
     internal val pending = ArrayDeque<ByteArray>()       // judne/dobara judne ke beech ki baat (1 sec tak)
