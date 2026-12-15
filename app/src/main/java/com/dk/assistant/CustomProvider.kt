@@ -1,7 +1,9 @@
 package com.dk.assistant
 
 import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -39,7 +41,12 @@ object CustomProvider {
         }
     }
 
-    data class ModelRow(val id: String, val name: String = "", val reasoning: Boolean = false, val image: Boolean = false)
+    /**
+     * 15 दिसंबर 2026 (मालिक): [price] = [FREE] / [PAID] / "" (कीमत पता नहीं = "Unknown"), [gen] = यह मॉडल तस्वीर **बनाता** है
+     * (image generation; [image] = तस्वीर समझता है). दोनों API के /models जवाब से ([parseModels]).
+     */
+    data class ModelRow(val id: String, val name: String = "", val reasoning: Boolean = false, val image: Boolean = false,
+                        val price: String = "", val gen: Boolean = false)
     data class Header(val name: String, val value: String)
 
     /** स्क्रीन की पूरी हालत (key अलग - ताले में) */
@@ -50,6 +57,8 @@ object CustomProvider {
         val base: String = "",
         val models: List<ModelRow> = emptyList(),
         val headers: List<Header> = emptyList(),
+        /** 15 दिसंबर 2026 (मालिक): Test सफल = key पर ताला (🔒, ••••) - फ़िंगरप्रिंट / फ़ोन-लॉक से ही खुले */
+        val locked: Boolean = false,
     ) {
         fun isEmpty(): Boolean = pid.isBlank() && name.isBlank() && base.isBlank() && models.isEmpty() && headers.isEmpty()
     }
@@ -63,8 +72,9 @@ object CustomProvider {
     const val ID_HINT = "सिर्फ़ छोटे अक्षर, अंक, हाइफ़न (-) या अंडरस्कोर (_)"
 
     fun encode(d: Draft): String = JSONObject().put("pid", d.pid).put("name", d.name).put("api", d.api).put("base", d.base)
-        .put("models", JSONArray().also { a -> d.models.forEach { m -> a.put(JSONObject().put("id", m.id).put("name", m.name).put("r", m.reasoning).put("i", m.image)) } })
+        .put("models", JSONArray().also { a -> d.models.forEach { m -> a.put(JSONObject().put("id", m.id).put("name", m.name).put("r", m.reasoning).put("i", m.image).put("p", m.price).put("g", m.gen)) } })
         .put("headers", JSONArray().also { a -> d.headers.forEach { h -> a.put(JSONObject().put("n", h.name).put("v", h.value)) } })
+        .put("lk", d.locked)
         .toString()
 
     fun decode(s: String?): Draft? = try {
@@ -72,8 +82,10 @@ object CustomProvider {
             val ms = o.optJSONArray("models") ?: JSONArray()
             val hs = o.optJSONArray("headers") ?: JSONArray()
             Draft(o.optString("pid"), o.optString("name"), ApiType.of(o.optString("api")).id, o.optString("base"),
-                (0 until ms.length()).mapNotNull { i -> ms.optJSONObject(i)?.let { ModelRow(it.optString("id"), it.optString("name"), it.optBoolean("r"), it.optBoolean("i")) } },
-                (0 until hs.length()).mapNotNull { i -> hs.optJSONObject(i)?.let { Header(it.optString("n"), it.optString("v")) } })
+                (0 until ms.length()).mapNotNull { i -> ms.optJSONObject(i)?.let { ModelRow(it.optString("id"), it.optString("name"), it.optBoolean("r"), it.optBoolean("i"),
+                    priceId(it.optString("p")), it.optBoolean("g")) } },
+                (0 until hs.length()).mapNotNull { i -> hs.optJSONObject(i)?.let { Header(it.optString("n"), it.optString("v")) } },
+                o.optBoolean("lk"))
         }
     } catch (_: Exception) { null }
 
@@ -138,9 +150,182 @@ object CustomProvider {
             val caps = o.optJSONObject("capabilities")
             val image = mods.contains("image") || caps?.optBoolean("vision") == true
             val reasoning = params.contains("reasoning") || caps?.optBoolean("reasoning") == true || o.optBoolean("thinking")
-            out.add(ModelRow(id, name.trim(), reasoning, image))
+            out.add(ModelRow(id, name.trim(), reasoning, image, priceOf(o, id), makesImage(o, id)))
         }
         return cleanModels(out)
+    }
+
+    // ------------------------------------------------------------------ 15 दिसंबर 2026 (मालिक): Free / Paid, टिक, Test, इमेज
+
+    const val FREE = "free"
+    const val PAID = "paid"
+    private fun priceId(s: String?): String = when (s) { FREE -> FREE; PAID -> PAID; else -> "" }
+
+    private fun num(v: Any?): Double? = when (v) {
+        null, JSONObject.NULL -> null
+        is Number -> v.toDouble()
+        else -> v.toString().trim().toDoubleOrNull()
+    }
+
+    /**
+     * Free / Paid / "" (Unknown): मॉडल ID में ":free" = Free. API pricing दे और prompt व completion दोनों 0 = Free,
+     * कोई एक भी 0 से ज़्यादा = Paid. pricing नहीं / अधूरी / -1 (OpenRouter का "auto") = Unknown.
+     */
+    fun priceOf(o: JSONObject, id: String): String {
+        if (id.lowercase().contains(":free")) return FREE
+        val p = o.optJSONObject("pricing") ?: return ""
+        val a = num(p.opt("prompt") ?: p.opt("input"))
+        val b = num(p.opt("completion") ?: p.opt("output"))
+        return when {
+            (a != null && a > 0) || (b != null && b > 0) -> PAID
+            a == 0.0 && b == 0.0 -> FREE
+            else -> ""
+        }
+    }
+
+    /** बैज का नाम: "Free" (हरा) / "Paid" (नारंगी) / "Unknown" (धूसर) */
+    fun badge(m: ModelRow): String = when (m.price) { FREE -> "Free"; PAID -> "Paid"; else -> "Unknown" }
+    fun badgeColor(m: ModelRow): Int = when (m.price) { FREE -> 0xFF16A34A.toInt(); PAID -> 0xFFEA580C.toInt(); else -> 0xFF6B7280.toInt() }
+
+    private val GEN_ID = Regex("(dall-?e|gpt-image|imagen|flux|stable-diffusion|sdxl|\\bsd3|seedream|ideogram|recraft|hidream|kolors|cogview|" +
+        "playground-v|image-gen|-image$|-image-preview|-image-generation|text-to-image|t2i)")
+
+    /** यह मॉडल तस्वीर बनाता है? API बताए (output_modalities / modality "->...image") या जाने-माने नाम (dall-e, imagen, flux ...) */
+    fun makesImage(o: JSONObject, id: String): Boolean {
+        val arch = o.optJSONObject("architecture")
+        val out = arch?.optJSONArray("output_modalities")?.toString().orEmpty() + o.optJSONArray("output_modalities")?.toString().orEmpty()
+        if (out.contains("image")) return true
+        if (arch?.optString("modality").orEmpty().substringAfter("->", "").contains("image")) return true
+        val l = id.lowercase()
+        return !l.contains("embed") && GEN_ID.containsMatchIn(l)
+    }
+
+    enum class Filter(val title: String) { ALL("All"), FREE("Free"), PAID("Paid") }
+
+    /** ऊपर का फ़िल्टर: All = सब (Unknown भी), Free = सिर्फ़ Free, Paid = सिर्फ़ Paid */
+    fun filtered(list: List<ModelRow>, f: Filter): List<ModelRow> = when (f) {
+        Filter.ALL -> list
+        Filter.FREE -> list.filter { it.price == FREE }
+        Filter.PAID -> list.filter { it.price == PAID }
+    }
+
+    /** टिक: चालू = चुने मॉडल में जुड़े, बंद = हटे (सिर्फ़ टिक वाले ही सेव) */
+    fun tick(selected: List<ModelRow>, row: ModelRow, on: Boolean): List<ModelRow> =
+        if (on) merge(selected, listOf(row)) else selected.filter { it.id != row.id }
+
+    /** "Select All": दिख रहे (फ़िल्टर वाले) सब टिक */
+    fun selectAll(selected: List<ModelRow>, visible: List<ModelRow>): List<ModelRow> = merge(selected, visible)
+
+    /** "Clear": दिख रहे लाए गए मॉडल के टिक हटें; खुद जोड़े (मैनुअल) वैसे ही */
+    fun clear(selected: List<ModelRow>, visible: List<ModelRow>): List<ModelRow> = selected.filter { s -> visible.none { it.id == s.id } }
+
+    /** लाए गए मॉडल की ताज़ा जानकारी (Free/Paid, इमेज बनाना) पहले से चुने पर भी - मालिक के निशान (रीज़निंग / इमेज) वैसे ही */
+    fun withInfo(selected: List<ModelRow>, fetched: List<ModelRow>): List<ModelRow> = selected.map { s ->
+        fetched.firstOrNull { it.id == s.id }?.let { f -> s.copy(price = f.price, gen = s.gen || f.gen) } ?: s
+    }
+
+    /** Base URL + key भरते ही अपने-आप मॉडल लाओ? (लोकल में key नहीं चाहिए) */
+    fun autoFetchReady(base: String, key: String, api: ApiType): Boolean =
+        CustomApi.normBase(base).isNotEmpty() && (key.isNotBlank() || api == ApiType.LOCAL) && CustomApi.keyProblem(key).isEmpty()
+
+    /** एक ही पता/key के लिए बार-बार न लाएँ (key का असली रूप नहीं - सिर्फ़ hash) */
+    fun fetchSig(base: String, api: ApiType, key: String): String = CustomApi.normBase(base) + "|" + api.id + "|" + key.trim().hashCode()
+
+    /** /models वाली जाँच का HTTP कोड → साफ़ कारण */
+    fun testError(code: Int): String = when (code) {
+        401, 403 -> "गलत API key ($code) — key दोबारा जाँचें"
+        404 -> "गलत URL (404) — बेस URL जाँचें, जैसे https://api.example.com/v1"
+        0 -> "नेटवर्क एरर — इंटरनेट या बेस URL जाँचें"
+        else -> CustomApi.testError(code)
+    }
+
+    /** Test का नतीजा: ✅ / ❌ वजह */
+    fun testText(f: Fetched): String = if (f.ok) "✅ API चल रहा है" + if (f.models.isNotEmpty()) " — ${f.models.size} मॉडल मिले" else ""
+        else "❌ " + f.error
+
+    const val MASK = "••••••••"
+
+    // ---- इमेज बनाना (DK Computer / चैट / लाइव): कस्टम प्रोवाइडर का इमेज वाला मॉडल पहले, न हो / न चले = पुराना DK सर्वर
+
+    data class ImageSetup(val setup: CustomApi.Setup, val api: ApiType, val price: String, val headers: List<Header>)
+
+    /** टिक किए इमेज बनाने वाले मॉडल: Free पहले, फिर Unknown, फिर Paid */
+    fun imageSetups(list: List<Draft>, key: (String) -> String): List<ImageSetup> = list.flatMap { p ->
+        val base = CustomApi.normBase(p.base)
+        cleanModels(p.models).filter { it.gen }.map { m ->
+            ImageSetup(CustomApi.Setup("p_${p.pid}__${m.id}", p.name.ifBlank { p.pid }, base, key(p.pid).trim(), m.id), ApiType.of(p.api), m.price, p.headers)
+        }
+    }.sortedBy { when (it.price) { FREE -> 0; PAID -> 2; else -> 1 } }
+
+    /** OpenRouter / Gemini जैसे chat वाले इमेज मॉडल पहले chat/completions; dall-e / gpt-image / imagen / flux = /images/generations */
+    fun chatFirst(s: ImageSetup): Boolean {
+        val l = s.setup.model.lowercase()
+        if (Regex("(dall-?e|gpt-image|imagen|flux|stable-diffusion|sdxl|sd3|seedream|ideogram|recraft|hidream|kolors|cogview|playground)").containsMatchIn(l)) return false
+        return s.api == ApiType.OPENROUTER || l.contains("gemini") || l.contains("-image")
+    }
+
+    fun imagesBody(model: String, prompt: String): String = JSONObject().put("model", model).put("prompt", prompt).put("n", 1).put("size", "1024x1024")
+        .apply { if (!model.lowercase().contains("gpt-image")) put("response_format", "b64_json") }.toString()
+
+    fun chatImageBody(model: String, prompt: String): String = JSONObject().put("model", model)
+        .put("modalities", JSONArray().put("image").put("text"))
+        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Generate an image: $prompt"))).toString()
+
+    /** जवाब में तस्वीर: (base64, url) - दोनों में से जो मिले. कुछ नहीं = null */
+    fun parseImage(body: String): Pair<String?, String?>? {
+        val o = try { JSONObject(body) } catch (_: Exception) { return null }
+        o.optJSONArray("data")?.optJSONObject(0)?.let { d ->
+            d.optString("b64_json").takeIf { it.isNotBlank() }?.let { return it to null }
+            d.optString("url").takeIf { it.isNotBlank() }?.let { return fromUrl(it) }
+        }
+        val msg = o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message") ?: return null
+        msg.optJSONArray("images")?.optJSONObject(0)?.let { im ->
+            (im.optJSONObject("image_url")?.optString("url") ?: im.optString("url")).takeIf { !it.isNullOrBlank() }?.let { return fromUrl(it) }
+        }
+        msg.optJSONArray("content")?.let { a ->
+            for (i in 0 until a.length()) {
+                val part = a.optJSONObject(i) ?: continue
+                part.optJSONObject("image_url")?.optString("url")?.takeIf { it.isNotBlank() }?.let { return fromUrl(it) }
+                (part.optJSONObject("inline_data") ?: part.optJSONObject("inlineData"))?.optString("data")?.takeIf { it.isNotBlank() }?.let { return it to null }
+            }
+        }
+        return null
+    }
+
+    private fun fromUrl(u: String): Pair<String?, String?> =
+        if (u.startsWith("data:")) u.substringAfter("base64,", "").takeIf { it.isNotBlank() } to null else null to u
+
+    // ---- 15 दिसंबर 2026 (मालिक): पुरानी "कस्टम API" (एक-मॉडल वाली) → कस्टम प्रोवाइडर (एक ही जगह)
+
+    /** पुराने पते से API का प्रकार */
+    fun typeFor(base: String): ApiType {
+        val h = CustomApi.host(base).lowercase()
+        return when {
+            h.contains("openrouter.ai") -> ApiType.OPENROUTER
+            h.contains("generativelanguage.googleapis.com") -> ApiType.GEMINI
+            h.contains("anthropic.com") -> ApiType.ANTHROPIC
+            else -> ApiType.OPENAI
+        }
+    }
+
+    /** नाम → साफ़ प्रोवाइडर ID (छोटे अक्षर, अंक, -, _), पहले से ली हुई न हो */
+    fun slug(name: String, taken: Set<String>): String {
+        val b = name.lowercase().replace(Regex("[^a-z0-9_-]+"), "-").trim('-', '_').take(30).ifBlank { "custom-api" }
+        var id = b; var n = 2
+        while (id in taken) { id = "$b-$n"; n++ }
+        return id
+    }
+
+    /** एक पता + एक key = एक प्रोवाइडर (उसके सारे मॉडल). लौटाता है (प्रोवाइडर, उसकी key) */
+    fun fromOldApis(old: List<CustomApi.Meta>, keyOf: (String) -> String, taken: Set<String>): List<Pair<Draft, String>> {
+        val used = taken.toMutableSet()
+        return old.groupBy { CustomApi.normBase(it.base) to keyOf(it.id).trim() }.mapNotNull { (bk, metas) ->
+            val (base, key) = bk
+            if (base.isEmpty()) return@mapNotNull null
+            val name = metas.first().name.ifBlank { CustomApi.host(base) }
+            val pid = slug(name.ifBlank { CustomApi.host(base) }, used).also { used.add(it) }
+            Draft(pid, name, typeFor(base).id, base, cleanModels(metas.map { ModelRow(it.model) })) to key
+        }
     }
 
     /** "मॉडल लाओ" का पता */
@@ -252,20 +437,62 @@ object CustomProvider {
 
     private val http by lazy { NetFix.builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build() }
 
-    data class Fetched(val models: List<ModelRow>, val error: String)
+    /** [ok] = API ने 2xx दिया (key + URL चल रहे) - मॉडल न भी बताए तो */
+    data class Fetched(val models: List<ModelRow>, val error: String, val ok: Boolean = error.isEmpty())
 
     /** IO thread पर. key सिर्फ़ header में - log / संदेश में कभी नहीं */
     fun fetch(base: String, api: ApiType, key: String, headers: List<Header>): Fetched {
         if (CustomApi.normBase(base).isEmpty()) return Fetched(emptyList(), "पहले बेस URL भरें, जैसे ${api.example}")
+        CustomApi.keyProblem(key).takeIf { it.isNotEmpty() }?.let { return Fetched(emptyList(), it) }
         val rb = Request.Builder().url(modelsUrl(base)).get()
         authHeaders(api, key, headers).forEach { (k, v) -> rb.header(k, v) }
         return try {
             http.newCall(rb.build()).execute().use { r ->
-                if (!r.isSuccessful) return Fetched(emptyList(), CustomApi.testError(r.code))
+                if (!r.isSuccessful) return Fetched(emptyList(), testError(r.code))
                 val list = parseModels(r.body?.string().orEmpty())
-                if (list.isEmpty()) Fetched(emptyList(), "इस API ने कोई मॉडल नहीं बताया — \"मॉडल जोड़ें\" से खुद लिखें") else Fetched(list, "")
+                if (list.isEmpty()) Fetched(emptyList(), "इस API ने कोई मॉडल नहीं बताया — \"मॉडल जोड़ें\" से खुद लिखें", ok = true) else Fetched(list, "")
             }
-        } catch (e: java.io.IOException) { Quiet.note(e); Fetched(emptyList(), CustomApi.testError(0))
-        } catch (e: IllegalArgumentException) { Quiet.note(e); Fetched(emptyList(), "बेस URL गलत है") }
+        } catch (e: java.io.IOException) { Quiet.note(e); Fetched(emptyList(), testError(0))
+        } catch (e: IllegalArgumentException) { Quiet.note(e); Fetched(emptyList(), "गलत URL — बेस URL जाँचें") }
+    }
+
+    // ------------------------------------------------------------------ Android: इमेज बनाना (IO thread)
+
+    private val imgHttp by lazy { NetFix.builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).callTimeout(150, TimeUnit.SECONDS).build() }
+    private val JSON_MT = "application/json".toMediaType()
+
+    /** बनी तस्वीर + किस प्रोवाइडर / मॉडल से */
+    class MadeImage(val bytes: ByteArray, val by: String, val model: String)
+
+    fun imageReady(c: Context): Boolean = try { imageSetups(load(c)) { Prefs.raw(c, keyPref(it)) }.isNotEmpty() } catch (e: Exception) { Quiet.note(e); false }
+
+    /**
+     * टिक किए इमेज मॉडल क्रम से (Free पहले). कोई बना दे = तस्वीर; कोई मॉडल ही नहीं / सब फेल = null (तब पुराना DK सर्वर वाला रास्ता).
+     * key सिर्फ़ header में - log में सिर्फ़ प्रोवाइडर का नाम और HTTP कोड.
+     */
+    fun makeImage(c: Context, prompt: String): MadeImage? {
+        val list = try { imageSetups(load(c)) { Prefs.raw(c, keyPref(it)) } } catch (e: Exception) { Quiet.note(e); emptyList() }
+        for (s in list) {
+            val ways = if (chatFirst(s)) listOf(true, false) else listOf(false, true)
+            for (chat in ways) {
+                val bytes = try { oneImage(s, prompt, chat) } catch (e: Exception) { Quiet.note(e); DKLog.d("कस्टम इमेज ${s.setup.name}: ${e.javaClass.simpleName}"); null }
+                if (bytes != null && bytes.size >= 200) return MadeImage(bytes, s.setup.name, s.setup.model)
+            }
+        }
+        return null
+    }
+
+    private fun oneImage(s: ImageSetup, prompt: String, chat: Boolean): ByteArray? {
+        val url = s.setup.base + if (chat) "/chat/completions" else "/images/generations"
+        val body = if (chat) chatImageBody(s.setup.model, prompt) else imagesBody(s.setup.model, prompt)
+        val rb = Request.Builder().url(url).post(body.toRequestBody(JSON_MT))
+        authHeaders(s.api, s.setup.key, s.headers).forEach { (k, v) -> rb.header(k, v) }
+        val (b64, link) = imgHttp.newCall(rb.build()).execute().use { r ->
+            if (!r.isSuccessful) { DKLog.d("कस्टम इमेज ${s.setup.name}: HTTP ${r.code}"); return null }
+            parseImage(r.body?.string().orEmpty()) ?: return null
+        }
+        if (!b64.isNullOrBlank()) return android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        if (link.isNullOrBlank()) return null
+        return imgHttp.newCall(Request.Builder().url(link).get().build()).execute().use { r -> if (r.isSuccessful) r.body?.bytes() else null }
     }
 }

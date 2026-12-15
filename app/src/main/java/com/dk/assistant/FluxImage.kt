@@ -177,6 +177,9 @@ object FluxImage {
      * 7 दिसंबर 2026: [words] = यूज़र के अपने शब्द - सर्वर इन्हीं से मॉडल/साइज़ चुनता है. सर्वर overlay_text दे = वह टेक्स्ट DK ऊपर से लिखता है.
      */
     fun make(c: Context, prompt: String, words: String = ""): Made {
+        // 15 दिसंबर 2026 (मालिक): कस्टम प्रोवाइडर में "इमेज बनाने वाला" मॉडल टिक हो = पहले वही (Free पहले).
+        // कोई नहीं / सब फेल = पहले जैसा DK सर्वर (Cloudflare) वाला रास्ता
+        customImage(c, prompt, words)?.let { return it }
         if (!BackendConfig.ready()) throw IOException("DK सर्वर जुड़ा नहीं")
         try {
             val o = BackendApi.image(c, cleanPrompt(prompt), words.trim().take(1500))
@@ -193,6 +196,16 @@ object FluxImage {
             if (isLimit(e)) setLeft(0)
             throw e
         }
+    }
+
+    private fun customImage(c: Context, prompt: String, words: String): Made? {
+        val m = try { CustomProvider.makeImage(c, cleanPrompt(prompt).ifBlank { words.trim() }) } catch (e: Exception) { Quiet.note(e); null } ?: return null
+        return try {
+            val ext = com.dk.assistant.plus.ImageGen.kind(m.bytes).first
+            val f = File(dir(c), "dk_img_${System.currentTimeMillis()}.$ext")
+            f.writeBytes(m.bytes)
+            Made(f, m.bytes, leftApprox, "इमेज: ${m.by} (कस्टम प्रोवाइडर) से बनी")
+        } catch (e: Exception) { Quiet.note(e); null }
     }
 
     /** इमेज के ऊपर साफ़ टेक्स्ट (हिंदी भी) - ऊपर की ख़ाली जगह में, हल्की परछाईं के साथ. न बने = null (इमेज वैसी ही) */
