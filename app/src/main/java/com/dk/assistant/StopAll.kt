@@ -45,6 +45,19 @@ object StopAll {
         return all && (w.any { it in WORK } || w.size <= 4)
     }
 
+    /**
+     * 15 दिसंबर 2026 (मालिक: "काम रोकना हो तो कभी-कभी नहीं रुकता"): पहले फ़ोन खुद सिर्फ़ "सब काम रोक दो" पहचानता था; अकेला
+     * "रुको" / "stop" / "बस करो" (कतार के बाहर) Gemini के भरोसे था - वह कभी tool नहीं बुलाता = काम चलता रहता.
+     * अब कोई काम सच में चल रहा हो [busy] तो छोटा "रुको" भी = सब तुरंत बंद. pure.
+     */
+    fun quick(raw: String, busy: Boolean): Boolean = match(raw) || (busy && TaskQueue.isStop(raw.trimEnd('…')))
+
+    /** अभी फ़ोन पर सच में कोई काम चल रहा है? (DK का फ़ोन वाला काम / कतार / DK कंप्यूटर / कोडिंग…) */
+    fun busy(svc: DKAccessibilityService?): Boolean = try {
+        WorkAwake.agentNow() != null || TaskStatus.all().any { it.active } || svc?.agent?.isBusy == true ||
+            com.dk.assistant.agent.android.SocialAgent.busy()
+    } catch (_: Exception) { false }
+
     @Volatile var stoppedAt = 0L
         private set
 

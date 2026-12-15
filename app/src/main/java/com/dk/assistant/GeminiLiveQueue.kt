@@ -17,7 +17,8 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     val req = SiteWork.liveGoal(given, turnUser.ifBlank { DKState.lastUser })
     if (req != given) log("phone_task: Gemini ने \"${given.take(30)}\" भेजा - आपकी बात \"${req.take(40)}\" (Play Store से इंस्टॉल) से काम")
     // 30 नवंबर 2026 (मालिक): "सब काम रोक दो" = कतार हो या न हो, हर चलता काम तुरंत बंद (कुछ नया शुरू नहीं)
-    if (StopAll.match(req)) { StopAll.now(svc, "phone_task: \"${req.take(24)}\"", kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]); return StopAll.NOTE }
+    // 15 दिसंबर 2026: काम चलते समय (या अभी-अभी रोका) Gemini ने सिर्फ़ "रुको" भेजा = रोको, "रुको" नाम का नया काम नहीं
+    if (StopAll.quick(req, StopAll.busy(svc) || StopAll.showing(StopAll.stoppedAt, System.currentTimeMillis()))) { StopAll.now(svc, "phone_task: \"${req.take(24)}\"", kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]); return StopAll.NOTE }
     // 4 दिसंबर 2026: चलता फ़ोन-काम मालिक से जवाब माँग रहा है और Gemini ने जवाब phone_task में भेजा = वही जवाब (नया काम नहीं)
     ownerAnswer?.takeIf { !it.isCompleted }?.let { it.complete(req); log("phone_task = चलते काम के सवाल का जवाब"); return OwnerAsk.TOOK_NOTE }
     val running = taskQueue?.takeIf { it.running }

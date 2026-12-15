@@ -48,7 +48,8 @@ class AgentRunner(
      */
     fun run(command: String, speak: Boolean = true, note: String = "", typed: Boolean = false): Job {
         // 30 नवंबर 2026 (मालिक: "डीके, सब काम रोक दो" = जो भी चल रहा है फटाक से बंद, island में "रोक दिया गया")
-        if (StopAll.match(command)) {
+        // 15 दिसंबर 2026 (मालिक): काम चलते समय "रुको" / "stop" भी = रोको (नया काम बनकर नहीं चलता)
+        if (StopAll.match(command) || StopAll.quick(command, StopAll.busy(svc))) {
             StopAll.now(svc, "बिना Live: ${command.take(24)}")
             silent = !speak
             val sj = scope.launch { try { say(StopAll.SAY) } finally { DKState.set(Mode.IDLE) } }
