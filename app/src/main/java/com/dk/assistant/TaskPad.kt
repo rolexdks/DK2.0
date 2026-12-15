@@ -180,7 +180,7 @@ object TaskPad {
     /** test / नमूना: इन पंक्तियों के साथ बना डिब्बा */
     internal fun preview(c: Context, rows: List<TaskPadCore.Row>): View = build(c).also {
         render(c, rows)
-        views.values.forEach { v -> v.animate().cancel(); v.alpha = 1f; v.translationY = 0f; v.findViewById<View>(1)?.let { d -> d.animate().cancel(); d.alpha = 1f; d.scaleX = 1f; d.scaleY = 1f; d.tag = null } }
+        views.values.forEach { v -> v.animate().cancel(); v.alpha = 1f; v.translationY = 0f; dotOf(v).let { d -> d.animate().cancel(); d.alpha = 1f; d.scaleX = 1f; d.scaleY = 1f; d.tag = null } }
     }
 
     /** ऊपर वाली पट्टी पकड़कर पॉपअप खिसकाओ (काम के बीच कुछ ढके नहीं) */
@@ -241,13 +241,17 @@ object TaskPad {
         v.animate().alpha(if (v.alpha < 0.6f) 1f else 0.35f).setDuration(600).withEndAction { pulse(v) }.start()
     }
 
+    /** पंक्ति के हिस्से: 0 = गोल निशान, 1 = (नाम, कदम) */
+    private fun dotOf(row: View): TextView = (row as ViewGroup).getChildAt(0) as TextView
+    private fun textOf(row: View, i: Int): TextView = ((row as ViewGroup).getChildAt(1) as ViewGroup).getChildAt(i) as TextView
+
     private fun rowView(c: Context): View {
         val r = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val dot = TextView(c).apply { gravity = Gravity.CENTER; textSize = 11f; setTextColor(0xFF0B0B10.toInt()); setTypeface(typeface, Typeface.BOLD); id = 1 }
+        val dot = TextView(c).apply { gravity = Gravity.CENTER; textSize = 11f; setTextColor(0xFF0B0B10.toInt()); setTypeface(typeface, Typeface.BOLD) }
         r.addView(dot, LinearLayout.LayoutParams(px(c, 20f), px(c, 20f)))
         val txt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        txt.addView(TextView(c).apply { id = 2; textSize = 13f; setTextColor(0xFFFFFFFF.toInt()); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-        txt.addView(TextView(c).apply { id = 3; textSize = 11f; setTextColor(0xFFA1A1AA.toInt()); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        txt.addView(TextView(c).apply { textSize = 13f; setTextColor(0xFFFFFFFF.toInt()); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+        txt.addView(TextView(c).apply { textSize = 11f; setTextColor(0xFFA1A1AA.toInt()); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
         r.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(c, 10f) })
         r.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(c, ROW_DP))
         return r
@@ -272,10 +276,10 @@ object TaskPad {
                 nv.animate().alpha(1f).translationY(0f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
                 newest = nv
             }
-            (v.findViewById<TextView>(2)).text = r.title
+            textOf(v, 0).text = r.title
             // असली कदम जैसा का तैसा (अनुवाद से न बिगड़े); सिर्फ़ तय हालत ("हो गया") UiLang से
-            (v.findViewById<TextView>(3)).text = TaskPadCore.statusLine(r).let { t -> if (t == r.state.hi) UiLang.s(t) else t }
-            if (marks[r.id] != r.state) { marks[r.id] = r.state; circle(s, r.state, v.findViewById(1)) }
+            textOf(v, 1).text = TaskPadCore.statusLine(r).let { t -> if (t == r.state.hi) UiLang.s(t) else t }
+            if (marks[r.id] != r.state) { marks[r.id] = r.state; circle(s, r.state, dotOf(v)) }
         }
         // 4 लाइन तक डिब्बा बढ़े, फिर अंदर स्क्रोल
         scroll?.let { sc ->
