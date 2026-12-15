@@ -235,7 +235,32 @@ object CustomApi {
     /** सेव सूची (पहली बार = पुराने slot से [migrate]) */
     fun load(c: Context): List<Meta> {
         if (!Prefs.bool(c, MIGRATED_PREF, false)) migrateNow(c)
+        if (!Prefs.bool(c, TO_PROVIDER_PREF, false)) toProvider(c)
         return parse(Prefs.raw(c, LIST_PREF))
+    }
+
+    private const val TO_PROVIDER_PREF = "custom_api_to_provider_dec15"
+
+    /**
+     * 15 दिसंबर 2026 (मालिक: "अलग कस्टम API हटाओ, एक ही कस्टम प्रोवाइडर"): पहले से सेव API (पता + key + मॉडल) एक बार
+     * [CustomProvider] में - एक पता + एक key = एक प्रोवाइडर. key ताले से ताले में ([CustomProvider.keyPref]), पुरानी सूची और key मिटें.
+     */
+    private fun toProvider(c: Context) {
+        try {
+            val old = parse(Prefs.raw(c, LIST_PREF))
+            val have = CustomProvider.decodeList(Prefs.str(c, CustomProvider.LIST_PREF, ""))
+            val moved = CustomProvider.fromOldApis(old, { Prefs.raw(c, keyPref(it)) }, have.map { it.pid }.toSet())
+            val next = have + moved.map { it.first }
+            Prefs.edit(c) {
+                if (moved.isNotEmpty()) putString(CustomProvider.LIST_PREF, CustomProvider.encodeList(next))
+                moved.forEach { (d, k) -> if (k.isNotEmpty()) putString(CustomProvider.keyPref(d.pid), k) }
+                old.forEach { remove(keyPref(it.id)) }
+                putString(LIST_PREF, encode(emptyList()))
+                putBoolean(TO_PROVIDER_PREF, true)
+            }
+            CustomProvider.remember(next)
+            if (moved.isNotEmpty()) DKLog.d("पुरानी कस्टम API → कस्टम प्रोवाइडर: ${moved.size}")
+        } catch (e: Exception) { Quiet.note(e) }
     }
 
     private const val MIGRATED_PREF = "custom_api_list_v2_done"

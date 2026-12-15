@@ -134,6 +134,8 @@ class ComputerActivity : AppCompatActivity() {
         titles.addView(FutureViews.title(this, Prefs.assistantName(this).uppercase() + " COMPUTER"))
         val top = UiFit.header(this, back, titles, listOf(
             smallBtn("+ जोड़ें") { pick.launch(PICK_TYPES) },   // v5: फ़ोटो / PDF / text DK कंप्यूटर को
+            // 15 दिसंबर 2026 (मालिक): मॉडल चुनना यहाँ भी (DK Chat जैसा) - कस्टम प्रोवाइडर सबसे ऊपर
+            smallBtn(modelLabel()) { pickModel() }.also { modelBtn = it },
             // 25 नवंबर 2026 (मालिक): DK का ब्राउज़र जिस पेज पर काम कर रहा है / रुका है, वही सामने (काम चलता रहता है)
             smallBtn("पेज") { openPage() },
             smallBtn("फ़ाइलें") { showFiles() },
@@ -447,6 +449,36 @@ class ComputerActivity : AppCompatActivity() {
         val f = File(ComputerTools.dir(this), name)
         val b = smallBtn("📎 $name  — खोलें / शेयर") { if (f.exists()) fileMenu(f) else toast("फ़ाइल अब मौजूद नहीं") }
         list.addView(b, LinearLayout.LayoutParams(-2, -2).apply { topMargin = (6 * dp).toInt() })
+    }
+
+    // ------------------------------------------------------------------ 15 दिसंबर 2026 (मालिक): मॉडल चुनना
+    private var modelBtn: Button? = null
+
+    private fun modelLabel(): String {
+        val cur = com.dk.assistant.dkai.SelectedModel.get(this) ?: return "मॉडल: Auto"
+        val n = com.dk.assistant.dkai.ModelNamesSafe.label(cur.model)
+        return "मॉडल: " + if (n.length > 14) n.take(13) + "…" else n
+    }
+
+    /** वही सूची जो DK Chat में: Auto, कस्टम प्रोवाइडर (सबसे ऊपर), DK सर्वर, फिर कंपनियाँ. चुना = DK Chat में भी वही */
+    private fun pickModel() {
+        val c = this
+        val groups = listOfNotNull(CustomApi.group(CustomApi.setups(c, ApiScopes.PC))) +
+            listOfNotNull(com.dk.assistant.dkai.DkAiModels.group(c)) + com.dk.assistant.dkai.DkaiModelList.groups(c)
+        val cur = com.dk.assistant.dkai.SelectedModel.get(c)
+        val names = ArrayList<String>(); val acts = ArrayList<() -> Unit>()
+        names.add((if (cur == null) "✓ " else "") + "Auto (काम के हिसाब से, कस्टम प्रोवाइडर पहले)")
+        acts.add { com.dk.assistant.dkai.SelectedModel.set(c, null) }
+        for (g in groups) for (m in g.entries) {
+            val on = cur != null && cur.provider == m.provider && com.dk.assistant.dkai.SelectedModel.same(cur.model, m.model)
+            names.add((if (on) "✓ " else "") + "${m.title}  •  ${g.title}")
+            acts.add { com.dk.assistant.dkai.DkaiPick.choose(c, m.provider, m.model, m.supportsVoice) }
+        }
+        androidx.appcompat.app.AlertDialog.Builder(c)
+            .setTitle(UiLang.s("Select AI Model"))
+            .setItems(names.map { UiLang.s(it) }.toTypedArray()) { _, i -> acts[i](); modelBtn?.text = UiLang.s(modelLabel()) }
+            .setNegativeButton(UiLang.s("रद्द करें"), null)
+            .show()
     }
 
     private fun smallBtn(t: String, accent: Boolean = false, onClick: () -> Unit) = Button(this).apply {

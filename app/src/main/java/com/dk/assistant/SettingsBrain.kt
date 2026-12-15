@@ -120,8 +120,7 @@ internal fun SettingsActivity.secBrainMenu() {
         hint(box, "अभी: " + (if (Prefs.oneKey(this).isNotBlank()) "✓ सारे काम (बात, चैट, खोज, फ़ोन, कोडिंग, स्टोरी, DK कंप्यूटर, वेबसाइट) इसी एक key से" else "✗ key नहीं डाली") +
             " • सुनना भी Gemini से (Groq की ज़रूरत नहीं)। एक free key की limit सब कामों में बँटती है — limit जल्दी खत्म हो तो बटन बंद करके अलग-अलग keys डालें।")
     }
-    // 8 दिसंबर 2026 (मालिक): कस्टम API का एक ही बॉक्स (10 तक सेव, fallback का क्रम) - दोनों तरीकों में ([customApiSection])
-    customApiSection()
+    // 15 दिसंबर 2026 (मालिक): अलग "कस्टम API" बॉक्स हटा - सिर्फ़ एक कस्टम प्रोवाइडर (पुरानी सेव API उसमें चली गईं)
     customProviderSection()   // 12 दिसंबर 2026 (मालिक): Kilo Code जैसी "कस्टम प्रोवाइडर" स्क्रीन (कई मॉडल, हेडर, ड्राफ़्ट कभी नहीं मिटता)
     toolAgentCard()   // 15 नवंबर 2026 (हिस्सा 1): दोनों तरीकों (एक key / अलग keys) में दिखे
     masterAgentCard()   // 24 नवंबर 2026: DK मास्टर एजेंट

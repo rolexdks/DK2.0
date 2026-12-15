@@ -128,12 +128,11 @@ object SettingsSearch {
             "number नंबर mobile मोबाइल phone फ़ोन song गाना गाने music instagram इंस्टाग्राम facebook फेसबुक youtube यूट्यूब handle हैंडल id आईडी link लिंक details जानकारी"),
         E("lang", "ऐप की भाषा (स्क्रीन)", "पूरे ऐप के बटन, Settings, संदेश — English या हिंदी"),
         E("lang", "DK किस भाषा में जवाब दे", "DK लाइव, DK चैट, बिना-Live आवाज़, DK कंप्यूटर और कोडिंग एजेंट — सब पर एक साथ"),
-        // 8 दिसंबर 2026 (मालिक): कस्टम API का एक ही बॉक्स (AI दिमाग में, 10 तक, fallback का क्रम)
-        E("brain", "कस्टम API (अपनी API)", "नाम / कंपनी, base URL, मॉडल का नाम, API key • Test के बाद Save • 10 तक • fallback का क्रम",
-            "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url openai compatible mistral together deepinfra fallback बैकअप क्रम"),
         // 12 दिसंबर 2026 (मालिक): Kilo Code जैसी अलग स्क्रीन - कई मॉडल, रीज़निंग / इमेज, हेडर, ड्राफ़्ट
-        E("brain", "कस्टम प्रोवाइडर", "अपना कस्टम API जोड़ें • मॉडल लाओ • कई मॉडल • रीज़निंग / इमेज • हेडर • भरा ड्राफ़्ट कभी नहीं मिटता",
-            "custom provider कस्टम प्रोवाइडर kilo code fetch models मॉडल लाओ headers हेडर reasoning image openai compatible anthropic openrouter ollama"),
+        // 15 दिसंबर 2026: पुराना "कस्टम API" इसी में (उसके खोज-शब्द भी)
+        E("brain", "कस्टम प्रोवाइडर", "अपना कस्टम API जोड़ें • मॉडल अपने-आप • Free / Paid • टिक से चुनें • Test • key पर ताला • हेडर • भरा ड्राफ़्ट कभी नहीं मिटता",
+            "custom provider कस्टम प्रोवाइडर kilo code fetch models मॉडल लाओ headers हेडर reasoning image openai compatible anthropic openrouter ollama " +
+            "custom api कस्टम एपीआई अपनी api कोई भी कंपनी base url mistral together deepinfra fallback बैकअप free paid फ्री test टेस्ट lock ताला"),
         E("brain", "एक key से सब (ऑल-राउंडर)", "सिर्फ़ एक Gemini key — DK लाइव में बात, चैट, सुनना-लिखना, Google खोज और फ़ोन के काम। कोडिंग एजेंट, स्टोरी मोड, DK कंप्यूटर, वेबसाइट के लिए इसे बंद करके अलग-अलग keys डालें"),
         E("persona", "रोमांटिक (18+)", "DK का स्वभाव में: सहमति के बाद प्यार भरी, सभ्य बात; रुको / बंद करो = तुरंत बंद", "romantic 18+ adult रोमांटिक गर्लफ्रेंड"),
         E("voice", "आवाज़ें (फ़ोन पर बनने वाली नई आवाज़)", "महिला आवाज़ें 1-5 • डाउनलोड • टेस्ट वाक्य", "offline ऑफ़लाइन नई आवाज़ voices tts"),
