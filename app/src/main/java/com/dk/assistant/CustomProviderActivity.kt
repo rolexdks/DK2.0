@@ -394,7 +394,12 @@ class CustomProviderActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) { CustomProvider.fetch(dr.base, api, vm.key, dr.headers) }
             if (isFinishing || isDestroyed) return@launch
-            if (res.error.isNotEmpty()) { status.text = UiLang.s(res.error); if (!res.ok) vm.lastSig = ""; return@launch }
+            if (res.error.isNotEmpty()) {
+                status.text = UiLang.s(res.error)
+                // नहीं चला = वही पता/key अगली बार फिर कोशिश
+                if (!res.ok) vm.lastSig = ""
+                return@launch
+            }
             showFetched(res)
         }
     }
