@@ -263,7 +263,10 @@ class TwPredict(base: List<String>) {
             for (raw in s.lineSequence()) {
                 val line = raw.trim()
                 if (line.isEmpty()) continue
-                if (line.startsWith("#")) { if (line.contains("Hinglish", ignoreCase = true) && line.startsWith("# ----")) hi = true; continue }
+                if (line.startsWith("#")) {
+                    if (line.contains("Hinglish", ignoreCase = true) && line.startsWith("# ----")) hi = true
+                    continue
+                }
                 val f = line.split('\t', ' ').map { it.trim() }.filter { it.isNotEmpty() }
                 if (f.size >= 2) out += Triple(f[0].lowercase(), f.drop(1), hi)
             }
