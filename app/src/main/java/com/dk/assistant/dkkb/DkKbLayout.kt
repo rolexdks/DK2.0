@@ -172,6 +172,99 @@ object DkKbLayout {
         val p = pct.coerceIn(KEYS_MIN, KEYS_MAX) / 100f
         return minOf(keyDiameter(width, chassisH) * p, unit * MAX_OF_UNIT, pitch * MAX_OF_PITCH)
     }
+    // ---- 15 दिसंबर 2026 (मालिक: "Landscape / Tablet में रॉड खिंची-बिगड़ी न दिखें, बटन पूरी चौड़ाई में साफ़ - बाएँ QWERTY,
+    // दाएँ नंबर-पैड; Phone Portrait बिल्कुल वैसा ही"). सिर्फ़ हिसाब (JVM test). Portrait में इनमें से कुछ नहीं चलता.
+
+    /** टैबलेट = सबसे छोटी चौड़ाई इतने dp या ज़्यादा */
+    const val TABLET_DP = 600
+
+    /** चौड़ा रूप (रॉड छिपी + बाएँ अक्षर / दाएँ नंबर-पैड): फ़ोन लेटा हो या टैबलेट. फ़ोन खड़ा = false (पहले जैसा) */
+    fun wide(landscape: Boolean, smallestWidthDp: Int): Boolean = landscape || smallestWidthDp >= TABLET_DP
+
+    /** अक्षरों का हिस्सा = 10 खाने, बीच की दरार, नंबर-पैड = 4 खाने */
+    const val WIDE_LEFT_U = 10f
+    const val WIDE_GAP_U = 0.8f
+    const val WIDE_PAD_U = 4f
+    /** ऊपर-नीचे का हाशिया (chassis ऊँचाई का हिस्सा) */
+    const val WIDE_PAD_Y = 0.04f
+    /** एक खाना पंक्ति-अंतर से ज़्यादा से ज़्यादा इतना चौड़ा - गोल बटनों के बीच बड़ी खाली जगह नहीं */
+    const val WIDE_MAX_RATIO = 1.25f
+    /** chassis की पसंदीदा ऊँचाई: खाना = पंक्ति-अंतर x इतना (पास-पास गोल बटन) */
+    const val WIDE_FIT_RATIO = 1.1f
+    /** गोल बटन = पंक्ति-अंतर का इतना (फ़ोटो की टोपियाँ नहीं, इसलिए थोड़ा ज़्यादा भरा) */
+    const val WIDE_PITCH_FILL = 0.9f
+
+    /** पन्ने जिन पर दाएँ नंबर-पैड आता है (PHONE पहले से नंबर-पैड है, EMOJI पर अलग पैनल) */
+    fun widePad(page: DkPage): Boolean = page == DkPage.LETTERS || page == DkPage.NUM || page == DkPage.SYM2
+
+    /** दाएँ नंबर-पैड: 1-9, 0 + − + ⌫ ↵ , . (सब वही बटन, वही धातु वाला रूप) */
+    fun numPad(): List<DkRow> = listOf(
+        DkRow(chars("123") + DkKey("-")),
+        DkRow(chars("456") + DkKey("+")),
+        DkRow(chars("789.")),
+        // ⌫ / ⏎ वाली लंबी तस्वीरें गोल खाने में दबती थीं - इन्हें डेढ़ खाना
+        DkRow(chars("0") + DkKey("del", DkAction.DELETE, 1.5f, DkArt.RED) + DkKey("enter", DkAction.ENTER, 1.5f, DkArt.PILL)),
+    )
+
+    /** चौड़े रूप में chassis की ऊँचाई: पास-पास गोल बटन वाली ऊँचाई, पर [maxH] से ज़्यादा नहीं (किसी भी पन्ने पर वही) */
+    fun wideChassisH(width: Float, maxH: Float, rows: Int = 4): Float {
+        val inner = width * (1 - 2 * SIDE_PAD)
+        val u = inner / (WIDE_LEFT_U + WIDE_GAP_U + WIDE_PAD_U)
+        val pitch = u / WIDE_FIT_RATIO
+        return minOf(pitch * rows / (1 - 2 * WIDE_PAD_Y), maxH)
+    }
+
+    /** चौड़े रूप का नक्शा: खाने + एक खाने की चौड़ाई [unit] + पंक्ति-अंतर [pitch] */
+    data class Wide(val cells: List<Cell>, val unit: Float, val pitch: Float, val padLeft: Float?)
+
+    /**
+     * चौड़ा रूप: बाएँ [rows] (10 खाने), दाएँ [pad] (4 खाने, null = नहीं). खाने की चौड़ाई पंक्ति-अंतर से ज़्यादा से ज़्यादा
+     * [WIDE_MAX_RATIO] गुना; बची चौड़ाई बाएँ किनारे / बीच की दरार / दाएँ किनारे में बराबर बँटती है - दोनों हिस्से संतुलित.
+     */
+    fun wideCells(rows: List<DkRow>, pad: List<DkRow>?, width: Float, top: Float, chassisH: Float): Wide {
+        val side = width * SIDE_PAD
+        val inner = width - 2 * side
+        val n = maxOf(rows.size, pad?.size ?: 0, 1)
+        val padY = chassisH * WIDE_PAD_Y
+        val pitch = (chassisH - 2 * padY) / n
+        val total = WIDE_LEFT_U + if (pad != null) WIDE_GAP_U + WIDE_PAD_U else 0f
+        val u = minOf(inner / total, pitch * WIDE_MAX_RATIO)
+        val extra = (inner - total * u).coerceAtLeast(0f) / (if (pad != null) 3 else 2)
+        val lx = side + extra
+        val lw = WIDE_LEFT_U * u
+        val px = lx + lw + WIDE_GAP_U * u + extra
+        val split = if (pad != null) (lx + lw + px) / 2f else width
+        val y0 = top + padY
+        val out = ArrayList<Cell>()
+        out += rowCells(rows, lx, lw, 0f, split, y0, pitch)
+        if (pad != null) out += rowCells(pad, px, WIDE_PAD_U * u, split, width, y0, pitch)
+        return Wide(out, u, pitch, if (pad != null) px else null)
+    }
+
+    private fun rowCells(rows: List<DkRow>, x0: Float, regionW: Float, touchL: Float, touchR: Float, y0: Float, pitch: Float): List<Cell> {
+        val out = ArrayList<Cell>()
+        rows.forEachIndexed { r, row ->
+            val cy = y0 + pitch * (r + 0.5f)
+            val margin = regionW * row.sideMargin
+            val unit = (regionW - 2 * margin) / row.keys.sumOf { it.weight.toDouble() }.toFloat()
+            var x = x0 + margin
+            row.keys.forEachIndexed { i, k ->
+                val w = unit * k.weight
+                val l = if (i == 0) touchL else x
+                val rr = if (i == row.keys.size - 1) touchR else x + w
+                out += Cell(k, r, l, cy - pitch / 2f, rr, cy + pitch / 2f, x, x + w)
+                x += w
+            }
+        }
+        return out
+    }
+
+    /** चौड़े रूप में गोल बटन का व्यास (बटन का साइज़ 85-115% भी) */
+    fun wideDiameter(unit: Float, pitch: Float, pct: Int): Float {
+        val p = pct.coerceIn(KEYS_MIN, KEYS_MAX) / 100f
+        return minOf(minOf(unit * 0.94f, pitch * WIDE_PITCH_FILL) * p, unit * MAX_OF_UNIT, pitch * MAX_OF_PITCH)
+    }
+
     const val KEYS_MIN = 85
     const val KEYS_MAX = 115
     const val MAX_OF_UNIT = 0.99f
