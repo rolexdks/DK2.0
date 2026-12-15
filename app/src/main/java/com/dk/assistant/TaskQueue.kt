@@ -560,8 +560,16 @@ class TaskRunQueue(
     /** 22 नवंबर 2026: अभी कौन-सा काम (n / कुल) - island में दिखाने को */
     private val onStep: (n: Int, total: Int, item: TaskQueue.Item) -> Unit = { _, _, _ -> },
     /** 7 दिसंबर 2026 (चरण 6a): बचे काम (चलता + बाक़ी) बदले = फ़ाइल में सहेजो ([QueueSave]) */
-    private val onLeft: (List<TaskQueue.Item>) -> Unit = {}
+    private val onLeft: (List<TaskQueue.Item>) -> Unit = {},
+    /**
+     * 15 दिसंबर 2026 (मालिक: "काम न हुआ हो तो 3 बार, हर बार अलग तरीके से; फिर 'असफल' और अगला काम"): कोशिश 2 / 3
+     * (item, कोशिश, पिछली वजह) -> फ़ोन का नतीजा. null = पहले जैसा (एक ही कोशिश). कब दोबारा = [TaskChain.retryable]
+     */
+    private val retry: (suspend (TaskQueue.Item, Int, String) -> String)? = null
 ) {
+    /** अभी वाले काम की कोशिश (1..[TaskChain.MAX_TRIES]) - स्क्रीन पर "(कोशिश 2/3)" */
+    @Volatile var attempt = 1
+        private set
     @Volatile private var current: TaskQueue.Item? = null
     private fun saveLeft() { try { onLeft(listOfNotNull(current) + synchronized(this) { pending.toList() }) } catch (e: Exception) { log("कतार सहेजना: ${e.message}") } }
     private val pending = ArrayDeque<TaskQueue.Item>()
@@ -621,12 +629,23 @@ class TaskRunQueue(
                 }
                 log("कतार: ${results.size + 1}. \"${item.text.take(50)}\"")
                 try { onStep(results.size + 1, results.size + 1 + left(), item) } catch (e: Exception) { log("कतार onStep: ${e.message}") }
-                var o = TaskQueue.outcome(try { runOne(item) } catch (e: kotlinx.coroutines.CancellationException) { if (stopped) "FAILED: cancel" else throw e } catch (e: Exception) { "FAILED: ${e.message}" })
+                attempt = 1
+                var raw = try { runOne(item) } catch (e: kotlinx.coroutines.CancellationException) { if (stopped) "FAILED: cancel" else throw e } catch (e: Exception) { "FAILED: ${e.message}" }
+                var o = TaskQueue.outcome(raw)
                 if (o.needsUser != null && !stopped) {
                     val a = askOnce(o.needsUser!!)
                     val fixed = a?.let { TaskQueue.applyAnswer(item, TaskQueue.Ask(TaskQueue.Field.CHOICE, o.needsUser!!), it) }
                     o = if (fixed == null) TaskQueue.Outcome(false, why = if (a == null) "आपका जवाब नहीं मिला" else "आपने मना किया")
                     else { item = fixed; TaskQueue.outcome(try { runOne(item) } catch (e: Exception) { "FAILED: ${e.message}" }).let { if (it.needsUser != null) TaskQueue.Outcome(false, why = "साफ़ नहीं हो पाया") else it } }
+                }
+                // 15 दिसंबर 2026: नहीं हुआ (या जाँच में नहीं दिखा) = दूसरा तरीका (स्क्रीन टैप), फिर तीसरा (खोज कर); पूरी सूची कभी नहीं रुकती
+                val again = retry
+                while (again != null && !stopped && !o.ok && o.needsUser == null && TaskChain.retryable(item, o.why, raw, attempt)) {
+                    attempt++
+                    log("कतार: \"${item.text.take(30)}\" नहीं हुआ (${o.why}) - कोशिश $attempt/${TaskChain.MAX_TRIES}: ${TaskChain.method(attempt).hi}")
+                    try { onStep(results.size + 1, results.size + 1 + left(), item) } catch (e: Exception) { log("कतार onStep: ${e.message}") }
+                    raw = try { again(item, attempt, o.why) } catch (e: kotlinx.coroutines.CancellationException) { if (stopped) "FAILED: cancel" else throw e } catch (e: Exception) { "FAILED: ${e.message}" }
+                    o = TaskQueue.outcome(raw).let { if (it.needsUser != null) TaskQueue.Outcome(false, why = "साफ़ नहीं हो पाया") else it }
                 }
                 if (stopped && !o.ok) break
                 results += TaskQueue.Result(item, o.ok, o.why, o.detail)

@@ -83,12 +83,13 @@ object TaskPad {
         val out = ArrayList<TaskPadCore.Src>()
         // "ये करो, फिर वो करो" वाली कतार: हर काम अलग पंक्ति
         try {
-            val q = if (DKState.live) s.gemLive.taskQueue else null
+            // 15 दिसंबर 2026: क्रैश के बाद अपने-आप आगे चली सूची (DK लाइव बंद) भी दिखे
+            val q = if (DKState.live || QueueSave.live) s.gemLive.taskQueue else null
             if (q != null) {
                 val job = TaskStatus.get(TaskQueue.STATUS_KEY)
                 val texts = q.texts()
-                val oks = q.results.toList().map { it.ok }
-                out += TaskPadCore.queueRows("q:${job?.started ?: 0L}", texts, oks, job?.last.orEmpty(), q.stopped)
+                val res = q.results.toList()
+                out += TaskPadCore.queueRows("q:${job?.started ?: 0L}", texts, res.map { it.ok }, job?.last.orEmpty(), q.stopped, res.map { it.why })
             }
         } catch (e: Exception) { Quiet.note(e) }
         // DK कंप्यूटर / कोडिंग / स्टूडियो / सोशल रिव्यू… (असली कदम के साथ)
@@ -336,7 +337,7 @@ object TaskPad {
             }
             textOf(v, 0).text = r.title
             // असली कदम जैसा का तैसा (अनुवाद से न बिगड़े); सिर्फ़ तय हालत ("हो गया") UiLang से
-            textOf(v, 1).text = TaskPadCore.statusLine(r).let { t -> if (t == r.state.hi) UiLang.s(t) else t }
+            textOf(v, 1).text = TaskPadCore.statusLine(r).let { t -> TaskPadCore.badgeLine(r, if (t == r.state.hi) UiLang.s(t) else t) }
             if (marks[r.id] != r.state) { marks[r.id] = r.state; circle(s, r.state, dotOf(v)) }
         }
         // 4 लाइन तक डिब्बा बढ़े, फिर अंदर स्क्रोल

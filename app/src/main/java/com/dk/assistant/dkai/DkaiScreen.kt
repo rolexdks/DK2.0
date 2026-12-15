@@ -1622,7 +1622,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             DkaiSearchLive.cancel(); searchDone = true
         }
         val searchOn = DkaiSearchLive.active()
-        val sig = "${msgs.size}|${msgs.lastOrNull()?.time}|${msgs.lastOrNull()?.text?.length}|${msgs.lastOrNull()?.src?.size}|${msgs.lastOrNull()?.g?.chunks?.size}|$thinking|${DKState.hintText}|$searchOn|${if (thinking) thinkStyle() else ""}".hashCode()
+        val chain = com.dk.assistant.TaskChainUi.now()   // 15 दिसंबर 2026: कई कामों की सूची ⏳ / ✅ / ❌
+        val sig = "${chain.hashCode()}|${msgs.size}|${msgs.lastOrNull()?.time}|${msgs.lastOrNull()?.text?.length}|${msgs.lastOrNull()?.src?.size}|${msgs.lastOrNull()?.g?.chunks?.size}|$thinking|${DKState.hintText}|$searchOn|${if (thinking) thinkStyle() else ""}".hashCode()
         if (sig == shownMsgs && liveR == shownLive) return
         // 23 नवंबर 2026 (मालिक: "लंबा जवाब / आवाज़ वाली बात लिखते समय चैट blink करती है"): सिर्फ़ बनता जवाब बदला =
         // वही एक बुलबुला अपडेट (पूरी सूची दोबारा नहीं बनती, इमेज फिर से नहीं खुलतीं, scroll का animation बार-बार नहीं)
@@ -1675,7 +1676,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             layoutParams = LinearLayout.LayoutParams(minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(520f)), -2).apply { gravity = Gravity.START; bottomMargin = d(10f) }
         })
         else if (thinking) chatList.addView(thinkingBubble(DKState.hintText.ifBlank { "सोच रहा हूँ…" }))
-        if (msgs.isNotEmpty()) scrollHomeEnd()
+        if (chain.isNotEmpty()) chatList.addView(chainBox(chain))
+        if (msgs.isNotEmpty() || chain.isNotEmpty()) scrollHomeEnd()
     }
 
     /** बनता जवाब (लाइव) वाला बुलबुला - [renderChat] इसी का पाठ बदलता है */
@@ -1745,6 +1747,18 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         addView(DkaiTheme.text(c, text, 15f, DkaiTheme.GRAY).apply {
             maxWidth = (c.resources.displayMetrics.widthPixels * 0.66f).toInt(); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         })
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.START; bottomMargin = d(10f) }
+    }
+
+    /** 15 दिसंबर 2026 (मालिक): सोच वाले डिब्बे जैसा ही - "DK की काम-सूची" + हर काम ⏳ चल रहा / ✅ हुआ / ❌ नहीं हुआ */
+    private fun chainBox(lines: List<String>): View = LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(d(14f), d(10f), d(14f), d(10f))
+        background = DkaiTheme.round(c, DkaiTheme.CARD, 18f, DkaiTheme.BORDER)
+        contentDescription = lines.joinToString("। ")
+        addView(DkaiTheme.text(c, "DK की काम-सूची", 13f, DkaiTheme.GRAY))
+        val w = (c.resources.displayMetrics.widthPixels * 0.72f).toInt()
+        for (l in lines) addView(DkaiTheme.text(c, l, 15f, DkaiTheme.WHITE).apply { maxWidth = w; setPadding(0, d(4f), 0, 0) })
         layoutParams = LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.START; bottomMargin = d(10f) }
     }
 

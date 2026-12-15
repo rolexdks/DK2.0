@@ -69,7 +69,7 @@ object TaskPadCore {
      * कतार ("ये करो, फिर वो करो"): हर बोला गया काम अलग पंक्ति. [texts] = सारे काम क्रम से, [results] = जो हो चुके (ok?),
      * [step] = अभी वाले काम का असली कदम.
      */
-    fun queueRows(base: String, texts: List<String>, results: List<Boolean>, step: String, stopped: Boolean): List<Src> =
+    fun queueRows(base: String, texts: List<String>, results: List<Boolean>, step: String, stopped: Boolean, whys: List<String> = emptyList()): List<Src> =
         texts.mapIndexed { i, t ->
             val st = when {
                 i < results.size -> if (results[i]) State.DONE else State.FAILED
@@ -77,8 +77,24 @@ object TaskPadCore {
                 i == results.size -> State.RUNNING
                 else -> State.PENDING
             }
-            Src("$base:$i", t, if (st == State.RUNNING) step else "", st)
+            // 15 दिसंबर 2026: नहीं हुआ काम = वजह भी ("❌ नहीं हुआ - ऐप फ़ोन में नहीं मिला")
+            Src("$base:$i", t, when { st == State.RUNNING -> step; st == State.FAILED -> whys.getOrNull(i).orEmpty(); else -> "" }, st)
         }
+
+    /**
+     * 15 दिसंबर 2026 (मालिक: "हर काम के आगे ⏳ चल रहा है / ✅ हुआ / ❌ नहीं हुआ"): दूसरी लाइन के आगे का निशान
+     * (गोल घेरे वाला ✓ पहले जैसा)
+     */
+    fun emoji(s: State): String = when (s) {
+        State.RUNNING, State.WAITING -> "⏳"
+        State.DONE -> "✅"
+        State.FAILED, State.CANCELLED -> "❌"
+        State.PENDING -> "○"
+    }
+
+    /** दूसरी लाइन: "⏳ 2/4 • ..." / "✅ हो गया" / "❌ नहीं हो पाया - वजह" */
+    fun badgeLine(r: Row, shown: String): String = "${emoji(r.state)} " +
+        if (r.state == State.FAILED && r.status.isNotBlank()) "${State.FAILED.hi} - ${r.status}" else shown
 
     class Book {
         private val list = ArrayList<Row>()

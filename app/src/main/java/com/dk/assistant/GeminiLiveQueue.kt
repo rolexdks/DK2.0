@@ -21,6 +21,13 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     if (StopAll.quick(req, StopAll.busy(svc) || StopAll.showing(StopAll.stoppedAt, System.currentTimeMillis()))) { StopAll.now(svc, "phone_task: \"${req.take(24)}\"", kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]); return StopAll.NOTE }
     // 4 दिसंबर 2026: चलता फ़ोन-काम मालिक से जवाब माँग रहा है और Gemini ने जवाब phone_task में भेजा = वही जवाब (नया काम नहीं)
     ownerAnswer?.takeIf { !it.isCompleted }?.let { it.complete(req); log("phone_task = चलते काम के सवाल का जवाब"); return OwnerAsk.TOOK_NOTE }
+    // 15 दिसंबर 2026 (मालिक: "असफल काम के लिए पूछो कि दोबारा करूँ"): सार के बाद "हाँ" = सिर्फ़ नहीं हुए काम फिर से, उसी कतार से
+    if (taskQueue?.running != true && againItems.isNotEmpty() && System.currentTimeMillis() - againAt < AGAIN_MS &&
+        (req.trim() == TaskChain.AGAIN_YES || TaskChain.isYes(req))) {
+        val again = againItems; againItems = emptyList()
+        log("कतार: नहीं हुए ${again.size} काम दोबारा")
+        return startQueue(again)
+    }
     val running = taskQueue?.takeIf { it.running }
     if (running != null) {
         if (TaskQueue.isStop(req)) { com.dk.assistant.agent.master.DkMaster.stopped(svc, req); stopQueue("phone_task: \"${req.take(20)}\""); return TaskQueue.stoppedNote() }
@@ -43,7 +50,8 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     // 9 दिसंबर 2026: Gemini ने दाम-तुलना / Instagram रिप्लाई की बात छोटी कर दी (दुकान / गिनती छूटी) = आपकी अपनी बात से
     val src = turnUser.trim().takeIf { u -> PriceCompare.parse(req) == null && IgReply.count(req) == null && TaskQueueExtras.onlyExtra(u) } ?: req
     if (src != req) log("phone_task: दाम-तुलना / Instagram रिप्लाई - आपकी पूरी बात \"${src.take(40)}\" से")
-    val items = queueExpand(src)
+    // 15 दिसंबर 2026 (मालिक: "पूरी बात को AI से काम-सूची में बँटवाओ"): कई हुक्म = AI योजनाकार ([TaskChain]); AI न चले / कम काम दे = फ़ोन वाला बँटवारा
+    val items = planItems(src, queueExpand(src))
     // 9 दिसंबर 2026 (मालिक): अकेली "दाम की तुलना" (वेबसाइट / बैकएंड से) = कोई ऐप नहीं, इंटरनेट खोज से तुरंत
     if (items.isNotEmpty() && items.all { PriceCompare.isWeb(it) }) return if (PriceGate.fresh(src)) priceWebNow(items) else "QUEUE_OK: already running. Say nothing more - no tool call."
     // अकेली दाम-तुलना (ऐप से) / Instagram रिप्लाई = एक दुकान / एक कमेंट एक काम, कतार से एक-एक करके
@@ -86,16 +94,63 @@ internal fun GeminiLive.multiRoute(name: String, args: JSONObject): Pair<String,
     }
 }
 
+/** "हाँ, दोबारा करो" कब तक माना जाए (सार के बाद) */
+internal const val AGAIN_MS = 120_000L
+
+/**
+ * 15 दिसंबर 2026: योजनाकार - कई हुक्म हों तो AI से काम-सूची ([TaskChain.AI_SYSTEM]), [TaskChain.AI_WAIT_MS] तक;
+ * AI ने कम / गड़बड़ दिया = फ़ोन वाला [local] (पहले जैसा). दाम-तुलना / Instagram रिप्लाई = हमेशा [local].
+ */
+internal suspend fun GeminiLive.planItems(src: String, local: List<TaskQueue.Item>): List<TaskQueue.Item> {
+    if (!TaskChain.looksMulti(src) || local.any { PriceCompare.isShopItem(it) || IgReply.isItem(it) }) return local
+    val t0 = System.currentTimeMillis()
+    val raw = try { withTimeoutOrNull(TaskChain.AI_WAIT_MS) { BrainManager(svc).quickText(TaskChain.AI_SYSTEM, TaskChain.aiPrompt(src)) } }
+        catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); null }
+    val ai = TaskChain.parseAi(raw)
+    val out = TaskChain.choose(local, ai)
+    log("योजनाकार: AI ${ai?.size ?: "नहीं चला"} काम, फ़ोन ${local.size} काम -> ${if (out === local) "फ़ोन वाला" else "AI वाला"} (${System.currentTimeMillis() - t0} ms)")
+    return out
+}
+
+/** कोशिश [attempt] (1 = सीधा, 2 = स्क्रीन टैप, 3 = खोज कर) + जाँच: फ़ोन की असली हालत न दिखे = "हुआ" नहीं */
+internal suspend fun GeminiLive.chainOne(item: TaskQueue.Item, attempt: Int, why: String): String {
+    val snap = TaskVerify.before(svc)
+    val raw = if (attempt <= 1) runQueued(item) else {
+        try { svc.perform(JSONObject().put("type", "home")) } catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
+        delay(700)
+        agentQueued(item.text, (TaskChain.retryNote(item, attempt, why) + DoneTasks.contextFor(svc)).trim(), TaskQueue.queueWaitMs(item.text))
+    }
+    if (taskQueue?.stopped == true || !TaskVerify.checks(item)) return raw
+    val o = TaskQueue.outcome(raw)
+    if (o.needsUser != null) return raw
+    val c = TaskVerify.check(svc, item, snap)
+    val out = TaskChain.apply(raw, o.ok, c)
+    log("जाँच: \"${item.text.take(30)}\" (कोशिश $attempt) -> ${c.verdict}${if (c.proof.isBlank()) "" else " - " + c.proof}")
+    return out
+}
+
 internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
     val startedAt = System.currentTimeMillis()
+    val wasResumed = QueueSave.resumed
+    QueueSave.resumed = false
+    if (!wasResumed) QueueSave.tries = 0
+    var self: TaskRunQueue? = null
     val q = TaskRunQueue(
-        runOne = { runQueued(it) },
+        runOne = { chainOne(it, 1, "") },
         prepare = { prev, next, prevOk -> queuePrepare(prev, next, prevOk) },
         ask = { queueAsk(it) },
         log = { log(it) },
-        onStep = { n, total, item -> TaskStatus.step(TaskQueue.STATUS_KEY, TaskQueue.stepLine(n, total, item)) },
-        onLeft = { QueueSave.save(svc, it) }   // 7 दिसंबर 2026 (चरण 6a): ऐप बंद हुआ तो दोबारा खुलने पर "आगे करूँ?"
+        onStep = { n, total, item ->
+            val a = self?.attempt ?: 1
+            TaskStatus.step(TaskQueue.STATUS_KEY, TaskQueue.stepLine(n, total, item) + if (a > 1) " • कोशिश $a/${TaskChain.MAX_TRIES} (${TaskChain.method(a).hi})" else "")
+        },
+        // 7 दिसंबर 2026 (चरण 6a): ऐप बंद हुआ तो दोबारा खुलने पर "आगे करूँ?"; 15 दिसंबर 2026: + हर काम की हालत (हुआ / नहीं हुआ)
+        onLeft = { QueueSave.save(svc, it, self?.results?.toList().orEmpty()) },
+        retry = { item, n, why -> chainOne(item, n, why) }
     )
+    self = q
+    WorkKeep.begin(svc)   // 15 दिसंबर 2026: स्क्रीन बंद / ऐप बदलने पर भी सेवा + CPU चालू (बैटरी की रोक से न रुके)
+    log("योजना: " + TaskChain.plan(items).joinToString(" | ") { TaskChain.planLine(it) })
     QueueSave.live = true
     q.add(items)
     taskQueue = q
@@ -119,9 +174,9 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         var cut = false
         try { q.runAll() } catch (e: CancellationException) { cut = true; Quiet.note(e) }
             catch (e: Exception) { log("कतार गड़बड़: ${e.message}") }
-            finally { watcher.cancel(); QueueSave.live = false }
+            finally { watcher.cancel(); QueueSave.live = false; WorkKeep.end() }
         // 7 दिसंबर 2026 (चरण 6a): पूरा हुआ / "रुको" = सहेजा काम मिटाओ; बीच में कटा (सेवा बंद) = रहने दो, अगली बार पूछेंगे
-        if (!cut || q.stopped) QueueSave.clear(svc)
+        if (!cut || q.stopped) { QueueSave.clear(svc); QueueSave.tries = 0 }
         // आख़िरी काम देखने / बताने वाला था (Instagram followers…) = होम पर लौटो; गाना / नेविगेशन / कॉल को नहीं छेड़ना
         q.results.lastOrNull()?.let { r ->
             if (!q.stopped && !cut && TaskQueue.homeAfter(r.item)) {
@@ -133,13 +188,23 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         val halted = q.stopped || cut
         val summary = TaskQueueExtras.report(q.results, name, halted, q.left())   // 9 दिसंबर 2026: + दाम की तुलना / Instagram रिप्लाई (बाक़ी कतार = पुराना सार)
         val allOk = q.results.isNotEmpty() && q.results.all { it.ok } && !halted
-        TaskStatus.end(TaskQueue.STATUS_KEY, when { halted -> TaskStatus.State.CANCELLED; allOk -> TaskStatus.State.DONE; else -> TaskStatus.State.NOT_DONE }, summary)
+        // 15 दिसंबर 2026 (मालिक: "असफल काम के लिए पूछो कि दोबारा करूँ या नहीं"): रोका नहीं + कुछ नहीं हुआ = आख़िर में एक सवाल
+        val ask = if (halted) null else TaskChain.askAgain(q.results)
+        if (ask != null) { againItems = q.results.filter { !it.ok }.map { it.item }; againAt = System.currentTimeMillis() }
+        TaskStatus.end(TaskQueue.STATUS_KEY, when { halted -> TaskStatus.State.CANCELLED; allOk -> TaskStatus.State.DONE; else -> TaskStatus.State.NOT_DONE },
+            summary + (ask?.let { " $it" } ?: ""))
+        TaskChainUi.finish(q)   // 15 दिसंबर 2026: DK ऐप की चैट में आख़िरी ✅ / ❌ सूची कुछ देर
         if (taskQueue === q) taskQueue = null
         log("कतार ख़त्म: $summary")
         // 9 दिसंबर 2026: लंबी कतार के बाद मालिक बात कर रहा हो तो सार गायब न हो (पहले 45s बाद छोड़ देता = Gemini अंदाज़े से "कर दिया")
+        // 15 दिसंबर 2026: DK लाइव बंद है (क्रैश के बाद अपने-आप आगे चली कतार) = फ़ोन की अपनी आवाज़ में सार
+        if (stopped || !ready) {
+            if (wasResumed) try { svc.speaker.speak(summary + (ask?.let { " $it" } ?: "")) } catch (e: Exception) { Quiet.note(e) }
+            return@launch
+        }
         if (!(waitQuiet(45_000) || waitQuiet(45_000) || waitQuiet(45_000))) { log("Gemini चुप नहीं हुआ (135s) - बीच बातचीत text नहीं भेजा; सार task_status में"); return@launch }
         if (stopped || !ready) return@launch
-        visionNote(TaskQueueExtras.summaryNote(summary, TaskQueueExtras.details(q.results)), evidence = true)
+        visionNote(if (ask != null) TaskChain.againNote(summary, ask) else TaskQueueExtras.summaryNote(summary, TaskQueueExtras.details(q.results)), evidence = true)
     }
     return TaskQueue.startedNote(items)
 }

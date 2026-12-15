@@ -13,9 +13,27 @@ object QueueSave {
     private const val FILE = "dk_task_queue.json"
     const val MAX_AGE_MS = 6 * 60 * 60_000L
 
-    /** pure: बचे काम -> JSON */
-    fun encode(left: List<TaskQueue.Item>, now: Long): String = JSONObject().put("at", now)
-        .put("items", JSONArray().apply { left.forEach { put(JSONObject().put("text", it.text).put("domain", it.domain)) } }).toString()
+    /**
+     * pure: बचे काम -> JSON. 15 दिसंबर 2026: + [done] = हो चुके काम की हालत (हुआ / नहीं हुआ, क्यों), [tries] = कितनी बार
+     * अपने-आप आगे चलाई (क्रैश के चक्कर में बार-बार नहीं)
+     */
+    fun encode(left: List<TaskQueue.Item>, now: Long, done: List<TaskQueue.Result> = emptyList(), tries: Int = 0): String = JSONObject().put("at", now)
+        .put("items", JSONArray().apply { left.forEach { put(JSONObject().put("text", it.text).put("domain", it.domain)) } })
+        .put("done", JSONArray().apply { done.forEach { put(JSONObject().put("text", it.item.text).put("ok", it.ok).put("why", it.why)) } })
+        .put("tries", tries).toString()
+
+    /** 15 दिसंबर 2026: इतनी देर के अंदर कटी सूची (क्रैश / सेवा बंद) = सेवा लौटते ही अपने-आप वहीं से आगे; पुरानी = पहले जैसा पूछना */
+    const val AUTO_MS = 10 * 60_000L
+    /** एक ही सूची ज़्यादा से ज़्यादा इतनी बार अपने-आप आगे (हर बार क्रैश हो तो रुक जाए) */
+    const val AUTO_TRIES = 2
+
+    /** pure: अपने-आप आगे चलाने लायक बचे काम (ताज़ा, कोशिशें बाक़ी) + अगली कोशिश की गिनती; नहीं = null */
+    fun autoLeft(s: String?, now: Long): Pair<List<String>, Int>? = try {
+        val o = JSONObject(s ?: "")
+        val t = o.optInt("tries", 0)
+        val left = decode(s, now)
+        if (left.isEmpty() || now - o.optLong("at") > AUTO_MS || t >= AUTO_TRIES) null else left to t + 1
+    } catch (_: Exception) { null }
 
     /** pure: JSON -> बचे काम (पुराना / गड़बड़ = खाली) */
     fun decode(s: String?, now: Long): List<String> = try {
@@ -29,8 +47,25 @@ object QueueSave {
 
     private fun f(c: Context) = File(c.applicationContext.filesDir, FILE)
 
-    fun save(c: Context, left: List<TaskQueue.Item>) {
-        try { if (left.isEmpty()) clear(c) else f(c).writeText(encode(left, System.currentTimeMillis())) } catch (e: Exception) { Quiet.note(e) }
+    fun save(c: Context, left: List<TaskQueue.Item>, done: List<TaskQueue.Result> = emptyList()) {
+        try { if (left.isEmpty()) clear(c) else f(c).writeText(encode(left, System.currentTimeMillis(), done, tries)) } catch (e: Exception) { Quiet.note(e) }
+    }
+
+    /** अभी चल रही सूची कितनी बार अपने-आप आगे चली (फ़ाइल में साथ लिखा जाता है) */
+    @Volatile var tries = 0
+    /** अभी की सूची क्रैश के बाद अपने-आप आगे चली (DK लाइव बंद हो तो सार फ़ोन की आवाज़ में) */
+    @Volatile var resumed = false
+
+    /**
+     * सेवा लौटी (क्रैश / Android ने बंद की): ताज़ा कटी सूची = वहीं से आगे, बिना पूछे. return = बचे काम (नहीं = खाली).
+     * चलता हुआ काम भी फिर से - कतार का एजेंट पहले स्क्रीन देखता है कि हो तो नहीं चुका.
+     */
+    fun autoResume(c: Context): List<String> {
+        if (live) return emptyList()
+        val x = try { f(c).takeIf { it.exists() }?.readText() } catch (_: Exception) { null }
+        val (left, t) = autoLeft(x, System.currentTimeMillis()) ?: return emptyList()
+        tries = t; resumed = true; askedThisRun = true
+        return left
     }
 
     fun clear(c: Context) { try { f(c).delete() } catch (e: Exception) { Quiet.note(e) } }
