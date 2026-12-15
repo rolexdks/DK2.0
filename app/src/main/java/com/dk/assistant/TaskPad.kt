@@ -33,6 +33,10 @@ object TaskPad {
     const val PREF = "task_pad_on"
     private const val ROW_DP = 46f
     private const val W_DP = 260f
+    /** 15 दिसंबर 2026 (मालिक: "थोड़ा ट्रांसपेरेंट, पीछे की स्क्रीन भी दिखे"): ~62% गहरा काँच */
+    const val BG = 0x9E121218.toInt()
+    private const val PX = "task_pad_x"
+    private const val PY = "task_pad_y"
 
     private val main = Handler(Looper.getMainLooper())
     private var svc: DKAccessibilityService? = null
@@ -138,8 +142,12 @@ object TaskPad {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = px(s, 12f); y = px(s, 110f) }
-        dragBy(card.getChildAt(0), p)
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            // 15 दिसंबर 2026: जहाँ आख़िरी बार खिसकाया था, वहीं
+            x = Prefs.long(s, PX, px(s, 12f).toLong()).toInt(); y = Prefs.long(s, PY, px(s, 110f).toLong()).toInt()
+        }
+        dragBy(card, p)
         card.alpha = 0f; card.scaleX = 0.85f; card.scaleY = 0.85f
         try { w.addView(card, p) } catch (e: Exception) { DKLog.d("काम पॉपअप नहीं लगा: ${e.javaClass.simpleName}"); return }
         root = card; lp = p; hiding = false
@@ -147,12 +155,12 @@ object TaskPad {
     }
 
     /** डिब्बा बनाओ (स्क्रीन पर लगाना [show] में; JVM screenshot test भी यही) */
-    internal fun build(c: Context): LinearLayout {
+    internal fun build(c: Context): DragBox {
         views.clear(); marks.clear()
-        val card = LinearLayout(c).apply {
+        val card = DragBox(c).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(c, 12f), px(c, 10f), px(c, 12f), px(c, 10f))
-            background = GradientDrawable().apply { setColor(0xF0121218.toInt()); cornerRadius = px(c, 20f).toFloat(); setStroke(px(c, 1f), 0x33FFFFFF) }
+            background = GradientDrawable().apply { setColor(BG); cornerRadius = px(c, 20f).toFloat(); setStroke(px(c, 1f), 0x40FFFFFF) }
             elevation = px(c, 10f).toFloat()
         }
         // ऊपर: DK का लोगो + "DK • 1/3 काम"
@@ -183,19 +191,69 @@ object TaskPad {
         views.values.forEach { v -> v.animate().cancel(); v.alpha = 1f; v.translationY = 0f; dotOf(v).let { d -> d.animate().cancel(); d.alpha = 1f; d.scaleX = 1f; d.scaleY = 1f; d.tag = null } }
     }
 
-    /** ऊपर वाली पट्टी पकड़कर पॉपअप खिसकाओ (काम के बीच कुछ ढके नहीं) */
-    @SuppressLint("ClickableViewAccessibility")
-    private fun dragBy(v: View, p: WindowManager.LayoutParams) {
-        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
-        v.setOnTouchListener { _, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { sx = ev.rawX; sy = ev.rawY; ox = p.x; oy = p.y }
-                MotionEvent.ACTION_MOVE -> {
-                    p.x = (ox - (ev.rawX - sx)).roundToInt().coerceAtLeast(0); p.y = (oy + (ev.rawY - sy)).roundToInt().coerceAtLeast(0)
+    /** 15 दिसंबर 2026 (मालिक: "हाथ से छूकर स्क्रीन पर कहीं भी ले जा सकें"): पूरा डिब्बा कहीं से भी पकड़कर खिसकाओ */
+    private fun dragBy(card: DragBox, p: WindowManager.LayoutParams) {
+        var ox = 0; var oy = 0
+        card.onDrag = { phase, dx, dy ->
+            when (phase) {
+                0 -> { ox = p.x; oy = p.y }
+                1 -> {
+                    p.x = (ox - dx).roundToInt().coerceAtLeast(0); p.y = (oy + dy).roundToInt().coerceAtLeast(0)
                     root?.let { r -> try { wm?.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) } }
                 }
+                else -> svc?.let { c -> Prefs.edit(c) { putLong(PX, p.x.toLong()); putLong(PY, p.y.toLong()) } }
             }
-            true
+        }
+    }
+
+    /**
+     * पूरा डिब्बा खिसकाने लायक: उँगली थोड़ी चली = खिसकाना (बटन का टैप / अंदर स्क्रोल पहले जैसा).
+     * 4 से ज़्यादा काम हों और उँगली नोटबुक के अंदर ऊपर-नीचे चले = अंदर स्क्रोल, खिसकाना नहीं.
+     */
+    class DragBox(c: Context) : LinearLayout(c) {
+        /** phase 0 = शुरू, 1 = चल रहा (dx, dy = कुल खिसका), 2 = छोड़ा */
+        var onDrag: ((Int, Float, Float) -> Unit)? = null
+        private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop
+        private var sx = 0f
+        private var sy = 0f
+        private var dragging = false
+        private var inScroll = false
+
+        private fun scrollHit(ev: MotionEvent): Boolean {
+            for (i in 0 until childCount) {
+                val v = getChildAt(i)
+                if (v is ScrollView && v.canScrollVertically(1) || v is ScrollView && v.canScrollVertically(-1)) {
+                    if (ev.x >= v.left && ev.x <= v.right && ev.y >= v.top && ev.y <= v.bottom) return true
+                }
+            }
+            return false
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = ev.rawX; sy = ev.rawY; dragging = false; inScroll = scrollHit(ev) }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - sx
+                    val dy = ev.rawY - sy
+                    val far = dx * dx + dy * dy > slop * slop
+                    val vertical = Math.abs(dy) > Math.abs(dx)
+                    if (!dragging && far && !(inScroll && vertical)) { dragging = true; onDrag?.invoke(0, 0f, 0f) }
+                }
+            }
+            return dragging
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = ev.rawX; sy = ev.rawY; dragging = true; onDrag?.invoke(0, 0f, 0f) }
+                MotionEvent.ACTION_MOVE -> if (dragging) onDrag?.invoke(1, ev.rawX - sx, ev.rawY - sy)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragging) onDrag?.invoke(2, 0f, 0f)
+                    dragging = false
+                }
+            }
+            return true
         }
     }
 

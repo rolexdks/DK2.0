@@ -37,11 +37,15 @@ object TaskQueue {
 
     /** "फिर / उसके बाद / और फिर / then / , / ।" पर हिस्से (" और " भी, पर संदेश के अंदर नहीं) */
     private val SPLIT = Regex(
-        "\\s*(?:[,،;।]|\\s(?:और\\s+फिर|और\\s+उसके\\s+बाद|उसके\\s+बाद|इसके\\s+बाद|फिर|और|तब|then|and\\s+then|after\\s+that|and)\\s)\\s*",
+        "\\s*(?:[,،;।]|\\s(?:और\\s+फिर|और\\s+उसके\\s+बाद|उसके\\s+बाद|इसके\\s+बाद|फिर|और|तब|then|and\\s+then|after\\s+that|and|aur\\s+phir|aur\\s+fir|uske\\s+baad|uske\\s+bad|iske\\s+baad|phir|fir|aur)\\s)\\s*",
         RegexOption.IGNORE_CASE
     )
 
-    private val LEAD = Regex("^(?:(?:और\\s+)?फिर|उसके\\s+बाद|इसके\\s+बाद|और|then|and)\\s+", RegexOption.IGNORE_CASE)
+    // 15 दिसंबर 2026: Hinglish ("phir alarm lagao", "uske baad torch on karo") भी - पहले "phir" काम के नाम में चिपका रहता था
+    private val LEAD = Regex("^(?:(?:और\\s+)?फिर|उसके\\s+बाद|इसके\\s+बाद|और|then|and|(?:aur\\s+)?(?:phir|fir)|uske\\s+baad|uske\\s+bad|iske\\s+baad|aur)\\s+", RegexOption.IGNORE_CASE)
+
+    /** 15 दिसंबर 2026: कतार का एक काम कितनी देर तक चल सकता है (पहले हर काम 90s पर कटता था) */
+    fun queueWaitMs(text: String): Long = maxOf(90_000L, SiteWork.waitMs(text))
 
     private val DOMAINS: List<Pair<String, List<String>>> = listOf(
         "whatsapp" to listOf("व्हाट्सऐप", "व्हाट्सएप", "व्हाट्सअप", "वॉट्सऐप", "वॉट्सएप", "वाट्सएप", "वाट्सऐप", "व्हाट्सप", "whatsapp", "watsapp", "whats app"),

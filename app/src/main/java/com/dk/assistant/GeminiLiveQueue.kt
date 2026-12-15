@@ -364,7 +364,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     // v3.41: 20s -> 7s. Gemini tool ke jawab tak CHUP rehta hai - 20s chuppi = "sun hi nahi raha". Ab 7s me
     // "kar raha hoon" bolta hai; kaam peeche chalta rehta hai aur poora hote hi lateNote se batata hai.
     // v3.87: कतार में = पूरा होने तक (90s) रुको, फिर अगला काम; बाद वाला संदेश नहीं
-    val finished = withTimeoutOrNull(if (queued) 90_000 else AGENT_WAIT_MS) { job.join() } != null
+    // 15 दिसंबर 2026 (मालिक: "वेबसाइट खोलो, लॉगिन करो - 4-5 काम में नहीं हो पाता"): कतार का काम 90s पर कट जाता था; अब काम जितना
+    // समय माँगे (वेबसाइट / लॉगिन / इंस्टॉल 5 मिनट, बाकी 2 मिनट) - [TaskQueue.queueWaitMs]
+    val finished = withTimeoutOrNull(if (queued) TaskQueue.queueWaitMs(req) else AGENT_WAIT_MS) { job.join() } != null
     if (queued && !finished) job.cancel()
     // 25 नवंबर 2026 (मालिक): बाद में "पेज दिखाओ" = जिस ऐप में यह काम हुआ, वही स्क्रीन
     if (finished) ShowPage.appNow(svc)
