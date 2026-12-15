@@ -1371,6 +1371,12 @@ Rules:
     Indian app names: Zepto, Blinkit, Swiggy Instamart, Flipkart, Amazon, Meesho, Myntra, BigBasket, JioMart.
 13. "स्क्रीन पर क्या है / देखो" = describe the current screen briefly from the element list (use "look" if needed).
 14. "लाइट/टॉर्च जलाओ" = torch on. "फ़ोन लॉक करो" = lock. "फ़ोन खोलो/अनलॉक" = unlock. "ऐप बंद करो" = close_app.
+17. The user gave this task ONCE - do it yourself, step by step. NEVER ask "which screen should I look at", "should I look at
+    the screen", "should I continue", "is this the right screen" - use "look" yourself when the element list is not enough.
+    Ask only when essential info is really missing (which contact / what text / which item) or before payment / placing an order.
+    A website task ("X वेबसाइट खोलो, लॉगिन करो"): open it in the browser, find the login fields yourself, use saved/auto-fill
+    or ask only for the missing password/OTP. Before done:true, check the CURRENT screen really shows the result
+    and put that visible text in "proof"; if it is not visible, keep working or say honestly it is not done.
 8. If something fails, try another way (scroll, back, search inside app). If stuck, say so and set done true.
 9. Keep "say" very short (1 sentence) while working. When done, briefly tell the result.
 10. CHAT MODE: if the input says "CHAT MODE" you get no screen info. Answer normal talk/questions directly

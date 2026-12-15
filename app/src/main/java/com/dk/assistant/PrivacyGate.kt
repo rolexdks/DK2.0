@@ -254,6 +254,9 @@ object PrivacyGate {
      */
     fun gate(tool: String, args: JSONObject, now: Long = System.currentTimeMillis()): String? {
         val k = kind(tool, args) ?: return null
+        // 15 दिसंबर 2026 (मालिक: "एक बार काम दे दिया तो खुद स्क्रीन देखकर करे, बार-बार 'ये स्क्रीन देखूँ?' मत पूछे"):
+        // मालिक का दिया काम सच में चल रहा है = स्क्रीन / चैट देखना उसी काम का हिस्सा (गैलरी पहले जैसी)
+        if (workLook(k, workNow())) { DKLog.d("निजता: $tool - मालिक का दिया काम चल रहा, स्क्रीन खुद देखी (बिना पूछे)"); return null }
         // 28 नवंबर 2026 (मालिक): लेंस यूज़र ने खोला है और चालू है = उसी सत्र में कैमरा देखना पूछे बिना
         if (k == Kind.CAMERA && lensOn) return null
         val explicit = explicitAllowed(k, now)
@@ -277,6 +280,14 @@ object PrivacyGate {
             }
         }
     }
+
+    /** pure: काम चलते समय बिना पूछे देखना ठीक? स्क्रीन / चैट = हाँ, गैलरी / कैमरा / फ़ाइलें = पहले जैसा नियम */
+    fun workLook(kind: Kind, working: Boolean): Boolean = working && (kind == Kind.SCREEN || kind == Kind.CHAT)
+
+    /** मालिक का दिया कोई काम अभी चल रहा है? (कतार / फ़ोन वाला काम / DK कंप्यूटर…) */
+    private fun workNow(): Boolean = try {
+        WorkAwake.agentNow() != null || TaskStatus.all().any { it.active }
+    } catch (_: Exception) { false }
 
     // ------------------------------------------------------------------ बिना AI वाले रास्ते (सीधी आवाज़-कमांड / agent loop)
     private val grants = java.util.concurrent.ConcurrentHashMap<Kind, Long>()
