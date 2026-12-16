@@ -93,6 +93,7 @@ object ShopQuery {
         listOf("दर्जन", "dozen") to "dozen",
         listOf("पैकेट", "पैकेट्स", "packet", "pack") to "pack",
         listOf("पीस", "piece", "pcs") to "pcs",
+        listOf("प्लेट", "plate", "plates") to "plate",
     )
 
     private val DEVANAGARI = Regex("[\\u0900-\\u097F]")
@@ -106,10 +107,57 @@ object ShopQuery {
             .firstOrNull { (w, _) -> t.contains(" $w ") }?.second ?: ShopAsk.item(text)
     }
 
-    /** हिंदी बात से चीज़ का अंग्रेज़ी नाम + मात्रा ("sugar 1 kg"). कोई जानी-पहचानी चीज़ नहीं = null */
+    /**
+     * हिंदी बात से चीज़ का अंग्रेज़ी नाम + मात्रा ("sugar 1 kg"). कोई जानी-पहचानी चीज़ नहीं = null.
+     * 16 दिसंबर 2026 (मालिक: "यूज़र ने जो बोला, उसकी काम की हर बात समझे"): पहले कोई भी एक जानी चीज़ मिली तो बाकी शब्द फेंक दिए
+     * जाते थे - "पनीर बटर मसाला" -> "paneer", "अमूल दूध" -> "milk" (ब्रांड गया), "आलू प्याज टमाटर" -> "onion" (दो चीज़ें गईं).
+     * अब अनुवाद सिर्फ़ तब जब बात में चीज़ + मात्रा (+ रंग / आदेश-शब्द) के सिवा कुछ न बचे और चीज़ एक ही हो; वरना null
+     * (तब खोज-शब्द वैसा ही, सिर्फ़ आदेश-शब्द हटाकर - कोई ज़रूरी शब्द नहीं खोता).
+     */
     fun english(text: String): String? {
         val name = item(text) ?: return null
+        if (items(text).size > 1 || leftover(text).isNotEmpty()) return null
         return listOfNotNull(name, qty(text)).joinToString(" ")
+    }
+
+    /** मात्रा / शर्त के शब्द (खोज-शब्द का हिस्सा नहीं, पर AI को पूरा goal दिखता है) */
+    private val PRICE = Regex("(?:₹\\s*\\d+|\\d+\\s*(?:रुपये|रुपए|रुपया|रु|rs\\.?|rupees?|₹))(?:\\s*(?:के|से|तक|का|की))*(?:\\s*(?:अंदर|अन्दर|नीचे|कम|तक|बजट|under|below))?|(?:under|below)\\s*\\d+", RegexOption.IGNORE_CASE)
+    private val SOFT = setOf("के", "का", "की", "को", "है", "हैं", "हो", "ना", "जी", "भाई", "यार", "जरा", "ज़रा", "थोड़ा", "थोड़ी", "थोड़े", "वाला", "वाली", "वाले",
+        "मुझे", "हमें", "चाहिए", "लेना", "लेनी", "लेने", "देना", "दो", "एक", "अच्छा", "अच्छी", "अच्छे", "बढ़िया", "ताज़ा", "ताजा", "ताज़े", "ताजे", "प्लीज़", "प्लीज")
+
+    private val CONDITION = Regex("(?i)सस्त|महँग|महंग|बढ़िया|सबसे अच्छ|best|cheap|rating|रेटिंग|review|रिव्यू|discount|डिस्काउंट|offer|ऑफ़र|ऑफर")
+
+    /** बात में दाम / पसंद की शर्त ("500 रुपये के अंदर", "सबसे सस्ता", "अच्छी रेटिंग वाला")? - तब नतीजे जाँचकर चुनना है. pure */
+    fun hasCondition(goal: String): Boolean = PRICE.containsMatchIn(goal) || CONDITION.containsMatchIn(goal)
+
+    /** चीज़ / मात्रा / रंग / आदेश-शब्द हटाकर जो शब्द बचे (ब्रांड, पकवान का नाम...) - ख़ाली = बात पूरी समझी गई. pure */
+    fun leftover(text: String): List<String> {
+        var t = norm(AppAgent.cleanQuery(PRICE.replace(text, " ")))
+        val known = (ITEMS.flatMap { it.first } + ShopAsk.knownWords() + UNIT.flatMap { it.first } + NUM.keys + AppAgent.appWords()).sortedByDescending { it.length }
+        for (w in known) t = t.replace(" ${w.lowercase()} ", " ").replace(" ${w.lowercase()} ", " ")
+        return t.split(' ').filter { it.isNotBlank() && it !in SOFT && !it.matches(Regex("\\d+(?:\\.\\d+)?")) }
+    }
+
+    /**
+     * बात में कई सामान ("आलू, प्याज और टमाटर", "दूध और ब्रेड") - हर एक का अंग्रेज़ी नाम, बोले क्रम में. एक ही = 1 आइटम की सूची. pure
+     * (शब्द के भीतर का हिस्सा नहीं गिना जाता - पूरे शब्द से)
+     */
+    fun items(text: String): List<String> {
+        val t = norm(text)
+        val words = ITEMS.flatMap { (ws, en) -> ws.map { it to en } }.sortedByDescending { it.first.length }
+        val hits = ArrayList<Pair<Int, String>>(); var rest = t
+        for ((w, en) in words) {
+            var i = rest.indexOf(" $w ")
+            while (i >= 0) { hits.add(i to en); rest = rest.substring(0, i + 1) + " ".repeat(w.length) + rest.substring(i + 1 + w.length); i = rest.indexOf(" $w ") }
+        }
+        return hits.sortedBy { it.first }.map { it.second }.distinct()
+    }
+
+    /** सामान की सूची साफ़ बोली गई? (3+ चीज़ें, या 2 चीज़ें "और / , / aur" से अलग) - "पनीर बटर मसाला" जैसा पकवान सूची नहीं. pure */
+    fun shoppingList(text: String): List<String> {
+        val all = items(text)
+        if (all.size < 2 || leftover(text).isNotEmpty()) return emptyList()
+        return if (all.size >= 3 || Regex("(?i),| और | aur | and | तथा ").containsMatchIn(" ${text.lowercase()} ")) all else emptyList()
     }
 
     /** "एक किलो" -> "1 kg", "500 ग्राम" -> "500 g", "आधा किलो" -> "500 g", "2 लीटर" -> "2 l". न हो = null */
@@ -214,6 +262,8 @@ object ShopQuery {
             "Pick the result whose name AND weight/size match (read name, weight, price on screen; use look if unclear). " +
             "Tap Add on THAT product's own card; if there is no Add, open the product and tap Add to cart. " +
             "If the exact product is not available, do NOT add anything else - tell the user. " +
+            shoppingList(userWords).let { l -> if (l.size < 2) "" else "SHOPPING LIST (${l.size} items): ${l.joinToString(", ")} - search and add EACH item separately " +
+                "(one search per item, in this order), then tell the user which ones were added and which were not found. " } +
             "Login / location / OTP / CAPTCHA on screen = stop and ask the user. Talk to the user only in Hindi."
     }
 }

@@ -50,6 +50,9 @@ object ShopAsk {
     private val FOR_WHOM = mapOf("लड़कों" to "men", "लड़के" to "men", "मर्द" to "men", "जेंट्स" to "men", "men" to "men",
         "लड़कियों" to "women", "लड़की" to "women", "लेडीज़" to "women", "लेडीज" to "women", "women" to "women", "बच्चों" to "kids", "kids" to "kids")
 
+    /** 16 दिसंबर 2026: चीज़ / रंग / किसके लिए वाले सारे शब्द - [ShopQuery.english] यह जाँचे कि बात में इनके सिवा कुछ छूटा तो नहीं. pure */
+    internal fun knownWords(): List<String> = ITEMS.flatMap { it.first } + COLORS.keys + FOR_WHOM.keys
+
     fun shopIn(text: String): Shop? {
         val t = text.lowercase()
         return SHOPS.firstOrNull { s -> s.words.any { t.contains(it) } }

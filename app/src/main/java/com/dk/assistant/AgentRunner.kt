@@ -647,7 +647,8 @@ class AgentRunner(
                 // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
                 val local0 = AA.localIntent(goal)
                 val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
-                    goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ")   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
+                    goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then|aur|phir|fir)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ") &&   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
+                    !AA.needsCatalogName(local0)   // 16 दिसंबर 2026: दुकान / खाने के ऐप में हिंदी पकवान / ब्रांड ("पनीर बटर मसाला") = AI ऐप के कैटलॉग वाला नाम दे
                 val tAi = System.currentTimeMillis()
                 val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
                     try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
@@ -658,6 +659,8 @@ class AgentRunner(
                 val fromAi = AA.parseIntent(raw)
                 var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
                     ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
+                // 16 दिसंबर 2026: बोली गई सामान-सूची (आलू, प्याज, टमाटर) AI के जवाब में छूटे नहीं - हर चीज़ योजना में
+                if (intent.steps.isEmpty() && local0.steps.isNotEmpty()) intent = intent.copy(steps = local0.steps)
                 if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
                 trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
                     " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
