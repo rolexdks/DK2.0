@@ -88,65 +88,84 @@ internal fun SettingsActivity.secLang() {
 
 /** App ka "console": har galti/chetavni, mic ke aankde, Live connection, deri (ms) */
 internal fun SettingsActivity.secDebug() {
-    // v5.1: DK Inspector - Debug के तीनों हिस्से पढ़कर गड़बड़ी, वजह, असर, हल और bug रिपोर्ट (कोड कभी नहीं बदलता)
+    // v5.1: DK Inspector - Debug के सारे हिस्से पढ़कर गड़बड़ी, वजह, असर, हल और bug रिपोर्ट (कोड कभी नहीं बदलता)
     card("DK Inspector", "Run Deep Inspection • Ask DK Inspector • Bug Reports • हर 20 मिनट अपने-आप जाँच") { box ->
         try { com.dk.assistant.inspector.InspectorCard.build(this, box, dp, { t, f -> button(t, f) }, { b, vs -> row(b, *vs) }) }
-        catch (_: Throwable) { hint(box, "DK Inspector अभी नहीं खुल पाया - बाकी Debug हिस्से नीचे वैसे ही हैं") }
+        catch (_: Throwable) { hint(box, "DK Inspector अभी नहीं खुल पाया - नीचे का पूरा लॉग वैसे ही है") }
     }
-    card("Gemini Live हाल", "माइक से भेजे टुकड़े, गिरे टुकड़े, दोबारा जुड़ना, देरी") { box ->
-        val st = TextView(this).apply { textSize = 13f; setTextColor(0xFFFFFFFF.toInt()); setPadding((4 * dp).toInt(), (6 * dp).toInt(), 0, 0) }
-        box.addView(st)
-        fun upd() { st.text = GeminiLive.stats + "\nमाइक परमिशन: " + (if (Setup.hasMic(this)) "मिली है" else "नहीं मिली") +
-            "\nसुनने का तरीका: " + Prefs.listenEngine(this) + " • Gemini key: " + (if (GeminiLive.available(this)) "है" else "नहीं") }
-        upd()
-        row(box, button("ताज़ा करें") { upd() })
-    }
-    // v3.71: बोलने की देरी - हर बारी के तीन समय
-    card("देरी का हिसाब", "आपका बोलना ख़त्म → पहला टुकड़ा आया → पहले वाक्य की आवाज़ बनी → आवाज़ बजी") { box ->
-        val tv = TextView(this).apply { textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(0xE6FFFFFF.toInt()); setTextIsSelectable(true) }
-        box.addView(tv)
-        fun upd() { tv.text = LatencyBoard.text() + "\n\n" + NativeCommands.text() }
-        upd()
-        row(box, button("ताज़ा करें") { upd() }, button("साफ़ करें") { LatencyBoard.clear(); NativeCommands.clear(); upd() })
-    }
-    // 7 दिसंबर 2026 (मालिक): स्पीड रिपोर्ट - पिछले 20 कामों का चरण-वार समय
-    card("स्पीड रिपोर्ट", "पिछले 20 काम: आवाज़ → पहली कार्रवाई, AI कॉल, स्क्रीन थमना, जाँच, Gemini के turn") { box ->
-        val tv = TextView(this).apply { textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(0xE6FFFFFF.toInt()); setTextIsSelectable(true) }
-        box.addView(tv)
-        fun upd() { tv.text = SpeedReport.text() }
-        upd()
-        row(box, button("ताज़ा करें") { upd() }, button("साफ़ करें") { SpeedReport.clear(); upd() })
-    }
-    // नवंबर 2026 (मालिक): Live और text मोड की कॉल / गलतियाँ अलग-अलग
-    card("Live / Text हिसाब", "Gemini Live, text मोड (बैकअप) और पीछे की सेहत-जाँच - हर एक की कॉल, ठीक, गलती अलग") { box ->
-        val tv = TextView(this).apply { textSize = 12f; typeface = Typeface.MONOSPACE; setTextColor(0xE6FFFFFF.toInt()); setTextIsSelectable(true) }
-        box.addView(tv)
-        fun upd() { tv.text = ModeTrack.text() }
-        upd()
-        row(box, button("ताज़ा करें") { upd() }, button("साफ़ करें") { ModeTrack.clear(); upd() })
-    }
-    card("लॉग", "सबसे नई लाइन नीचे • 300 लाइन तक") { box ->
+    // 16 दिसंबर 2026 (मालिक: "पूरे ऐप का सारा लॉग एक ही जगह, एक बटन से पूरा कॉपी"): पहले अलग-अलग card थे
+    // (Gemini Live हाल, देरी का हिसाब, स्पीड रिपोर्ट, Live / Text हिसाब, मास्टर एजेंट, ऑटोनोमस, crash, बंद होने की वजह,
+    // खुलने-बंद का क्रम) - अब सब इसी एक "लॉग" card में, ऊपर से नीचे ([AllLogs], छिपाकर)
+    card("लॉग", "पूरे ऐप का सारा लॉग एक जगह • \"सब कॉपी करें\" = एक बार में पूरा") { box ->
         val tv = TextView(this).apply {
             textSize = 11f; typeface = Typeface.MONOSPACE; setTextColor(0xE6FFFFFF.toInt()); setTextIsSelectable(true)
-            text = DKLog.all().ifBlank { "अभी कोई लॉग नहीं" }
         }
         box.addView(tv)
-        DKLog.listener = { all -> tv.text = all }
+        fun upd() { tv.text = AllLogs.tail(allLogText(), 40_000) }
+        upd()
+        // नई DK लॉग लाइन आई = दिखता हिस्सा ताज़ा (बहुत बार नहीं - 1.5 s में एक बार)
+        var lastUpd = 0L
+        DKLog.listener = { _ -> val now = System.currentTimeMillis(); if (now - lastUpd > 1_500) { lastUpd = now; upd() } }
         row(box,
-            button("कॉपी करें") {
+            button("सब कॉपी करें") {
                 val cm = getSystemService(android.content.ClipboardManager::class.java)
-                cm?.setPrimaryClip(android.content.ClipData.newPlainText("DK log", GeminiLive.stats + "\n\n" + DKLog.all()))
-                toast("लॉग कॉपी हो गया")
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("DK पूरा लॉग", allLogText()))
+                toast("पूरा लॉग कॉपी हो गया — चैट में चिपका दें")
             },
-            button("साफ़ करें") { DKLog.clear(); Quiet.clear() })
-        // 16 नवंबर 2026 (ऑडिट Q1): जो गलतियाँ पहले चुपचाप निगली जाती थीं - अब गिनती + जगह
-        row(box, button("दबी गलतियाँ") {
-            val t = Quiet.summary()
-            val cm = getSystemService(android.content.ClipboardManager::class.java)
-            cm?.setPrimaryClip(android.content.ClipData.newPlainText("DK quiet", t))
-            android.app.AlertDialog.Builder(this).setTitle("दबी गलतियाँ").setMessage(t.take(3000)).setPositiveButton("ठीक", null).show()
-        })
+            button("शेयर करें") {
+                try {
+                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, allLogText())
+                    startActivity(android.content.Intent.createChooser(i, "DK का पूरा लॉग भेजें"))
+                } catch (e: Exception) { Quiet.note(e) }
+            })
+        row(box,
+            button("ताज़ा करें") { upd() },
+            button("सब साफ़ करें") {
+                android.app.AlertDialog.Builder(this).setTitle("सारा लॉग मिटा दें?")
+                    .setMessage("DK लॉग, देरी, स्पीड, Live / Text हिसाब, मास्टर एजेंट, ऑटोनोमस, crash और खुलने-बंद का क्रम - सब मिट जाएगा। DK Inspector की रिपोर्ट वैसी रहेंगी।")
+                    .setPositiveButton("हाँ, मिटाओ") { _, _ ->
+                        DKLog.clear(); Quiet.clear(); LatencyBoard.clear(); NativeCommands.clear(); SpeedReport.clear(); ModeTrack.clear()
+                        com.dk.assistant.agent.master.ActionLog.clear(this); com.dk.assistant.auto.AutoLog.clear(this)
+                        DKApp.clearCrash(this); LifeLog.clear(this)
+                        upd(); toast("सारा लॉग मिटा दिया")
+                    }.setNegativeButton("नहीं", null).show()
+            })
+        hint(box, "DK खुद कुछ नहीं भेजता। API key / token / फ़ोन नंबर / OTP छिपाकर ही कॉपी होते हैं। कोई काम न हो तो \"सब कॉपी करें\" दबाकर पूरा लॉग भेज दें।")
     }
+}
+
+/** 16 दिसंबर 2026: डिबग लॉग का पूरा टेक्स्ट - ऊपर फ़ोन / DK की हालत, फिर हर हिस्सा, सबसे नीचे DK लॉग (सबसे नया आख़िर में) */
+internal fun SettingsActivity.allLogText(): String {
+    fun safe(f: () -> String): String = try { f() } catch (e: Throwable) { "(पढ़ा नहीं गया: ${e.javaClass.simpleName})" }
+    val header = safe {
+        "समय: " + java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss", java.util.Locale.US).format(java.util.Date()) +
+            "\nDK version: " + Updater.currentName(this) + " • Android SDK " + android.os.Build.VERSION.SDK_INT +
+            " • फ़ोन: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
+            "\nAccessibility: " + (if (Setup.accessibilityOn(this)) "चालू" else "बंद") +
+            " • माइक परमिशन: " + (if (Setup.hasMic(this)) "मिली है" else "नहीं मिली") +
+            " • Gemini key: " + (if (GeminiLive.available(this)) "है" else "नहीं") +
+            " • सुनने का तरीका: " + Prefs.listenEngine(this) +
+            " • वेक वर्ड: " + (if (com.dk.assistant.wake.WakeWord.enabled(this)) "चालू" else "बंद")
+    }
+    val dkLog = safe {
+        val file = DKBug.logFile?.read().orEmpty()
+        if (file.isNotBlank()) AllLogs.fileTail(file) else DKLog.all()
+    }
+    return AllLogs.join(header, listOf(
+        "Gemini Live हाल" to safe { GeminiLive.stats },
+        "देरी का हिसाब" to safe { LatencyBoard.text() + "\n\n" + NativeCommands.text() },
+        "स्पीड रिपोर्ट" to safe { SpeedReport.text() },
+        "Live / Text हिसाब" to safe { ModeTrack.text() },
+        "DK मास्टर एजेंट - आख़िरी काम" to safe { com.dk.assistant.agent.master.ActionLog.text(this, 30) },
+        "ऑटोनोमस मोड - हर कदम" to safe { com.dk.assistant.auto.AutoLog.read(this) },
+        "DK Inspector रिपोर्ट" to safe { com.dk.assistant.inspector.Inspector.listText(this) },
+        "गड़बड़ी रिपोर्ट (crash)" to safe { DKApp.crashHistory(this).ifBlank { DKApp.lastCrash(this) } },
+        "ऐप पिछली बार क्यों बंद हुआ (Android का रिकॉर्ड)" to safe { CrashInfo.recent(this) },
+        "ऐप खुलने-बंद होने का क्रम" to safe { LifeLog.read(this) },
+        "दबी गलतियाँ" to safe { Quiet.summary() },
+        AllLogs.DK_LOG + " (सबसे नई लाइन नीचे)" to dkLog,
+    ))
 }
 
 internal fun SettingsActivity.secUpdate() {
@@ -436,48 +455,7 @@ internal fun SettingsActivity.secAccess() {
             })
         hint(box, "घंटी के समय बोलें: \"DK उठा लो\" / \"कॉल उठाओ\" / \"उठाकर स्पीकर पर डालो\" / \"काट दो\" / \"कौन है\" / \"घंटी धीमी करो\". कॉल ख़त्म होते ही घंटी की पुरानी आवाज़ वापस. फ़ोन साइलेंट/वाइब्रेट पर हो तो DK घंटी नहीं छेड़ती. रिंग बदलने के लिए एक बार \"सिस्टम सेटिंग बदलें\" की इजाज़त माँगी जाएगी.")
     }
-    val crash = DKApp.lastCrash(this)
-    if (crash.isNotBlank()) card("गड़बड़ी रिपोर्ट", "पिछली बार DK किस वजह से बंद हुआ") { box ->
-        box.addView(TextView(this).apply {
-            text = crash.take(1200); textSize = 11f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
-        })
-        row(box,
-            button("कॉपी करें") {
-                val cm = getSystemService(android.content.ClipboardManager::class.java)
-                // नवंबर 2026: पिछली कई गलतियाँ साथ (एक से जड़ नहीं मिलती तो बाकी से)
-                val all = DKApp.crashHistory(this).ifBlank { crash }
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("DK crash", all)); toast("कॉपी हो गया — मुझे भेज दें")
-            },
-            button("हटाएँ") { DKApp.clearCrash(this); toast("हटा दिया") })
-        // 16 नवंबर 2026 (मालिक: "क्रैश रिपोर्ट मेरी मर्ज़ी से"): भेजना सिर्फ़ आपके दबाने पर, छिपाकर
-        row(box,
-            button("रिपोर्ट भेजें") { CrashUi.openIssue(this, DKApp.crashHistory(this).ifBlank { crash }) },
-            button("शेयर करें") { CrashUi.share(this, DKApp.crashHistory(this).ifBlank { crash }) })
-        hint(box, "DK खुद कुछ नहीं भेजता। \"रिपोर्ट भेजें\" = GitHub पर नया issue खुलेगा (key / token / नंबर / OTP छिपाकर) — पढ़कर आप खुद Submit करें।")
-    }
-    // 2 दिसंबर 2026: Android का अपना रिकॉर्ड - बंद होने की असली वजह (exitProcess/killProcess भी यहीं पकड़ में आता है)
-    val exits = CrashInfo.recent(this)
-    if (exits.isNotBlank()) card("ऐप पिछली बार क्यों बंद हुआ (Android का रिकॉर्ड)", "सिस्टम, मेमोरी, ANR, crash या खुद बंद") { box ->
-        box.addView(TextView(this).apply {
-            text = exits; textSize = 11f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
-        })
-        row(box, button("कॉपी करें") {
-            val cm = getSystemService(android.content.ClipboardManager::class.java)
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("DK exit", exits)); toast("कॉपी हो गया — मुझे भेज दें")
-        })
-        hint(box, "यह Android 11+ का अपना रिकॉर्ड है। \"ऐप ने खुद बंद किया\" दिखे तो मतलब कोड में exitProcess/killProcess चला है; \"मेमोरी कम\" दिखे तो फ़ोन ने मारा।")
-    }
-    // 2 दिसंबर 2026: किस स्क्रीन/सर्विस ने किस क्रम में खुला-बंद हुआ (lifecycle_log.txt)
-    val life = LifeLog.read(this)
-    if (life.isNotBlank()) card("ऐप खुलने-बंद होने का क्रम", "आख़िरी स्क्रीन और सर्विस की घटनाएँ") { box ->
-        box.addView(TextView(this).apply {
-            text = life.takeLast(1800); textSize = 10f; setTextColor(0xB3FFFFFF.toInt()); setTextIsSelectable(true)
-        })
-        row(box, button("कॉपी करें") {
-            val cm = getSystemService(android.content.ClipboardManager::class.java)
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("DK lifecycle", life)); toast("कॉपी हो गया — मुझे भेज दें")
-        }, button("साफ़ करें") { LifeLog.clear(this); toast("साफ़ कर दिया") })
-    }
+    // 16 दिसंबर 2026 (मालिक: "सारा लॉग एक जगह"): गड़बड़ी रिपोर्ट, बंद होने की वजह, खुलने-बंद का क्रम - अब डिबग लॉग के एक "लॉग" card में
     card("क्रैश रिपोर्ट", "आपकी मर्ज़ी से — शुरू से बंद") { box ->
         val sw = switch(box, "DK बंद हो जाए तो अगली बार खुलते समय पूछो कि रिपोर्ट भेजूँ", Prefs.crashAsk(this))
         sw.setOnCheckedChangeListener { _, on -> Prefs.setCrashAsk(this, on) }

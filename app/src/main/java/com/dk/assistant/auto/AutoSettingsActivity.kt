@@ -30,7 +30,6 @@ class AutoSettingsActivity : AppCompatActivity() {
     private val dp get() = resources.displayMetrics.density
     private lateinit var col: LinearLayout
     private lateinit var customList: LinearLayout
-    private lateinit var logView: TextView
     private lateinit var master: SwitchCompat
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,7 +69,7 @@ class AutoSettingsActivity : AppCompatActivity() {
         hint(safe, "पासवर्ड, OTP, PIN, बैंक या भुगतान वाली स्क्रीन पर DK कभी कुछ नहीं करता — वहीं रुककर बताता है। " +
             "एक ही कदम बार-बार fail हो तो भी रुककर बताता है।")
         safe.addView(button("■ इमरजेंसी स्टॉप (सारा ऑटोनोमस काम अभी रोको)", accent = true) {
-            AutoMode.emergencyStop(this); toast("सारा ऑटोनोमस काम रोक दिया"); refreshLog()
+            AutoMode.emergencyStop(this); toast("सारा ऑटोनोमस काम रोक दिया")
         })
         hint(safe, "बोलकर भी: \"इमरजेंसी स्टॉप\"")
 
@@ -80,13 +79,11 @@ class AutoSettingsActivity : AppCompatActivity() {
         keyField(keys, "कोडिंग एजेंट की key (ऑटोनोमस कोडिंग के लिए)", AutoPrefs.KEY_CODER, "खाली = कोडिंग एजेंट की अपनी key, वो भी नहीं तो DK की मुख्य key")
         hint(keys, "Keys फ़ोन के सुरक्षित हिस्से (Android Keystore) से बंद करके रखी जाती हैं। ये कभी लॉग, GitHub या किसी server पर नहीं जातीं।")
 
-        // ---- लॉग
-        val lg = card("लॉग (हर कदम)", "ऑटोनोमस मोड ने क्या-क्या किया — सिर्फ़ इसी फ़ोन में")
-        logView = TextView(this).apply { textSize = 12f; setTextColor(0xCCFFFFFF.toInt()); setTextIsSelectable(true) }
-        lg.addView(logView)
-        lg.addView(button("ताज़ा करो") { refreshLog() })
-        lg.addView(button("लॉग मिटाओ") { UiDialog(this).setMessage("सारा लॉग मिटा दें?").setPositiveButton("हाँ") { _, _ -> AutoLog.clear(this); refreshLog() }.setNegativeButton("नहीं", null).show() })
-        refreshLog()
+        // ---- लॉग: 16 दिसंबर 2026 (मालिक: "सारा लॉग एक जगह") - ऑटोनोमस का हर कदम अब Settings → डिबग लॉग के एक "लॉग" में
+        val lg = card("लॉग कहाँ है", "ऑटोनोमस मोड का हर कदम - पूरे ऐप के लॉग के साथ एक ही जगह")
+        lg.addView(button("डिबग लॉग खोलें") {
+            startActivity(android.content.Intent(this, com.dk.assistant.SettingsActivity::class.java).putExtra("section", "debug"))
+        })
     }
 
     override fun onResume() {
@@ -171,11 +168,6 @@ class AutoSettingsActivity : AppCompatActivity() {
                     else all.map { if (it.id == t.id) it.copy(name = n, instructions = i) else it })
                 refreshCustom()
             }.setNegativeButton("रद्द", null).show()
-    }
-
-    private fun refreshLog() {
-        val t = AutoLog.read(this).trim()
-        logView.text = if (t.isBlank()) "अभी कोई कदम नहीं।" else t.lines().takeLast(150).reversed().joinToString("\n")
     }
 
     // ---------------------------------------------------------------- छोटे UI हिस्से
