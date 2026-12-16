@@ -247,13 +247,17 @@ object Clay {
         override fun onActivityCreated(a: Activity, b: Bundle?) {
             seen[a] = ClayTheme.version
             if (translucent(a)) return
+            if (skipped(a)) return   // 16 दिसंबर 2026 (मालिक): वेबसाइट बिल्डर (Forge) का अपना रूप - नया skin उस पर नहीं
             // लाइट थीम: dialog और सिस्टम लिखावट गहरी (theme overlay) - setContentView से पहले
             if (ClayTheme.t.light) try { a.theme.applyStyle(R.style.DK_ClayLightOverlay, true) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
             try { a.window?.setBackgroundDrawable(ColorDrawable(ClayTheme.t.bg)) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
             a.window?.decorView?.post { try { bars(a); com.dk.assistant.PlainLook.install(a) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) } }
         }
 
-        override fun onActivityResumed(a: Activity) {
+        /** 16 दिसंबर 2026 (मालिक: "सिर्फ वेबसाइट बिल्डर छोड़ के A to Z"): Forge अपनी ForgeTheme में ही रहे */
+        fun skipped(a: Activity): Boolean = a.javaClass.name.endsWith(".forge.ForgeActivity")
+
+                override fun onActivityResumed(a: Activity) {
             // थीम बदली (Settings › Theme) = पीछे खुली स्क्रीन लौटते ही नई थीम में बने
             if (seen[a] != null && seen[a] != ClayTheme.version) { seen[a] = ClayTheme.version; if (!translucent(a)) a.recreate() }
         }

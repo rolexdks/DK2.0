@@ -51,8 +51,13 @@ class ClayDrawable(
      */
     val sunk: Boolean = false
 ) : Drawable() {
-    /** साझा कार्ड या साझा दबा रूप: दोनों की परछाइयाँ एक जैसी */
-    private val flat = card || sunk
+    /**
+     * साझा कार्ड या साझा दबा रूप: दोनों की परछाइयाँ एक जैसी.
+     * 16 दिसंबर 2026 (Liquid Orange, [ClayTheme.Theme.raised]): तब ये उभरे - बाहर नरम दो परछाइयाँ, किनारे की रेखा नहीं
+     */
+    private val liquid get() = ClayTheme.t.theme.raised
+    private val flat get() = (card || sunk) && !liquid
+    private val softNow get() = soft || ((card || sunk) && liquid)
     enum class Style { RAISED, INSET, ACCENT }
 
     companion object {
@@ -177,8 +182,8 @@ class ClayDrawable(
         // ---- बाहर की दो परछाइयाँ (उभरा) - दबने पर धीमे-धीमे गायब
         // 23 नवंबर 2026 (मालिक: "दबाने वाला रूप ही मूल रूप"): साझा कार्ड पर बाहर की परछाईं कभी नहीं - दबी हालत में भी नहीं थी
         val out = if (raised && !card) depth else 0f
-        if (soft && out > 0.01f && d > 0.5f) {
-            val (off0, bl) = ClayCard.shadow(d)
+        if (softNow && out > 0.01f && d > 0.5f) {
+            val (off0, bl) = if (liquid) ClayCard.liquidShadow(d) else ClayCard.shadow(d)
             val off = off0 * out
             shP.style = Paint.Style.FILL
             shP.maskFilter = blurOf(bl)
@@ -193,13 +198,15 @@ class ClayDrawable(
             val off = d * 0.55f * lift * out
             shP.style = Paint.Style.FILL
             shP.maskFilter = blurOf(d * 0.9f * lift)
-            shP.color = a(k.shadowDark, out)
+            // 16 दिसंबर 2026 (Liquid Orange): मुख्य नारंगी बटन के नीचे गहरी धूसर की जगह नरम नारंगी चमक (glow)
+            val under = if (liquid && style == Style.ACCENT) k.glow else k.shadowDark
+            shP.color = a(under, out)
             tmp.set(shape); tmp.offset(off, off); drawShape(c, tmp, r, shP)
             shP.color = a(k.shadowLight, out)
             tmp.set(shape); tmp.offset(-off, -off); drawShape(c, tmp, r, shP)
             // पास की गहरी छाया (ज़मीन से ठीक ऊपर उठा दिखे)
             shP.maskFilter = blurOf(d * 0.45f)
-            shP.color = a(k.shadowDark, out * 0.55f)
+            shP.color = a(under, out * 0.55f)
             tmp.set(shape); tmp.offset(d * 0.28f * out, d * 0.32f * out); drawShape(c, tmp, r, shP)
             shP.maskFilter = null
         }
@@ -213,7 +220,7 @@ class ClayDrawable(
             fillP.shader = LinearGradient(0f, shape.top, 0f, shape.bottom, a(k.accentTop, 1f), a(k.accentBottom, 1f), Shader.TileMode.CLAMP)
         } else if (style == Style.RAISED) {
             // हल्का ढलान: ऊपर ज़रा उजला -> नीचे असली रंग (मिट्टी जैसा नरम उभार)
-            val top = NeonTheme.mix(base, k.shadowLight or (0xFF shl 24), if (k.light && !soft) 0.35f else 0.06f)   // नरम (soft) भरे रंग पर सफ़ेदी नहीं - लाल कॉल-कट लाइट थीम में भी गाढ़ा
+            val top = NeonTheme.mix(base, k.shadowLight or (0xFF shl 24), if (k.light && !softNow) 0.35f else 0.06f)   // नरम (soft) भरे रंग पर सफ़ेदी नहीं - लाल कॉल-कट लाइट थीम में भी गाढ़ा
             fillP.shader = LinearGradient(0f, shape.top, 0f, shape.bottom, a(top or (0xFF shl 24), 1f), a(base, 1f), Shader.TileMode.CLAMP)
         } else {
             fillP.shader = null; fillP.color = a(base, 1f)
@@ -237,7 +244,7 @@ class ClayDrawable(
         // ---- ऊपर-बाएँ की चमक (हाइलाइट): उभरा डिब्बा स्क्रीन से ऊपर उठा दिखे
         if (raised && !card && depth > 0.01f) {   // कार्ड: दबी हालत में यह चमक नहीं थी, इसलिए मूल रूप में भी नहीं
             val gr = maxOf(shape.width(), shape.height()) * 0.75f
-            val hl = NeonTheme.alpha(k.rim, if (style == Style.ACCENT || soft) 0x55 else if (k.light) 0xB0 else 0x30)
+            val hl = NeonTheme.alpha(k.rim, if (style == Style.ACCENT || softNow) 0x55 else if (k.light) 0xB0 else 0x30)
             c.save(); c.clipPath(path)
             fillP.shader = android.graphics.RadialGradient(shape.left + shape.width() * 0.16f, shape.top + shape.height() * 0.10f, gr.coerceAtLeast(1f),
                 intArrayOf(a(hl, depth), a(hl, 0f)), null, Shader.TileMode.CLAMP)
@@ -267,7 +274,7 @@ class ClayDrawable(
         }
         // ---- ऊपर का बहुत पतला उजला किनारा (उभार को साफ़ दिखाने के लिए)
         if (raised && !card && depth > 0.5f) {   // कार्ड पर सख़्त किनारे की रेखा नहीं (मालिक)
-            if (!soft) {   // नरम (साझा कार्ड जैसी) सतह पर भी रेखा नहीं
+            if (!softNow) {   // नरम (साझा कार्ड जैसी) सतह पर भी रेखा नहीं
                 rimP.strokeWidth = maxOf(1.2f, d * 0.16f)
                 // ऊपर-बाएँ उजला किनारा -> नीचे-दाएँ हल्का गहरा किनारा (तिरछा)
                 rimP.shader = LinearGradient(shape.left, shape.top, shape.right, shape.bottom,
@@ -275,6 +282,12 @@ class ClayDrawable(
                 tmp.set(shape); tmp.inset(rimP.strokeWidth / 2, rimP.strokeWidth / 2)
                 drawShape(c, tmp, maxOf(0f, r - rimP.strokeWidth / 2), rimP)
                 rimP.shader = null
+            } else if (liquid && (card || sunk)) {
+                // Liquid Orange: उभरे कार्ड के अंदर 1dp की बारीक सफ़ेद रेखा (spec: "optional 1dp white inner stroke")
+                rimP.strokeWidth = maxOf(1f, d * 0.12f)
+                rimP.color = a(k.rim, 0.7f)
+                tmp.set(shape); tmp.inset(rimP.strokeWidth / 2, rimP.strokeWidth / 2)
+                drawShape(c, tmp, maxOf(0f, r - rimP.strokeWidth / 2), rimP)
             }
         }
     }
@@ -540,6 +553,11 @@ object ClayCard {
 
     /** pure: [d] (px) depth पर परछाईं की (दूरी, धुंधलापन) */
     fun shadow(d: Float): Pair<Float, Float> = (d * OFFSET_K) to (d * BLUR_K)
+
+    /** 16 दिसंबर 2026 (Liquid Orange): उभरे कार्ड की परछाईं थोड़ी दूर (स्क्रीन से उठा दिखे) - दूरी + धुंधलापन = depth, कटे नहीं */
+    const val LIQUID_OFFSET_K = 0.42f
+    const val LIQUID_BLUR_K = 0.58f
+    fun liquidShadow(d: Float): Pair<Float, Float> = (d * LIQUID_OFFSET_K) to (d * LIQUID_BLUR_K)
 
     /**
      * 27 नवंबर 2026 (मालिक): पूरे ऐप का एक ही साझा "दबा" (pressed / inset) रूप - पट्टी, चिप, छोटा बटन, सेक्शन डिब्बा, radio पट्टी.

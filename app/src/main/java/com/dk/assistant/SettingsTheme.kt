@@ -31,7 +31,7 @@ internal fun SettingsActivity.secTheme() {
     card(THEMES_TITLE, null) { container ->
         val k = ClayTheme.t
         val cards = ArrayList<Pair<ClayTheme.Theme, LinearLayout>>()
-        for (th in ClayTheme.ALL) {
+        for (th in ClayTheme.PICK) {   // 16 दिसंबर 2026: Liquid Orange सबसे ऊपर
             val on = th.id == ClayTheme.current.id
             val title = TextView(this).apply { text = th.name; textSize = 17f; setTypeface(typeface, Typeface.BOLD) }
             val desc = TextView(this).apply { text = th.desc; textSize = 12.5f; setPadding(0, (3 * dp).toInt(), 0, 0) }
