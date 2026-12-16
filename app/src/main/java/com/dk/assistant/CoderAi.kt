@@ -193,6 +193,11 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     continue
                 }
                 // key/मॉडल की गलती (4xx) = दोबारा कोशिश बेकार, तुरंत रिपोर्ट
+                // 16 दिसंबर 2026 (मालिक का लॉग): इंटरनेट ही नहीं (हर API पर UnknownHost) = 3 बार पूरी chain दोबारा बेकार, बैटरी खर्च
+                if (e is NoNetException) {
+                    DKLog.d("Coder: इंटरनेट नहीं - दोबारा कोशिश नहीं (नेट लौटने पर)")
+                    throw e
+                }
                 if (attempt >= Retry.ATTEMPTS || !Retry.isTransient(code, e.message.orEmpty())) {
                     if (attempt > 1) sink("AI API $attempt बार fail (${reason(e)})", "${Retry.ATTEMPTS} बार अपने-आप कोशिश के बाद भी नहीं चला — आपको रिपोर्ट किया")
                     throw e
@@ -271,6 +276,10 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                 if (chain.size > 1) DKLog.d("Coder: ${ai.selfLabel} -> ${reason(e)}, अगला API")
                 if (i != steps.lastIndex) DKStatus.post(DKStatus.forCode((e as? AiException)?.code ?: -1))
             }
+        }
+        // 16 दिसंबर 2026: हर API पर "पता नहीं मिला / जुड़ा ही नहीं" = फ़ोन में इंटरनेट नहीं - [chatRetry] दोबारा नहीं घुमाता
+        if (allOffline(errs.map { it.second })) {
+            throw NoNetException("इंटरनेट नहीं - कोई AI API नहीं पहुँची (${errs.size} कोशिश)", errs.first().second)
         }
         // सब fail. सब की limit (429) खत्म = लगातार कोशिश नहीं - रुककर user को बताओ
         // 15 नवंबर 2026 (मालिक): "सिर्फ़ Gemini खत्म होते ही काम रुक जाता है" - जड़: किसी एक API का 404/401 भी हो तो पहले
@@ -798,6 +807,11 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
             return e.javaClass.simpleName
         }
 
+        /** सारी गलतियाँ "इंटरनेट ही नहीं" वाली (UnknownHost / Connect / NoRoute, अंदर लिपटी भी) - Pure, JUnit से जाँच */
+        fun allOffline(errs: List<Throwable>): Boolean = errs.isNotEmpty() && errs.all { e ->
+            generateSequence(e) { it.cause }.take(6).any { UiMt.offline(it) }
+        }
+
         /** Chhoti Hindi wajah report ke liye */
         fun reason(e: Exception): String {
             val code = (e as? AiException)?.code
@@ -813,3 +827,6 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         }
     }
 }
+
+/** 16 दिसंबर 2026: इंटरनेट नहीं - हर AI API पर नेटवर्क ही नहीं मिला (दोबारा कोशिश बेकार) */
+class NoNetException(message: String, cause: Throwable) : java.io.IOException(message, cause)

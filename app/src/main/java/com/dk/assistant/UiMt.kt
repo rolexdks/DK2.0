@@ -43,7 +43,7 @@ object UiMt {
     fun want(lang: String, key: String, text: String, from: String) {
         if (key.length > MAX_LEN || app == null) return
         val id = "$lang\u0001$key"
-        failed[id]?.let { if (System.currentTimeMillis() - it < RETRY_MS) return }
+        failed[id]?.let { if (System.currentTimeMillis() - it < gapMs) return }
         synchronized(pending) {
             if (pending.containsKey(id) || pending.size >= MAX_PENDING) return
             pending[id] = Job(lang, key, text, from)
@@ -78,10 +78,21 @@ object UiMt {
                     val now = System.currentTimeMillis()
                     val rest = synchronized(pending) { pending.values.toList().also { pending.clear() } }
                     (jobs + rest).forEach { failed["${it.lang}\u0001${it.key}"] = now }
-                    DKLog.d("UI अनुवाद: इंटरनेट नहीं - ${jobs.size + rest.size} अनुवाद ${RETRY_MS / 60_000} मिनट बाद (AI से नहीं आज़माए)")
+                    gapMs = nextGap(gapMs)
+                    DKLog.d("UI अनुवाद: इंटरनेट नहीं - ${jobs.size + rest.size} अनुवाद ${gapMs / 60_000} मिनट बाद (AI से नहीं आज़माए)")
                     break
                 }
                 val left = jobs.filter { got[it.key].isNullOrBlank() }
+                // 16 दिसंबर 2026 (मालिक का लॉग): web "timeout" (इंटरनेट नहीं) के बाद भी AI बुलाया जाता था - हर 10 मिनट सारी AI कंपनियाँ
+                // 3-3 बार (UnknownHost), बैटरी खर्च. अब फ़ोन कहे "इंटरनेट नहीं" = AI नहीं; पूरा batch फेल = अगली कोशिश दुगनी देर बाद
+                if (left.isNotEmpty() && !hasNet()) {
+                    val now = System.currentTimeMillis()
+                    val rest = synchronized(pending) { pending.values.toList().also { pending.clear() } }
+                    (jobs + rest).forEach { failed["${it.lang}\u0001${it.key}"] = now }
+                    gapMs = nextGap(gapMs)
+                    DKLog.d("UI अनुवाद: इंटरनेट नहीं - ${jobs.size + rest.size} अनुवाद ${gapMs / 60_000} मिनट बाद (AI से नहीं आज़माए)")
+                    break
+                }
                 if (left.isNotEmpty()) try { got.putAll(ai(lang, left)) } catch (e: Exception) {
                     DKLog.d("UI अनुवाद (AI, $lang) नहीं हुआ: ${e.message?.take(100)}")
                 }
@@ -93,7 +104,10 @@ object UiMt {
                     if (!j.key.any { it.isDigit() }) save(lang, j.key, out)   // बदलते नंबर वाले text फ़ाइल में नहीं
                 }
             }
-            if (any) main.post { UiLang.refresh() }
+            if (any) {
+                gapMs = RETRY_MS
+                main.post { UiLang.refresh() }
+            }
         }
     }
 
@@ -174,6 +188,24 @@ object UiMt {
     /** इस बार web ने "इंटरनेट नहीं" कहा (पता नहीं मिला / जुड़ा ही नहीं) */
     @Volatile private var webOffline = false
 
+    /**
+     * फ़ोन के हिसाब से इंटरनेट सच में चल रहा है? (Android की "validated" जाँच - WiFi जुड़ा पर internet नहीं = नहीं).
+     * context नहीं / पता नहीं = हाँ, पहले जैसा.
+     */
+    private fun hasNet(): Boolean {
+        val c = app ?: return true
+        if (!NetProbe.online(c)) return false
+        return try {
+            val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) != false
+        } catch (_: Exception) { true }
+    }
+
+    /** अभी की "फिर कब" देर: इंटरनेट न मिलने पर हर बार दुगनी, [MAX_RETRY_MS] तक; कोई अनुवाद मिला = फिर [RETRY_MS] */
+    @Volatile private var gapMs = RETRY_MS
+
+    internal fun nextGap(gap: Long): Long = minOf(gap * 2, MAX_RETRY_MS)
+
     /** इंटरनेट ही नहीं (धीमा नहीं) - तब AI भी नहीं चलेगा */
     internal fun offline(e: Throwable): Boolean =
         e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.NoRouteToHostException
@@ -182,5 +214,6 @@ object UiMt {
     private const val MAX_PENDING = 600
     private const val BATCH = 40
     private const val GATHER_MS = 350L
-    private const val RETRY_MS = 10 * 60_000L
+    internal const val RETRY_MS = 10 * 60_000L
+    internal const val MAX_RETRY_MS = 2 * 60 * 60_000L
 }
