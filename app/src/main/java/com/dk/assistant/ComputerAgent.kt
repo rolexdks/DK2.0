@@ -192,7 +192,7 @@ object ComputerSession {
         job = j
         j.invokeOnCompletion { cause ->
             scope.launch {
-                ask?.answer?.complete(false); ask = null; voiceRunning = false
+                ask?.answer?.complete(false); ask = null; voiceRunning = false; gate.resume()
                 // काम खत्म, पर बीच में जोड़ी बात उठी नहीं = छूटे नहीं, अगला काम बनाकर कतार में सबसे आगे
                 inbox.drain().asReversed().forEach { queue.addFirst(Triple(FollowUp.leftover(runningTask, it), background, voice)) }
                 routed = null
@@ -214,10 +214,23 @@ object ComputerSession {
         add("s", "कतार का अगला काम शुरू — ${t.take(80)}")
     }
 
-    fun stop() { job?.cancel(); ask?.answer?.complete(false) }
+    fun stop() { gate.resume(); job?.cancel(); ask?.answer?.complete(false) }
+
+    /** 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): Pause / Resume - अगला कदम शुरू होने से पहले काम ठहरता है (Stop = पूरा रद्द) */
+    val gate = com.dk.assistant.agent.core.PauseGate()
+    val paused get() = gate.paused
+    fun pause() {
+        if (!busy || gate.paused) return
+        gate.pause(); add("s", "⏸ काम रोका (Pause) — 'आगे बढ़ाएँ' दबाते ही वहीं से चलेगा")
+        TaskStatus.waiting(TaskStatus.PC, "रुका हुआ (Pause)")
+    }
+    fun resumeWork() {
+        if (!gate.paused) return
+        gate.resume(); add("s", "▶ काम फिर से शुरू")
+    }
 
     /** नई बातचीत: पुराना संदर्भ और स्क्रीन साफ़ */
-    fun reset() { stop(); queue.clear(); inbox.clear(); routed = null; choices = emptyList(); agent = null; lines.clear(); runningTask = null; listener?.invoke(); ComputerSaved.clear() }
+    fun reset() { stop(); gate.resume(); queue.clear(); inbox.clear(); routed = null; choices = emptyList(); agent = null; lines.clear(); runningTask = null; listener?.invoke(); ComputerSaved.clear() }
 
     /** स्क्रीन पर हाँ/नहीं कार्ड (और स्क्रीन बंद हो तो notification). 3 मिनट में जवाब नहीं = नहीं */
     suspend fun confirm(c: Context, text: String): Boolean {
@@ -330,6 +343,7 @@ class ComputerAgent(private val c: Context) {
         val max = Prefs.computerMaxSteps(c)
         var bad = 0; var tools = 0; var verifyRound = 0
         for (n in 1..max) {
+            ComputerSession.gate.await()   // 16 दिसंबर 2026: Pause = यहीं ठहरो (cancel होते ही बाहर)
             // योजना बन गई = AI को अगले कदम से पहले बता दो (एक ही बार)
             if (!planSent && planJob.isCompleted) { planSent = true; plan?.let { addUser(ComputerPlan.forAi(it)) } }
             // नवंबर 2026 (मालिक): काम के बीच user ने इसी काम में कुछ जोड़ा = अगले कदम से वह भी
@@ -730,9 +744,22 @@ Answer: compact facts, numbers and figures with their source links [title](url);
         step("📱 फ़ोन पर: ${req.take(100)}")
         val runner = try { svc.agent } catch (_: UninitializedPropertyAccessException) { return "ERROR: फ़ोन एजेंट अभी तैयार नहीं" }
         val before = DKState.lastReply
+        val failBefore = DKState.failedAt
         val j = runner.run(req, speak = false)
-        withTimeoutOrNull(150_000) { j.join() } ?: run { j.cancel(); return "ERROR: फ़ोन का काम 150 सेकंड में पूरा नहीं हुआ" }
-        return DKState.lastReply.takeIf { it != before && it.isNotBlank() }?.let { "phone agent: $it" } ?: "phone agent finished"
+        // 16 दिसंबर 2026: Pause का समय 150 सेकंड की सीमा में नहीं गिना जाता
+        val t0 = System.currentTimeMillis(); val p0 = ComputerSession.gate.pausedMs
+        while (!j.isCompleted) {
+            withTimeoutOrNull(500) { j.join() }
+            if (j.isCompleted) break
+            val worked = System.currentTimeMillis() - t0 - (ComputerSession.gate.pausedMs - p0)
+            if (worked > 150_000) { j.cancel(); return "ERROR: फ़ोन का काम 150 सेकंड में पूरा नहीं हुआ" }
+        }
+        val reply = DKState.lastReply.takeIf { it != before && it.isNotBlank() }
+        // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट, जड़): फ़ोन एजेंट अटका / फेल हुआ (DKState.replyFailed) तब भी यहाँ "phone agent: …" (सफल जैसा)
+        // लौटता था - DK कंप्यूटर की गलती-पहचान (ERROR) और आख़िरी जाँच उसे सफल मानकर "हो गया" कह सकती थी. Live वाला रास्ता
+        // (GeminiLiveQueue) यही failedAt पहले से देखता है.
+        if (DKState.failedAt != failBefore) return "ERROR: phone agent could not finish this: ${reply ?: "(कारण नहीं मिला)"} — do not say it is done; try another way or tell the user honestly."
+        return reply?.let { "phone agent: $it" } ?: "phone agent finished"
     }
 
     private fun system(): String {
