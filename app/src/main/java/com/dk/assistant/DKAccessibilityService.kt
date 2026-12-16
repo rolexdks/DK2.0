@@ -166,14 +166,23 @@ class DKAccessibilityService : AccessibilityService() {
         scope.launch {
             val hello = "${Prefs.assistantName(this@DKAccessibilityService)} तैयार है" + (if (user.isNotBlank()) ", $user" else "") + "।"
             DKState.reply(hello)
-            speaker.speak(hello)
+            // 16 दिसंबर 2026 (मालिक: "अपने-आप चालू हो जाता है"): Android service को चुपचाप फिर शुरू करे (मेमोरी / update / restart)
+            // तो हर बार ज़ोर से "DK तैयार है" बोलना = लगता था DK खुद जाग गया. वेक वर्ड चालू = सिर्फ़ लिखा, आवाज़ नहीं
+            if (!com.dk.assistant.wake.WakeWord.on(this@DKAccessibilityService)) speaker.speak(hello)
         }
         // v3.81: "Hey DK" चालू = फ़ोन restart / ऐप बंद के बाद भी सुनने वाली notification-service फिर से
         // 16 नवंबर 2026: नया वेक वर्ड ("हे डीके / हेलो डीके") - पुराना चालू था तो नया भी; मॉडल न हों तो पीछे से डाउनलोड
         com.dk.assistant.wake.WakeWord.migrate(this)
         if (com.dk.assistant.wake.WakeWord.on(this)) com.dk.assistant.wake.WakeModels.ensure(this)
         if (com.dk.assistant.wake.WakeWord.on(this) && !Prefs.micUserOff(this)) Setup.startKeepAlive(this)
-        if (Prefs.liveMode(this)) startLive() else ensureLoop()
+        // 16 दिसंबर 2026 (मालिक: "बिना वेक वर्ड बोले DK अपने-आप चालू"): वेक वर्ड चालू = service फिर शुरू होने पर Live खुद नहीं,
+        // सिर्फ़ "हे डीके" का इंतज़ार ([com.dk.assistant.wake.WakeRules.resumeLiveOnStart])
+        val resumeLive = com.dk.assistant.wake.WakeRules.resumeLiveOnStart(Prefs.liveMode(this), com.dk.assistant.wake.WakeWord.on(this))
+        if (Prefs.liveMode(this) && !resumeLive) {
+            DKLog.d("वेक वर्ड चालू: पिछला Live अपने-आप नहीं खोला - \"हे डीके\" बोलने पर ही")
+            Prefs.edit(this) { putBoolean("live_mode", false) }
+        }
+        if (resumeLive) startLive() else ensureLoop()
         // v4.6: नेट लौटते ही टूटा Live फिर जोड़ो (इंतज़ार नहीं)
         try { (getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).registerDefaultNetworkCallback(netBack) } catch (e: Exception) { Quiet.note(e) }
         // v5.1: स्क्रीन चालू होते ही Gemini Live के host का DNS+TLS पहले से (Live सत्र नहीं, माइक नहीं; हर स्क्रीन-चालू में एक बार)

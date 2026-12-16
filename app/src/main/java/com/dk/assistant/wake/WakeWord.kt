@@ -74,6 +74,8 @@ object WakeWord {
     // ------------------------------------------------------------ इंजन
     @Volatile private var engine: OwwEngine? = null
     @Volatile private var engineKey = ""
+    /** 16 दिसंबर 2026: बेकार आहट पर Live का पहले से connection कम (बैटरी / डेटा) */
+    private val warmBudget = WakeRules.WarmBudget()
     private val ownerExec = Executors.newSingleThreadExecutor { r -> Thread(r, "dk-wake-owner").apply { isDaemon = true } }
 
     private fun engineFor(c: Context, ws: List<WakeRules.Word>): OwwEngine? {
@@ -181,7 +183,7 @@ object WakeWord {
                             return@withContext Hit(ws.first(), 0f, null, 0, null, locked(c), cmd = ch)
                         }
                     }
-                    agc.reset(); nearSent = false; continue
+                    agc.reset(); dec.breakRun(); nearSent = false; continue
                 }
                 if (seg.size < 90) seg.add(raw)              // ~7 s तक
                 // हर score वाले कदम पर फ़ैसला (Decider लगातार कदम गिनता है)
@@ -194,15 +196,16 @@ object WakeWord {
                 }
                 if (opened) {
                     // अभी-अभी आवाज़ शुरू: पिछले 2 s से भरो (शब्द का शुरू का हिस्सा न कटे)
-                    st.reset(); seg.clear(); seg.addAll(ring)
+                    st.reset(); seg.clear(); seg.addAll(ring); dec.breakRun()
                     val all = ring.toList()
-                    for ((i, ch) in all.withIndex()) { val x = ch.copyOf(); agc.apply(x, true); judge(st.feed(x, score = i >= all.size - 4)) }
+                    for ((i, ch) in all.withIndex()) { val x = ch.copyOf(); agc.apply(x, WakeRules.agcSpeech(WakeRules.rms(ch), gate.floor)); judge(st.feed(x, score = i >= all.size - 4)) }
                 } else {
-                    val x = raw.copyOf(); agc.apply(x, true); judge(st.feed(x))
+                    // 16 दिसंबर 2026: gain सिर्फ़ साफ़ बोल पर बढ़े - शोर 8 गुना होकर मॉडल को गलत न जगाए
+                    val x = raw.copyOf(); agc.apply(x, WakeRules.agcSpeech(lv, gate.floor)); judge(st.feed(x))
                 }
                 val word = best ?: continue
                 // शब्द बोलते-बोलते ही Live का connection पीछे से (सिर्फ़ connection - वेक वर्ड से पहले की कोई आवाज़ नहीं जाती)
-                if (handoff && !nearSent && WakeRules.warmLive(sc, sense.th)) { nearSent = true; try { near() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("WakeWord.judge", ex) } }
+                if (handoff && !nearSent && WakeRules.warmLive(sc, sense.th) && warmBudget.ok(now)) { nearSent = true; warmBudget.used(now); try { near() } catch (ex: Throwable) { com.dk.assistant.DKLog.caught("WakeWord.judge", ex) } }
                 // मालिक-जाँच पहले से (शब्द पूरा होने का इंतज़ार नहीं) - वेक वर्ड और आवाज़-मिलान साथ-साथ
                 if (ownerOn && early == null && WakeRules.earlyOwner(sc, sense.th)) {
                     val snap = pcm(ring.toList().takeLast(18)); earlyAt = now
@@ -235,6 +238,7 @@ object WakeWord {
                         continue
                     }
                 }
+                warmBudget.hit()
                 val hit = Hit(word, sc, owner, lat, ownerMs, locked(c))
                 lastHit = hit; lastHitAt = now
                 DKLog.d("वेक वर्ड: \"${word.hi}\" (score ${"%.2f".format(sc)}, ${lat} ms" + (owner?.let { ", मालिक ${"%.2f".format(it)}" } ?: "") +
