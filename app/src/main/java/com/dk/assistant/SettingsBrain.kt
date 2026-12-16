@@ -658,9 +658,7 @@ internal fun SettingsActivity.masterAgentCard() {
         hint(box, "फ़ॉर्म एजेंट: सिर्फ़ वही भरता है जो आपने बोला या याद रखवाया (मोबाइल / पिनकोड / आधार जैसा नंबर आपने न बोला हो तो नहीं भरता), " +
             "आधार / PAN / बैंक / कार्ड वाले खाने से पहले आपकी \"हाँ\", CAPTCHA आप खुद, सबमिट से पहले आपकी अपनी \"हाँ\", और Pay वाला बटन कभी नहीं।")
         hint(box, "सीधे काम (ऐप खोलो, कॉल, टॉर्च …) पहले जैसे ही। बंद = पुराना तरीका, कोई बदलाव नहीं।")
-        val st = android.widget.TextView(this).apply { textSize = 12f; setTextColor(0xCCFFFFFF.toInt()) }
-        fun show() { st.text = com.dk.assistant.agent.master.ActionLog.text(this, 15).ifBlank { UiLang.s("अभी कोई काम लॉग नहीं हुआ") } }
-        row(box, button("आख़िरी काम का लॉग") { show() }, button("लॉग मिटाओ") { com.dk.assistant.agent.master.ActionLog.clear(this); show() })
-        box.addView(st)
+        // 16 दिसंबर 2026 (मालिक: "सारा लॉग एक जगह"): हर काम का लॉग अब Settings → डिबग लॉग के एक "लॉग" में (यहाँ अलग नहीं)
+        row(box, button("डिबग लॉग खोलें") { startActivity(android.content.Intent(this, SettingsActivity::class.java).putExtra("section", "debug")) })
     }
 }
