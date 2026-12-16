@@ -41,8 +41,13 @@ object CrashInfo {
         return try {
             val am = c.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return ""
             val fmt = SimpleDateFormat("dd MMM HH:mm:ss", Locale.US)
-            am.getHistoricalProcessExitReasons(c.packageName, 0, max)
+            // 16 दिसंबर 2026 (मालिक: "साफ़ करने के बाद भी दिखता है"): यह Android का अपना रिकॉर्ड है - ऐप इसे मिटा नहीं सकता.
+            // इसलिए "सब साफ़ करें" के बाद का ही दिखाओ ([AllLogs.P_CLEARED_AT])
+            val since = try { Prefs.long(c, AllLogs.P_CLEARED_AT, 0L) } catch (_: Throwable) { 0L }
+            am.getHistoricalProcessExitReasons(c.packageName, 0, if (since > 0) max * 4 else max)
+                .filter { AllLogs.afterClear(it.timestamp, since) }
                 .sortedByDescending { it.timestamp }
+                .take(max)
                 .joinToString("\n") { e ->
                     val d = e.description?.trim().orEmpty()
                     fmt.format(Date(e.timestamp)) + " — " + reason(e.reason) + (if (d.isEmpty()) "" else " • " + d.take(120))

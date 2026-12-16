@@ -123,11 +123,13 @@ internal fun SettingsActivity.secDebug() {
             button("ताज़ा करें") { upd() },
             button("सब साफ़ करें") {
                 android.app.AlertDialog.Builder(this).setTitle("सारा लॉग मिटा दें?")
-                    .setMessage("DK लॉग, देरी, स्पीड, Live / Text हिसाब, मास्टर एजेंट, ऑटोनोमस, crash और खुलने-बंद का क्रम - सब मिट जाएगा। DK Inspector की रिपोर्ट वैसी रहेंगी।")
+                    .setMessage("DK लॉग, देरी, स्पीड, Live / Text हिसाब, मास्टर एजेंट, ऑटोनोमस, crash, ऐप बंद होने की वजह और खुलने-बंद का क्रम - सब मिट जाएगा। DK Inspector की रिपोर्ट वैसी रहेंगी।")
                     .setPositiveButton("हाँ, मिटाओ") { _, _ ->
                         DKLog.clear(); Quiet.clear(); LatencyBoard.clear(); NativeCommands.clear(); SpeedReport.clear(); ModeTrack.clear()
                         com.dk.assistant.agent.master.ActionLog.clear(this); com.dk.assistant.auto.AutoLog.clear(this)
                         DKApp.clearCrash(this); LifeLog.clear(this)
+                        // फ़ाइल वाला DK लॉग और Android का "क्यों बंद हुआ" रिकॉर्ड - इस समय से पहले का अब नहीं दिखेगा
+                        Prefs.edit(this) { putLong(AllLogs.P_CLEARED_AT, System.currentTimeMillis()) }
                         upd(); toast("सारा लॉग मिटा दिया")
                     }.setNegativeButton("नहीं", null).show()
             })
@@ -150,7 +152,10 @@ internal fun SettingsActivity.allLogText(): String {
     }
     val dkLog = safe {
         val file = DKBug.logFile?.read().orEmpty()
-        if (file.isNotBlank()) AllLogs.fileTail(file) else DKLog.all()
+        // 16 दिसंबर 2026: जड़ - "सब साफ़ करें" सिर्फ़ मेमोरी वाला DKLog मिटाता था, पर यहाँ फ़ाइल पढ़ी जाती है (वह कभी नहीं मिटती थी)
+        // = पुरानी लाइनें फिर दिखती थीं. अब साफ़ करने के बाद की ही
+        val since = Prefs.long(this, AllLogs.P_CLEARED_AT, 0L)
+        if (file.isNotBlank()) AllLogs.fileTail(file, since = since) else DKLog.all()
     }
     return AllLogs.join(header, listOf(
         "Gemini Live हाल" to safe { GeminiLive.stats },

@@ -37,9 +37,23 @@ object AllLogs {
         return "…(पुराना हिस्सा छोटा किया)\n" + if (nl in 0..200) cut.substring(nl + 1) else cut
     }
 
-    /** DKBug की लॉग फ़ाइल ("<ms>\t<HH:mm:ss.SSS संदेश>") की आख़िरी [n] लाइनें, बिना ms वाले हिस्से के */
-    fun fileTail(raw: String, n: Int = FILE_LINES): String =
-        raw.lineSequence().filter { it.isNotBlank() }.toList().takeLast(n).joinToString("\n") { it.substringAfter('\t') }
+    /**
+     * DKBug की लॉग फ़ाइल ("<ms>\t<HH:mm:ss.SSS संदेश>") की आख़िरी [n] लाइनें, बिना ms वाले हिस्से के.
+     * 16 दिसंबर 2026 (मालिक: "पूरा साफ़ करता हूँ, फिर भी पुराना दिखता है"): [since] = "सब साफ़ करें" दबाने का समय -
+     * उससे पहले की लाइनें नहीं दिखतीं (फ़ाइल DK Inspector के लिए बची रहती है, सिर्फ़ दिखना बंद).
+     */
+    fun fileTail(raw: String, n: Int = FILE_LINES, since: Long = 0L): String =
+        raw.lineSequence().filter { it.isNotBlank() && afterClear(lineMs(it), since) }.toList().takeLast(n)
+            .joinToString("\n") { it.substringAfter('\t') }
+
+    /** फ़ाइल वाली लाइन का ms समय (न मिले = null) */
+    fun lineMs(line: String): Long? = line.indexOf('\t').takeIf { it > 0 }?.let { line.substring(0, it).toLongOrNull() }
+
+    /** साफ़ करने के बाद का है? ([since] = 0 = कभी साफ़ नहीं किया = सब दिखे; बिना समय वाली लाइन सिर्फ़ तब) */
+    fun afterClear(at: Long?, since: Long): Boolean = since <= 0L || (at != null && at >= since)
+
+    /** "सब साफ़ करें" दबाने का समय (Prefs) */
+    const val P_CLEARED_AT = "all_logs_cleared_at"
 
     fun redact(s: String): String = try { com.dk.assistant.inspector.InspectorCore.redact(s) } catch (_: Throwable) { s }
 }
