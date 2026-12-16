@@ -30,6 +30,7 @@ class LiquidOrangeDec16Test {
         assertTrue(NeonTheme.contrast(k.sub, bg) >= 4.5)
         assertTrue(NeonTheme.contrast(k.gray, bg) >= 4.5)
         assertTrue(NeonTheme.contrast(k.hint, bg) >= 3.0)
+        assertTrue("पुराने नियॉन शीर्षक का नारंगी", NeonTheme.contrast(PlainLook.LIQUID_TITLE, bg) >= 3.0)
     }
 
     @Test fun depthFromShadows() {

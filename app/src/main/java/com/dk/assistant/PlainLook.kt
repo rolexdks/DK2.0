@@ -161,6 +161,8 @@ object PlainLook {
     private fun lighten(v: View) {
         lightBox(v)
         val under = underLight(v)
+        // 16 दिसंबर 2026 (Liquid Orange): पुराने नियॉन शीर्षक (सुनहरा #FFD700 / cyan #00E5FF) off-white पर फीके - गहरा नारंगी
+        if (v is android.widget.TextView && com.dk.assistant.ui.ClayTheme.current.raised && v.currentTextColor in NEON_TITLES) v.setTextColor(LIQUID_TITLE)
         if (v is android.widget.TextView && under == true) {
             val c = v.currentTextColor; val n = themeText(c)
             if (n != c) v.setTextColor(n)
@@ -328,6 +330,9 @@ object PlainLook {
     /** लाइट थीम में सफ़ेद-सी लिखावट -> थीम की गहरी लिखावट (उतनी ही पारदर्शिता); रंगीन वैसी ही */
     private fun themeText(argb: Int): Int =
         if (lightText(argb) != argb) (argb and 0xFF000000.toInt()) or (com.dk.assistant.ui.ClayTheme.t.text and 0xFFFFFF) else argb
+
+    private val NEON_TITLES = setOf(0xFFFFD700.toInt(), 0xFF00E5FF.toInt(), 0xFFFACC15.toInt())
+    const val LIQUID_TITLE = 0xFFD9431F.toInt()
 
     /** ऐप के अपने ठोस डिब्बे (कार्ड / पिल / गहरा खाना) - किसी भी थीम के */
     private fun surfaceColor(c: Int): Boolean = appDark(c) || com.dk.assistant.ui.ClayTheme.isSurface(c) ||
