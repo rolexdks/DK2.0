@@ -66,7 +66,7 @@ class LiquidOrangeDec16Test {
         fun src(p: String) = java.io.File(p).let { if (it.exists()) it else java.io.File("app/" + p) }.readText()
         val cal = src("src/main/java/com/dk/assistant/onboard/CalibrationActivity.kt")
         assertTrue(cal.contains("0xFFFF6B35.toInt() else PersonaType.DK.color"))
-        assertTrue(cal.contains("LiquidOrb.draw("))
+        assertTrue(cal.contains("liquidOrb.draw("))
         val orb = src("src/main/java/com/dk/assistant/OrbView.kt")
         assertTrue(orb.contains("ClayTheme.current.raised) { drawLiquid(c, mode, now)"))
         assertTrue(orb.contains("if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }"))

@@ -424,6 +424,8 @@ class OrbView @JvmOverloads constructor(
     private val RINGS = arrayOf(floatArrayOf(1.55f, 0.26f, -18f, 0.55f), floatArrayOf(1.38f, 0.34f, 24f, -0.75f), floatArrayOf(1.70f, 0.18f, 6f, 0.38f))
     private val SPARK = Array(16) { i -> val r = Random(40 + i); floatArrayOf(r.nextFloat() * 6.283f, 1.15f + r.nextFloat() * 0.75f, r.nextFloat() * 6.283f, 0.6f + r.nextFloat()) }
 
+    private val liquidOrb by lazy { com.dk.assistant.ui.LiquidOrb() }
+
     private fun drawLiquid(c: Canvas, mode: Mode, now: Long) {
         val still = com.dk.assistant.ui.NeonTheme.reducedMotion()
         lvl += (DKState.level - lvl) * 0.25f
@@ -434,7 +436,7 @@ class OrbView @JvmOverloads constructor(
             Mode.SPEAKING -> com.dk.assistant.ui.LiquidOrb.State.SPEAK
             Mode.IDLE -> com.dk.assistant.ui.LiquidOrb.State.IDLE
         }
-        val next = com.dk.assistant.ui.LiquidOrb.draw(c, width.toFloat(), height.toFloat(), now / 1000f, st, lvl, voice, still, resources.displayMetrics.density)
+        val next = liquidOrb.draw(c, width.toFloat(), height.toFloat(), now / 1000f, st, lvl, voice, still, resources.displayMetrics.density)
         // छोटा ओर्ब (हेडर / तैरता) = ~30fps काफ़ी (बैटरी)
         val wait = if (mini) maxOf(next, if (mode == Mode.IDLE) 66L else 33L) else next
         if (wait > 0L) postInvalidateDelayed(wait) else postInvalidateOnAnimation()

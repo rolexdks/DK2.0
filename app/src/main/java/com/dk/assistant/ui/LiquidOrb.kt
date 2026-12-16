@@ -17,7 +17,7 @@ import kotlin.math.sin
  *
  * हालत: खाली = धीमी साँस, सुनना = आवाज़ के ज़ोर से लहरें, सोचना = तेज़ घूमती लहराहट, बोलना = आवाज़ के साथ उछाल.
  */
-object LiquidOrb {
+class LiquidOrb {
     private const val POINTS = LiquidWave.POINTS
     private const val DISH_K = LiquidWave.DISH_K
     private const val BLOB_K = LiquidWave.BLOB_K
@@ -69,6 +69,10 @@ object LiquidOrb {
         if (nk != key) {
             key = nk
             // कटोरी के बाहर उभरा किनारा: ऊपर-बाएँ सफ़ेद, नीचे-दाएँ गर्म धूसर (नरम - gradient से, blur नहीं)
+            val d0 = minOf(w, h) * DISH_K
+            dishIn.shader = LinearGradient(cx0(w) - d0, cy0(h) - d0, cx0(w) + d0, cy0(h) + d0,
+                intArrayOf(k.shadowDark, NeonTheme.alpha(k.shadowDark, 0), NeonTheme.alpha(k.shadowLight, 0), k.shadowLight),
+                floatArrayOf(0f, 0.45f, 0.55f, 1f), Shader.TileMode.CLAMP)
             liftD.shader = RadialGradient(0f, 0f, 1f, intArrayOf(k.shadowDark, NeonTheme.alpha(k.shadowDark, 0)), floatArrayOf(0.86f, 1f), Shader.TileMode.CLAMP)
             dish.color = k.well
             halo.shader = RadialGradient(0f, 0f, 1f, intArrayOf(k.glow, NeonTheme.alpha(k.glow, 0x22), NeonTheme.alpha(k.glow, 0)), floatArrayOf(0.45f, 0.75f, 1f), Shader.TileMode.CLAMP)
@@ -89,13 +93,10 @@ object LiquidOrb {
         // 2. कटोरी (धँसी): भरा रंग + अंदर की परछाईं (ऊपर-बाएँ गहरी, नीचे-दाएँ उजली)
         c.drawCircle(cx, cy, D, dish)
         dishIn.strokeWidth = D * 0.10f
-        dishIn.shader = LinearGradient(cx - D, cy - D, cx + D, cy + D,
-            intArrayOf(k.shadowDark, NeonTheme.alpha(k.shadowDark, 0), NeonTheme.alpha(k.shadowLight, 0), k.shadowLight),
-            floatArrayOf(0f, 0.45f, 0.55f, 1f), Shader.TileMode.CLAMP)
         c.drawCircle(cx, cy, D - dishIn.strokeWidth / 2f, dishIn)
-        dishIn.shader = null
         // 3. लहरें: सुनते / बोलते / सोचते समय बूँद से कटोरी के किनारे तक फैलती नारंगी रेखाएँ
-        if (st != State.IDLE && !still) {
+        val small = D < 40f * dpx
+        if (st != State.IDLE && !still && !small) {
             val sp = if (st == State.THINK) 0.9f else 0.55f + amp * 0.6f
             for (i in 0 until RINGS) {
                 val ph = ringPhase(t, i, sp)
@@ -113,9 +114,9 @@ object LiquidOrb {
         m.setScale(R * 1.25f, R * 1.25f); m.postTranslate(cx - R * 0.28f, cy - R * 0.32f); body.shader.setLocalMatrix(m)
         c.drawPath(path, body)
         // अंदर का हल्का तरल भँवर (उल्टी दिशा में)
-        blob(path2, cx + R * 0.10f * sin(tt * 0.8f), cy + R * 0.08f * cos(tt * 0.6f), R * 0.55f, -tt * 1.3f, amp)
+        if (!small) blob(path2, cx + R * 0.10f * sin(tt * 0.8f), cy + R * 0.08f * cos(tt * 0.6f), R * 0.55f, -tt * 1.3f, amp)
         m.setScale(R * 0.6f, R * 0.6f); m.postTranslate(cx, cy); inner.shader.setLocalMatrix(m)
-        c.drawPath(path2, inner)
+        if (!small) c.drawPath(path2, inner)
         // 6. ऊपर-बाएँ की सफ़ेद चमक (gloss)
         m.setScale(R * 0.42f, R * 0.30f); m.postTranslate(cx - R * 0.36f, cy - R * 0.44f); spec.shader.setLocalMatrix(m)
         c.drawCircle(cx - R * 0.36f, cy - R * 0.44f, R * 0.42f, spec)
@@ -126,6 +127,9 @@ object LiquidOrb {
             else -> 0L
         }
     }
+
+    private fun cx0(w: Float) = w / 2f
+    private fun cy0(h: Float) = h / 2f
 
     private fun blob(p: Path, cx: Float, cy: Float, r: Float, t: Float, amp: Float) {
         p.rewind()

@@ -470,6 +470,8 @@ class DkParticleView(c: Context, private val color: Int) : View(c) {
     }
 
     /** Liquid Orange: off-white पर हल्के नारंगी कण + बीच में कटोरी वाली तरल नारंगी बूँद (नीली चमक / किनारे की चमक नहीं) */
+    private val liquidOrb by lazy { com.dk.assistant.ui.LiquidOrb() }
+
     private fun drawLiquid(c: Canvas, w: Float, h: Float, now: Long, woke: Float) {
         for (p in ps) {
             p.x += p.vx * (if (speaking) 1.6f else 0.7f); p.y += p.vy * (if (speaking) 1.6f else 0.7f)
@@ -481,7 +483,7 @@ class DkParticleView(c: Context, private val color: Int) : View(c) {
         val box = minOf(w, h) * (0.55f + 0.45f * woke)
         c.save()
         c.translate(w / 2 - box / 2, h * 0.42f - box / 2)
-        com.dk.assistant.ui.LiquidOrb.draw(c, box, box, now / 1000f,
+        liquidOrb.draw(c, box, box, now / 1000f,
             if (speaking) com.dk.assistant.ui.LiquidOrb.State.SPEAK else com.dk.assistant.ui.LiquidOrb.State.IDLE,
             0f, null, false, resources.displayMetrics.density)
         c.restore()
