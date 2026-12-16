@@ -60,7 +60,9 @@ object WakeRules {
      */
     enum class Sense(val id: String, val hi: String, val th: Float, val need: Int, val warn: String) {
         LOW("low", "कम", 0.80f, 4, "कम गलत जागना, पर धीमी / दूर की आवाज़ कभी-कभी छूटेगी"),
-        MID("mid", "बीच का", 0.70f, 3, "ज़्यादातर घरों के लिए ठीक (सुझाया)"),
+        // 16 दिसंबर 2026 (मालिक: "बिना हे डीके बोले अपने-आप चालू हो जाता है"): बीच वाले में लगातार 3 -> 4 कदम
+        // (TV / बातचीत का छोटा उछाल अब नहीं जगाता; देरी सिर्फ़ +80 ms). सीमा 0.70 वही.
+        MID("mid", "बीच का", 0.70f, 4, "ज़्यादातर घरों के लिए ठीक (सुझाया)"),
         HIGH("high", "ज़्यादा", 0.50f, 3, "⚠ चेतावनी: TV / बातचीत से गलत जागना बढ़ सकता है");
         companion object { fun byId(id: String?) = values().firstOrNull { it.id == id } ?: MID }
     }
@@ -135,22 +137,72 @@ object WakeRules {
         var floor = 300.0; private set
         var open = false; private set
         private var quietMs = 0
+        /** कितनी देर से लगातार खुला है (ms) */
+        var openMs = 0; private set
         /** true = अभी-अभी खुला (पिछला ऑडियो भरना है) */
         fun feed(r: Double): Boolean {
             val loud = r > maxOf(floor * 2.2, minRms)
-            if (!loud) floor += (r - floor) * (if (r < floor) 0.2 else 0.02)
+            if (!loud) {
+                floor += (r - floor) * (if (r < floor) 0.2 else 0.02)
+            } else if (openMs >= LONG_OPEN_MS) {
+                floor += (r - floor) * LONG_OPEN_RATE
+            }
+            // 16 दिसंबर 2026 (मालिक: बैटरी): पहले तेज़ आवाज़ के समय शोर-स्तर कभी नहीं बढ़ता था - पंखा / कूलर / AC / ट्रैफ़िक /
+            // लगातार TV = gate हमेशा खुला = मॉडल हर 80 ms बिना रुके (पूरी रात). अब [LONG_OPEN_MS] से ज़्यादा लगातार खुला = यह
+            // कमरे का शोर है, शोर-स्तर धीरे-धीरे उसकी तरफ़ (असली बोल छोटे होते हैं, उन पर असर नहीं).
             floor = floor.coerceIn(30.0, 6000.0)
+            if (open) openMs += stepMs
             if (loud) {
                 quietMs = 0
-                if (!open) { open = true; return true }
+                if (!open) { open = true; openMs = 0; return true }
             } else if (open) {
                 quietMs += stepMs
-                if (quietMs >= closeMs) open = false
+                if (quietMs >= closeMs) { open = false; openMs = 0 }
             }
             return false
         }
-        fun reset() { open = false; quietMs = 0 }
+        fun reset() { open = false; quietMs = 0; openMs = 0 }
     }
+
+    /** इतनी देर लगातार खुला gate = लगातार शोर (कोई "हे डीके" 8 सेकंड का नहीं होता) */
+    const val LONG_OPEN_MS = 8_000
+    const val LONG_OPEN_RATE = 0.01
+
+    /**
+     * 16 दिसंबर 2026 (मालिक: "अपने-आप चालू हो जाता है"): जड़ - AGC हर खुले कदम को "बोल" मानकर gain 8 गुना तक बढ़ाता था,
+     * तो कमरे का हल्का शोर / दूर का TV भी ज़ोर से मॉडल तक जाता और गलत जागना बढ़ता. अब gain सिर्फ़ साफ़ बोल पर बढ़ता है.
+     */
+    fun agcSpeech(level: Double, floor: Double): Boolean = level > floor * 3.0
+
+    /**
+     * 16 दिसंबर 2026 (मालिक: "फ़ोन / ऐप फिर शुरू होते ही DK अपने-आप चालू"): जड़ - service फिर शुरू होने पर पिछला सेव
+     * "live_mode" देखकर Live सीधे चालू हो जाता था (Android ने DK रोककर फिर चलाया, फ़ोन restart, ऐप update) - बिना वेक वर्ड.
+     * वेक वर्ड चालू हो तो अब Live नहीं, सिर्फ़ वेक वर्ड का इंतज़ार. वेक वर्ड बंद हो तो पहले जैसा.
+     */
+    fun resumeLiveOnStart(liveMode: Boolean, wakeOn: Boolean): Boolean = liveMode && !wakeOn
+
+    /**
+     * 16 दिसंबर 2026 (मालिक: बैटरी): "आहट" पर Live का connection पहले से - हर 45 s तक एक बार, चाहे आपने हे डीके बोला
+     * हो या नहीं. TV / बातचीत वाले घर में घंटे में ~80 बार इंटरनेट connection (बैटरी + डेटा). अब हर बेकार आहट
+     * (उसके बाद असली वेक वर्ड नहीं आया) पर अगला इंतज़ार दोगुना (45 s -> 90 s -> ... अधिकतम [WARM_MAX_GAP_MS]);
+     * असली "हे डीके" आते ही फिर 45 s.
+     */
+    class WarmBudget {
+        private var lastAt = Long.MIN_VALUE / 2
+        var wasted = 0; private set
+        private var pending = false
+        fun gapMs(): Long = (WARM_GAP_MS shl wasted.coerceAtMost(6)).coerceAtMost(WARM_MAX_GAP_MS)
+        fun ok(now: Long): Boolean = now - lastAt >= gapMs()
+        /** आहट पर connection शुरू किया */
+        fun used(now: Long) {
+            if (pending) wasted += 1
+            pending = true
+            lastAt = now
+        }
+        /** असली वेक वर्ड आया = आहट काम आई */
+        fun hit() { pending = false; wasted = 0 }
+    }
+    const val WARM_MAX_GAP_MS = 10 * 60_000L
 
     /**
      * जागने का फ़ैसला: score सीमा पार *लगातार [need] कदम* (हर कदम 80 ms) + पिछले जागने से [REFRACTORY_MS] बाद.
@@ -167,6 +219,11 @@ object WakeRules {
             lastHit = now; run = 0; return true
         }
         fun reset() { lastHit = Long.MIN_VALUE / 2; run = 0 }
+        /**
+         * 16 दिसंबर 2026 (मालिक: "अपने-आप चालू"): जड़ - चुप्पी (gate बंद) में लगातार वाली गिनती मिटती नहीं थी. एक बात के
+         * आख़िरी 2 ऊँचे कदम + कुछ देर बाद दूसरी बात का 1 कदम = "लगातार 3" = बिना हे डीके जागना. अब टूटते ही गिनती 0.
+         */
+        fun breakRun() { run = 0 }
     }
 
     /** भरोसेमंद शब्द-अंत: VAD में आख़िरी तेज़ आवाज़ कब थी (जागने का समय = पहचान - शब्द-अंत) */
