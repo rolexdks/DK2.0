@@ -18,10 +18,10 @@ import kotlin.math.sin
  * हालत: खाली = धीमी साँस, सुनना = आवाज़ के ज़ोर से लहरें, सोचना = तेज़ घूमती लहराहट, बोलना = आवाज़ के साथ उछाल.
  */
 class LiquidOrb {
-    private const val POINTS = LiquidWave.POINTS
-    private const val DISH_K = LiquidWave.DISH_K
-    private const val BLOB_K = LiquidWave.BLOB_K
-    private const val RINGS = LiquidWave.RINGS
+    private val POINTS = LiquidWave.POINTS
+    private val DISH_K = LiquidWave.DISH_K
+    private val BLOB_K = LiquidWave.BLOB_K
+    private val RINGS = LiquidWave.RINGS
     private fun edge(a: Float, t: Float, amp: Float) = LiquidWave.edge(a, t, amp)
     private fun ringPhase(t: Float, i: Int, speed: Float) = LiquidWave.ringPhase(t, i, speed)
 
