@@ -194,7 +194,11 @@ object WakeRules {
         fun gapMs(): Long = (WARM_GAP_MS shl wasted.coerceAtMost(6)).coerceAtMost(WARM_MAX_GAP_MS)
         fun ok(now: Long): Boolean = now - lastAt >= gapMs()
         /** आहट पर connection शुरू किया */
-        fun used(now: Long) { if (pending) wasted++; pending = true; lastAt = now }
+        fun used(now: Long) {
+            if (pending) wasted += 1
+            pending = true
+            lastAt = now
+        }
         /** असली वेक वर्ड आया = आहट काम आई */
         fun hit() { pending = false; wasted = 0 }
     }
