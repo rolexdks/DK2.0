@@ -17,10 +17,12 @@ object AppRecipe {
     fun plan(goal: String, app: String, query: String): Plan? {
         if (app.isBlank() || query.isBlank() || query.length > 60) return null
         if (!SEARCH.containsMatchIn(goal) || RISKY.containsMatchIn(goal)) return null
+        // 16 दिसंबर 2026: "कुछ" जैसा अधूरा शब्द / दाम-शर्त ("500 रुपये के अंदर", "सबसे सस्ता") = सिर्फ़ खोजकर "हो गया" नहीं - एजेंट शर्त देखे
+        if (!AppAgent.queryOk(query, "") || ShopQuery.hasCondition(goal)) return null
         if (goal.trim().split(Regex("\\s+")).size > 16) return null
         val first = FIRST.containsMatchIn(goal) && OPEN.containsMatchIn(goal)
         // "और / फिर" सिर्फ़ "पहला खोलो" के साथ ठीक; बाकी कोई और काम = AI एजेंट
-        val more = Regex("(?i)\\b(and|then)\\b| और | फिर |,").containsMatchIn(" $goal ")
+        val more = Regex("(?i)\\b(and|then|aur|phir|fir)\\b| और | फिर |,").containsMatchIn(" $goal ")
         if (more && !first) return null
         return Plan(app, query, first, VIDEO.containsMatchIn(goal))
     }

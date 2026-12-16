@@ -18,7 +18,9 @@ object AppAgent {
     private val IN_APP = Regex(
         "सर्च|खोज|ढूँढ|ढूंढ|search|find|कार्ट|cart|जोड़|ऐड कर|add to|डाल दो|डालो|इंस्टॉल|इनस्टॉल|install|अपडेट कर|" +
             "ऑर्डर|आर्डर|order|मँगा|मंगा|मँगवा|मंगवा|खरीद|buy|book|बुक कर|भेजो|भेज दो|send|मैसेज|message|लिखो|type|" +
-            "प्रोसेस|process|checkout|चेकआउट|cod\\b|कैश ऑन|cash on|प्ले कर|चलाओ|play\\b",
+            "प्रोसेस|process|checkout|चेकआउट|cod\\b|कैश ऑन|cash on|प्ले कर|चलाओ|play\\b|" +
+            // 16 दिसंबर 2026: "मुझे स्विगी से दो प्लेट मोमोज़ चाहिए" / "dhundo" / "mangao" भी ऐप के अंदर का काम
+            "चाहिए|chahiye|chaiye|dhund|dhoond|khojo|mangao|mangwao|kharid|dalo|daalo|daal do|देख ले|देख लो|दिखाओ|dikhao",
         RegexOption.IGNORE_CASE,
     )
 
@@ -72,7 +74,21 @@ object AppAgent {
         "ऑर्डर करो", "ऑर्डर कर दो", "मँगाओ", "मंगाओ", "मँगवाओ", "मंगवाओ", "खरीदो", "खोलो", "खोल के", "खोलकर", "और", "फिर", "पर", "में", "से",
         "मुझे", "चाहिए", "प्लीज़", "please", "search for", "search", "add to cart", "add it to cart", "open", "install", "order", "buy",
         "dk", "डीके",
+        // 16 दिसंबर 2026 (मालिक: बोलकर दिया हुक्म): रोमन हिंग्लिश के आदेश-शब्द - "zomato kholo aur pizza search karo" में खोज-बॉक्स
+        // में "kholo aur pizza karo" जाता था (सिर्फ़ "pizza" जाना चाहिए)
+        "kholo", "khol do", "khol ke", "kholke", "kholkar", "open karo", "open kar do", "open kar ke", "search karo", "search kar do",
+        "search karke", "search kar ke", "search kar", "karo", "kar do", "karke", "kar ke", "dhundo", "dhundho", "dhoondo", "dhundh do",
+        "khojo", "cart me", "cart mein", "cart mai", "add karo", "add kar do", "add kar", "daal do", "dal do", "dalo", "daalo",
+        "mangao", "mangwao", "mangvao", "order karo", "order kar do", "kharido", "aur", "phir", "fir", "then", "and then",
+        "par", "pe", "pr", "me", "mein", "se", "mujhe", "muje", "chahiye", "chaiye", "plz", "pls", "zara", "jara", "bhai", "yaar",
+        "पहला वाला खोलो", "पहला वाला", "पहले वाला", "पहली वाली", "जो सबसे सस्ता हो", "जो सबसे सस्ती हो", "सबसे सस्ता", "सबसे सस्ती",
+        "उसे", "उसको", "वहाँ", "वहां", "दिखाओ", "दिखा दो", "देखो", "देख लो", "देख ले", "पे", "ऐप", "एप", "app", "भाई", "जरा", "ज़रा", "यार",
+        "चलाओ", "चला दो", "बजाओ", "बजा दो", "chalao", "chala do", "play karo", "कौन सी है", "कौन सा है", "अच्छी वाली", "अच्छा वाला", "ना",
     )
+
+    /** 16 दिसंबर 2026: अधूरा खोज-शब्द ("स्विगी पर कुछ सर्च करो") = खोज-बॉक्स में "कुछ" नहीं, पहले पूछो "क्या खोजूँ?" */
+    private val VAGUE = setOf("कुछ", "कुछ भी", "कोई", "कोई भी", "कोई चीज़", "कोई चीज", "चीज़", "चीज", "सामान", "kuch", "kuchh", "kuch bhi",
+        "koi", "koi bhi", "something", "anything", "item", "product", "stuff", "things", "chiz", "cheez")
 
     /** खोज-शब्द में से आदेश-शब्द हटाओ (मॉडल ने गलती से डाल दिए हों). pure */
     fun cleanQuery(q: String): String {
@@ -81,7 +97,7 @@ object AppAgent {
         return t.replace(Regex("\\s+"), " ").trim()
     }
 
-    private val CMD_LEFT = Regex("(?i)सर्च|खोजो|खोलो|कार्ट|cart|जोड़ो|डालो|ऐड कर|add to|search|install|इंस्टॉल|ऑर्डर कर|order now|मँगाओ|मंगाओ|प्रोसेस|process")
+    private val CMD_LEFT = Regex("(?i)सर्च|खोजो|खोलो|कार्ट|cart|जोड़ो|डालो|ऐड कर|add to|search|install|इंस्टॉल|ऑर्डर कर|order now|मँगाओ|मंगाओ|प्रोसेस|process|\\bkholo\\b|\\bkaro\\b|\\bdhund")
 
     /**
      * खोज-शब्द ठीक है? (खाली नहीं, आदेश-शब्द नहीं, पूरा वाक्य नहीं, बहुत लंबा नहीं) - ठीक न हो तो खोज-बॉक्स में कुछ नहीं लिखा जाता. pure
@@ -89,6 +105,7 @@ object AppAgent {
     fun queryOk(q: String, goal: String): Boolean {
         val t = q.trim()
         if (t.length < 2 || t.length > 60 || t.split(Regex("\\s+")).size > 7 || CMD_LEFT.containsMatchIn(t)) return false
+        if (t.lowercase() in VAGUE) return false
         val g = goal.trim()
         return !(g.length >= 12 && t.length >= g.length * 0.85)
     }
@@ -106,8 +123,11 @@ object AppAgent {
         listOf("amazon", "अमेज़न", "अमेजन", "अमेज़ॉन") to "Amazon", listOf("flipkart", "फ्लिपकार्ट", "फ्लिपकाट") to "Flipkart",
         listOf("play store", "playstore", "प्ले स्टोर", "प्लेस्टोर") to "Play Store", listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप", "वॉट्सऐप") to "WhatsApp",
         listOf("youtube", "यूट्यूब") to "YouTube", listOf("bigbasket", "बिगबास्केट") to "BigBasket", listOf("meesho", "मीशो") to "Meesho",
-        listOf("myntra", "मिंत्रा") to "Myntra", listOf("settings", "सेटिंग्स", "सेटिंग") to "Settings",
+        listOf("myntra", "मिंत्रा") to "Myntra", listOf("dmart", "d mart", "डीमार्ट", "डी मार्ट") to "DMart", listOf("jiomart", "jio mart", "जियोमार्ट", "जियो मार्ट") to "JioMart", listOf("settings", "सेटिंग्स", "सेटिंग") to "Settings",
     )
+
+    /** 16 दिसंबर 2026: जाने-पहचाने ऐप के सारे बोले जाने वाले नाम ([ShopQuery.leftover] इन्हें "छूटा शब्द" न गिने). pure */
+    internal fun appWords(): List<String> = KNOWN_APPS.flatMap { it.first }
 
     /** बिना इंटरनेट / मॉडल न चले: ऐप का नाम + आदेश-शब्द हटाकर खोज-शब्द. pure */
     fun localIntent(goal: String): Intent {
@@ -115,9 +135,19 @@ object AppAgent {
         val hit = KNOWN_APPS.firstOrNull { (ws, _) -> ws.any { low.contains(it) } }
         var rest = " $goal "
         hit?.first?.forEach { w -> rest = rest.replace(Regex("(?i)" + Regex.escape(w)), " ") }
+        // 16 दिसंबर 2026: कई सामान ("आलू प्याज टमाटर कार्ट में डालो") = पहला खोजो, बाकी योजना में (एक-एक करके) - पहले सिर्फ़ एक बचता था
+        val list = ShopQuery.shoppingList(cleanQuery(rest))
+        if (list.size >= 2) return Intent(hit?.second.orEmpty(), goal.trim(), list.first(), list.map { "search \"$it\" and add it" }, emptyList(), "")
         val q = ShopQuery.english(rest)?.takeIf { Regex("[\\u0900-\\u097F]").containsMatchIn(rest) } ?: cleanQuery(rest)
         return Intent(hit?.second.orEmpty(), goal.trim(), q, emptyList(), emptyList(), "")
     }
+
+    /**
+     * 16 दिसंबर 2026: फ़ोन पर निकला खोज-शब्द हिंदी में है, दुकान / खाने वाले ऐप का है, और जानी-पहचानी एक चीज़ नहीं (पकवान / ब्रांड /
+     * कई शब्द) = AI से ऐप के कैटलॉग वाला नाम लो ("पनीर बटर मसाला" -> "paneer butter masala"). AI न चले = यही हिंदी शब्द (कुछ नहीं खोता). pure
+     */
+    fun needsCatalogName(i: Intent): Boolean =
+        i.query.isNotBlank() && i.steps.isEmpty() && Regex("[\\u0900-\\u097F]").containsMatchIn(i.query) && ShopQuery.shopApp(i.app) && ShopQuery.english(i.query) == null
 
     /** एजेंट के लिए छोटा नोट. pure */
     fun intentNote(i: Intent): String = buildString {
