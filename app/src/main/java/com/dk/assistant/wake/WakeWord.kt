@@ -130,6 +130,8 @@ object WakeWord {
         val ws = words(c)
         if (ws.isEmpty()) return@withContext null
         val eng = engineFor(c, ws) ?: return@withContext null
+        // 16 दिसंबर 2026: कोई और ऐप माइक पर / कॉल / अभी माइक बटन दबाया = माइक खोलो ही मत ([MicShare])
+        if (MicShare.yieldWhy(c, -1) != null) return@withContext null
         val r = openMic() ?: run { DKLog.d("वेक वर्ड: माइक नहीं खुला (कोई और ऐप माइक ले रहा है?)"); return@withContext null }
         var handed = false
         try {
@@ -140,6 +142,8 @@ object WakeWord {
             val ring = ArrayDeque<ShortArray>()
             val seg = ArrayList<ShortArray>()               // आवाज़-कमांड (लॉक / किधर हो) के लिए, सिर्फ़ RAM, gate बंद होते ही मिटा
             val cmdsOn = VoiceCmds.anyOn(c)
+            val ours = try { r.audioSessionId } catch (_: Exception) { -1 }
+            var shareAt = 0L
             var cfgAt = 0L; var sense = sense(c); var ownerOn = ownerOnly(c); var ownerTh = ownerTh(c)
             var lastLoudAt = 0L
             var early: Future<Float?>? = null; var earlyAt = 0L
@@ -151,6 +155,11 @@ object WakeWord {
             while (true) {
                 val now = System.currentTimeMillis()
                 if (stop() || testing && handoff) return@withContext null
+                // दूसरा ऐप माइक माँगे / कॉल शुरू = हमारा माइक तुरंत बंद (finally में), वह ऐप आराम से माइक ले
+                if (handoff && now - shareAt >= MicShareRules.CHECK_EVERY_MS) {
+                    shareAt = now
+                    if (MicShare.yieldWhy(c, ours, now) != null) return@withContext null
+                }
                 if (now - cfgAt > 1_000) {
                     cfgAt = now
                     if ((handoff && (!on(c) || !allowedNow(c))) || words(c) != ws) return@withContext null   // जाँच (handoff=false) स्विच बंद हो तब भी

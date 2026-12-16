@@ -185,6 +185,8 @@ class DKAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // 16 दिसंबर 2026: दूसरे ऐप में माइक बटन = वेक वर्ड का माइक पहले ही खाली ([MicShare])
+        if (event != null) try { com.dk.assistant.wake.MicShare.onEvent(this, event) } catch (e: Exception) { Quiet.note(e) }
         // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
         if (event != null && try { UiPulse.onEvent(event.eventType) } catch (_: Exception) { false }) return
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)
@@ -972,7 +974,7 @@ class DKAccessibilityService : AccessibilityService() {
                         DKState.live || DKState.micMuted || agent.isBusy || speaker.busy || callAnnouncing || calls.inCall ||
                             calls.ringing || DKMic.dictating || Prefs.micUserOff(me) || !com.dk.assistant.wake.WakeWord.on(me)
                     }
-                    if (hit == null) { delay(if (calls.ringing || calls.inCall) 800 else 200); continue }
+                    if (hit == null) { delay(if (calls.ringing || calls.inCall) 800 else if (com.dk.assistant.wake.MicShare.yielding) 500 else 200); continue }
                     // लॉक / अनलॉक / किधर हो - फ़ोन पर ही पहचाना (इंटरनेट / Live नहीं)
                     if (hit.cmd != null) { runVoiceCmd(hit.cmd, "Hey DK"); continue }
                     if (!voiceOk()) { com.dk.assistant.wake.WakeHandoff.releaseMic(); com.dk.assistant.wake.WakeHandoff.clear(); continue }
