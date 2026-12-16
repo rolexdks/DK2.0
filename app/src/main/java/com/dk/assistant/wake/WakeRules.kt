@@ -142,11 +142,14 @@ object WakeRules {
         /** true = अभी-अभी खुला (पिछला ऑडियो भरना है) */
         fun feed(r: Double): Boolean {
             val loud = r > maxOf(floor * 2.2, minRms)
-            if (!loud) floor += (r - floor) * (if (r < floor) 0.2 else 0.02)
+            if (!loud) {
+                floor += (r - floor) * (if (r < floor) 0.2 else 0.02)
+            } else if (openMs >= LONG_OPEN_MS) {
+                floor += (r - floor) * LONG_OPEN_RATE
+            }
             // 16 दिसंबर 2026 (मालिक: बैटरी): पहले तेज़ आवाज़ के समय शोर-स्तर कभी नहीं बढ़ता था - पंखा / कूलर / AC / ट्रैफ़िक /
             // लगातार TV = gate हमेशा खुला = मॉडल हर 80 ms बिना रुके (पूरी रात). अब [LONG_OPEN_MS] से ज़्यादा लगातार खुला = यह
             // कमरे का शोर है, शोर-स्तर धीरे-धीरे उसकी तरफ़ (असली बोल छोटे होते हैं, उन पर असर नहीं).
-            else if (openMs >= LONG_OPEN_MS) floor += (r - floor) * LONG_OPEN_RATE
             floor = floor.coerceIn(30.0, 6000.0)
             if (open) openMs += stepMs
             if (loud) {
