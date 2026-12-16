@@ -1399,11 +1399,20 @@ class DKAccessibilityService : AccessibilityService() {
                 "type" -> typeText(if (a.has("id")) a.optInt("id", -1) else -1, a.optString("text"))
                 "enter" -> pressEnter()
                 "scroll" -> scroll(a.optString("direction", "down"))
-                "tap" -> if (tap(a.optInt("x").toFloat(), a.optInt("y").toFloat())) "ok" else "ERROR tap"
-                "swipe" -> if (swipe(
-                        a.optInt("x1").toFloat(), a.optInt("y1").toFloat(),
-                        a.optInt("x2").toFloat(), a.optInt("y2").toFloat(), 350
-                    )) "ok" else "ERROR swipe"
+                // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): x,y स्क्रीन के अंदर हों (ऋण / बहुत बाहर = साफ़ गलती, gesture की exception नहीं)
+                "tap" -> {
+                    val dm = resources.displayMetrics
+                    val p = com.dk.assistant.agent.core.TapGuard.fit(a.optDouble("x", Double.NaN).toFloat(), a.optDouble("y", Double.NaN).toFloat(), dm.widthPixels, dm.heightPixels)
+                    if (p == null) "ERROR_COORD: x,y स्क्रीन (${dm.widthPixels}x${dm.heightPixels}) के बाहर - element id से click करो"
+                    else if (tap(p.first, p.second)) "ok" else "ERROR tap"
+                }
+                "swipe" -> {
+                    val dm = resources.displayMetrics
+                    val p1 = com.dk.assistant.agent.core.TapGuard.fit(a.optDouble("x1", Double.NaN).toFloat(), a.optDouble("y1", Double.NaN).toFloat(), dm.widthPixels, dm.heightPixels)
+                    val p2 = com.dk.assistant.agent.core.TapGuard.fit(a.optDouble("x2", Double.NaN).toFloat(), a.optDouble("y2", Double.NaN).toFloat(), dm.widthPixels, dm.heightPixels)
+                    if (p1 == null || p2 == null) "ERROR_COORD: swipe के x,y स्क्रीन (${dm.widthPixels}x${dm.heightPixels}) के बाहर"
+                    else if (swipe(p1.first, p1.second, p2.first, p2.second, 350)) "ok" else "ERROR swipe"
+                }
                 "back" -> global(GLOBAL_ACTION_BACK)
                 "home" -> global(GLOBAL_ACTION_HOME)
                 "recents" -> global(GLOBAL_ACTION_RECENTS)
@@ -1475,7 +1484,12 @@ class DKAccessibilityService : AccessibilityService() {
         var n: AccessibilityNodeInfo? = e.node
         while (n != null && !n.isClickable) n = n.parent
         if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "clicked $id"
-        return if (tap(e.bounds.exactCenterX(), e.bounds.exactCenterY())) "tapped $id" else "ERROR click $id"
+        // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): पुरानी जगह पर अंधा टैप नहीं - element स्क्रीन से हट चुका (स्क्रीन बदली) = उस जगह अब कुछ और
+        // (जैसे Send) हो सकता है. अब भी है = उसकी *ताज़ा* जगह पर टैप (पहले पढ़ी हुई पुरानी जगह नहीं)
+        val fresh = try { e.node.refresh() } catch (_: Exception) { false }
+        if (!fresh) return "ERROR_STALE: element $id अब स्क्रीन पर नहीं (स्क्रीन बदल गई) - नई स्क्रीन पढ़कर दोबारा चुनो"
+        val r = android.graphics.Rect().also { e.node.getBoundsInScreen(it) }.takeIf { !it.isEmpty } ?: e.bounds
+        return if (tap(r.exactCenterX(), r.exactCenterY())) "tapped $id" else "ERROR click $id"
     }
 
     private suspend fun scroll(dir: String): String {

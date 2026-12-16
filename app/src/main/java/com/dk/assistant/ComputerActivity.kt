@@ -33,6 +33,9 @@ class ComputerActivity : AppCompatActivity() {
     /** नवंबर 2026 (मालिक): साइड में लाइव कोड - AI जो फ़ाइल लिख रहा है, पूरी दिखती है (रंग बदलने का विकल्प) */
     private lateinit var codePanel: CodeLivePanel
     private lateinit var codeBtn: Button
+    /** 16 दिसंबर 2026: काम की पट्टी में Pause/Resume + Stop, और फ़ोन-कंट्रोल (Accessibility) की हालत */
+    private lateinit var pauseBtn: Button
+    private lateinit var workPerm: TextView
     private var shown = 0
     /** नवंबर 2026 (बग/स्मूथ): ComputerSession.dropped का आख़िरी देखा मान + एक frame में एक render */
     private var seenDrop = 0L
@@ -223,6 +226,13 @@ class ComputerActivity : AppCompatActivity() {
         workBox.addView(workBar, LinearLayout.LayoutParams(-1, (6 * dp).toInt()).apply { topMargin = (10 * dp).toInt() })
         workPlan = TextView(this).apply { textSize = 12.5f; setTextColor(0xDDFFFFFF.toInt()); setPadding(0, (8 * dp).toInt(), 0, 0); setLineSpacing(0f, 1.15f) }
         workBox.addView(workPlan)
+        workPerm = TextView(this).apply { textSize = 12f; setTextColor(0xFFFFC266.toInt()); setPadding(0, (6 * dp).toInt(), 0, 0); visibility = View.GONE }
+        workBox.addView(workPerm)
+        val ctl = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        pauseBtn = smallBtn("⏸ रोकें") { if (ComputerSession.paused) ComputerSession.resumeWork() else ComputerSession.pause(); render() }
+        ctl.addView(pauseBtn)
+        ctl.addView(smallBtn("■ बंद करें") { ComputerSession.stop() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (8 * dp).toInt() })
+        workBox.addView(ctl, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
         return workBox
     }
 
@@ -237,7 +247,12 @@ class ComputerActivity : AppCompatActivity() {
         if (workBox.visibility != View.VISIBLE) workBox.visibility = View.VISIBLE
         if (!workBar.running) workBar.running = true
         val plan = ComputerSession.plan
-        UiLang.setText(workTitle, "काम की प्रगति")
+        UiLang.setText(workTitle, if (ComputerSession.paused) "काम रुका है (Pause)" else "काम की प्रगति")
+        UiLang.setText(pauseBtn, if (ComputerSession.paused) "▶ आगे बढ़ाएँ" else "⏸ रोकें")
+        // फ़ोन वाले कदम Accessibility के बिना नहीं हो सकते - छिपाकर नहीं, साफ़ बताओ
+        val noA11y = DKAccessibilityService.instance == null
+        workPerm.visibility = if (noA11y) View.VISIBLE else View.GONE
+        if (noA11y) UiLang.setText(workPerm, "⚠ DK की Accessibility बंद है — फ़ोन पर टैप / स्क्रॉल वाले कदम नहीं होंगे (Settings → Accessibility → DK)")
         if (inline.active) inline.show(busyLabel(), WorkState.WORKING)
         UiLang.setText(workNow, ComputerPlan.header(plan, ComputerSession.now))
         workBar.fraction = plan?.fraction ?: 0f

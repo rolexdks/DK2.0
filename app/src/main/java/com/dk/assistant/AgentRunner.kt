@@ -743,9 +743,15 @@ class AgentRunner(
         val stuck = com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
         var proofAsked = false
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
+        // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
+        val progress = com.dk.assistant.agent.core.ProgressGuard()
+        var lastBefore = ""; var lastKey = ""; var lastEffectful = false; var lastFailed = false
+        var guardNote = ""
         while (step < MAX_STEPS) {
             step++
             coroutineContext.ensureActive()
+            // 16 दिसंबर 2026: DK कंप्यूटर का Pause = उसका फ़ोन वाला काम (बिना आवाज़) भी अगले कदम से पहले ठहरे
+            if (silent && ComputerSession.busy && ComputerSession.paused) { DKState.set(Mode.IDLE); ComputerSession.gate.await() }
             DKState.set(Mode.THINKING)
 
             val prompt: String
@@ -761,6 +767,20 @@ class AgentRunner(
                     if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
                 }
                 seenScreen = screen.text; seenPkg = screen.packageName
+                val sigNow = com.dk.assistant.agent.core.ProgressGuard.screenSig(screen.packageName, screen.text)
+                guardNote = ""
+                if (lastKey.isNotEmpty()) {
+                    val o = progress.record(lastBefore, lastKey, lastEffectful, lastFailed, sigNow)
+                    lastKey = ""
+                    if (o.verdict == com.dk.assistant.agent.core.ProgressGuard.Verdict.STOP) {
+                        DKLog.d("PC-जाँच: रुका (कदम $step, ${screen.packageName}) - ${o.note}")
+                        autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "रुका: ${o.note}") }
+                        sayFailed("मैं अटक गई — ${o.note}। इसलिए काम यहीं रोक दिया, एक बार स्क्रीन देख लीजिए।")
+                        return
+                    }
+                    if (o.verdict == com.dk.assistant.agent.core.ProgressGuard.Verdict.NO_EFFECT) { guardNote = o.note; trace("जाँच", "पिछले कदम का स्क्रीन पर असर नहीं / दोहराव - AI को दूसरा तरीका लेने को कहा") }
+                }
+                lastBefore = sigNow
                 // 4 दिसंबर 2026 (मालिक: "₹50 था, DK ने ₹5 बताया"): खरीदारी = UI tree के कार्ड (एक ही parent से नाम / मात्रा / दाम / ADD)
                 if (shopGoal && autoS == null) {
                     scan = svc.shopScan()
@@ -790,8 +810,11 @@ class AgentRunner(
                 wantShot = false
                 prompt = buildString {
                     append(feedback)
+                    if (guardNote.isNotEmpty()) append("\n").append(guardNote)
                     append("\n\nSTEP: $step\nFOREGROUND APP: ${screen.packageName}")
                     append("\nSCREEN SIZE: ${screen.width}x${screen.height}")
+                    // 16 दिसंबर 2026: screenshot छोटा (540px) भेजा जाता है - x,y असली pixels में चाहिए, AI को साफ़ बताओ
+                    if (shot != null) append("\n").append(com.dk.assistant.agent.core.TapGuard.shotNote(screen.width, screen.height))
                     com.dk.assistant.agent.android.AppAgentStore.hint(svc, screen.packageName)?.let { append("\nAPP HINTS: ").append(it) }   // ऐप-संकेत सूची (न हो = सामान्य)
                     append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
                     append("\nSCREEN ELEMENTS:\n")
@@ -828,7 +851,7 @@ class AgentRunner(
                 return
             }
             SpeedReport.ai(System.currentTimeMillis() - t0); SpeedReport.path(if (chatMode) "AI बातचीत" else "AI एजेंट")
-            DKLog.d("AI ${System.currentTimeMillis() - t0}ms (${brain.lastUsed}): $resp")
+            DKLog.d("AI ${System.currentTimeMillis() - t0}ms (${brain.lastUsed}): " + com.dk.assistant.agent.core.AppAgent.mask(resp.toString()))   // 16 दिसंबर 2026: OTP / कार्ड अंक log में नहीं
             // filler shuru nahi hua to rok do; bol raha ho to poora hone do (beech me na kate)
             if (filler != null) { if (filler.isActive && System.currentTimeMillis() - t0 < 1300) filler.cancel() else filler.join() }
 
@@ -869,6 +892,7 @@ class AgentRunner(
             val results = StringBuilder()
             val prevPkg = svc.currentPackage()
             var opensApp = false
+            val ran = mutableListOf<JSONObject>()   // 16 दिसंबर 2026: इस जवाब के असल में चले कदम (असर की जाँच के लिए)
             if (hasActions) {
                 DKState.set(Mode.WORKING)
                 var moved = false   // 4 दिसंबर 2026: खरीदारी में स्क्रीन बदलने वाले कदम के बाद बाकी अंधे क्लिक नहीं - पहले स्क्रीन देखो
@@ -998,8 +1022,11 @@ class AgentRunner(
                     }
                     val addCard = if (shopGoal && a.optString("type") == "click") scan.cardForElement(a.optInt("id", -1)) else null
                     val cartBefore = if (addCard != null) com.dk.assistant.agent.core.ShopQuery.cartCount(seenScreen) else 0
+                    val ta = System.currentTimeMillis()
                     val r = svc.perform(a)
-                    DKLog.d("Action ${a.optString("type")} -> $r")
+                    ran.add(a)
+                    // 16 दिसंबर 2026 (Inspector): कदम नंबर + ऐप + समय; लिखा गया text log में नहीं (सिर्फ़ लंबाई)
+                    DKLog.d("PC-कदम $step [${seenPkg.ifBlank { "?" }}] ${a.optString("type")}${if (a.has("text")) " (${a.optString("text").length} अक्षर)" else ""} -> ${com.dk.assistant.agent.core.AppAgent.mask(r.take(120))} (${System.currentTimeMillis() - ta}ms)")
                     if (addCard != null) {
                         // सबूत: 1-2 सेकंड बाद उसी कार्ड पर "− 1 +" या कार्ट की गिनती बढ़ी; न दिखे = ADD की जगह पर सीधा टैप (तीसरा तरीका) और फिर देखो
                         trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
@@ -1039,6 +1066,12 @@ class AgentRunner(
                     // 7 दिसंबर 2026 (स्पीड, चरण 2a): स्क्रीन बदली (event) तो तुरंत अगला कदम; नहीं तो पहले जितना ही (250ms)
                     UiPulse.during(svc) { UiPulse.await(UiPulse.now(), 250) }
                 }
+            }
+
+            if (!chatMode && ran.isNotEmpty()) {
+                lastKey = com.dk.assistant.agent.core.ProgressGuard.keyOf(ran)
+                lastEffectful = com.dk.assistant.agent.core.ProgressGuard.effectful(ran)
+                lastFailed = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
             }
 
             if (done && cartCheck) {
