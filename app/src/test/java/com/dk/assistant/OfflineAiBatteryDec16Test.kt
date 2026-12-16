@@ -22,7 +22,7 @@ class OfflineAiBatteryDec16Test {
 
     @Test fun noNet_isNotRetriedThreeTimes() {
         val s = src("CoderAi.kt")
-        val retry = s.indexOf("if (e is NoNetException) {")
+        val retry = s.indexOf("} catch (e: NoNetException) {")
         assertTrue(retry in 1 until s.indexOf("if (attempt >= Retry.ATTEMPTS"))
         assertTrue(s.contains("if (allOffline(errs.map { it.second })) {"))
         assertTrue(java.io.IOException::class.java.isAssignableFrom(NoNetException::class.java))

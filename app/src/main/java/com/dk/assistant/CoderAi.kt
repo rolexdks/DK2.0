@@ -180,6 +180,10 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     onLimitWait?.invoke("✓ limit खुल गई — काम आगे चल रहा है")
                 }
                 return r
+            } catch (e: NoNetException) {
+                // 16 दिसंबर 2026 (मालिक का लॉग): इंटरनेट ही नहीं (हर API पर UnknownHost) = 3 बार पूरी chain दोबारा बेकार, बैटरी खर्च
+                DKLog.d("Coder: इंटरनेट नहीं - दोबारा कोशिश नहीं (नेट लौटने पर)")
+                throw e
             } catch (e: java.io.IOException) {
                 val code = (e as? AiException)?.code ?: -1
                 // सारी keys + सारे मॉडल की limit (429) एक साथ: काम रोकने की जगह limit खुलने तक रुको (हर मिनट वाली limit जल्दी खुलती है),
@@ -193,11 +197,6 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
                     continue
                 }
                 // key/मॉडल की गलती (4xx) = दोबारा कोशिश बेकार, तुरंत रिपोर्ट
-                // 16 दिसंबर 2026 (मालिक का लॉग): इंटरनेट ही नहीं (हर API पर UnknownHost) = 3 बार पूरी chain दोबारा बेकार, बैटरी खर्च
-                if (e is NoNetException) {
-                    DKLog.d("Coder: इंटरनेट नहीं - दोबारा कोशिश नहीं (नेट लौटने पर)")
-                    throw e
-                }
                 if (attempt >= Retry.ATTEMPTS || !Retry.isTransient(code, e.message.orEmpty())) {
                     if (attempt > 1) sink("AI API $attempt बार fail (${reason(e)})", "${Retry.ATTEMPTS} बार अपने-आप कोशिश के बाद भी नहीं चला — आपको रिपोर्ट किया")
                     throw e
