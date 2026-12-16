@@ -73,4 +73,10 @@ class LiquidOrangeDec16Test {
         val voice = src("src/main/java/com/dk/assistant/VoiceActivity.kt")
         assertTrue(voice.contains("ColorDrawable(com.dk.assistant.ui.ClayTheme.t.bg)"))
     }
+
+    @Test fun connectorBoxesGoLight() {
+        assertTrue(PlainLook.appDark(PlainLook.CN_CARD))
+        assertTrue(PlainLook.appDark(PlainLook.CN_FIELD))
+        assertFalse(PlainLook.appDark(0xFF000000.toInt()))
+    }
 }

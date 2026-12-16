@@ -159,7 +159,7 @@ class OrbView @JvmOverloads constructor(
         if (want != target) morphTo(want)
         // v4: नियॉन ओर्ब - डॉट नहीं, परतों वाला चमकदार गोला (रंग/चमक DK की असली हालत से)
         // 16 दिसंबर 2026: Liquid Orange थीम में नियॉन ओर्ब = कटोरी में तरल नारंगी बूँद + लहरें (बाकी थीम में वही नियॉन)
-        if (target == Shapes.NEON && !mini && com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, mode, now); drawPersonaFx(c, now); return }
+        if ((target == Shapes.NEON || (mini && target == "earth" && styleCache == Shapes.NEON)) && com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, mode, now); drawPersonaFx(c, now); return }
         if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }
         val cl = cloud
         val isFace = cl.sway
@@ -435,7 +435,9 @@ class OrbView @JvmOverloads constructor(
             Mode.IDLE -> com.dk.assistant.ui.LiquidOrb.State.IDLE
         }
         val next = com.dk.assistant.ui.LiquidOrb.draw(c, width.toFloat(), height.toFloat(), now / 1000f, st, lvl, voice, still, resources.displayMetrics.density)
-        if (next > 0L) postInvalidateDelayed(next) else postInvalidateOnAnimation()
+        // छोटा ओर्ब (हेडर / तैरता) = ~30fps काफ़ी (बैटरी)
+        val wait = if (mini) maxOf(next, if (mode == Mode.IDLE) 66L else 33L) else next
+        if (wait > 0L) postInvalidateDelayed(wait) else postInvalidateOnAnimation()
     }
 
     private fun drawNeon(c: Canvas, mode: Mode, now: Long, dt: Float) {
