@@ -123,8 +123,10 @@ object FutureViews {
         this.text = text; textSize = 18f; setTypeface(Typeface.DEFAULT, Typeface.BOLD)
         letterSpacing = 0.12f; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
         setTextColor(Color.WHITE)
-        setShadowLayer(14f, 0f, 0f, if (gold) 0x88E8B64C.toInt() else 0xAA22D3EE.toInt())
-        if (gold) goldShader(this)
+        // 16 दिसंबर 2026 (Liquid Orange): off-white पर सफ़ेद + नीली चमक नहीं - तरल नारंगी शीर्षक, हल्की नारंगी चमक
+        val liquid = com.dk.assistant.ui.ClayTheme.current.raised
+        setShadowLayer(if (liquid) 6f else 14f, 0f, 0f, if (liquid) com.dk.assistant.ui.ClayTheme.t.glow else if (gold) 0x88E8B64C.toInt() else 0xAA22D3EE.toInt())
+        if (gold || liquid) goldShader(this)
     }
 
     /**
@@ -186,11 +188,17 @@ object FutureViews {
     }
 
     /** उपयोगकर्ता का बुलबुला: गहरा नीला → बैंगनी, 16dp कोने */
-    fun userBubble(c: Context): GradientDrawable = GradientDrawable(
-        GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1E1B4B.toInt(), 0xFF3B0764.toInt())
-    ).apply {
-        val d = dp(c); cornerRadius = 16 * d
-        setStroke((1 * d).toInt().coerceAtLeast(1), 0x66A78BFA)
+    fun userBubble(c: Context): GradientDrawable {
+        // 16 दिसंबर 2026 (Liquid Orange): आपका बुलबुला तरल नारंगी (सफ़ेद लिखावट वैसी ही पढ़ी जाए), बाकी थीम में पहले जैसा
+        val k = com.dk.assistant.ui.ClayTheme.t
+        val liquid = k.theme.raised
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            if (liquid) intArrayOf(k.accentTop, k.accentBottom) else intArrayOf(0xFF1E1B4B.toInt(), 0xFF3B0764.toInt())
+        ).apply {
+            val d = dp(c); cornerRadius = 16 * d
+            setStroke((1 * d).toInt().coerceAtLeast(1), if (liquid) k.rim else 0x66A78BFA)
+        }
     }
 
     /** सेटिंग्स के रंगीन squircle आइकन का पीछे का हिस्सा */
@@ -200,11 +208,14 @@ object FutureViews {
         GradientDrawable.Orientation.TL_BR, squircleColors(color)
     ).apply {
         val d = dp(c); cornerRadius = 14 * d
-        setStroke((1 * d).toInt().coerceAtLeast(1), com.dk.assistant.ui.NeonTheme.over((color and 0x00FFFFFF) or 0x77000000, com.dk.assistant.ui.ThemeVars.DARK.card))
+        setStroke((1 * d).toInt().coerceAtLeast(1), com.dk.assistant.ui.NeonTheme.over((color and 0x00FFFFFF) or 0x77000000, squircleBase()))
     }
+    /** 16 दिसंबर 2026 (Liquid Orange): icon box off-white सतह पर रखा रंग (गहरा navy डिब्बा नहीं); बाकी थीम में पहले जैसा dark कार्ड */
+    private fun squircleBase(): Int =
+        if (com.dk.assistant.ui.ClayTheme.current.raised) com.dk.assistant.ui.ClayTheme.t.surface else com.dk.assistant.ui.ThemeVars.DARK.card
     /** pure: icon box के दो ठोस रंग (dark कार्ड पर रखे रंग जैसे) */
     fun squircleColors(color: Int): IntArray {
-        val base = com.dk.assistant.ui.ThemeVars.DARK.card
+        val base = squircleBase()
         return intArrayOf(com.dk.assistant.ui.NeonTheme.over((color and 0x00FFFFFF) or 0x55000000, base),
             com.dk.assistant.ui.NeonTheme.over((color and 0x00FFFFFF) or 0x14000000, base))
     }

@@ -40,3 +40,4 @@ for s in ui voice profile debug theme; do xs 30_settings_$s .SettingsActivity --
 go .SettingsActivity --es section ui; sleep 4; tap "Themes" && shot ${tag}_z_31_themes_open 2
 adb shell input swipe 540 1600 540 700 400; shot ${tag}_z_31b_themes_scroll 2
 adb shell am force-stop $PKG
+timeout 20 adb logcat -d -s PlainLookErr > "$OUT/${tag}_plainlook_err.txt" || true

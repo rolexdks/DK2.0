@@ -76,7 +76,30 @@ object Clay {
             is ProgressBar -> progress(v)
             is EditText -> edit(v)
             is RadioGroup -> segmentGroup(v)
+            is android.widget.Button -> if (v !is android.widget.CompoundButton) plainButton(v)
         }
+    }
+
+    /**
+     * 16 दिसंबर 2026 (Liquid Orange): सिस्टम वाला सादा Button (Notebook / Setup / Watchman के धूसर डिब्बे) = नारंगी
+     * चमकदार pill, सफ़ेद मोटी लिखावट. सिर्फ़ Liquid Orange में; जिनका अपना बनाया रूप है (GradientDrawable / Clay /
+     * रंग) उन्हें नहीं छूते. क्लिक / काम वही.
+     */
+    private fun plainButton(b: android.widget.Button) {
+        if (!ClayTheme.current.raised) return
+        if (b.javaClass.name.startsWith("com.google.android.material")) return
+        val bg = b.background
+        if (bg is ClayDrawable || bg is android.graphics.drawable.GradientDrawable || bg is android.graphics.drawable.ColorDrawable) return
+        if (bg is android.graphics.drawable.RippleDrawable && bg.numberOfLayers > 0 && bg.getDrawable(0) is android.graphics.drawable.GradientDrawable) return
+        if (!once(b, ClayTheme.version)) return
+        val c = b.context
+        val l = b.paddingLeft; val t = b.paddingTop; val r = b.paddingRight; val bt = b.paddingBottom
+        b.backgroundTintList = null
+        b.background = ClayDrawable(ClayDrawable.Style.ACCENT, radiusPx = ClayDrawable.FULL, depthPx = dp(c, 4f))
+        b.setPadding(l, t, r, bt)
+        b.setTextColor(ClayTheme.t.onAccent)
+        b.setTypeface(b.typeface, android.graphics.Typeface.BOLD)
+        b.stateListAnimator = null
     }
 
     private fun once(v: View, key: Any): Boolean {

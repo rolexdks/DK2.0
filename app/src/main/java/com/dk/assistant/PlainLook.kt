@@ -114,9 +114,13 @@ object PlainLook {
     private fun walk(v: View) {
         if (v is AuroraView) { if (v.visibility != View.GONE) v.visibility = View.GONE; return }
         if (v.getTag(SKIP) == true) return
-        flatten(v)
-        clayBox(v)
-        if (light) lighten(v)
+        // 16 दिसंबर 2026 (Liquid Orange screenshots): एक view की गलती पूरी स्क्रीन का बदलाव न रोके (Connectors /
+        // Translator / Autonomous गहरे रह गए थे) - हर view अलग से, गलती logcat में "PlainLookErr"
+        try {
+            flatten(v)
+            clayBox(v)
+            if (light) lighten(v)
+        } catch (e: Exception) { android.util.Log.w("PlainLookErr", v.javaClass.name + ": " + e); Quiet.note(e) }
         try { com.dk.assistant.ui.Clay.decorate(v) } catch (e: Exception) { Quiet.note(e) }
         if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
     }

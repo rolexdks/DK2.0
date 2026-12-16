@@ -165,7 +165,8 @@ object NeonTheme {
     /** पृष्ठभूमि की धीमी रोशनी (accent, violet, magenta, cyan) और उनकी चमक */
     fun auroraColors(l: Look = look) = intArrayOf(l.main, VIOLET, MAGENTA, CYAN)
     /** शीर्षक (जैसे CONTROL CENTER) का चमकदार ढलान */
-    fun title() = intArrayOf(TITLE_A, TITLE_B)
+    // 16 दिसंबर 2026 (Liquid Orange): शीर्षक सुनहरे की जगह तरल नारंगी (off-white पर पढ़ा जाए)
+    fun title() = if (ClayTheme.current.raised) intArrayOf(0xFFFF8C42.toInt(), 0xFFE5482A.toInt()) else intArrayOf(TITLE_A, TITLE_B)
 
     fun auroraAlpha(l: Look = look, base: Int): Int = (base * (0.35f + 0.9f * l.glowF)).toInt().coerceIn(0, 140)
 }
