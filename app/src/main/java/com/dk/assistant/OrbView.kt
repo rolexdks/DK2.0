@@ -122,7 +122,17 @@ class OrbView @JvmOverloads constructor(
         angStart = atan2(sin(ang), cos(ang)); tiltFrom = tilt
     }
 
-    private fun targetColors(m: Mode): Pair<Int, Int> = if (stateOrb) StateOrbs.colors(target, StateOrbs.state(m)).let { it[0] to it[1] } else when (m) {
+    // 16 दिसंबर 2026: Liquid Orange थीम में छोटा (हेडर / तैरता) ORB = वही हल्के बिंदु, बस नारंगी (नीला नहीं)
+    private fun targetColors(m: Mode): Pair<Int, Int> =
+        if (!stateOrb && com.dk.assistant.ui.ClayTheme.current.raised) liquidPair(m) else oldColors(m)
+
+    private fun liquidPair(m: Mode): Pair<Int, Int> = when (m) {
+        Mode.LISTENING -> 0xFFE5482A.toInt() to 0xFFFF8C42.toInt()
+        Mode.THINKING, Mode.WORKING -> 0xFFFF5E3A.toInt() to 0xFFFFB27A.toInt()
+        else -> 0xFFFF6B35.toInt() to 0xFFFF8C42.toInt()
+    }
+
+    private fun oldColors(m: Mode): Pair<Int, Int> = if (stateOrb) StateOrbs.colors(target, StateOrbs.state(m)).let { it[0] to it[1] } else when (m) {
         Mode.IDLE -> Color.parseColor("#2979FF") to Color.parseColor("#00E5FF")
         Mode.LISTENING -> Color.parseColor("#FF1744") to Color.parseColor("#FF80AB")
         Mode.THINKING -> Color.parseColor("#AA00FF") to Color.parseColor("#FFAB40")
@@ -159,7 +169,7 @@ class OrbView @JvmOverloads constructor(
         if (want != target) morphTo(want)
         // v4: नियॉन ओर्ब - डॉट नहीं, परतों वाला चमकदार गोला (रंग/चमक DK की असली हालत से)
         // 16 दिसंबर 2026: Liquid Orange थीम में नियॉन ओर्ब = कटोरी में तरल नारंगी बूँद + लहरें (बाकी थीम में वही नियॉन)
-        if ((target == Shapes.NEON || (mini && target == "earth" && styleCache == Shapes.NEON)) && com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, mode, now); drawPersonaFx(c, now); return }
+        if (target == Shapes.NEON && !mini && com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, mode, now); drawPersonaFx(c, now); return }
         if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }
         val cl = cloud
         val isFace = cl.sway
@@ -437,9 +447,7 @@ class OrbView @JvmOverloads constructor(
             Mode.IDLE -> com.dk.assistant.ui.LiquidOrb.State.IDLE
         }
         val next = liquidOrb.draw(c, width.toFloat(), height.toFloat(), now / 1000f, st, lvl, voice, still, resources.displayMetrics.density)
-        // छोटा ओर्ब (हेडर / तैरता) = ~30fps काफ़ी (बैटरी)
-        val wait = if (mini) maxOf(next, if (mode == Mode.IDLE) 66L else 33L) else next
-        if (wait > 0L) postInvalidateDelayed(wait) else postInvalidateOnAnimation()
+        if (next > 0L) postInvalidateDelayed(next) else postInvalidateOnAnimation()
     }
 
     private fun drawNeon(c: Canvas, mode: Mode, now: Long, dt: Float) {

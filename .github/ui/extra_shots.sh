@@ -41,3 +41,4 @@ go .SettingsActivity --es section ui; sleep 4; tap "Themes" && shot ${tag}_z_31_
 adb shell input swipe 540 1600 540 700 400; shot ${tag}_z_31b_themes_scroll 2
 adb shell am force-stop $PKG
 timeout 20 adb logcat -d -s PlainLookErr > "$OUT/${tag}_plainlook_err.txt" || true
+timeout 20 adb logcat -d | grep -E "ANR in|Skipped [0-9]+ frames|Davey|FATAL|dk.assistant.*Exception" | tail -80 > "$OUT/${tag}_jank.txt" || true
