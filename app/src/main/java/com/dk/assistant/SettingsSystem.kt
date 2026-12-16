@@ -101,12 +101,19 @@ internal fun SettingsActivity.secDebug() {
             textSize = 11f; typeface = Typeface.MONOSPACE; setTextColor(0xE6FFFFFF.toInt()); setTextIsSelectable(true)
         }
         box.addView(tv)
-        fun upd() { tv.text = AllLogs.tail(allLogText(), 40_000) }
+        // 16 दिसंबर 2026 (मालिक): स्क्रीन पर पहले "सिर्फ़ गलतियाँ" ([allProblemsText]); पूरी गतिविधि एक बटन पर
+        var full = false
+        fun upd() { tv.text = if (full) AllLogs.tail(allLogText(), 40_000) else allProblemsText() }
         upd()
         // नई DK लॉग लाइन आई = दिखता हिस्सा ताज़ा (बहुत बार नहीं - 1.5 s में एक बार)
         var lastUpd = 0L
         DKLog.listener = { _ -> val now = System.currentTimeMillis(); if (now - lastUpd > 1_500) { lastUpd = now; upd() } }
         row(box,
+            button("गलतियाँ कॉपी करें") {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("DK गलतियाँ", allProblemsText()))
+                toast("सिर्फ़ गलतियाँ कॉपी हो गईं (छोटा) — चैट में चिपका दें")
+            },
             button("सब कॉपी करें") {
                 val cm = getSystemService(android.content.ClipboardManager::class.java)
                 cm?.setPrimaryClip(android.content.ClipData.newPlainText("DK पूरा लॉग", allLogText()))
@@ -115,23 +122,30 @@ internal fun SettingsActivity.secDebug() {
             button("शेयर करें") {
                 try {
                     val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(android.content.Intent.EXTRA_TEXT, allLogText())
-                    startActivity(android.content.Intent.createChooser(i, "DK का पूरा लॉग भेजें"))
+                        .putExtra(android.content.Intent.EXTRA_TEXT, allProblemsText())
+                    startActivity(android.content.Intent.createChooser(i, "DK की गलतियाँ भेजें"))
                 } catch (e: Exception) { Quiet.note(e) }
             })
         row(box,
             button("ताज़ा करें") { upd() },
+            button("पूरा / छोटा") {
+                full = !full
+                upd()
+            },
             button("सब साफ़ करें") {
                 android.app.AlertDialog.Builder(this).setTitle("सारा लॉग मिटा दें?")
-                    .setMessage("DK लॉग, देरी, स्पीड, Live / Text हिसाब, मास्टर एजेंट, ऑटोनोमस, crash और खुलने-बंद का क्रम - सब मिट जाएगा। DK Inspector की रिपोर्ट वैसी रहेंगी।")
+                    .setMessage("DK लॉग, देरी, स्पीड, Live / Text हिसाब, मास्टर एजेंट, ऑटोनोमस, crash, ऐप बंद होने की वजह, खुलने-बंद का क्रम - सब मिट जाएगा। इसके बाद गलतियों वाले लॉग में सिर्फ़ नई गलतियाँ दिखेंगी (DK Inspector की पुरानी गड़बड़ियाँ भी नहीं)।")
                     .setPositiveButton("हाँ, मिटाओ") { _, _ ->
                         DKLog.clear(); Quiet.clear(); LatencyBoard.clear(); NativeCommands.clear(); SpeedReport.clear(); ModeTrack.clear()
                         com.dk.assistant.agent.master.ActionLog.clear(this); com.dk.assistant.auto.AutoLog.clear(this)
                         DKApp.clearCrash(this); LifeLog.clear(this)
+                        // फ़ाइल वाला DK लॉग और Android का "क्यों बंद हुआ" रिकॉर्ड - इस समय से पहले का अब नहीं दिखेगा
+                        Prefs.edit(this) { putLong(AllLogs.P_CLEARED_AT, System.currentTimeMillis()) }
                         upd(); toast("सारा लॉग मिटा दिया")
                     }.setNegativeButton("नहीं", null).show()
             })
-        hint(box, "DK खुद कुछ नहीं भेजता। API key / token / फ़ोन नंबर / OTP छिपाकर ही कॉपी होते हैं। कोई काम न हो तो \"सब कॉपी करें\" दबाकर पूरा लॉग भेज दें।")
+        hint(box, "DK खुद कुछ नहीं भेजता। API key / token / फ़ोन नंबर / OTP छिपाकर ही कॉपी होते हैं। कोई काम न हो तो \"गलतियाँ कॉपी करें\" दबाकर भेज दें " +
+            "(छोटा, एक जैसी गलती एक बार गिनती के साथ)। सामान्य गतिविधि फ़ोन में चलती रहती है - ज़रूरत हो तो \"सब कॉपी करें\"।")
     }
 }
 
@@ -150,7 +164,10 @@ internal fun SettingsActivity.allLogText(): String {
     }
     val dkLog = safe {
         val file = DKBug.logFile?.read().orEmpty()
-        if (file.isNotBlank()) AllLogs.fileTail(file) else DKLog.all()
+        // 16 दिसंबर 2026: जड़ - "सब साफ़ करें" सिर्फ़ मेमोरी वाला DKLog मिटाता था, पर यहाँ फ़ाइल पढ़ी जाती है (वह कभी नहीं मिटती थी)
+        // = पुरानी लाइनें फिर दिखती थीं. अब साफ़ करने के बाद की ही
+        val since = Prefs.long(this, AllLogs.P_CLEARED_AT, 0L)
+        if (file.isNotBlank()) AllLogs.fileTail(file, since = since) else DKLog.all()
     }
     return AllLogs.join(header, listOf(
         "Gemini Live हाल" to safe { GeminiLive.stats },
@@ -165,6 +182,35 @@ internal fun SettingsActivity.allLogText(): String {
         "ऐप खुलने-बंद होने का क्रम" to safe { LifeLog.read(this) },
         "दबी गलतियाँ" to safe { Quiet.summary() },
         AllLogs.DK_LOG + " (सबसे नई लाइन नीचे)" to dkLog,
+    ))
+}
+
+/**
+ * 16 दिसंबर 2026 (मालिक: "रोज़ वाली लाइनों से लॉग भरा दिखता है, असली गलती नहीं आ पाती; चैट की अक्षर-सीमा"):
+ * सिर्फ़ गलतियाँ - DK लॉग की गलती वाली लाइनें (एक जैसी जोड़कर), Inspector की नई गड़बड़ियाँ, crash, असली "क्यों बंद हुआ",
+ * दबी गलतियाँ. "सब साफ़ करें" के बाद का ही. Live/देरी/स्पीड/खुलने-बंद का क्रम = सामान्य गतिविधि, यहाँ नहीं ([AllLogs.joinShort]).
+ */
+internal fun SettingsActivity.allProblemsText(): String {
+    fun safe(f: () -> String): String = try { f() } catch (e: Throwable) { "(पढ़ा नहीं गया: ${e.javaClass.simpleName})" }
+    val since = Prefs.long(this, AllLogs.P_CLEARED_AT, 0L)
+    val header = safe {
+        "समय: " + java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss", java.util.Locale.US).format(java.util.Date()) +
+            "\nDK version: " + Updater.currentName(this) + " • Android SDK " + android.os.Build.VERSION.SDK_INT +
+            " • फ़ोन: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
+            " • वेक वर्ड: " + (if (com.dk.assistant.wake.WakeWord.enabled(this)) "चालू" else "बंद")
+    }
+    val log = safe {
+        val file = DKBug.logFile?.read().orEmpty()
+        AllLogs.problems(if (file.isNotBlank()) AllLogs.fileTail(file, n = Int.MAX_VALUE, since = since) else DKLog.all())
+    }
+    val insp = safe { com.dk.assistant.inspector.Inspector.listText(this, since) }.takeIf { it.startsWith("DK Inspector reports") }.orEmpty()
+    val quiet = safe { Quiet.summary(10) }.takeIf { it.startsWith("दबी गलतियाँ (") }.orEmpty()
+    return AllLogs.joinShort(header, listOf(
+        "DK Inspector (नई गड़बड़ियाँ)" to insp,
+        "गड़बड़ी रिपोर्ट (crash)" to safe { DKApp.crashHistory(this).ifBlank { DKApp.lastCrash(this) } },
+        "ऐप अचानक बंद हुआ (Android का रिकॉर्ड)" to safe { AllLogs.realExits(CrashInfo.recent(this)) },
+        "दबी गलतियाँ" to quiet,
+        "DK लॉग की गलतियाँ (सबसे नई नीचे)" to log,
     ))
 }
 

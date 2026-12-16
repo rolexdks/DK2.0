@@ -267,8 +267,9 @@ object Inspector {
         }
     } catch (e: Throwable) { "DK Inspector अभी नहीं चल पाया (${e.javaClass.simpleName})। Settings → Debug → DK Inspector देखें।" }
 
-    fun listText(c: Context): String {
-        val xs = incidents(c).filter { InspectorCore.visible(it) }
+    /** [since] > 0 = सिर्फ़ उसके बाद फिर दिखी गड़बड़ियाँ (16 दिसंबर 2026: डिबग लॉग का "सब साफ़ करें") */
+    fun listText(c: Context, since: Long = 0L): String {
+        val xs = incidents(c).filter { InspectorCore.visible(it) && it.lastSeen >= since }
         if (xs.isEmpty()) return "DK Inspector: अभी कोई गड़बड़ी दर्ज नहीं" + (if (lastRun(c) == 0L) " (अभी तक जाँच नहीं हुई - action=inspect)" else "")
         return "DK Inspector reports:\n" + xs.take(10).joinToString("\n") { "${it.id} [${it.severity.name}/${it.status.name}] ${it.title} (${it.count} बार)" }
     }
