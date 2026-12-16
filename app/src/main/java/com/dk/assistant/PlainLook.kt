@@ -197,7 +197,7 @@ object PlainLook {
     fun appDark(argb: Int): Boolean = argb in APP_DARK
     private val APP_DARK = setOf(BG, CARD, PILL, FIELD, ME, 0xFF0A1033.toInt(), 0xFF040711.toInt(), 0xFF090D1A.toInt(),
         0xFF0A0F3A.toInt(), 0xFF050A1F.toInt(), 0xFF0E1440.toInt(), 0xFF0D1324.toInt(), 0xFF101634.toInt(), 0xFF0D1440.toInt(),
-        CN_CARD, CN_FIELD)
+        0xFF1E2026.toInt(), 0xFF24262C.toInt())   // CN_CARD, CN_FIELD
     /** 16 दिसंबर 2026: Connectors के XML डिब्बे (cn_tile / cn_chip = CN_CARD, cn_search = CN_FIELD) - पहले सूची में नहीं थे तो उजली थीम में काले रह जाते */
     const val CN_CARD = 0xFF1E2026.toInt()
     const val CN_FIELD = 0xFF24262C.toInt()
