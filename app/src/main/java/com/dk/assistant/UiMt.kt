@@ -201,9 +201,6 @@ object UiMt {
         } catch (_: Exception) { true }
     }
 
-    /** अभी की "फिर कब" देर: इंटरनेट न मिलने पर हर बार दुगनी, [MAX_RETRY_MS] तक; कोई अनुवाद मिला = फिर [RETRY_MS] */
-    @Volatile private var gapMs = RETRY_MS
-
     internal fun nextGap(gap: Long): Long = minOf(gap * 2, MAX_RETRY_MS)
 
     /** इंटरनेट ही नहीं (धीमा नहीं) - तब AI भी नहीं चलेगा */
@@ -216,4 +213,7 @@ object UiMt {
     private const val GATHER_MS = 350L
     internal const val RETRY_MS = 10 * 60_000L
     internal const val MAX_RETRY_MS = 2 * 60 * 60_000L
+
+    /** अभी की "फिर कब" देर: इंटरनेट न मिलने पर हर बार दुगनी, [MAX_RETRY_MS] तक; कोई अनुवाद मिला = फिर [RETRY_MS] */
+    @Volatile private var gapMs = RETRY_MS
 }
