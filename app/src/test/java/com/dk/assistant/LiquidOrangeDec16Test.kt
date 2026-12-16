@@ -51,4 +51,26 @@ class LiquidOrangeDec16Test {
         assertEquals(ClayTheme.LIQUID, ClayTheme.of("liquid_orange"))
         assertEquals(ClayTheme.MIDNIGHT, ClayTheme.of("nahi-hai"))
     }
+
+    @Test fun liquidOrbWave() {
+        val w = com.dk.assistant.ui.LiquidWave
+        for (amp in listOf(0f, 0.5f, 1f)) for (i in 0 until 64) for (tt in listOf(0f, 1.7f, 9.3f)) {
+            val e = w.edge(i * 0.098f, tt, amp)
+            assertTrue("बूँद का किनारा हद में", e in 0.75f..1.25f)
+        }
+        for (i in 0 until w.RINGS) { val p = w.ringPhase(3.3f, i, 0.8f); assertTrue(p >= 0f && p < 1f) }
+        assertTrue("बूँद कटोरी के अंदर", w.BLOB_K * 1.25f * 1.1f < 1f)
+    }
+
+    @Test fun calibrationAndVoiceGoLiquid() {
+        fun src(p: String) = java.io.File(p).let { if (it.exists()) it else java.io.File("app/" + p) }.readText()
+        val cal = src("src/main/java/com/dk/assistant/onboard/CalibrationActivity.kt")
+        assertTrue(cal.contains("0xFFFF6B35.toInt() else PersonaType.DK.color"))
+        assertTrue(cal.contains("LiquidOrb.draw("))
+        val orb = src("src/main/java/com/dk/assistant/OrbView.kt")
+        assertTrue(orb.contains("ClayTheme.current.raised) { drawLiquid(c, mode, now)"))
+        assertTrue(orb.contains("if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }"))
+        val voice = src("src/main/java/com/dk/assistant/VoiceActivity.kt")
+        assertTrue(voice.contains("ColorDrawable(com.dk.assistant.ui.ClayTheme.t.bg)"))
+    }
 }

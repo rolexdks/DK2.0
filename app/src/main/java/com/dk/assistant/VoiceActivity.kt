@@ -80,6 +80,9 @@ class VoiceActivity : AppCompatActivity() {
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0xFF000000.toInt(), com.dk.assistant.ui.NeonTheme.bg()[0], com.dk.assistant.ui.NeonTheme.bg()[2]))
         }
+        // 16 दिसंबर 2026: Liquid Orange थीम में आवाज़ स्क्रीन = off-white #F2F0EC (बीच में कटोरी वाला नारंगी ओर्ब)
+        val liquid = com.dk.assistant.ui.ClayTheme.current.raised
+        if (liquid) root.background = android.graphics.drawable.ColorDrawable(com.dk.assistant.ui.ClayTheme.t.bg)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val p = (18 * dp).toInt(); setPadding(p, p, p, p)
@@ -229,6 +232,7 @@ class VoiceActivity : AppCompatActivity() {
                 setColor(com.dk.assistant.ui.NeonTheme.alpha(0xFF0E1440.toInt(), 0x99))
                 setStroke((1.2f * dp).toInt().coerceAtLeast(1), com.dk.assistant.ui.NeonTheme.alpha(com.dk.assistant.ui.NeonTheme.rim(), 0xB3))
             }
+            if (liquid) { background = com.dk.assistant.ui.ClayDrawable(com.dk.assistant.ui.ClayDrawable.Style.RAISED, oval = true, depthPx = 5 * dp); setColorFilter(com.dk.assistant.ui.ClayTheme.t.text) }
             val p = (16 * dp).toInt(); setPadding(p, p, p, p); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setOnClickListener {
                 val muted = !DKState.micMuted
@@ -245,6 +249,7 @@ class VoiceActivity : AppCompatActivity() {
                 setColor(com.dk.assistant.ui.NeonTheme.alpha(0xFF1B2A6E.toInt(), 0xB3))
                 setStroke((1.2f * dp).toInt().coerceAtLeast(1), com.dk.assistant.ui.NeonTheme.alpha(com.dk.assistant.ui.NeonTheme.rim(), 0xB3))
             }
+            if (liquid) { background = com.dk.assistant.ui.ClayDrawable(com.dk.assistant.ui.ClayDrawable.Style.RAISED, oval = true, depthPx = 5 * dp); setColorFilter(com.dk.assistant.ui.ClayTheme.t.text) }
             val p = (16 * dp).toInt(); setPadding(p, p, p, p); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             contentDescription = "बंद करें"
             setOnClickListener { DKAccessibilityService.instance?.stopLive("✕ बटन"); finish() }

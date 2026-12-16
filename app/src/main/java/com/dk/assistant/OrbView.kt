@@ -158,6 +158,8 @@ class OrbView @JvmOverloads constructor(
         val want = wanted(mode)
         if (want != target) morphTo(want)
         // v4: नियॉन ओर्ब - डॉट नहीं, परतों वाला चमकदार गोला (रंग/चमक DK की असली हालत से)
+        // 16 दिसंबर 2026: Liquid Orange थीम में नियॉन ओर्ब = कटोरी में तरल नारंगी बूँद + लहरें (बाकी थीम में वही नियॉन)
+        if (target == Shapes.NEON && !mini && com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, mode, now); drawPersonaFx(c, now); return }
         if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }
         val cl = cloud
         val isFace = cl.sway
@@ -421,6 +423,20 @@ class OrbView @JvmOverloads constructor(
     /** छल्ले: x-त्रिज्या (R के गुणा), y/x अनुपात, झुकाव (डिग्री), गति */
     private val RINGS = arrayOf(floatArrayOf(1.55f, 0.26f, -18f, 0.55f), floatArrayOf(1.38f, 0.34f, 24f, -0.75f), floatArrayOf(1.70f, 0.18f, 6f, 0.38f))
     private val SPARK = Array(16) { i -> val r = Random(40 + i); floatArrayOf(r.nextFloat() * 6.283f, 1.15f + r.nextFloat() * 0.75f, r.nextFloat() * 6.283f, 0.6f + r.nextFloat()) }
+
+    private fun drawLiquid(c: Canvas, mode: Mode, now: Long) {
+        val still = com.dk.assistant.ui.NeonTheme.reducedMotion()
+        lvl += (DKState.level - lvl) * 0.25f
+        val voice = if (mode == Mode.SPEAKING) com.dk.assistant.voice.engine.VoiceLevel.mouth() else null
+        val st = when (mode) {
+            Mode.LISTENING -> com.dk.assistant.ui.LiquidOrb.State.LISTEN
+            Mode.THINKING, Mode.WORKING -> com.dk.assistant.ui.LiquidOrb.State.THINK
+            Mode.SPEAKING -> com.dk.assistant.ui.LiquidOrb.State.SPEAK
+            Mode.IDLE -> com.dk.assistant.ui.LiquidOrb.State.IDLE
+        }
+        val next = com.dk.assistant.ui.LiquidOrb.draw(c, width.toFloat(), height.toFloat(), now / 1000f, st, lvl, voice, still, resources.displayMetrics.density)
+        if (next > 0L) postInvalidateDelayed(next) else postInvalidateOnAnimation()
+    }
 
     private fun drawNeon(c: Canvas, mode: Mode, now: Long, dt: Float) {
         val T = com.dk.assistant.ui.NeonTheme
