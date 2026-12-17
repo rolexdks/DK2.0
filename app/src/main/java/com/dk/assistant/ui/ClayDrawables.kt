@@ -51,8 +51,14 @@ class ClayDrawable(
      */
     val sunk: Boolean = false
 ) : Drawable() {
-    /** साझा कार्ड या साझा दबा रूप: दोनों की परछाइयाँ एक जैसी */
+    /**
+     * साझा कार्ड या साझा दबा रूप: दोनों की परछाइयाँ एक जैसी.
+     * 16 दिसंबर 2026 (Liquid Orange, [ClayTheme.Theme.raised]): तब ये उभरे - बाहर नरम दो परछाइयाँ, किनारे की रेखा नहीं
+     */
     private val flat = card || sunk
+    private val liquid get() = ClayTheme.t.theme.raised
+    private val flatNow get() = flat && !liquid
+    private val softNow get() = soft || (flat && liquid)
     enum class Style { RAISED, INSET, ACCENT }
 
     companion object {
@@ -120,7 +126,7 @@ class ClayDrawable(
         anim?.cancel()
         if (reduced() || bounds.isEmpty) { depth = to; invalidateSelf(); return }
         anim = ValueAnimator.ofFloat(depth, to).apply {
-            duration = if (flat && to > depth) RELEASE_MS else PRESS_MS; interpolator = DecelerateInterpolator()
+            duration = if (flatNow && to > depth) RELEASE_MS else PRESS_MS; interpolator = DecelerateInterpolator()
             addUpdateListener { depth = it.animatedValue as Float; invalidateSelf() }
             start()
         }
@@ -172,16 +178,18 @@ class ClayDrawable(
         val d = dist(bounds)
         val r = radius()
         val raised = style != Style.INSET
+        val soft = softNow   // Liquid Orange में कार्ड / दबा रूप भी नरम-उभरे
         // 27 नवंबर 2026: साझा दबा रूप ([sunk]) की परछाइयाँ हूबहू साझा कार्ड जैसी
-        val card = flat
+        val card = flat && !liquid
         // ---- बाहर की दो परछाइयाँ (उभरा) - दबने पर धीमे-धीमे गायब
         // 23 नवंबर 2026 (मालिक: "दबाने वाला रूप ही मूल रूप"): साझा कार्ड पर बाहर की परछाईं कभी नहीं - दबी हालत में भी नहीं थी
         val out = if (raised && !card) depth else 0f
         if (soft && out > 0.01f && d > 0.5f) {
             val (off0, bl) = ClayCard.shadow(d)
-            val off = off0 * out
+            val (offL, blL) = if (liquid) ClayCard.liquidShadow(d) else (off0 to bl)
+            val off = offL * out
             shP.style = Paint.Style.FILL
-            shP.maskFilter = blurOf(bl)
+            shP.maskFilter = blurOf(blL)
             shP.color = a(k.shadowDark, out * ClayCard.DARK_ALPHA)
             tmp.set(shape); tmp.offset(off, off); drawShape(c, tmp, r, shP)
             shP.color = a(k.shadowLight, out * ClayCard.LIGHT_ALPHA)
@@ -193,13 +201,15 @@ class ClayDrawable(
             val off = d * 0.55f * lift * out
             shP.style = Paint.Style.FILL
             shP.maskFilter = blurOf(d * 0.9f * lift)
-            shP.color = a(k.shadowDark, out)
+            // 16 दिसंबर 2026 (Liquid Orange): मुख्य नारंगी बटन के नीचे गहरी धूसर की जगह नरम नारंगी चमक (glow)
+            val under = if (liquid && style == Style.ACCENT) k.glow else k.shadowDark
+            shP.color = a(under, out)
             tmp.set(shape); tmp.offset(off, off); drawShape(c, tmp, r, shP)
             shP.color = a(k.shadowLight, out)
             tmp.set(shape); tmp.offset(-off, -off); drawShape(c, tmp, r, shP)
             // पास की गहरी छाया (ज़मीन से ठीक ऊपर उठा दिखे)
             shP.maskFilter = blurOf(d * 0.45f)
-            shP.color = a(k.shadowDark, out * 0.55f)
+            shP.color = a(under, out * 0.55f)
             tmp.set(shape); tmp.offset(d * 0.28f * out, d * 0.32f * out); drawShape(c, tmp, r, shP)
             shP.maskFilter = null
         }
@@ -275,6 +285,12 @@ class ClayDrawable(
                 tmp.set(shape); tmp.inset(rimP.strokeWidth / 2, rimP.strokeWidth / 2)
                 drawShape(c, tmp, maxOf(0f, r - rimP.strokeWidth / 2), rimP)
                 rimP.shader = null
+            } else if (liquid && flat) {
+                // Liquid Orange: उभरे कार्ड के अंदर 1dp की बारीक सफ़ेद रेखा (spec: "optional 1dp white inner stroke")
+                rimP.strokeWidth = maxOf(1f, d * 0.12f)
+                rimP.color = a(k.rim, 0.7f)
+                tmp.set(shape); tmp.inset(rimP.strokeWidth / 2, rimP.strokeWidth / 2)
+                drawShape(c, tmp, maxOf(0f, r - rimP.strokeWidth / 2), rimP)
             }
         }
     }
@@ -540,6 +556,11 @@ object ClayCard {
 
     /** pure: [d] (px) depth पर परछाईं की (दूरी, धुंधलापन) */
     fun shadow(d: Float): Pair<Float, Float> = (d * OFFSET_K) to (d * BLUR_K)
+
+    /** 16 दिसंबर 2026 (Liquid Orange): उभरे कार्ड की परछाईं थोड़ी दूर (स्क्रीन से उठा दिखे) - दूरी + धुंधलापन = depth, कटे नहीं */
+    const val LIQUID_OFFSET_K = 0.42f
+    const val LIQUID_BLUR_K = 0.58f
+    fun liquidShadow(d: Float): Pair<Float, Float> = (d * LIQUID_OFFSET_K) to (d * LIQUID_BLUR_K)
 
     /**
      * 27 नवंबर 2026 (मालिक): पूरे ऐप का एक ही साझा "दबा" (pressed / inset) रूप - पट्टी, चिप, छोटा बटन, सेक्शन डिब्बा, radio पट्टी.

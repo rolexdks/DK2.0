@@ -18,7 +18,9 @@ object ClayTheme {
     const val K_LAST_DARK = "clay_last_dark"
 
     /** एक थीम = सिर्फ़ तीन रंग + नाम/विवरण */
-    data class Theme(val id: String, val name: String, val desc: String, val bg: Int, val surface: Int, val accent: Int) {
+    data class Theme(val id: String, val name: String, val desc: String, val bg: Int, val surface: Int, val accent: Int,
+                     /** 16 दिसंबर 2026 (Liquid Orange): कार्ड / पट्टी / छोटे बटन उभरे (बाहर दो नरम परछाइयाँ), धँसे नहीं */
+                     val raised: Boolean = false) {
         /** पृष्ठभूमि उजली = लाइट थीम (लिखावट गहरी) */
         val light: Boolean get() = NeonTheme.luminance(bg) > 0.5
     }
@@ -45,7 +47,20 @@ object ClayTheme {
     val ALL: List<Theme> = listOf(NAVY, CLAY_DAY, MIDNIGHT, NOCTURNE, EMBER, ABYSS, OBSIDIAN, ROSEWOOD)
     val DEFAULT = MIDNIGHT
 
-    fun of(id: String?): Theme = ALL.firstOrNull { it.id == id } ?: DEFAULT
+    /**
+     * 16 दिसंबर 2026 (मालिक: "MASTER UI RESKIN - Soft Neumorphism + Liquid Orange, पूरे ऐप पर एक जैसा"):
+     * गर्म off-white (#F2F0EC) पृष्ठभूमि = कार्ड (गहराई सिर्फ़ परछाइयों से), गहरी charcoal लिखावट, coral → tangerine
+     * (#FF5E3A → #FF8C42) तरल नारंगी accent. नए / पुराने सबका पहला रूप ([load]); Settings › Themes में सबसे ऊपर.
+     * पुरानी 8 थीम ([ALL]) वैसी ही चुनी जा सकती हैं.
+     */
+    val LIQUID = Theme("liquid_orange", "Liquid Orange", "गर्म off-white, उभरे नरम कार्ड, चमकदार तरल नारंगी — पूरे ऐप का नया रूप",
+        0xFFF2F0EC.toInt(), 0xFFF2F0EC.toInt(), 0xFFFF6B35.toInt(), raised = true)
+    /** Settings › Themes की सूची: Liquid Orange सबसे ऊपर, फिर पुरानी 8 */
+    val PICK: List<Theme> = listOf(LIQUID) + ALL
+    /** एक बार: पहले से चल रहे फ़ोन भी Liquid Orange पर (उसके बाद मालिक जो चुने वही) */
+    const val K_LIQUID_ONCE = "clay_liquid_once"
+
+    fun of(id: String?): Theme = PICK.firstOrNull { it.id == id } ?: DEFAULT
 
     // ------------------------------------------------------------------ अभी की थीम
     @Volatile var current: Theme = DEFAULT
@@ -59,6 +74,12 @@ object ClayTheme {
 
     fun load(c: Context) {
         val sp = c.getSharedPreferences("dk_prefs", Context.MODE_PRIVATE)
+        // 16 दिसंबर 2026 (मालिक: "A to Z सब पे एक ही UI"): पहली बार (नया या पुराना फ़ोन) = Liquid Orange, फिर जो चुना वही
+        if (!sp.getBoolean(K_LIQUID_ONCE, false)) {
+            sp.edit().putBoolean(K_LIQUID_ONCE, true).apply()
+            save(c, LIQUID)
+            return
+        }
         val saved = sp.getString(K_THEME, null)
         // पहली बार: पुरानी Light/Dark पसंद से (लाइट = Clay Day)
         val t = if (saved != null) of(saved) else if (sp.getString("dkai_theme", "dark") == "light") CLAY_DAY else DEFAULT
@@ -137,8 +158,20 @@ object ClayTheme {
         val rim = NeonTheme.alpha(if (light) WHITE else m(th.surface, WHITE, 0.10f), if (light) 0xCC else 0xFF)
         val press = NeonTheme.alpha(text, 0x1E)
         val sel = m(th.surface, th.accent, if (light) 0.14f else 0.20f)
-        return Tokens(th, th.bg, th.surface, th.accent, text, sub, gray, hint, well, chip, shL, shD, aTop, aBot, on, glow, rim, press, sel)
+        val base = Tokens(th, th.bg, th.surface, th.accent, text, sub, gray, hint, well, chip, shL, shD, aTop, aBot, on, glow, rim, press, sel)
+        return if (th.id == LIQUID.id) liquid(base) else base
     }
+
+    /**
+     * Liquid Orange के तय रंग (मालिक की spec): लिखावट #1E1E1E, हल्की लिखावट गर्म धूसर, ऊपर-बाएँ सफ़ेद चमक (~85%),
+     * नीचे-दाएँ गर्म धूसर छाया (#D1CDC7 ~70%), accent ढलान #FF8C42 (ऊपर) → #FF5E3A (नीचे), सफ़ेद लिखावट, नारंगी चमक 30%.
+     */
+    private fun liquid(b: Tokens): Tokens = b.copy(
+        text = 0xFF1E1E1E.toInt(), sub = 0xFF5E5A54.toInt(), gray = 0xFF6B6761.toInt(), hint = 0xFF7A7670.toInt(),
+        well = 0xFFE9E6E1.toInt(), chip = 0xFFF2F0EC.toInt(),
+        shadowLight = 0xD9FFFFFF.toInt(), shadowDark = 0xB3C9C4BC.toInt(),
+        accentTop = 0xFFFF8C42.toInt(), accentBottom = 0xFFFF5E3A.toInt(), onAccent = WHITE,
+        glow = 0x4DFF6B35, rim = 0x99FFFFFF.toInt(), press = 0x141E1E1E, sel = 0xFFF6E3D9.toInt())
 
     /** पॉपअप / शीट के पीछे का काला पर्दा ([f] = 0..1 गहराई) - हर थीम में एक जैसा */
     fun scrim(f: Float): Int = NeonTheme.alphaF(BLACK, f.coerceIn(0f, 1f))

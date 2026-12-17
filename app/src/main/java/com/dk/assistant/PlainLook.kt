@@ -114,9 +114,13 @@ object PlainLook {
     private fun walk(v: View) {
         if (v is AuroraView) { if (v.visibility != View.GONE) v.visibility = View.GONE; return }
         if (v.getTag(SKIP) == true) return
-        flatten(v)
-        clayBox(v)
-        if (light) lighten(v)
+        // 16 दिसंबर 2026 (Liquid Orange screenshots): एक view की गलती पूरी स्क्रीन का बदलाव न रोके (Connectors /
+        // Translator / Autonomous गहरे रह गए थे) - हर view अलग से, गलती logcat में "PlainLookErr"
+        try {
+            flatten(v)
+            clayBox(v)
+            if (light) lighten(v)
+        } catch (e: Exception) { android.util.Log.w("PlainLookErr", v.javaClass.name + ": " + e); Quiet.note(e) }
         try { com.dk.assistant.ui.Clay.decorate(v) } catch (e: Exception) { Quiet.note(e) }
         if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
     }
@@ -157,6 +161,8 @@ object PlainLook {
     private fun lighten(v: View) {
         lightBox(v)
         val under = underLight(v)
+        // 16 दिसंबर 2026 (Liquid Orange): पुराने नियॉन शीर्षक (सुनहरा #FFD700 / cyan #00E5FF) off-white पर फीके - गहरा नारंगी
+        if (v is android.widget.TextView && com.dk.assistant.ui.ClayTheme.current.raised && v.currentTextColor in NEON_TITLES) v.setTextColor(LIQUID_TITLE)
         if (v is android.widget.TextView && under == true) {
             val c = v.currentTextColor; val n = themeText(c)
             if (n != c) v.setTextColor(n)
@@ -190,7 +196,11 @@ object PlainLook {
     /** ऐप के अपने गहरे डिब्बे वाले रंग (pure, JVM test) - बाकी (रंगीन/काले कैमरा वगैरह) नहीं छूते */
     fun appDark(argb: Int): Boolean = argb in APP_DARK
     private val APP_DARK = setOf(BG, CARD, PILL, FIELD, ME, 0xFF0A1033.toInt(), 0xFF040711.toInt(), 0xFF090D1A.toInt(),
-        0xFF0A0F3A.toInt(), 0xFF050A1F.toInt(), 0xFF0E1440.toInt(), 0xFF0D1324.toInt(), 0xFF101634.toInt(), 0xFF0D1440.toInt())
+        0xFF0A0F3A.toInt(), 0xFF050A1F.toInt(), 0xFF0E1440.toInt(), 0xFF0D1324.toInt(), 0xFF101634.toInt(), 0xFF0D1440.toInt(),
+        0xFF1E2026.toInt(), 0xFF24262C.toInt())   // CN_CARD, CN_FIELD
+    /** 16 दिसंबर 2026: Connectors के XML डिब्बे (cn_tile / cn_chip = CN_CARD, cn_search = CN_FIELD) - पहले सूची में नहीं थे तो उजली थीम में काले रह जाते */
+    const val CN_CARD = 0xFF1E2026.toInt()
+    const val CN_FIELD = 0xFF24262C.toInt()
 
     /** pure: रंग उजला है? */
     fun isLightColor(argb: Int): Boolean {
@@ -325,6 +335,9 @@ object PlainLook {
     private fun themeText(argb: Int): Int =
         if (lightText(argb) != argb) (argb and 0xFF000000.toInt()) or (com.dk.assistant.ui.ClayTheme.t.text and 0xFFFFFF) else argb
 
+    private val NEON_TITLES = setOf(0xFFFFD700.toInt(), 0xFF00E5FF.toInt(), 0xFFFACC15.toInt())
+    const val LIQUID_TITLE = 0xFFD9431F.toInt()
+
     /** ऐप के अपने ठोस डिब्बे (कार्ड / पिल / गहरा खाना) - किसी भी थीम के */
     private fun surfaceColor(c: Int): Boolean = appDark(c) || com.dk.assistant.ui.ClayTheme.isSurface(c) ||
         c == com.dk.assistant.ui.ClayTheme.t.well || c == com.dk.assistant.ui.ClayTheme.t.rim || c == L_CARD && light || c == L_PILL || c == L_FIELD || c == L_ME
@@ -373,7 +386,7 @@ object PlainLook {
         val t = com.dk.assistant.ui.ClayTheme.t
         val kind = when {
             c == t.accent || c == BLUE || c == 0xFF1D4ED8.toInt() -> if (g.shape == GradientDrawable.OVAL) Kind.ACCENT_CIRCLE else Kind.ACCENT
-            c == t.well || c == FIELD || c == L_FIELD -> Kind.FIELD
+            c == t.well || c == FIELD || c == L_FIELD || c == CN_FIELD -> Kind.FIELD
             c == t.chip || c == t.sel || c == PILL || c == ME || c == L_PILL || c == L_ME -> if (g.shape == GradientDrawable.OVAL) Kind.CIRCLE else Kind.PILL
             surfaceColor(c) -> if (g.shape == GradientDrawable.OVAL) Kind.CIRCLE else Kind.CARD
             else -> return

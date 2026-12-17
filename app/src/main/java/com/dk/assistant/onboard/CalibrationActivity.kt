@@ -54,7 +54,10 @@ import kotlin.random.Random
  */
 class CalibrationActivity : AppCompatActivity() {
     private val dp by lazy { resources.displayMetrics.density }
-    private val blue = PersonaType.DK.color
+    /** 16 दिसंबर 2026 (मालिक: "Calibration की नीली चमक हटाओ, Liquid Orange लगाओ"): Liquid थीम में नीले की जगह नारंगी #FF6B35 */
+    private val liquid get() = com.dk.assistant.ui.ClayTheme.current.raised
+    private val blue = if (com.dk.assistant.ui.ClayTheme.current.raised) 0xFFFF6B35.toInt() else PersonaType.DK.color
+    private val ink get() = if (liquid) com.dk.assistant.ui.ClayTheme.t.text else Color.WHITE
     private lateinit var particles: DkParticleView
     private lateinit var caption: TextView
     private lateinit var stepLabel: TextView
@@ -75,6 +78,7 @@ class CalibrationActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        if (liquid) frame.setBackgroundColor(com.dk.assistant.ui.ClayTheme.t.bg)
         particles = DkParticleView(this, blue)
         frame.addView(particles, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         val root = LinearLayout(this).apply {
@@ -99,6 +103,7 @@ class CalibrationActivity : AppCompatActivity() {
         caption = TextView(this).apply {
             textSize = 18f; setTextColor(Color.WHITE); gravity = Gravity.CENTER; setLineSpacing(0f, 1.25f)
             setShadowLayer(14f, 0f, 0f, blue)
+            if (liquid) { setTextColor(ink); setShadowLayer(6f, 0f, 0f, 0x40FF6B35) }
         }
         root.addView(caption, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         choices = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
@@ -342,6 +347,15 @@ class CalibrationActivity : AppCompatActivity() {
             cornerRadius = 26 * dp
             if (main) setColor(blue) else { setColor(Color.TRANSPARENT); setStroke((1.5f * dp).toInt(), blue) }
         }
+        if (liquid) {
+            // Liquid Orange: मुख्य = नारंगी ढलान वाली गोली (सफ़ेद अक्षर), दूसरा = उभरी off-white गोली (नारंगी अक्षर)
+            val k = com.dk.assistant.ui.ClayTheme.t
+            setTextColor(if (main) k.onAccent else 0xFFD9431F.toInt())
+            typeface = Typeface.DEFAULT_BOLD
+            background = com.dk.assistant.ui.ClayDrawable(
+                if (main) com.dk.assistant.ui.ClayDrawable.Style.ACCENT else com.dk.assistant.ui.ClayDrawable.Style.RAISED,
+                radiusPx = com.dk.assistant.ui.ClayDrawable.FULL, depthPx = 5 * dp)
+        }
         setOnClickListener { onTap() }
     }
 
@@ -364,7 +378,7 @@ class CalibrationActivity : AppCompatActivity() {
     /** [text] सीधा, या [num] 0 से गिनता हुआ + [suffix] */
     private fun hudRow(label: String, text: String?, num: Int?, suffix: String = "") {
         val tv = rows[label] ?: TextView(this).apply {
-            typeface = Typeface.MONOSPACE; textSize = 15f; setTextColor(Color.WHITE)
+            typeface = Typeface.MONOSPACE; textSize = 15f; setTextColor(ink)
             val p = (6 * dp).toInt(); setPadding(p, p, p, p)
             hud.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             alpha = 0f; animate().alpha(1f).setDuration(400).start()
@@ -433,6 +447,7 @@ class DkParticleView(c: Context, private val color: Int) : View(c) {
         val t = now / 1000.0
         val woke = if (born == 0L) 0f else ((now - born) / 1500f).coerceIn(0f, 1f)
         val pulse = (0.5 + 0.5 * sin(t * if (speaking) 9.0 else 2.4)).toFloat()
+        if (com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, w, h, now, woke); return }
         // कोर
         val cr = minOf(w, h) * (0.16f + 0.03f * pulse) * (0.3f + 0.7f * woke)
         paint.shader = RadialGradient(w / 2, h * 0.42f, cr * 2.2f, intArrayOf(withA(color, 200), withA(color, 60), Color.TRANSPARENT), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
@@ -451,6 +466,27 @@ class DkParticleView(c: Context, private val color: Int) : View(c) {
         edge.strokeWidth = ew
         edge.shader = LinearGradient(0f, 0f, w, h, intArrayOf(withA(color, (40 + 150 * pulse * woke).toInt()), Color.TRANSPARENT, withA(color, (40 + 150 * (1 - pulse) * woke).toInt())), null, Shader.TileMode.CLAMP)
         c.drawRoundRect(ew / 2, ew / 2, w - ew / 2, h - ew / 2, 40f, 40f, edge)
+        postInvalidateOnAnimation()
+    }
+
+    /** Liquid Orange: off-white पर हल्के नारंगी कण + बीच में कटोरी वाली तरल नारंगी बूँद (नीली चमक / किनारे की चमक नहीं) */
+    private val liquidOrb by lazy { com.dk.assistant.ui.LiquidOrb() }
+
+    private fun drawLiquid(c: Canvas, w: Float, h: Float, now: Long, woke: Float) {
+        for (p in ps) {
+            p.x += p.vx * (if (speaking) 1.6f else 0.7f); p.y += p.vy * (if (speaking) 1.6f else 0.7f)
+            p.x = wrap(p.x, w)
+            p.y = wrap(p.y, h)
+            paint.color = withA(color, (p.a * 0.45f * woke).toInt())
+            c.drawCircle(p.x, p.y, p.r, paint)
+        }
+        val box = minOf(w, h) * (0.55f + 0.45f * woke)
+        c.save()
+        c.translate(w / 2 - box / 2, h * 0.42f - box / 2)
+        liquidOrb.draw(c, box, box, now / 1000f,
+            if (speaking) com.dk.assistant.ui.LiquidOrb.State.SPEAK else com.dk.assistant.ui.LiquidOrb.State.IDLE,
+            0f, null, false, resources.displayMetrics.density)
+        c.restore()
         postInvalidateOnAnimation()
     }
 

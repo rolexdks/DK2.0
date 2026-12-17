@@ -122,7 +122,17 @@ class OrbView @JvmOverloads constructor(
         angStart = atan2(sin(ang), cos(ang)); tiltFrom = tilt
     }
 
-    private fun targetColors(m: Mode): Pair<Int, Int> = if (stateOrb) StateOrbs.colors(target, StateOrbs.state(m)).let { it[0] to it[1] } else when (m) {
+    // 16 दिसंबर 2026: Liquid Orange थीम में छोटा (हेडर / तैरता) ORB = वही हल्के बिंदु, बस नारंगी (नीला नहीं)
+    private fun targetColors(m: Mode): Pair<Int, Int> =
+        if (!stateOrb && com.dk.assistant.ui.ClayTheme.current.raised) liquidPair(m) else oldColors(m)
+
+    private fun liquidPair(m: Mode): Pair<Int, Int> = when (m) {
+        Mode.LISTENING -> 0xFFE5482A.toInt() to 0xFFFF8C42.toInt()
+        Mode.THINKING, Mode.WORKING -> 0xFFFF5E3A.toInt() to 0xFFFFB27A.toInt()
+        else -> 0xFFFF6B35.toInt() to 0xFFFF8C42.toInt()
+    }
+
+    private fun oldColors(m: Mode): Pair<Int, Int> = if (stateOrb) StateOrbs.colors(target, StateOrbs.state(m)).let { it[0] to it[1] } else when (m) {
         Mode.IDLE -> Color.parseColor("#2979FF") to Color.parseColor("#00E5FF")
         Mode.LISTENING -> Color.parseColor("#FF1744") to Color.parseColor("#FF80AB")
         Mode.THINKING -> Color.parseColor("#AA00FF") to Color.parseColor("#FFAB40")
@@ -158,6 +168,8 @@ class OrbView @JvmOverloads constructor(
         val want = wanted(mode)
         if (want != target) morphTo(want)
         // v4: नियॉन ओर्ब - डॉट नहीं, परतों वाला चमकदार गोला (रंग/चमक DK की असली हालत से)
+        // 16 दिसंबर 2026: Liquid Orange थीम में नियॉन ओर्ब = कटोरी में तरल नारंगी बूँद + लहरें (बाकी थीम में वही नियॉन)
+        if (target == Shapes.NEON && !mini && com.dk.assistant.ui.ClayTheme.current.raised) { drawLiquid(c, mode, now); drawPersonaFx(c, now); return }
         if (target == Shapes.NEON && !mini) { drawNeon(c, mode, now, dt); drawPersonaFx(c, now); return }
         val cl = cloud
         val isFace = cl.sway
@@ -421,6 +433,22 @@ class OrbView @JvmOverloads constructor(
     /** छल्ले: x-त्रिज्या (R के गुणा), y/x अनुपात, झुकाव (डिग्री), गति */
     private val RINGS = arrayOf(floatArrayOf(1.55f, 0.26f, -18f, 0.55f), floatArrayOf(1.38f, 0.34f, 24f, -0.75f), floatArrayOf(1.70f, 0.18f, 6f, 0.38f))
     private val SPARK = Array(16) { i -> val r = Random(40 + i); floatArrayOf(r.nextFloat() * 6.283f, 1.15f + r.nextFloat() * 0.75f, r.nextFloat() * 6.283f, 0.6f + r.nextFloat()) }
+
+    private val liquidOrb by lazy { com.dk.assistant.ui.LiquidOrb() }
+
+    private fun drawLiquid(c: Canvas, mode: Mode, now: Long) {
+        val still = com.dk.assistant.ui.NeonTheme.reducedMotion()
+        lvl += (DKState.level - lvl) * 0.25f
+        val voice = if (mode == Mode.SPEAKING) com.dk.assistant.voice.engine.VoiceLevel.mouth() else null
+        val st = when (mode) {
+            Mode.LISTENING -> com.dk.assistant.ui.LiquidOrb.State.LISTEN
+            Mode.THINKING, Mode.WORKING -> com.dk.assistant.ui.LiquidOrb.State.THINK
+            Mode.SPEAKING -> com.dk.assistant.ui.LiquidOrb.State.SPEAK
+            Mode.IDLE -> com.dk.assistant.ui.LiquidOrb.State.IDLE
+        }
+        val next = liquidOrb.draw(c, width.toFloat(), height.toFloat(), now / 1000f, st, lvl, voice, still, resources.displayMetrics.density)
+        if (next > 0L) postInvalidateDelayed(next) else postInvalidateOnAnimation()
+    }
 
     private fun drawNeon(c: Canvas, mode: Mode, now: Long, dt: Float) {
         val T = com.dk.assistant.ui.NeonTheme
