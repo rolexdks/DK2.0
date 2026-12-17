@@ -109,3 +109,18 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 - कंपन: `DkHaptics` (VibrationEffect.createOneShot, अलग thread), ताक़त 10-100% सेटिंग से. आवाज़ की ताक़त 10-100%.
 - उँगली उठाने पर हल्की "खटक" (`typewriter_release`, पुराने मेटल कैलकुलेटर की आवाज़, CC BY-SA 4.0, Subhashish Panigrahi, https://commons.wikimedia.org/wiki/File:Keystrokes_in_a_vintage_mechanical_calculator.webm).
 - बटन की आवाज़ें (Erika 5, CC BY 4.0, https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg) 5 kHz से ऊपर दबाई गईं, ताकि चुभें नहीं.
+
+## 17 दिसंबर 2026 - मालिक की अपनी आवाज़ें
+
+मालिक की भेजी 15 सेकंड की recording (`AUD-20261217-WA0018.mp3`) से काटी, 48 kHz 16-bit mono .wav, शुरुआत ठीक चोट से, 4.2 kHz low-pass (चुभें नहीं), अंत में fade:
+
+| फ़ाइल | recording में कहाँ से |
+|---|---|
+| `typewriter_key.wav`, `_2`, `_3`, `_4` | 0.13s, 0.51s, 1.40s, 2.68s - बटन की खट, 150ms |
+| `typewriter_space.wav` | 4.32s - Space, 180ms |
+| `typewriter_enter.wav` | 5.62s - घंटी जैसी "टिंग" (Enter / सर्च), 300ms |
+| `typewriter_return_bell.wav` | उसी टिंग का 3 गुना नीचा "टन", 320ms, Enter के साथ 35% पर |
+| `typewriter_backspace.wav` | 12.58s - ⌫ एक बार, 90ms |
+| `typewriter_backspace_repeat.wav` | 14.01s - ⌫ दबाए रखा (लगातार खट), 90ms |
+
+`typewriter_shift.wav` और `typewriter_release.wav` पुरानी ही. पुरानी आवाज़ों का backup: branch `backup/dk-kb2-sounds-before-user-audio`. आवाज़ की ताक़त: कीबोर्ड पर ⚙ लंबा दबाएँ → आवाज़ 10-100% (डिफ़ॉल्ट 70%).
