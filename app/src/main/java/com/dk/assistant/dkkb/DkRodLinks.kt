@@ -94,8 +94,8 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         for (i in part.indices) {
             val id = part[i]; if (id == 0) continue
             val x = i % w; val y = i / w
-            if (x < pl[id]) pl[id] = x; if (x > pr[id]) pr[id] = x
-            if (y < pt[id]) pt[id] = y; if (y > pb[id]) pb[id] = y
+            pl[id] = minOf(pl[id], x); pr[id] = maxOf(pr[id], x)
+            pt[id] = minOf(pt[id], y); pb[id] = maxOf(pb[id], y)
             pn[id]++; pc[id] = lab[i]
         }
         for (id in 1..parts) {
