@@ -53,7 +53,8 @@ internal class DkRodLinks(top: Bitmap) {
             while (head < tail) {
                 val p = queue[head++]
                 val x = p % w; val y = p / w
-                if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y
+                l = minOf(l, x); r = maxOf(r, x)
+                t = minOf(t, y); b = maxOf(b, y)
                 if (x > 0) tail = visit(px, lab, queue, tail, p - 1, next)
                 if (x < w - 1) tail = visit(px, lab, queue, tail, p + 1, next)
                 if (y > 0) tail = visit(px, lab, queue, tail, p - w, next)
