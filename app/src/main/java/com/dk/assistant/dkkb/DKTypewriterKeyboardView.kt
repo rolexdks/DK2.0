@@ -674,8 +674,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     /** preview / test: ताला बिना animation के */
     internal fun lockForShot(on: Boolean) { lockAnim.cancel(); lockLevel = if (on) 1f else 0f; invalidate() }
 
-    /** typebar की दिखती ऊँचाई का [ROD_DROP] (15–20% के बीच) - px में, पूरी दबी रॉड इतनी नीचे */
-    fun rodTravel(): Float = if (chassisH <= 0) 0f else ROD_DROP * (BAR_BOTTOM - BAR_TOP) * chassisH / base.height.toFloat()
+    /**
+     * पूरी दबी रॉड इतनी नीचे (px). 17 दिसंबर 2026 (मालिक, दूसरी बार: "रॉड होल में से बाहर निकल गया... गैप से बाहर नहीं
+     * आना चाहिए, गैप के एंड तक रहना चाहिए... जितना पहले आता था उतना ही"): जड़ - ऊँचाई का 17.5% (59 chassis px) रखा था,
+     * पर ऊपर का खांचा सिर्फ़ [SLOT_TOP]..[SLOT_BOTTOM] है और रॉड का हुक [ROD_HOOK_TOP] पर - हुक 39 → 98 = खांचे से बाहर,
+     * ऊपर पूरा खांचा खाली. अब पहले जितना ([ROD_DROP_PX], 7dp के बराबर) - हुक खांचे के अंदर ही रहता है.
+     */
+    fun rodTravel(): Float = if (chassisH <= 0) 0f else ROD_DROP_PX * chassisH / base.height.toFloat()
 
     /** typebar [i] अभी कितनी नीचे (px) - test / preview */
     fun barOffset(i: Int): Float {
@@ -704,8 +709,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             }
             if (i < 0) continue
             // 17 दिसंबर 2026 (मालिक: "सबका सेपरेट रोड"): हर बटन = सिर्फ़ उसकी अपनी एक typebar ([barFor]).
-            // 17 दिसंबर 2026 (मालिक: "plunges 15% to 20% of its visible height"): दूरी अब बटन के 7dp से नहीं, रॉड की अपनी
-            // ऊँचाई के [ROD_DROP] से, अपने animator ([TypewriterKeyView.rod]) पर - 45ms नीचे, 90ms ऊपर
+            // 17 दिसंबर 2026: दूरी [rodTravel] (खांचे के अंदर), अपने animator ([TypewriterKeyView.rod]) पर - 45ms नीचे, 90ms ऊपर
             rodOff[i] = maxOf(rodOff[i], r)
         }
         // Caps Lock: सबसे बाएँ की दो typebar नीचे टिकी रहें, बाकी अक्षर अपनी-अपनी रॉड से पहले जैसे
@@ -1088,8 +1092,12 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         /** डंडी वाला हिस्सा: खांचे के ऊपर से पहली-दूसरी पंक्ति की टोपियों के नीचे तक */
         const val BAR_TOP = 14
         const val BAR_BOTTOM = 352
-        /** 17 दिसंबर 2026 (मालिक: "15% to 20% of its visible height"): दबी रॉड = typebar की ऊँचाई का 17.5% */
-        const val ROD_DROP = 0.175f
+        /** दबी रॉड कितने chassis px नीचे - पहले जितनी (7dp), हुक खांचे के अंदर ([rodTravel]) */
+        const val ROD_DROP_PX = 21f
+        /** ऊपर का खांचा (chassis px, हर typebar पर) और आराम में रॉड के हुक का ऊपरी सिरा */
+        const val SLOT_TOP = 25
+        const val SLOT_BOTTOM = 87
+        const val ROD_HOOK_TOP = 39
         /** Caps Lock में नीचे टिकने वाली सबसे बाएँ की दो typebar */
         val LOCK_BARS = intArrayOf(0, 1)
         /**

@@ -66,7 +66,7 @@ class TypewriterKeyView(
 
     /**
      * 17 दिसंबर 2026 (मालिक: "ONLY its connected rod plunges 15%-20%, 45ms AccelerateInterpolator; release 90ms
-     * DecelerateInterpolator, independent animations per rod"): इस बटन की अपनी रॉड कितनी नीचे (0 = आराम, 1 = पूरी 15-20%).
+     * DecelerateInterpolator, independent animations per rod"): इस बटन की अपनी रॉड कितनी नीचे (0 = आराम, 1 = पूरी दबी - [DKTypewriterKeyboardView.rodTravel]).
      * हर बटन का अपना animator - एक की रॉड दूसरे को नहीं रोकती, तेज़ टाइपिंग में कोई रॉड अटकती नहीं.
      */
     var rod = 0f

@@ -118,7 +118,7 @@ class DkKb2TypewriterDec14Test {
         val travel = TypewriterKeyView.PRESS_DP * c.resources.displayMetrics.density
         assertTrue(k.down)
         assertEquals("दबाए रखा = बटन पूरा नीचे", travel, k.translationY, 0.5f)
-        // 17 दिसंबर 2026: डंडी की दूरी = उसकी अपनी ऊँचाई का 15-20% ([DKTypewriterKeyboardView.rodTravel]), बटन के 7dp से अलग
+        // 17 दिसंबर 2026: डंडी की दूरी = [DKTypewriterKeyboardView.rodTravel] (खांचे के अंदर), अपने animator से
         val rod = v.rodTravel()
         assertEquals("दबाए रखा = डंडी पूरी नीचे ही", rod, v.barOffset(bar), 0.5f)
         idleFor(600)

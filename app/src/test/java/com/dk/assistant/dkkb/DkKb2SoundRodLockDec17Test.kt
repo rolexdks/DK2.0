@@ -28,7 +28,7 @@ import kotlin.random.Random
  * 17 दिसंबर 2026 (मालिक: "Upgrade ONLY the sound engine and mechanical steel rod animations"):
  * 1) असली टाइपराइटर की 5 .wav (16-bit PCM mono, 0ms शुरुआती खामोशी, < 200ms, Enter < 350ms), SoundPool 10 streams,
  *    सुर 0.96–1.04 (अक्षर) / 0.90–0.98 (Space, ⌫), आवाज़ ACTION_DOWN पर.
- * 2) हर बटन सिर्फ़ अपनी रॉड: दबाओ = 15–20% नीचे (45ms Accelerate), छोड़ो = 0% (90ms Decelerate), हर रॉड अलग.
+ * 2) हर बटन सिर्फ़ अपनी रॉड: दबाओ = पहले जितनी नीचे, हुक ऊपर के खांचे के अंदर (45ms Accelerate), छोड़ो = 0% (90ms Decelerate), हर रॉड अलग.
  * 3) Caps Lock = सबसे बाएँ की 2 रॉड नीचे टिकीं + ⇧ टोपी गहरी; बाकी अक्षर अपनी रॉड से; बंद = दोनों ऊपर.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -144,11 +144,12 @@ class DkKb2SoundRodLockDec17Test {
         assertEquals(90L, TypewriterKeyView.ROD_UP_MS)
         assertTrue(TypewriterKeyView.ROD_DOWN_EASE is android.view.animation.AccelerateInterpolator)
         assertTrue(TypewriterKeyView.ROD_UP_EASE is android.view.animation.DecelerateInterpolator)
-        assertTrue(DKTypewriterKeyboardView.ROD_DROP in 0.15f..0.20f)
+        // मालिक: "गैप से बाहर नहीं आना चाहिए, गैप के एंड तक" - दबी रॉड का हुक ऊपर के खांचे के अंदर ही
+        val hook = DKTypewriterKeyboardView.ROD_HOOK_TOP + DKTypewriterKeyboardView.ROD_DROP_PX
+        assertTrue("हुक खांचे के अंदर ($hook)", hook in DKTypewriterKeyboardView.SLOT_TOP.toFloat()..(DKTypewriterKeyboardView.SLOT_BOTTOM - 10).toFloat())
         val v = attached()
         val travel = v.rodTravel()
-        val rodH = (DKTypewriterKeyboardView.BAR_BOTTOM - DKTypewriterKeyboardView.BAR_TOP) * v.chassisH / 719f
-        assertEquals(DKTypewriterKeyboardView.ROD_DROP * rodH, travel, 0.01f)
+        assertEquals("पहले जितनी (7dp)", TypewriterKeyView.PRESS_DP * c.resources.displayMetrics.density, travel, 0.5f)
         val e = v.keys.first { it.key.label == "e" }
         val t = v.keys.first { it.key.label == "t" }
         val be = v.barFor(e); val bt = v.barFor(t)
