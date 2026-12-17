@@ -54,6 +54,13 @@ class DkKbSound(context: Context) {
      * "WWS Typewriter" by Work With Sounds / Konrad Gutkowski, CC BY 4.0, Wikimedia Commons (docs/DK_PHOTO_KEYBOARD.md).
      * अक्षर = typebar की रोलर पर असली "खट" (4 अलग चोटें), Space = शब्दों के बीच असली space bar, ⌫ = कैरिज का खटका.
      */
+    /*
+     * 17 दिसंबर 2026 (मालिक की अपनी 15 सेकंड की recording, AUD-20261217-WA0018): अक्षर / Space / Enter (सर्च) / ⌫ की
+     * सारी आवाज़ें अब उसी से काटी - अक्षर = 0.13 / 1.40 / 2.32 / 2.68s की खट, Space = 4.32s, Enter = 5.62s की "टिंग",
+     * घंटी = उसी टिंग का 3 गुना नीचा "टन", ⌫ = 12.58s, ⌫ दबाए रखा = 14.01s. ⇧ और उँगली उठने की खटक पुरानी ही.
+     * (मालिक: "मेटल की आवाज़ भी साथ में"): 5 kHz से ऊपर की धातु-खनक (6 / 11 / 14 kHz) अब कटी नहीं - सिर्फ़ पहली
+     * 40ms की तीखी चोट में धीमी (कान में न चुभे), उसके बाद खनक -4 dB पर बजती रहती है.
+     */
     private val keyIds = intArrayOf(
         ids.getValue(Kind.KEY),
         pool.load(context, R.raw.typewriter_key_2, 1),
@@ -115,7 +122,8 @@ class DkKbSound(context: Context) {
         const val PITCH_MAX = 1.04f
         const val LOW_PITCH_MIN = 0.90f
         const val LOW_PITCH_MAX = 0.98f
-        const val BELL_VOLUME = 0.15f
+        /** 17 दिसंबर 2026 (मालिक: "सर्च दबाने पर घंटी की तरह टन"): 0.15 → 0.35, ताकि टन साफ़ सुनाई दे */
+        const val BELL_VOLUME = 0.35f
         fun pitch(r: Random = Random.Default) = PITCH_MIN + r.nextFloat() * (PITCH_MAX - PITCH_MIN)
         fun lowPitch(r: Random = Random.Default) = LOW_PITCH_MIN + r.nextFloat() * (LOW_PITCH_MAX - LOW_PITCH_MIN)
         /** हर दबाने पर थोड़ा अलग सुर: अक्षर / ⇧ = 0.96–1.04, Space / ⌫ = 0.90–0.98 (भारी), Enter = असली */
