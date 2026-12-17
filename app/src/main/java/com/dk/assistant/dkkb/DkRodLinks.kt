@@ -38,6 +38,8 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         val anchored: Boolean,
         /** पुरानी जगह पर डालने वाली प्लेट की हल्की परछाईं (ARGB) */
         val tint: Int = 0,
+        /** 17 दिसंबर 2026: Space की दो लंबी रॉड में से एक ([SPACE_ROD_X]) - सिर्फ़ Space से नीचे */
+        val spaceRod: Boolean = false,
     ) {
         /** खड़ी जाली: हर [MESH_STEP] px पर एक पंक्ति - हर पंक्ति अपनी दूरी नीचे (खिंचाव = जोड़ पर खिसकना) */
         val rows = maxOf(1, (b - t + MESH_STEP - 1) / MESH_STEP)
@@ -52,6 +54,17 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
     private val owner = ByteArray(w * h)
     val chains: List<Chain>
     val pieces: List<Piece>
+
+    /**
+     * 17 दिसंबर 2026 (मालिक: "कोई बटन दबाते हैं तो रॉड आधा पर से ही कट जाता है... कोई भी बटन दबाने पे रॉड कटना नहीं
+     * चाहिए"): दो कड़ियाँ जहाँ ऊपर-नीचे मिलती हैं (ऊपर की रॉड का सिरा नीचे वाली टोपी के पीछे) - [upper] कड़ी ठीक ऊपर,
+     * [lower] ठीक नीचे, chassis px में [l]..[r] x, [y0]..[y1] सीमा. एक के दबने पर यहीं दरार दिखती थी.
+     */
+    class Joint(val upper: Int, val lower: Int, val l: Int, val r: Int, val y0: Int, val y1: Int)
+    val joints: List<Joint>
+
+    /** [splitByCaps] में बनी Space-रॉड के रॉड-नंबर */
+    private val spaceIds = HashSet<Int>()
 
     init {
         val px = IntArray(w * h)
@@ -86,6 +99,7 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         // जड़ - फ़ोटो में पड़ोसी लीवर आड़े जोड़ / रोलर पर छूते हैं, इसलिए एक "जुड़ा टुकड़ा" में 3-5 बटनों की टोपियाँ थीं
         // (E + S + D + X..., Y + H + N, I + K + ...). अब हर गोल टोपी अपनी अलग रॉड: टुकड़े को टोपियों के बीच बाँटो
         // (हर पिक्सेल = धातु के अंदर-अंदर सबसे पास वाली टोपी का).
+        spaceIds.clear()
         val part = splitByCaps(px, lab, next, compBig)
         val parts = part.maxOrNull() ?: 0
         val pl = IntArray(parts + 1) { w }; val pt = IntArray(parts + 1) { h }
@@ -100,11 +114,29 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         }
         for (id in 1..parts) {
             if (pn[id] < PART_MIN || out.size >= MAX_CHAINS) continue
-            out += build(px, part, id, out.size + 1, pl[id], pt[id], pr[id], pb[id], compAnchored[pc[id]])
+            out += build(px, part, id, out.size + 1, pl[id], pt[id], pr[id], pb[id], compAnchored[pc[id]], id in spaceIds)
         }
         chains = out
+        joints = findJoints(out.size)
         pieces = if (rods != null && base != null) buildPieces(rods, base, px) else emptyList()
     }
+
+    private fun findJoints(n: Int): List<Joint> {
+        val box = HashMap<Int, IntArray>()
+        for (y in 0 until h - 1) for (x in 0 until w) {
+            val a = owner[y * w + x].toInt(); val b = owner[(y + 1) * w + x].toInt()
+            if (a <= 0 || b <= 0 || a == b) continue
+            val k = (a - 1) * n + (b - 1)
+            val bx = box.getOrPut(k) { intArrayOf(x, x, y, y, 0) }
+            bx[0] = minOf(bx[0], x); bx[1] = maxOf(bx[1], x)
+            bx[2] = minOf(bx[2], y); bx[3] = maxOf(bx[3], y); bx[4]++
+        }
+        return box.entries.filter { it.value[4] >= JOINT_MIN }.sortedBy { it.key }
+            .map { (k, v) -> Joint(k / n, k % n, v[0], v[1] + 1, v[2], v[3] + 1) }
+    }
+
+    /** chassis px ([x], [y]) किस कड़ी का (index, -1 = किसी का नहीं) - test */
+    internal fun ownerAt(x: Int, y: Int): Int = if (x in 0 until w && y in 0 until h) owner[y * w + x] - 1 else -1
 
     private fun buildPieces(rods: Bitmap, base: Bitmap, topPx: IntArray): List<Piece> {
         val rw = rods.width; val rh = rods.height
@@ -230,19 +262,44 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         for (k in seedX.indices) perComp[lab[seedY[k] * w + seedX[k]]]++
         val part = IntArray(n)
         var id = 0
-        // कई टोपियों वाले टुकड़े: सब टोपियों से साथ-साथ फैलो
-        var head = 0; var tail = 0
+        // कई टोपियों वाले टुकड़े: सब टोपियों से साथ-साथ फैलो.
+        // 17 दिसंबर 2026 (मालिक: "कोई-कोई बटन दबाते हैं तो रॉड आधा पर से ही कट जाता है"): जड़ - पहले सीधी BFS थी, यानी दो
+        // टोपियों के बीच की डंडी ठीक आधे पर बँटती थी - वह आधा दो बटनों के बीच की खुली जगह में पड़ता था, दबाने पर वहीं डंडी
+        // कटी दिखती थी. अब नीचे जाना सस्ता, ऊपर जाना [UP_COST] गुना महँगा: हर डंडी ऊपर वाली टोपी से नीचे वाली टोपी तक
+        // उसी की, जोड़ नीचे वाली टोपी के किनारे पर - जो हमेशा उसी के बटन के नीचे छिपा रहता है.
+        val dist = IntArray(n) { Int.MAX_VALUE }
+        val nb = UP_COST + 1
+        val bq = Array(nb) { IntArray(256) }; val bn = IntArray(nb)
+        fun push(p: Int, dd: Int) {
+            val k = dd % nb
+            if (bn[k] == bq[k].size) bq[k] = bq[k].copyOf(bq[k].size * 2)
+            bq[k][bn[k]++] = p
+        }
+        var pending = 0
         for (k in seedX.indices) {
             val p = seedY[k] * w + seedX[k]
             if (perComp[lab[p]] < 2) continue
-            id++; part[p] = id; q[tail++] = p
+            id++; part[p] = id; dist[p] = 0; push(p, 0); pending++
         }
-        while (head < tail) {
-            val p = q[head++]; val x = p % w; val y = p / w
-            for (nb in intArrayOf(if (x > 0) p - 1 else -1, if (x < w - 1) p + 1 else -1, if (y > 0) p - w else -1, if (y < h - 1) p + w else -1)) {
-                if (nb < 0 || part[nb] != 0 || lab[nb] != lab[p]) continue
-                part[nb] = part[p]; q[tail++] = nb
+        var cur = 0
+        while (pending > 0) {
+            val k = cur % nb
+            val cnt = bn[k]; val items = bq[k]
+            bq[k] = IntArray(maxOf(256, cnt)); bn[k] = 0
+            for (j in 0 until cnt) {
+                val p = items[j]; pending--
+                if (dist[p] != cur) continue
+                val x = p % w; val y = p / w
+                for (dir in 0..3) {
+                    val q2 = when (dir) { 0 -> if (x > 0) p - 1 else -1; 1 -> if (x < w - 1) p + 1 else -1
+                        2 -> if (y > 0) p - w else -1; else -> if (y < h - 1) p + w else -1 }
+                    if (q2 < 0 || lab[q2] != lab[p]) continue
+                    val nd = cur + if (dir == 2) UP_COST else 1
+                    if (nd >= dist[q2]) continue
+                    dist[q2] = nd; part[q2] = part[p]; push(q2, nd); pending++
+                }
             }
+            cur++
         }
         // बाकी (एक / शून्य टोपी) = पूरा टुकड़ा एक रॉड
         val whole = IntArray(comps + 1)
@@ -251,6 +308,20 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
             if (c == 0 || part[i] != 0 || !big[c]) continue
             if (whole[c] == 0) { id++; whole[c] = id }
             part[i] = whole[c]
+        }
+        // 17 दिसंबर 2026 (मालिक: "स्पेस वाले को दो रॉड से कनेक्ट करके रखो, स्पेस दबाए तो दो ही रॉड ऊपर का नीचे आए"):
+        // typebar से नीचे की आड़ी छड़ तक जाती दो लंबी सीधी डंडियाँ ([SPACE_ROD_X]) अपनी अलग रॉड - टोपियों ([CAP_R] के
+        // अंदर) को छोड़कर. ये किसी अक्षर की नहीं, सिर्फ़ Space की.
+        for (rx in SPACE_ROD_X) {
+            id++
+            var any = false
+            for (y in SPACE_ROD_Y0 until h) for (x in maxOf(0, rx - SPACE_ROD_HALF)..minOf(w - 1, rx + SPACE_ROD_HALF)) {
+                val i = y * w + x
+                if (part[i] == 0) continue
+                if (seedX.indices.any { val dx = seedX[it] - x; val dy = seedY[it] - y; dx * dx + dy * dy < CAP_R * CAP_R }) continue
+                part[i] = id; any = true
+            }
+            if (any) spaceIds += id
         }
         return part
     }
@@ -269,7 +340,7 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         return tail + 1
     }
 
-    private fun build(px: IntArray, lab: IntArray, id: Int, index: Int, l0: Int, t0: Int, r0: Int, b0: Int, anchored: Boolean): Chain {
+    private fun build(px: IntArray, lab: IntArray, id: Int, index: Int, l0: Int, t0: Int, r0: Int, b0: Int, anchored: Boolean, spaceRod: Boolean = false): Chain {
         val l = maxOf(0, l0 - GROW); val t = maxOf(0, t0 - GROW)
         val r = minOf(w - 1, r0 + GROW) + 1; val b = minOf(h - 1, b0 + GROW) + 1
         val cw = r - l; val chh = b - t
@@ -305,7 +376,7 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         val tint = if (n == 0L) 0 else
             ((sa / n).toInt() shl 24) or ((sr / n).toInt() shl 16) or ((sg / n).toInt() shl 8) or (sb / n).toInt()
         return Chain(l, t, r, b, Bitmap.createBitmap(art, cw, chh, Bitmap.Config.ARGB_8888),
-            Bitmap.createBitmap(mask, cw, chh, Bitmap.Config.ARGB_8888), anchored, tint)
+            Bitmap.createBitmap(mask, cw, chh, Bitmap.Config.ARGB_8888), anchored || spaceRod, tint, spaceRod)
     }
 
     /**
@@ -355,6 +426,8 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         const val MIN_PIXELS = 1000
         const val MAX_CHAINS = 100
         const val GROW = 4
+        /** इतने कम (खड़े) छूते पिक्सेल = जोड़ नहीं, बस किनारा छू गया */
+        const val JOINT_MIN = 4
         const val MASK_ON = 0xFF000000.toInt()
         /** बटन के नीचे इतने पिक्सेल टोपी के हों तभी वह कड़ी उसकी */
         const val MIN_UNDER = 300
@@ -376,6 +449,14 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         const val CAP_MERGE = 24
         /** बँटने के बाद इससे छोटा रॉड-टुकड़ा अलग कड़ी नहीं */
         const val PART_MIN = 150
+        /** [splitByCaps]: ऊपर की ओर फैलना इतना महँगा (डंडी ऊपर वाली टोपी की) */
+        const val UP_COST = 4
+        /** Space की दो लंबी डंडियाँ (chassis x) - ऊपर typebar 6 और 13, नीचे आड़ी छड़ से आर-पार */
+        val SPACE_ROD_X = intArrayOf(532, 831)
+        const val SPACE_ROD_HALF = 9
+        const val SPACE_ROD_Y0 = 250
+        /** टोपी का घेरा (chassis px) - Space की डंडी इसके अंदर नहीं */
+        const val CAP_R = 27
         /** आड़ी छड़ की परछाईं इतने px तक */
         const val BAR_SHADE = 16
     }

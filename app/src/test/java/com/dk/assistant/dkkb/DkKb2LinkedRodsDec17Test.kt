@@ -112,9 +112,11 @@ class DkKb2LinkedRodsDec17Test {
         val v = view()
         val sp = act(v, DkAction.SPACE)
         sp.showPressedForShot(true); shot(v, "x")
-        val anchored = v.links.chains.indices.filter { v.links.chains[it].anchored }
-        assertTrue("छड़ से जुड़ी कड़ियाँ (${anchored.size})", anchored.size >= 4)
-        for (i in anchored) for (r in 0..v.links.chains[i].rows) assertEquals(sp.translationY, v.chainOffset(i, r), 0.01f)
+        // 17 दिसंबर 2026 (मालिक: "स्पेस दबाए तो दो ही रॉड ऊपर का नीचे आए"): पहले छड़ से जुड़ी हर कड़ी (>= 4) - अब Space की
+        // अपनी दो लंबी रॉड, पूरी (हर पंक्ति) Space जितनी नीचे
+        val rods = v.links.chains.indices.filter { v.links.chains[it].spaceRod }
+        assertEquals("Space की दो रॉड", 2, rods.size)
+        for (i in rods) for (r in 0..v.links.chains[i].rows) assertEquals(sp.translationY, v.chainOffset(i, r), 0.01f)
     }
 
     private fun pixelsMoved(a: Bitmap, b: Bitmap, v: DKTypewriterKeyboardView, ch: DkRodLinks.Chain): Int {

@@ -30,10 +30,11 @@ class DkKbSound(context: Context) {
         Kind.RETURN to pool.load(context, R.raw.typewriter_return_bell, 1),
     )
     /**
-     * 17 दिसंबर 2026 (मालिक: "साउंड यूनिक नहीं लगता, पुराने ज़माने के टाइपराइटर जैसा नहीं"): जड़ - पुरानी "की" आवाज़ सिर्फ़
-     * ~10ms की पतली ऊँची टिक थी (आवाज़ का बीच ~8 kHz, शुरू में 20ms चुप्पी; ⌫ में 80ms चुप्पी = देर से बजती) और हर बार वही.
-     * अब हर अक्षर की आवाज़ में तीन हिस्से: उँगली से बटन की भारी "ठक" → typebar की रोलर पर "खट" + धातु की हल्की खनक →
-     * कैरिज के एक खाना आगे खिसकने की छोटी "टिक". 4 अलग नमूने, हर बार कोई एक (और थोड़ा अलग सुर) - असली मशीन जैसी.
+     * 17 दिसंबर 2026 (मालिक, दूसरी बार: "साउंड एकदम लोहे की तरह टन टन मार रहा है... टाइपराइटर का एक्चुअल साउंड इंटरनेट पे देखो"):
+     * जड़ - पिछली बार की आवाज़ें Python से बनाई (synthetic) थीं: उनमें धातु की खनक (metallic ring partials) जोड़ी गई थी, वही
+     * "टन टन" थी. अब कोई बनाई आवाज़ नहीं - सब असली mechanical typewriter (Erika 5, 1940) की recording से काटी:
+     * "WWS Typewriter" by Work With Sounds / Konrad Gutkowski, CC BY 4.0, Wikimedia Commons (docs/DK_PHOTO_KEYBOARD.md).
+     * अक्षर = typebar की रोलर पर असली "खट" (4 अलग चोटें), Space = शब्दों के बीच असली space bar, ⌫ = कैरिज का खटका.
      */
     private val keyIds = intArrayOf(
         ids.getValue(Kind.KEY),

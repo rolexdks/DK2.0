@@ -157,9 +157,12 @@ class DkKb2TypewriterDec14Test {
     @Test fun keysMapAcrossAllTypebarsLeftToRight() {
         val v = view(); layout(v)
         val row = v.keys.filter { it.cell.row == 0 }.sortedBy { it.cell.artCx }
-        val bars = row.map { v.barFor(it) }
+        // 17 दिसंबर 2026 (मालिक: "हर एक बटन का काम ऊपर एक ही जो रॉड है, उसका वही"): पहले q/p को भी (पराई) किनारे की typebar
+        // 0/16 दी जाती थी. अब जिनकी रॉड typebar तक पहुँचती है उनकी अपनी typebar - फिर भी बाएँ से दाएँ क्रम में, कोई दोहराव नहीं
+        val bars = row.map { v.barFor(it) }.filter { it >= 0 }
+        assertTrue("ऊपर की पंक्ति में typebar (${bars.size})", bars.size >= 6)
         assertEquals(bars.sorted(), bars)
-        assertEquals(0, bars.first()); assertEquals(DKTypewriterKeyboardView.BAR_X.size - 1, bars.last())
+        assertEquals(bars.distinct(), bars)
     }
 
     // ---------------------------------------------------------------- सुझाव
