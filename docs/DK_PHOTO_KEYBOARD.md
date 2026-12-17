@@ -135,8 +135,8 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 | `typewriter_space.wav` | 5.097s - 190ms (SoundPool पर भारी सुर) |
 | `typewriter_shift.wav` | 2.889s - 170ms |
 | `typewriter_release.wav` | 1.974s - बटन छोड़ने की असली खट, 80ms |
-| `typewriter_enter.wav` | 12.67s - सर्च की धातु "टिंग", 340ms |
-| `typewriter_return_bell.wav` | 9.90s - दूसरी सर्च-आवाज़, 340ms, Enter के साथ 35% |
+| `typewriter_enter.wav` | 12.67s - सर्च की धातु "टिंग", 320ms |
+| `typewriter_return_bell.wav` | 9.90s - दूसरी सर्च-आवाज़, 320ms, Enter के साथ 35% |
 | `typewriter_backspace.wav` | 13.294s - 190ms |
 | `typewriter_backspace_repeat.wav` | 15.037s - 120ms |
 
