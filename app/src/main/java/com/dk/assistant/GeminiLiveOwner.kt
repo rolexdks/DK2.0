@@ -201,6 +201,7 @@ internal fun GeminiLive.applyMicStyle(s0: MicStyle) {
     val s = if (btOn) MicStyle.NORMAL else s0
     turnDet.styleScale = s.startScale; turnDet.endExtraMs = s.endExtraMs
     bargeDet.scale = s.bargeScale; speakerBarge.scale = s.bargeScale
+    EchoGuard.factor(svc).let { f -> if (f != 1.0) { bargeDet.scale = s.bargeScale * f; speakerBarge.scale = s.bargeScale * f } }
     boost.gainScale = s.gainScale
     if (s != micStyleNow) { micStyleNow = s; log(MicStyle.describe(s)) }
 }

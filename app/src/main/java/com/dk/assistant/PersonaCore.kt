@@ -44,6 +44,8 @@ object PersonaCore {
     const val ORB_PREF = "persona_orb_dynamic"
     /** Settings: बदलते समय छोटी आवाज़ (सायरन / गुर्राहट / घंटी / बूट) */
     const val SFX_PREF = "persona_sfx"
+    /** 17 दिसंबर 2026 (मालिक, मॉड्यूल 1): Setting → Voice & Persona - किरदार बदलते समय scene / UI animation (बंद = ORB सीधे नए रंग में) */
+    const val SCENE_PREF = "persona_scene_fx"
     const val OWNER = "Dhiraj Kumar Singh"
     const val FX_MS = 1500L
 
@@ -233,7 +235,7 @@ object PersonaCore {
         val ctx = try { SharedMemoryManager.recentLine(c).ifBlank { AgentRegistry.sharedContext(DKState.messages.toList().takeLast(12).map { it.role to it.text }, from) } } catch (_: Exception) { "" }
         val h = Handoff(from, to, DKState.lastReply.take(200), why.take(160), System.currentTimeMillis(), ctx)
         try { Prefs.edit(c) { putString(HANDOFF_PREF, encode(h)) } } catch (e: Exception) { Quiet.note(e) }
-        DKState.personaFx(to)
+        if (Prefs.bool(c, SCENE_PREF, true)) DKState.personaFx(to)
         try { if (Prefs.bool(c, SFX_PREF, true)) PersonaSfx.play(to) } catch (e: Exception) { Quiet.note(e) }
         if (DKState.live) {
             JarvisMode.takeGreet(System.currentTimeMillis())   // पुराना "हाज़िर है" नहीं - साझा याद वाली Entry Line

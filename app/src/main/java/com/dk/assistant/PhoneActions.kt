@@ -70,6 +70,9 @@ object PhoneActions {
      * "राहुल को कॉल करो": एक ही कॉन्टैक्ट मिले तभी कॉल. कई मिलें = पूछो (कॉल नहीं). कोई नहीं = साफ़ बताओ.
      * CALL_PHONE है -> सीधी कॉल + जाँच (कॉल सच में शुरू हुई?); नहीं है -> डायलर में नंबर (user खुद हरा बटन दबाए).
      */
+    /** 17 दिसंबर 2026 (MASTER PROMPT, Module 3): कॉन्टैक्ट न मिले = नंबर + नाम पूछो, सेव करो, फिर कॉल */
+    const val NO_CONTACT_NEXT = " NEXT: user से नंबर और नाम पूछो, दोहराकर पक्का करो, save_contact से सेव करो (चालू हो तो), फिर उसी नंबर पर कॉल करो।"
+
     suspend fun callContact(svc: DKAccessibilityService, spoken: String): String {
         val name = spoken.trim()
         val digits = name.filter { it.isDigit() || it == '+' }
@@ -86,7 +89,7 @@ object PhoneActions {
         val uniq = hits.distinctBy { it.number.filter { ch -> ch.isDigit() }.takeLast(10) }
         DKLog.d("कॉन्टैक्ट खोज: ${all.size} में से ${uniq.size} मिले (${System.currentTimeMillis() - t0} ms)")
         return when {
-            uniq.isEmpty() -> "ERROR_NO_CONTACT: \"$name\" नाम का कोई कॉन्टैक्ट नहीं मिला।"
+            uniq.isEmpty() -> "ERROR_NO_CONTACT: \"$name\" नाम का कोई कॉन्टैक्ट नहीं मिला।" + NO_CONTACT_NEXT
             sure.isEmpty() -> "ASK: \"$name\" नाम का पक्का कॉन्टैक्ट नहीं मिला। मिलते-जुलते: " +
                 uniq.take(5).joinToString(", ") { it.name } + "। इनमें से किसे कॉल करूँ? पूरा नाम बोलिए।"
             uniq.size > 1 -> "ASK: \"$name\" नाम के ${uniq.size} कॉन्टैक्ट हैं: " +

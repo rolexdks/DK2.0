@@ -165,6 +165,7 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | `android.permission.READ_PHONE_STATE` | 🟠 | P16 |
 | `android.permission.READ_CALL_LOG` | 🔴 | P3 |
 | `android.permission.READ_CONTACTS` | 🔴 | P4 |
+| `android.permission.WRITE_CONTACTS` | 🟠 | P4 (17 दिसंबर 2026: `save_contact` - सिर्फ़ नया contact जोड़ना, मिटाना/बदलना नहीं; tool शुरू में बंद) |
 | `android.permission.ANSWER_PHONE_CALLS` | 🔴 | P5 |
 | `android.permission.MODIFY_AUDIO_SETTINGS` | 🟡 | P20 |
 | `android.permission.WRITE_SETTINGS` | 🟡 | P18 |

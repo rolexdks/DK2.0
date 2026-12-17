@@ -48,7 +48,10 @@ object AssistantPersona {
     fun male(c: Context): Boolean = active(c)?.male == true
 
     /** VENOM = उसकी पुरुष आवाज़; FRIDAY / कोई नहीं = DK की चुनी आवाज़ (null) */
-    fun voice(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_VOICE; A.ULTRON -> ULTRON_VOICE; A.FRIDAY -> FRIDAY_VOICE; else -> null }
+    fun voice(c: Context): String? = when (active(c)) {
+        // 17 दिसंबर 2026 (मालिक, मॉड्यूल 1): Setting → Voice & Persona में चुनी आवाज़; कुछ न चुना = पुरानी (VENOM_VOICE / ULTRON_VOICE / FRIDAY_VOICE)
+        A.VENOM -> PersonaVoices.override(c, PersonaType.VENOM); A.ULTRON -> PersonaVoices.override(c, PersonaType.ULTRON)
+        A.FRIDAY -> PersonaVoices.override(c, PersonaType.FRIDAY); else -> null }
 
     fun voiceStyle(c: Context): String? = when (active(c)) { A.VENOM -> VENOM_STYLE; A.ULTRON -> ULTRON_STYLE; A.FRIDAY -> FRIDAY_STYLE; A.HAMDARD -> com.dk.assistant.avatar.MoodState.voiceStyle(HAMDARD_STYLE); null -> null }
 

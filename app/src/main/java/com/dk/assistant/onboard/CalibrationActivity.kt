@@ -132,9 +132,9 @@ class CalibrationActivity : AppCompatActivity() {
             step(2); scanSpecs()
             step(3); hands()
             step(4); eyes()
-            step(5); voiceCheck()
+            step(5); voiceCheck(); earsCheck()
             step(6); lightCheck()
-            step(7)
+            step(7); wakeProfile()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -173,6 +173,12 @@ class CalibrationActivity : AppCompatActivity() {
         hudRow("STORAGE FREE", null, (free / (1024L * 1024 * 1024)).toInt(), " GB / ${CalibrationRules.size(total)}")
         hudRow("BATTERY", null, battery, " %")
         hudRow("ANDROID", "${Build.VERSION.RELEASE}  (API ${Build.VERSION.SDK_INT})", null)
+        // 17 दिसंबर 2026 (Module 2): CPU, स्क्रीन, माइक / स्पीकर, नेटवर्क
+        val dm = resources.displayMetrics
+        hudRow("CPU / SCREEN", "${Runtime.getRuntime().availableProcessors()} cores  ·  ${maxOf(dm.widthPixels, dm.heightPixels)}x${minOf(dm.widthPixels, dm.heightPixels)}", null)
+        val pm = packageManager
+        hudRow("MIC / SPEAKER / NET", "${CalibrationPlus.yesNo(pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE))} / " +
+            "${CalibrationPlus.yesNo(pm.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT))} / ${netName()}", null)
         delay(900)
         say(CalibrationRules.specsLine(CalibrationRules.ramGb(mi.totalMem), CalibrationRules.freeGb(free), battery))
     }
@@ -239,7 +245,7 @@ class CalibrationActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         @Suppress("DEPRECATION")
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == RC_STORAGE) permWait?.complete(grantResults.any { it == PackageManager.PERMISSION_GRANTED })
+        if (requestCode == RC_STORAGE || requestCode == RC_MIC) permWait?.complete(grantResults.any { it == PackageManager.PERMISSION_GRANTED })
     }
 
     // ---- कदम 5: आवाज़ (STREAM_MUSIC 25% -> 80% -> पहले जैसा)
@@ -257,6 +263,89 @@ class CalibrationActivity : AppCompatActivity() {
         say(parts[2])
         if (am != null && volOrig >= 0) { volumeTo(am, volOrig); volOrig = -1 }
         say(parts[3])
+    }
+
+    private fun netName(): String = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val nc = cm?.getNetworkCapabilities(cm.activeNetwork)
+        CalibrationPlus.netLabel(nc?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true,
+            nc?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) == true,
+            nc?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) == true)
+    } catch (_: Exception) { "?" }
+
+    // ---- कदम 5 (आगे): कमरे का शोर + Echo Guard (17 दिसंबर 2026, Module 2)
+    private suspend fun micReady(): Boolean {
+        if (has(Manifest.permission.RECORD_AUDIO)) return true
+        val w = CompletableDeferred<Boolean>(); permWait = w
+        try { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), RC_MIC) } catch (e: Exception) { DKLog.caught("Calibration.mic", e); w.complete(false) }
+        withTimeoutOrNull(60_000) { w.await() }
+        permWait = null
+        return has(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private suspend fun earsCheck() {
+        if (!micReady()) return
+        clearHud()
+        say(CalibrationPlus.EARS_INTRO)
+        val amb = CalibAudio.listen(2000, aec = false)
+        val db = CalibrationPlus.roomDb(amb)
+        hudRow("ROOM NOISE", null, db, " dB  (${CalibrationPlus.noiseLabel(db)})")
+        say(CalibrationPlus.noiseLine(db))
+        val ambAec = CalibAudio.listen(800, aec = true)
+        val tone = CalibAudio.toneEcho()
+        val leak = CalibrationPlus.leakDb(tone, ambAec)
+        com.dk.assistant.EchoGuard.save(applicationContext, leak, db)
+        Prefs.edit(this) { putString(com.dk.assistant.wake.WakeWord.P_SENSE, CalibrationPlus.wakeSense(db)) }
+        hudRow("ECHO GUARD", null, leak, " dB  x${"%.2f".format(CalibrationPlus.echoFactor(leak))}")
+        say(CalibrationPlus.echoLine(leak))
+    }
+
+    // ---- कदम 7: "हे डीके" 3 बार + नाम + भाषा (17 दिसंबर 2026, Module 2)
+    private suspend fun wakeProfile() {
+        clearHud()
+        if (micReady()) {
+            say(CalibrationPlus.WAKE_INTRO)
+            val amb = CalibAudio.listen(700, aec = false)
+            val oks = ArrayList<Boolean>()
+            for (i in 1..3) {
+                caption.text = CalibrationPlus.wakeTry(i)
+                try { android.media.ToneGenerator(AudioManager.STREAM_MUSIC, 70).apply { startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 150) }.also { delay(250); it.release() } } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+                val v = CalibAudio.listen(2200, aec = false, peak = true)
+                val ok = CalibrationPlus.wakeSampleOk(v, amb); oks.add(ok)
+                hudRow("HEY DK $i/3", if (ok) "✓" else "धीमा", null)
+            }
+            val trained = CalibrationPlus.wakeTrained(oks)
+            Prefs.edit(this) { putBoolean(CalibrationPlus.P_WAKE_TRAINED, trained) }
+            say(CalibrationPlus.wakeDone(trained))
+            if (choose("हाँ, \"हे डीके\" चालू करो", "अभी नहीं")) Prefs.edit(this) { putBoolean(com.dk.assistant.wake.WakeWord.P_ON, true); putBoolean("mic_user_off", false) }
+        }
+        say(CalibrationPlus.NAME_ASK)
+        val name = CalibrationPlus.cleanName(askName(Prefs.str(this, "user_name", "").ifBlank { CalibrationPlus.DEFAULT_NAME }))
+        Prefs.edit(this) { putString("user_name", name) }
+        hudRow("NAME", name, null)
+        say(CalibrationPlus.nameSaved(name))
+        say(CalibrationPlus.LANG_ASK)
+        val hinglish = choose("Hinglish", "English")
+        try { com.dk.assistant.UiLang.set(applicationContext, if (hinglish) com.dk.assistant.UiLang.HINGLISH else com.dk.assistant.UiLang.EN) } catch (e: Exception) { DKLog.caught("Calibration.lang", e) }
+        hudRow("LANGUAGE", if (hinglish) "Hinglish" else "English", null)
+    }
+
+    private fun clearHud() { hud.removeAllViews(); rows.clear() }
+
+    /** नाम का डिब्बा + "सेव" बटन. 90 s कुछ नहीं = पहले वाला नाम */
+    private suspend fun askName(cur: String): String {
+        val w = CompletableDeferred<String>()
+        choices.removeAllViews()
+        val ed = android.widget.EditText(this).apply {
+            setText(cur); setSelection(text.length); setSingleLine(); textSize = 17f; setTextColor(ink)
+            setHintTextColor(Color.GRAY); hint = CalibrationPlus.DEFAULT_NAME
+        }
+        choices.addView(ed, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        choices.addView(btn("सेव करो", true) { w.complete(ed.text.toString()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (52 * dp).toInt()).apply { topMargin = (6 * dp).toInt() })
+        val r = withTimeoutOrNull(90_000) { w.await() } ?: cur
+        try { (getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.hideSoftInputFromWindow(ed.windowToken, 0) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        choices.removeAllViews()
+        return r
     }
 
     private suspend fun volumeTo(am: AudioManager, target: Int) {
@@ -407,6 +496,7 @@ class CalibrationActivity : AppCompatActivity() {
 
     companion object {
         private const val RC_STORAGE = 913
+        private const val RC_MIC = 914
 
         fun calibrated(c: Context) = Prefs.bool(c, CalibrationRules.KEY, false)
         fun markDone(c: Context) = Prefs.edit(c) { putBoolean(CalibrationRules.KEY, true) }

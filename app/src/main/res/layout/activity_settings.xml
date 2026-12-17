@@ -46,7 +46,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="16dp"
                 android:layout_weight="1"
-                android:text="CONTROL CENTER"
+                android:text="Setting"
                 android:textColor="@color/metallic_gold_accent"
                 android:textSize="22sp"
                 android:textStyle="bold" />

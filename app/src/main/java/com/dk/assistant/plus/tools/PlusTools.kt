@@ -34,7 +34,9 @@ object PlusTools {
         // 15 नवंबर 2026: DK वॉचमैन (रिपोर्ट सिर्फ़ Boss की सख़्त चेहरा जाँच के बाद)
         WatchmanTool,
         // 24 नवंबर 2026: रोमांटिक (18+) सिर्फ़ असली Boss से - पहले चेहरा जाँच
-        RomanticVerifyTool)
+        RomanticVerifyTool,
+        // 17 दिसंबर 2026: MASTER PROMPT Module 3 (MasterTools.kt)
+        MakeExcelTool, SaveContactTool, RoomSenseTool)
 
     fun byName(name: String): PlusTool? = ALL.firstOrNull { it.name == name }
 

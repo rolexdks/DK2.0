@@ -27,6 +27,7 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- नवंबर 2026: ब्राइटनेस / ऑटो रोटेट (user खुद "सिस्टम सेटिंग बदलें" में Allow करता है) और डू नॉट डिस्टर्ब -->
@@ -272,6 +273,15 @@
             android:name=".onboard.CalibrationActivity"
             android:exported="false"
             android:screenOrientation="portrait" />
+
+        <!-- 17 दिसंबर 2026 (MASTER PROMPT): डैशबोर्ड, 3D मेमोरी ब्रेन, बिज़नेस डैशबोर्ड (सब ऐप के अंदर) -->
+        <activity android:name=".DkDashboardActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".MemoryBrainActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity android:name=".biz.BusinessActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".MemoryActivity"

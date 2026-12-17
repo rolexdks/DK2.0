@@ -73,6 +73,8 @@ class DKApp : Application() {
         TaskSync.install(this)          // 17 नवंबर 2026: कोडिंग/कंप्यूटर के काम सर्वर पर (premium/मालिक) - History में, बाद में वहीं से
         CoderTasks.install(this)        // 7 दिसंबर 2026: कोडिंग के कामों का रिकॉर्ड (सिर्फ़ फ़ोन का SQLite) + ऐप खुलते ही सफ़ाई
         Reminders.install(this)         // 7 दिसंबर 2026: फ़ोन के अपने रिमाइंडर / जन्मदिन फिर से लगाओ (ऐप update / नया process)
+        AgentSpeak.install(this)        // 17 दिसंबर 2026: Setting → "हर कदम बोलो"
+        try { com.dk.assistant.remote.TelegramBot.ensure(this); com.dk.assistant.awareness.CheckIn.ensure(this) } catch (e: Exception) { DKLog.d("tg/checkin: ${e.message}") }
         TaskHistory.install(this)       // v3.88: हर काम और उसकी हालत का इतिहास (फ़ोन में)      // v3.88: नेटवर्क टूटे तो काम कतार में, आते ही आगे
         removeLegacyAntiTheftState()
         // कोडिंग एजेंट: फ़ोन/Android ने ऐप बीच काम में बंद कर दी थी = थोड़ी देर बाद वहीं से अपने-आप आगे (बार-बार crash हो तो 3 बार बाद रुकता है)
