@@ -137,7 +137,9 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         set(v) {
             if (field == v) return
             val wasShifted = field != Shift.OFF
+            val wasLocked = field == Shift.LOCK
             field = v
+            if (wasLocked != (v == Shift.LOCK)) moveLock(if (v == Shift.LOCK) 1f else 0f)
             // हिंदी वगैरह: ⇧ = दूसरे बटन (स्वर + बाकी व्यंजन), सिर्फ़ बड़े अक्षर नहीं
             if (lang.indic && page == DkPage.LETTERS && wasShifted != (v != Shift.OFF)) rebuildKeys() else refreshLabels()
         }
@@ -649,30 +651,69 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         return links.chains.indices.filter { links.chains[it].spaceRod }.toIntArray().also { spaceCache = it }
     }
 
+    /**
+     * 17 दिसंबर 2026 (मालिक: "Shift/Caps Lock: the 2 leftmost steel rods plunge 15%-20% and STAY LOCKED, toggled OFF =
+     * spring back to 0%"): Caps Lock का ताला (0 = खुला, 1 = दोनों रॉड नीचे टिकीं). नीचे 45ms, ऊपर 90ms - बटन जैसा.
+     */
+    var lockLevel = 0f
+        private set
+    private val lockAnim = android.animation.ValueAnimator().apply {
+        addUpdateListener { lockLevel = it.animatedValue as Float; invalidate() }
+    }
+
+    private fun moveLock(to: Float) {
+        lockAnim.cancel()
+        if (!isAttachedToWindow || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { lockLevel = to; invalidate(); return }
+        val down = to > lockLevel
+        lockAnim.setFloatValues(lockLevel, to)
+        lockAnim.duration = if (down) TypewriterKeyView.ROD_DOWN_MS else TypewriterKeyView.ROD_UP_MS
+        lockAnim.interpolator = if (down) TypewriterKeyView.ROD_DOWN_EASE else TypewriterKeyView.ROD_UP_EASE
+        lockAnim.start()
+    }
+
+    /** preview / test: ताला बिना animation के */
+    internal fun lockForShot(on: Boolean) { lockAnim.cancel(); lockLevel = if (on) 1f else 0f; invalidate() }
+
+    /**
+     * पूरी दबी रॉड इतनी नीचे (px). 17 दिसंबर 2026 (मालिक, दूसरी बार: "रॉड होल में से बाहर निकल गया... गैप से बाहर नहीं
+     * आना चाहिए, गैप के एंड तक रहना चाहिए... जितना पहले आता था उतना ही"): जड़ - ऊँचाई का 17.5% (59 chassis px) रखा था,
+     * पर ऊपर का खांचा सिर्फ़ [SLOT_TOP]..[SLOT_BOTTOM] है और रॉड का हुक [ROD_HOOK_TOP] पर - हुक 39 → 98 = खांचे से बाहर,
+     * ऊपर पूरा खांचा खाली. अब पहले जितना ([ROD_DROP_PX], 7dp के बराबर) - हुक खांचे के अंदर ही रहता है.
+     */
+    fun rodTravel(): Float = if (chassisH <= 0) 0f else ROD_DROP_PX * chassisH / base.height.toFloat()
+
     /** typebar [i] अभी कितनी नीचे (px) - test / preview */
     fun barOffset(i: Int): Float {
-        var o = 0f
-        for (k in keys) if (barFor(k) == i) o = maxOf(o, k.translationY)
-        return o
+        var f = if (i in LOCK_BARS) lockLevel else 0f
+        for (k in keys) {
+            val b = barFor(k)
+            if (b == i || (b == SPRING_BAR && i in spaceBars())) f = maxOf(f, k.rod)
+        }
+        return f * rodTravel()
     }
 
     private fun drawMovingRods(canvas: Canvas) {
         if (chassisH <= 0 || width <= 0 || wide) return
         java.util.Arrays.fill(rodOff, 0f)
+        val travel = rodTravel()
         var spring = 0f
         for (k in keys) {
             val t = k.translationY
-            if (t <= 0.01f) continue
+            val r = k.rod * travel
+            if (t <= 0.01f && r <= 0.01f) continue
             val i = barFor(k)
             if (i == SPRING_BAR) {
                 spring = maxOf(spring, t)
-                for (j in spaceBars()) rodOff[j] = maxOf(rodOff[j], t)
+                for (j in spaceBars()) rodOff[j] = maxOf(rodOff[j], r)
                 continue
             }
             if (i < 0) continue
-            // 17 दिसंबर 2026 (मालिक: "सबका सेपरेट रोड"): हर बटन = सिर्फ़ उसकी अपनी एक typebar ([barFor])
-            rodOff[i] = maxOf(rodOff[i], t)
+            // 17 दिसंबर 2026 (मालिक: "सबका सेपरेट रोड"): हर बटन = सिर्फ़ उसकी अपनी एक typebar ([barFor]).
+            // 17 दिसंबर 2026: दूरी [rodTravel] (खांचे के अंदर), अपने animator ([TypewriterKeyView.rod]) पर - 45ms नीचे, 90ms ऊपर
+            rodOff[i] = maxOf(rodOff[i], r)
         }
+        // Caps Lock: सबसे बाएँ की दो typebar नीचे टिकी रहें, बाकी अक्षर अपनी-अपनी रॉड से पहले जैसे
+        for (i in LOCK_BARS) rodOff[i] = maxOf(rodOff[i], lockLevel * travel)
         val sx = width / base.width.toFloat()
         val sy = chassisH / base.height.toFloat()
         for (i in BAR_X.indices) {
@@ -1005,6 +1046,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 DkAction.SHIFT -> {
                     v.icon = icShift
                     v.iconTint = when (shift) { Shift.OFF -> capInk; Shift.ONCE -> if (darkmatter) SHIFT_ON_DM else TypewriterKeyView.INK; Shift.LOCK -> CAPS_RED }
+                    v.locked = shift == Shift.LOCK
                     v.contentDescription = context.getString(R.string.dkkb_shift)
                 }
                 DkAction.DELETE -> { v.icon = icBack; v.iconTint = Color.WHITE; v.contentDescription = context.getString(R.string.dkkb_delete) }
@@ -1050,6 +1092,14 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         /** डंडी वाला हिस्सा: खांचे के ऊपर से पहली-दूसरी पंक्ति की टोपियों के नीचे तक */
         const val BAR_TOP = 14
         const val BAR_BOTTOM = 352
+        /** दबी रॉड कितने chassis px नीचे - पहले जितनी (7dp), हुक खांचे के अंदर ([rodTravel]) */
+        const val ROD_DROP_PX = 21f
+        /** ऊपर का खांचा (chassis px, हर typebar पर) और आराम में रॉड के हुक का ऊपरी सिरा */
+        const val SLOT_TOP = 25
+        const val SLOT_BOTTOM = 87
+        const val ROD_HOOK_TOP = 39
+        /** Caps Lock में नीचे टिकने वाली सबसे बाएँ की दो typebar */
+        val LOCK_BARS = intArrayOf(0, 1)
         /**
          * 14 दिसंबर 2026 (मालिक: "फ़ोटो वाला गहरा gunmetal ढाँचा"): Space के नीचे अब एक लंबी आड़ी छड़ (shaft) +
          * दो खड़े स्प्रिंग + दो रोलर. पूरा हिस्सा (chassis px) एक साथ: [SPRING_TOP]..[SPRING_MID] (छड़ के ऊपर के स्प्रिंग)

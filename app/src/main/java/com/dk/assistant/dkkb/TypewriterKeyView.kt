@@ -64,6 +64,31 @@ class TypewriterKeyView(
     var ink = INK
         set(v) { field = v; invalidate() }
 
+    /**
+     * 17 दिसंबर 2026 (मालिक: "ONLY its connected rod plunges 15%-20%, 45ms AccelerateInterpolator; release 90ms
+     * DecelerateInterpolator, independent animations per rod"): इस बटन की अपनी रॉड कितनी नीचे (0 = आराम, 1 = पूरी दबी - [DKTypewriterKeyboardView.rodTravel]).
+     * हर बटन का अपना animator - एक की रॉड दूसरे को नहीं रोकती, तेज़ टाइपिंग में कोई रॉड अटकती नहीं.
+     */
+    var rod = 0f
+        private set
+    private val rodAnim = android.animation.ValueAnimator().apply {
+        addUpdateListener { rod = it.animatedValue as Float; moveParent.run() }
+    }
+
+    private fun moveRod(to: Float, ms: Long, ease: android.animation.TimeInterpolator) {
+        rodAnim.cancel()
+        if (!isAttachedToWindow || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { rod = to; moveParent.run(); return }
+        rodAnim.setFloatValues(rod, to)
+        rodAnim.duration = ms
+        rodAnim.interpolator = ease
+        rodAnim.start()
+    }
+
+    /** 17 दिसंबर 2026 (मालिक: "Visually darken the ⇧ keycap to show it is locked"): Caps Lock पर ⇧ की टोपी गहरी */
+    var locked = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val lockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LOCK_SHADE }
+
     /** हर frame पर पीछे की डंडी / परछाईं भी साथ खिसके (बटन और डंडी एक ही animation से) */
     private val moveParent = Runnable { (parent as? View)?.invalidate() }
 
@@ -120,6 +145,7 @@ class TypewriterKeyView(
     override fun onDraw(canvas: Canvas) {
         bodyRect(body)
         art.draw(canvas, key.art, down, body, paintArt)
+        if (locked) { val r = body.height() / 2f; canvas.drawRoundRect(body, r, r, lockPaint) }
         val ic = icon
         if (ic != null) {
             val s = diameter * if (key.art == DkArt.ROUND) ICON else ICON_WIDE
@@ -164,6 +190,7 @@ class TypewriterKeyView(
         // 14 दिसंबर 2026 (मालिक: "6-8dp नीचे, तेज़"): 7dp, 45ms, शुरू में तेज़ (Decelerate) - टाइपराइटर की तरह झटके से नीचे
         animate().translationY(PRESS_DP * dp).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS)
             .setInterpolator(PRESS_EASE).setUpdateListener { moveParent.run() }.start()
+        moveRod(1f, ROD_DOWN_MS, ROD_DOWN_EASE)
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         listener.onKeyDown(this)
         invalidate()
@@ -179,6 +206,7 @@ class TypewriterKeyView(
         down = false
         removeCallbacks(repeater)
         animate().cancel()
+        moveRod(0f, ROD_UP_MS, ROD_UP_EASE)
         // spring सिर्फ़ main thread पर और window में हो तब; वरना सीधे अपनी जगह (कभी crash नहीं)
         if (isAttachedToWindow && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             runCatching { springY.start(); springSX.start(); springSY.start() }.onFailure { settle() }
@@ -199,12 +227,14 @@ class TypewriterKeyView(
         down = false
         removeCallbacks(repeater)
         animate().cancel()
+        rodAnim.cancel(); rod = 0f
         settle()
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(repeater)
+        rodAnim.cancel(); rod = 0f
         super.onDetachedFromWindow()
     }
 
@@ -212,6 +242,7 @@ class TypewriterKeyView(
     fun showPressedForShot(on: Boolean) {
         down = on
         translationY = if (on) PRESS_DP * dp else 0f
+        rodAnim.cancel(); rod = if (on) 1f else 0f
         scaleX = if (on) PRESS_SCALE else 1f
         scaleY = scaleX
         invalidate()
@@ -233,6 +264,13 @@ class TypewriterKeyView(
         const val MAX_TEXT_OF_BODY = 0.86f
         const val PRESS_SCALE = 0.97f
         const val PRESS_MS = 45L
+        /** रॉड: नीचे 45ms (Accelerate, झटके से), ऊपर 90ms (Decelerate, स्प्रिंग जैसी) */
+        const val ROD_DOWN_MS = 45L
+        const val ROD_UP_MS = 90L
+        val ROD_DOWN_EASE = android.view.animation.AccelerateInterpolator()
+        val ROD_UP_EASE = android.view.animation.DecelerateInterpolator()
+        /** Caps Lock पर ⇧ टोपी के ऊपर गहरी परत */
+        const val LOCK_SHADE = 0x66000000
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 55L
         /** लंबे बटन की ऊँचाई = गोल बटन का 90%; Space = 78% */

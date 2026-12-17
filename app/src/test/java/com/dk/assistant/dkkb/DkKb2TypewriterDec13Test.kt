@@ -117,7 +117,9 @@ class DkKb2TypewriterDec13Test {
         k.showPressedForShot(true)
         val travel = 7f * c.resources.displayMetrics.density
         assertEquals(travel, k.translationY, 0.01f)
-        assertEquals("डंडी बटन जितनी नीचे", travel, v.barOffset(bar), 0.01f)
+        // 17 दिसंबर 2026 (मालिक: "गैप से बाहर नहीं आना चाहिए, जितना पहले आता था उतना ही"): डंडी अपने animator से, पहले जितनी
+        assertEquals("डंडी पहले जितनी नीचे", DKTypewriterKeyboardView.ROD_DROP_PX * v.chassisH / 719f, v.barOffset(bar), 0.01f)
+        assertEquals("डंडी बटन जितनी नीचे", travel, v.barOffset(bar), 0.5f)
         shot(v, "23_kb2_pressed_rod")
         k.showPressedForShot(false)
         assertEquals(0f, k.translationY, 0f)
