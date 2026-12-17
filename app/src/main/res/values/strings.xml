@@ -39,6 +39,10 @@
     <string name="dkkb_panel_pct">%1$d%%</string>
     <string name="dkkb_panel_sound">बटन की आवाज़</string>
     <string name="dkkb_panel_vibrate">कंपन (vibration)</string>
+    <string name="dkkb_panel_vibe">कंपन की ताक़त</string>
+    <string name="dkkb_panel_volume">आवाज़ की ताक़त</string>
+    <string name="dkkb_panel_long_press">लंबा दबाओ = अंक / चिह्न</string>
+    <string name="dkkb_panel_double_space">Space दो बार = पूर्ण विराम (.)</string>
     <string name="dkkb_panel_on">चालू</string>
     <string name="dkkb_panel_off">बंद</string>
     <string name="dkkb_panel_ghost">👻 रफ़्तार</string>

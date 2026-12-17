@@ -41,6 +41,12 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
     val keysValue = value()
     val soundToggle = pill { toggle(Dk2Prefs.SOUND, Dk2Prefs.sound(context)) }
     val vibrateToggle = pill { toggle(Dk2Prefs.VIBRATE, Dk2Prefs.vibrate(context)) }
+    /** 17 दिसंबर 2026 (मालिक: "वाइब्रेशन बढ़ाने का भी ऑप्शन, जितना बढ़ाना है उतना"): कंपन 10-100%, आवाज़ 10-100% */
+    val vibeValue = value()
+    val volumeValue = value()
+    /** 17 दिसंबर 2026 (मालिक: "QWERTYUIOP प्रेस एंड होल्ड करके रखता है तो नंबर आता है"): लंबा दबाओ = अंक / चिह्न */
+    val longPressToggle = pill { toggle(Dk2Prefs.LONG_PRESS, Dk2Prefs.longPress(context)) }
+    val doubleSpaceToggle = pill { toggle(Dk2Prefs.DOUBLE_SPACE, Dk2Prefs.doubleSpace(context)) }
     /** 12 दिसंबर 2026: नया स्क्रीनशॉट कीबोर्ड पर (गैलरी की इजाज़त माँगता है) */
     val shotsToggle = pill { toggleShots() }
     /** 14 दिसंबर 2026: बटन की थीम - Cream / Darkmatter Edition */
@@ -74,6 +80,16 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         box.addView(row(label(context.getString(R.string.dkkb_panel_ghost)), *speeds.toTypedArray()))
         box.addView(row(pill(context.getString(R.string.dkkb_panel_reset), wide = true) { reset() },
             pill(context.getString(R.string.dkkb_panel_full), wide = true) { cb.fullSettings() }))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_volume)),
+            round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.VOLUME, Dk2Prefs.volume(context), -Dk2Prefs.VOLUME_STEP, Dk2Prefs.VOLUME_MIN, Dk2Prefs.VOLUME_MAX) },
+            volumeValue,
+            round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.VOLUME, Dk2Prefs.volume(context), Dk2Prefs.VOLUME_STEP, Dk2Prefs.VOLUME_MIN, Dk2Prefs.VOLUME_MAX) }))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_vibe)),
+            round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.VIBE, Dk2Prefs.vibe(context), -Dk2Prefs.VIBE_STEP, Dk2Prefs.VIBE_MIN, Dk2Prefs.VIBE_MAX) },
+            vibeValue,
+            round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.VIBE, Dk2Prefs.vibe(context), Dk2Prefs.VIBE_STEP, Dk2Prefs.VIBE_MIN, Dk2Prefs.VIBE_MAX) }))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_long_press)), longPressToggle))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_double_space)), doubleSpaceToggle))
         box.addView(row(label(context.getString(R.string.dkkb_panel_shots)), shotsToggle))
         box.addView(row(label(context.getString(R.string.dkkb_panel_keys)),
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.KEYS, Dk2Prefs.keys(context), -Dk2Prefs.KEYS_STEP, Dk2Prefs.KEYS_MIN, Dk2Prefs.KEYS_MAX) },
@@ -97,6 +113,10 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         keysValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.keys(context))
         onOff(soundToggle, Dk2Prefs.sound(context))
         onOff(vibrateToggle, Dk2Prefs.vibrate(context))
+        vibeValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.vibe(context))
+        volumeValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.volume(context))
+        onOff(longPressToggle, Dk2Prefs.longPress(context))
+        onOff(doubleSpaceToggle, Dk2Prefs.doubleSpace(context))
         onOff(shotsToggle, DkClipboard.shotsOn(context) && com.dk.assistant.typewriter.TwClipStore.hasShotPermission(context))
         val dm = Dk2Prefs.darkmatter(context)
         for ((t, on) in listOf(capCream to !dm, capDark to dm)) {
@@ -145,6 +165,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         Dk2Prefs.p(context).edit()
             .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED).remove(Dk2Prefs.KEYS)
             .remove(Dk2Prefs.KEYCAP).remove(Dk2Prefs.MATCH_DARK)
+            .remove(Dk2Prefs.VIBE).remove(Dk2Prefs.VOLUME).remove(Dk2Prefs.LONG_PRESS).remove(Dk2Prefs.DOUBLE_SPACE)
             .apply()
         done()
     }

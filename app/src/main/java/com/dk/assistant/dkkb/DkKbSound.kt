@@ -15,7 +15,7 @@ import kotlin.random.Random
  */
 class DkKbSound(context: Context) {
     /** 17 दिसंबर 2026: SHIFT = ⇧ / Caps Lock का लीवर (2 रॉड का ताला लगना / खुलना) */
-    enum class Kind { KEY, SPACE, BACKSPACE, RETURN, SHIFT }
+    enum class Kind { KEY, SPACE, BACKSPACE, RETURN, SHIFT, RELEASE }
 
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val pool = SoundPool.Builder()
@@ -32,7 +32,19 @@ class DkKbSound(context: Context) {
         Kind.BACKSPACE to pool.load(context, R.raw.typewriter_backspace, 1),
         Kind.RETURN to pool.load(context, R.raw.typewriter_enter, 1),
         Kind.SHIFT to pool.load(context, R.raw.typewriter_shift, 1),
+        // 17 दिसंबर 2026 (मालिक: "मेटल फँसा हुआ रहता है और उसको छुड़ाता है तो आवाज़ करता है... अटैच होता है तो फिर आवाज़"):
+        // उँगली उठी = रॉड छूटकर वापस अपनी जगह अटकती है - बहुत हल्की धातु की खटक (पुराने मेटल कैलकुलेटर का लीवर)
+        Kind.RELEASE to pool.load(context, R.raw.typewriter_release, 1),
     )
+    /**
+     * 17 दिसंबर 2026 (मालिक: "टैप करता हूँ तो कभी-कभी लैग करता है, साउंड कभी बाद में सुनाई देता है"): जड़ - कुछ सेकंड चुप रहने
+     * पर फ़ोन का audio hardware सो जाता है (standby), अगली खटक उसके जागने तक (50-150ms) रुकती थी = "कभी-कभी" देर.
+     * अब कीबोर्ड खुला रहे तब तक एक खाली (शून्य) आवाज़ धीरे-धीरे loop में = hardware जागा रहता है, हर खटक तुरंत.
+     */
+    private val silenceId = pool.load(context, R.raw.typewriter_silence, 1)
+    private var warmStream = 0
+    /** ⚙ पैनल: आवाज़ की ताक़त 0.1-1 */
+    var volume = DEFAULT_VOLUME
     /** Enter = कैरिज का भारी धक्का + साथ में बहुत धीमी घंटी (उसी मशीन जैसी, 340ms) */
     private val bellId = pool.load(context, R.raw.typewriter_return_bell, 1)
     /**
@@ -56,17 +68,33 @@ class DkKbSound(context: Context) {
         if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         val rate = rateFor(kind)
         val id = if (kind == Kind.KEY) keyIds[nextKey(lastKey).also { lastKey = it }] else ids.getValue(kind)
-        pool.play(id, VOLUME, VOLUME, 1, 0, rate)
-        if (kind == Kind.RETURN) pool.play(bellId, VOLUME * BELL_VOLUME, VOLUME * BELL_VOLUME, 0, 0, 1f)
+        val v = volume * if (kind == Kind.RELEASE) RELEASE_VOLUME else 1f
+        pool.play(id, v, v, 1, 0, rate)
+        if (kind == Kind.RETURN) pool.play(bellId, volume * BELL_VOLUME, volume * BELL_VOLUME, 0, 0, 1f)
     }
+
+    /** audio hardware जगाए रखो (कीबोर्ड दिखते ही / हर टैप पर) - खाली आवाज़, कोई सुनाई नहीं देती */
+    fun warm() {
+        if (warmStream != 0) return
+        if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        warmStream = pool.play(silenceId, 1f, 1f, 0, -1, 1f)
+    }
+
+    /** कीबोर्ड छिपा / देर तक कोई टैप नहीं = hardware को सोने दो (बैटरी) */
+    fun cool() {
+        if (warmStream != 0) pool.stop(warmStream)
+        warmStream = 0
+    }
+
+    val warming get() = warmStream != 0
 
     /** ⌫ दबाए रखा: हर हटे अक्षर पर छोटी खटक (थोड़ा धीमी, थोड़ा अलग सुर - मशीनगन जैसी एक-सी नहीं) */
     fun playRepeat() {
         if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        pool.play(repeatId, VOLUME * REPEAT_VOLUME, VOLUME * REPEAT_VOLUME, 1, 0, rateFor(Kind.BACKSPACE))
+        pool.play(repeatId, volume * REPEAT_VOLUME, volume * REPEAT_VOLUME, 1, 0, rateFor(Kind.BACKSPACE))
     }
 
-    fun release() = pool.release()
+    fun release() { cool(); pool.release() }
 
     companion object {
         /**
@@ -74,13 +102,20 @@ class DkKbSound(context: Context) {
          * 17 दिसंबर 2026 (मालिक: "maxStreams = 10"): 8 → 10 (Enter पर घंटी भी साथ बजती है)
          */
         const val MAX_STREAMS = 10
-        private const val VOLUME = 0.85f
+        /**
+         * 17 दिसंबर 2026 (मालिक: "साउंड एकदम चुभ रहा है, कानों को चुभ रहा है"): जड़ - अक्षर की आवाज़ की 82% ताक़त 5 kHz से
+         * ऊपर थी (तीखी सीटी जैसी). अब हर फ़ाइल का ऊपर का हिस्सा दबा (5 kHz से ऊपर 20% से कम), और पहले से धीमी (0.85 → 0.7).
+         * ⚙ पैनल से 10-100%.
+         */
+        const val DEFAULT_VOLUME = 0.7f
+        /** रॉड छूटने की खटक: दबाने वाली से काफ़ी धीमी */
+        const val RELEASE_VOLUME = 0.35f
         /** 17 दिसंबर 2026 (मालिक: "letters 0.96 to 1.04, Space/Backspace 0.90 to 0.98") */
         const val PITCH_MIN = 0.96f
         const val PITCH_MAX = 1.04f
         const val LOW_PITCH_MIN = 0.90f
         const val LOW_PITCH_MAX = 0.98f
-        const val BELL_VOLUME = 0.22f
+        const val BELL_VOLUME = 0.15f
         fun pitch(r: Random = Random.Default) = PITCH_MIN + r.nextFloat() * (PITCH_MAX - PITCH_MIN)
         fun lowPitch(r: Random = Random.Default) = LOW_PITCH_MIN + r.nextFloat() * (LOW_PITCH_MAX - LOW_PITCH_MIN)
         /** हर दबाने पर थोड़ा अलग सुर: अक्षर / ⇧ = 0.96–1.04, Space / ⌫ = 0.90–0.98 (भारी), Enter = असली */
@@ -88,6 +123,7 @@ class DkKbSound(context: Context) {
             Kind.KEY, Kind.SHIFT -> pitch(r)
             Kind.SPACE, Kind.BACKSPACE -> lowPitch(r)
             Kind.RETURN -> 1f
+            Kind.RELEASE -> pitch(r)
         }
         /** अक्षर की आवाज़ के नमूने */
         const val KEY_VARIANTS = 4

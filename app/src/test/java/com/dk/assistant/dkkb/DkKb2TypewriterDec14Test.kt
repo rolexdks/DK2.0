@@ -95,7 +95,8 @@ class DkKb2TypewriterDec14Test {
         assertTrue(DkKbSound.MAX_STREAMS >= 8)
         // 17 दिसंबर 2026 (मालिक: "maxStreams = 10", ⇧ लीवर की अपनी आवाज़): 4 → 5 (KEY, SPACE, BACKSPACE, RETURN, SHIFT)
         assertEquals(10, DkKbSound.MAX_STREAMS)
-        assertEquals(5, DkKbSound.Kind.values().size)
+        // 17 दिसंबर 2026 (मालिक: "मेटल छूटे फिर अटके"): + RELEASE (उँगली उठी = रॉड छूटने की खटक)
+        assertEquals(6, DkKbSound.Kind.values().size)
     }
 
     // ---------------------------------------------------------------- 7dp गहराई + डंडी नीचे

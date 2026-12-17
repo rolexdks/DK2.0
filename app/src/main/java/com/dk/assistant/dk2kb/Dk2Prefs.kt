@@ -57,6 +57,23 @@ object Dk2Prefs {
     fun matchDark(c: Context) = p(c).getBoolean(MATCH_DARK, false)
     fun setKeycap(c: Context, v: String) { p(c).edit().putString(KEYCAP, if (v == CAP_DARKMATTER) CAP_DARKMATTER else CAP_CREAM).apply() }
 
+    // ---- 17 दिसंबर 2026 (मालिक: "वाइब्रेशन बढ़ाने का भी ऑप्शन होना चाहिए, जितना बढ़ाना है उतना बढ़ा सके"; "जितना भी कीबोर्ड के फीचर होते हैं, इसमें डालो")
+    /** कंपन की ताक़त 10-100% (10-10 करके) */
+    const val VIBE = "vibe_pct"
+    const val VIBE_MIN = 10; const val VIBE_MAX = 100; const val VIBE_STEP = 10; const val VIBE_DEFAULT = 50
+    /** आवाज़ की ताक़त 10-100% */
+    const val VOLUME = "volume_pct"
+    const val VOLUME_MIN = 10; const val VOLUME_MAX = 100; const val VOLUME_STEP = 10; const val VOLUME_DEFAULT = 70
+    /** बटन लंबा दबाओ = ऊपर की पंक्ति में अंक (q=1 ... p=0), बाकी पर चिह्न; बटन के कोने में छोटा संकेत */
+    const val LONG_PRESS = "long_press"
+    /** Space दो बार = ". " (पूर्ण विराम + space) */
+    const val DOUBLE_SPACE = "double_space"
+
+    fun vibe(c: Context) = p(c).getInt(VIBE, VIBE_DEFAULT).coerceIn(VIBE_MIN, VIBE_MAX)
+    fun volume(c: Context) = p(c).getInt(VOLUME, VOLUME_DEFAULT).coerceIn(VOLUME_MIN, VOLUME_MAX)
+    fun longPress(c: Context) = p(c).getBoolean(LONG_PRESS, true)
+    fun doubleSpace(c: Context) = p(c).getBoolean(DOUBLE_SPACE, true)
+
     fun setInt(c: Context, k: String, v: Int) { p(c).edit().putInt(k, v).apply() }
     fun setBool(c: Context, k: String, v: Boolean) { p(c).edit().putBoolean(k, v).apply() }
 }
