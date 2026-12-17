@@ -165,6 +165,10 @@ class DkKb2SeparateRodsDec17Test {
         del.press()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(TypewriterKeyView.REPEAT_START_MS + TypewriterKeyView.REPEAT_MS * 10))
         del.release(fire = false)
+        // spring पूरा होने दो - वरना Robolectric का (thread-wide) AnimationHandler अधूरा रह जाता है और अगले tests के spring नहीं चलते
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        activity.finish(); shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0f, del.translationY, 0.5f)
         assertTrue("दोहराव हुए ($repeats)", repeats >= 5)
         // पहली बार (उँगली लगते ही) = onKeyDown की आवाज़; उसके बाद हर हटे अक्षर पर एक आवाज़
         assertEquals("हर दोहराव पर आवाज़", fires - 1, repeats)
