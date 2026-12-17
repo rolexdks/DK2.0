@@ -141,3 +141,7 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 | `typewriter_backspace_repeat.wav` | 15.037s - 120ms |
 
 पिछली आवाज़ों का backup: branch `backup/dk-kb2-sounds-before-recording-2`.
+
+### 17 दिसंबर 2026 (रात, बाद में) - शोर हटा
+
+मालिक की तीसरी recording `AUD-20261217-WA0020.mp3` जाँची: यह दूसरी (`WA0019`) ही है - समय एक-एक नमूने तक वही, बस 29 dB (27 गुना) तेज़ और पीछे का शोर साथ (मिलान 92%). इसलिए बटन वही रखे, सिर्फ़ शोर हटाया: recording के खाली हिस्सों (1.03-1.15s, 9.40-9.85s, 16.3-16.8s आदि) से शोर का नमूना लेकर पूरी recording से stationary noise reduction (`noisereduce`, ~30 dB कम; बटन की चोट सिर्फ़ ~1 dB), फिर ऊपर की तालिका वाली जगहों से दोबारा काटा. पिछली आवाज़ों का backup: `backup/dk-kb2-sounds-before-denoise`.
