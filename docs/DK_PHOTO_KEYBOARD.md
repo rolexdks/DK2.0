@@ -124,3 +124,20 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 | `typewriter_backspace_repeat.wav` | 14.01s - ⌫ दबाए रखा (लगातार खट), 90ms |
 
 `typewriter_shift.wav` और `typewriter_release.wav` पुरानी ही. पुरानी आवाज़ों का backup: branch `backup/dk-kb2-sounds-before-user-audio`. आवाज़ की ताक़त: कीबोर्ड पर ⚙ लंबा दबाएँ → आवाज़ 10-100% (डिफ़ॉल्ट 70%).
+
+## 17 दिसंबर 2026 (रात) - मालिक की दूसरी recording
+
+`AUD-20261217-WA0019.mp3` (16.8s, पहली से अलग - मिलान 5%): शुरू में 17 बार एक-एक बटन, फिर 5 बार सर्च, आख़िर में 6 बार मिटाना. 48 kHz 16-bit mono, शुरुआत ठीक चोट से, पहली 40ms में 5 kHz से ऊपर धीमा, फिर धातु की खनक -4 dB:
+
+| फ़ाइल | recording में कहाँ से |
+|---|---|
+| `typewriter_key.wav`, `_2`, `_3`, `_4` | 1.769s, 4.584s, 7.566s, 8.115s - 170ms |
+| `typewriter_space.wav` | 5.097s - 190ms (SoundPool पर भारी सुर) |
+| `typewriter_shift.wav` | 2.889s - 170ms |
+| `typewriter_release.wav` | 1.974s - बटन छोड़ने की असली खट, 80ms |
+| `typewriter_enter.wav` | 12.67s - सर्च की धातु "टिंग", 340ms |
+| `typewriter_return_bell.wav` | 9.90s - दूसरी सर्च-आवाज़, 340ms, Enter के साथ 35% |
+| `typewriter_backspace.wav` | 13.294s - 190ms |
+| `typewriter_backspace_repeat.wav` | 15.037s - 120ms |
+
+पिछली आवाज़ों का backup: branch `backup/dk-kb2-sounds-before-recording-2`.
