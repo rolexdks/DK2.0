@@ -13,6 +13,8 @@ import kotlin.math.abs
  * टाइप करते समय बाकी गायब और पट्टी में टाइप किए अक्षर").
  * उसी दिन दूसरा बदलाव (मालिक: "flat, किनारे से किनारे, बिना 3D फ्रेम; सिर्फ़ एक पट्टी; सीधी कड़ी रॉड housing के खाँचों से;
  * बटन + रॉड साथ 4dp; ⚙ और सब-मिटाओ हटाने नहीं") - दो पट्टियों वाली जाँचें इसी के हिसाब से बदलीं.
+ * 17 दिसंबर 2026 (मालिक: "बटन से जुड़ी हर रॉड साथ खिसके"): दूरी 4dp -> 6dp, Shift / ⌫ / 123 भी 2 रॉड - वही जाँचें नए नियम पर
+ * (बाकी सब वैसी ही; नई जाँचें [TwLinkedRodsDec17Test] में).
  */
 class TwPhotoKb1Dec12Test {
     private val dp = 2.75f
@@ -83,15 +85,15 @@ class TwPhotoKb1Dec12Test {
                         assertTrue(b.cx > k.cap.l && b.cx < k.cap.r)
                     }
                 }
-                k.key.kind == TwKind.ENTER -> assertEquals(2, mine.size)
+                k.key.kind == TwKind.ENTER || TwRodMap.twin(g, k) -> assertEquals(2, mine.size)
                 else -> {
                     assertEquals(1, mine.size)
                     assertEquals(k.cap.cx, mine[0].cx, 0.01f)
                 }
             }
             mine.filter { it.kind == TwRodKind.LEVER }.forEach { r ->
-                // ऊपरी सिरा housing के अंदर, 4dp दबने पर भी खाँचा-गाइड के पीछे
-                assertTrue("सिरा housing में", r.top > g.housing.t && r.top + 4f * dp < TwRodMap.slotRect(g, r.cx).b)
+                // ऊपरी सिरा housing के अंदर, 6dp दबने पर भी खाँचा-गाइड के पीछे
+                assertTrue("सिरा housing में", r.top > g.housing.t && r.top + TwPhotoLayers.ROD_DP * dp < TwRodMap.slotRect(g, r.cx).b)
                 assertTrue("रॉड बटन के पीछे खत्म", r.bottom <= k.cap.b)
                 val sl = TwRodMap.slotRect(g, r.cx)
                 assertEquals(r.cx, sl.cx, 0.01f)
@@ -147,13 +149,13 @@ class TwPhotoKb1Dec12Test {
     @Test fun realRasterAssetsPresentAndTransparent() {
         val d = file("src/main/res/drawable-xxhdpi")
         listOf("bg_mechanical_cavity.webp", "axle_housing.webp", "bar_toolbar.webp", "rod_lever_vertical.png", "rod_slot_guide.png",
-            "rod_spacebar_bottom_bracket.png",
+            "rod_spacebar_bottom_bracket.png", "rod_collar.png",
             "key_round_normal.png", "key_round_pressed.png", "key_pill_normal.png", "key_pill_pressed.png", "key_red_normal.png",
             "key_red_pressed.png", "key_space_normal.png", "key_space_pressed.png", "ic_squiggle_line.png", "ic_kb1_settings.png",
             "ic_kb1_clear_all.png", "ic_kb1_ghost.png", "ic_kb1_theme.png").forEach { assertTrue("$it नहीं", File(d, it).isFile) }
         // पुराना मोटा फ्रेम / दो पट्टियाँ अब नहीं
         listOf("ic_kb1_dk.png", "bg_typewriter_cavity.webp", "bar_tier1.webp", "bar_tier2.webp", "rod_vertical_lever.png").forEach { assertFalse(it, File(d, it).exists()) }
-        listOf("rod_lever_vertical.png", "rod_slot_guide.png", "rod_spacebar_bottom_bracket.png", "ic_squiggle_line.png").forEach { n ->
+        listOf("rod_lever_vertical.png", "rod_slot_guide.png", "rod_spacebar_bottom_bracket.png", "rod_collar.png", "ic_squiggle_line.png").forEach { n ->
             val b = File(d, n).readBytes()
             // PNG IHDR: colour type 6 = RGBA (पारदर्शी पृष्ठभूमि)
             assertEquals("$n RGBA नहीं", 6, b[25].toInt())
@@ -170,9 +172,9 @@ class TwPhotoKb1Dec12Test {
         assertTrue(src.contains("R.drawable.bg_mechanical_cavity") && src.contains("R.drawable.rod_lever_vertical") &&
             src.contains("R.drawable.rod_spacebar_bottom_bracket") && src.contains("R.drawable.axle_housing") &&
             src.contains("R.drawable.rod_slot_guide") && src.contains("R.drawable.bar_toolbar"))
-        // बटन और रॉड साथ-साथ 4dp; रॉड कड़ी (लंबाई नहीं बदलती)
-        assertEquals(4f, TwPhotoLayers.ROD_DP, 0f); assertEquals(4f, TwPhotoLayers.SPACE_DP, 0f)
-        assertEquals(4f, TwPhotoKeyView.PRESS_DP, 0f); assertEquals(1f, TwRodView.PRESS_SCALE_Y, 0f)
+        // बटन और रॉड साथ-साथ 6dp (17 दिसंबर 2026 से; पहले 4dp); रॉड कड़ी (लंबाई नहीं बदलती)
+        assertEquals(6f, TwPhotoLayers.ROD_DP, 0f); assertEquals(6f, TwPhotoLayers.SPACE_DP, 0f)
+        assertEquals(6f, TwPhotoKeyView.PRESS_DP, 0f); assertEquals(1f, TwRodView.PRESS_SCALE_Y, 0f)
         assertTrue(src.contains("STIFFNESS_HIGH") && src.contains("DAMPING_RATIO_MEDIUM_BOUNCY"))
         // हर spring की मंज़िल तय (पुराना crash: SpringForce() बिना final position)
         assertFalse(src.contains("SpringForce()"))

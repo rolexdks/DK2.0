@@ -40,6 +40,11 @@ import com.dk.assistant.dkkb.DkKeyArt
  *
  * छूना, सुझाव, swipe, resize वगैरह सब पहले जैसा [TwKeyboardView] (सबसे ऊपर, पारदर्शी) करता है और [press] बुलाता है.
  * [links] = बटन -> उसकी रॉड(ें): दबाने पर सिर्फ़ उसी बटन की रॉड हिलती है.
+ *
+ * 17 दिसंबर 2026 (मालिक: "बटन से जुड़ी हर रॉड साथ खिसके, जहाँ जुड़ी है वहाँ भी खिसकना दिखे"):
+ *  - [links] में उस बटन की हर रॉड + bracket + collar: सब एक साथ, उसी 30ms में, बटन जितना ([ROD_DP] = 6dp) नीचे.
+ *  - L2b [collars] हर रॉड पर rod_collar.png, खाँचा-गाइड के मुँह पर आधा अंदर - दबने पर खाँचे से बाहर सरकता दिखता है.
+ *  - [slotLinks] खाँचा-गाइड खुद [SLOT_DP] खिसककर थोड़ा गहरा होता है (जोड़ पर ज़ोर), छोड़ने पर spring से वापस.
  * हिलना सिर्फ़ translation / scale (RenderNode) + रॉड की hardware layer का ColorFilter = हर frame redraw नहीं, 60fps.
  */
 @SuppressLint("ViewConstructor")
@@ -52,6 +57,7 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
     private val rodBmp = bmp(R.drawable.rod_lever_vertical)
     private val slotBmp = bmp(R.drawable.rod_slot_guide)
     private val bracketBmp = bmp(R.drawable.rod_spacebar_bottom_bracket)
+    private val collarBmp = bmp(R.drawable.rod_collar)
     val icShift = bmp(R.drawable.ic_shift)
     val icBack = bmp(R.drawable.ic_backspace)
     val icEnter = bmp(R.drawable.ic_enter)
@@ -62,9 +68,12 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
 
     private val cavity = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(cavityBmp) }
     val rods = MechanicalRodOverlay(context)
+    /** रॉडों के ऊपर, housing / खाँचों के नीचे: collar खाँचे के अंदर छिपता-निकलता दिखे */
+    private val collars = MechanicalRodOverlay(context)
     private val housingLayer = Abs(context)
     private val housing = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(bmp(R.drawable.axle_housing)) }
-    private val slotViews = ArrayList<ImageView>()
+    private val slotViews = ArrayList<TwRodView>()
+    private val collarViews = ArrayList<TwRodView>()
     private val bars = Abs(context)
     private val toolbar = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(bmp(R.drawable.bar_toolbar)) }
     private val keyLayer = Abs(context)
@@ -73,6 +82,8 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
     private val rodViews = ArrayList<TwRodView>()
     /** बटन (geometry index) -> उसकी अपनी रॉड / bracket views */
     val links = HashMap<Int, List<TwRodView>>()
+    /** बटन -> उसकी रॉडों के खाँचा-गाइड (जोड़) */
+    val slotLinks = HashMap<Int, List<TwRodView>>()
 
     var typeface: Typeface? = null
         set(v) { field = v; keyViews.forEach { it.typeface = v } }
@@ -81,6 +92,7 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
         clipChildren = false
         addView(cavity)
         addView(rods)
+        addView(collars)
         housingLayer.addView(housing)
         addView(housingLayer)
         bars.addView(toolbar)
@@ -150,16 +162,26 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
         }
         // हर रॉड के ऊपर उसका खाँचा-गाइड (housing के नीचे वाले किनारे पर)
         val levers = specs.filter { it.kind == TwRodKind.LEVER }
-        while (slotViews.size < levers.size) ImageView(context).apply {
-            scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(slotBmp); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }.also { slotViews.add(it); housingLayer.addView(it) }
-        while (slotViews.size > levers.size) housingLayer.removeView(slotViews.removeAt(slotViews.size - 1))
+        while (slotViews.size < levers.size) TwRodView(context).also { slotViews.add(it); housingLayer.addView(it) }
+        while (slotViews.size > levers.size) slotViews.removeAt(slotViews.size - 1).also { it.reset(); housingLayer.removeView(it) }
+        // हर रॉड पर उसका collar (खाँचे के मुँह पर)
+        while (collarViews.size < levers.size) TwRodView(context).also { collarViews.add(it); collars.addView(it) }
+        while (collarViews.size > levers.size) collarViews.removeAt(collarViews.size - 1).also { it.reset(); collars.removeView(it) }
+        val slotOf = HashMap<Int, ArrayList<TwRodView>>()
+        val collarOf = HashMap<Int, ArrayList<TwRodView>>()
         levers.forEachIndexed { i, s ->
             val r = TwRodMap.slotRect(g, s.cx)
+            slotViews[i].bind(slotBmp, TwRodKind.BRACKET, s.key, 0.5f, 0f)
             Abs.place(slotViews[i], ox + r.l, oy + r.t, ox + r.r, oy + r.b)
+            val cr = TwRodMap.collarRect(g, s.cx)
+            collarViews[i].bind(collarBmp, TwRodKind.BRACKET, s.key, 0.5f, 0f)
+            Abs.place(collarViews[i], ox + cr.l, oy + cr.t, ox + cr.r, oy + cr.b)
+            slotOf.getOrPut(s.key) { ArrayList() }.add(slotViews[i])
+            collarOf.getOrPut(s.key) { ArrayList() }.add(collarViews[i])
         }
-        links.clear()
-        TwRodMap.byKey(specs).forEach { (k, idx) -> links[k] = idx.map { rodViews[it] } }
+        links.clear(); slotLinks.clear()
+        TwRodMap.byKey(specs).forEach { (k, idx) -> links[k] = idx.map { rodViews[it] } + collarOf[k].orEmpty() }
+        slotOf.forEach { (k, v) -> slotLinks[k] = v }
     }
 
     /** Shift / Caps / भाषा बदलने पर सिर्फ़ अक्षर नए */
@@ -172,17 +194,20 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
         }
     }
 
-    /** बटन [i] दबा / छूटा: बटन + सिर्फ़ उसकी अपनी रॉड(ें) साथ-साथ */
+    /** बटन [i] दबा / छूटा: बटन + उससे जुड़ी हर रॉड / bracket / collar साथ-साथ, और उनके खाँचे (जोड़) हल्के से */
     fun press(i: Int, down: Boolean) {
         val kv = keyViews.getOrNull(i) ?: return
         val space = kv.key?.kind == TwKind.SPACE
         if (down) kv.press() else kv.release()
         links[i]?.forEach { r -> if (down) r.press(if (space) SPACE_DP * dp else ROD_DP * dp) else r.release() }
+        slotLinks[i]?.forEach { r -> if (down) r.press(SLOT_DP * dp) else r.release() }
     }
 
     fun resetAll() {
         keyViews.forEach { it.reset() }
         rodViews.forEach { it.reset() }
+        collarViews.forEach { it.reset() }
+        slotViews.forEach { it.reset() }
     }
 
     private fun artOf(k: TwKeyGeo): DkArt = when {
@@ -204,9 +229,11 @@ class TwPhotoLayers(context: Context) : ViewGroup(context) {
         /** rod_lever_vertical.png (42 px) में गोल छड़ का बीच (चौड़ाई का हिस्सा) और मोटाई - tools/kb1_photo/README.md */
         const val ROD_BAR_CX = 0.5f
         const val ROD_BAR_W = 0.73f
-        /** spec: दबने पर बटन और उसकी रॉड (Space = रॉड + bracket) साथ-साथ 4dp नीचे */
-        const val ROD_DP = 4f
-        const val SPACE_DP = 4f
+        /** spec (17 दिसंबर 2026): दबने पर बटन और उससे जुड़ी हर रॉड (Space = रॉड + bracket) + collar साथ-साथ 6dp नीचे */
+        const val ROD_DP = 6f
+        const val SPACE_DP = 6f
+        /** खाँचा-गाइड (जोड़) बस इतना खिसकता है - रॉड उसमें से सरकती दिखे */
+        const val SLOT_DP = 1f
     }
 }
 
@@ -373,7 +400,7 @@ class TwRodView(context: Context) : View(context) {
 
 /**
  * L4: एक असली टाइपराइटर बटन (key_*_normal / _pressed.png, [DkKeyArt]) + serif अक्षर #24211E.
- * दबना: _pressed PNG (गहरी परछाईं), 30ms में 4dp नीचे / अंदर (0.96) - उसकी रॉड के साथ-साथ. छोड़ना: SpringAnimation (STIFFNESS_HIGH, MEDIUM_BOUNCY) से 0 / 1.
+ * दबना: _pressed PNG (गहरी परछाईं), 30ms में 6dp (17 दिसंबर 2026 से; पहले 4dp) नीचे / अंदर (0.96) - उसकी रॉड के साथ-साथ. छोड़ना: SpringAnimation (STIFFNESS_HIGH, MEDIUM_BOUNCY) से 0 / 1.
  */
 class TwPhotoKeyView(context: Context, private val art: DkKeyArt) : View(context) {
     private val dp = resources.displayMetrics.density
@@ -481,7 +508,7 @@ class TwPhotoKeyView(context: Context, private val art: DkKeyArt) : View(context
         const val LOCK_RED = 0xFF9E1B1B.toInt()
         /** view = बटन + चारों ओर परछाईं की जगह (ऊँचाई का हिस्सा) */
         const val SHADOW_PAD = 0.12f
-        const val PRESS_DP = 4f
+        const val PRESS_DP = 6f
         const val PRESS_SCALE = 0.96f
         const val PRESS_MS = 30L
         private const val ICON_ROUND = 0.48f
