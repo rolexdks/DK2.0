@@ -84,3 +84,17 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 - कुछ भी कॉपी करें (टेक्स्ट, लिंक, कोड, इमेज) = पट्टी के पहले खाने में **📋 चिप** (`DkClipboard`, 5 मिनट). छुओ = चिपकाओ, लंबा दबाओ = हटाओ. ऐप ने "sensitive" बताया = चिप नहीं; पासवर्ड जैसा = बिंदु दिखते हैं.
 - नया **स्क्रीनशॉट** (2 मिनट तक) = कीबोर्ड खुलते ही चिप (गैलरी की इजाज़त चाहिए - ⚙ लंबा दबाकर "📋 स्क्रीनशॉट" चालू). इमेज वहीं सीधे चिपकती है जहाँ ऐप इमेज लेता है (`commitContent`); नहीं तो फ़ोन के क्लिपबोर्ड में रख दी जाती है.
 - **नंबर / फ़ोन / तारीख / OTP / PIN** खाना = सिर्फ़ अंकों वाला पैड (`DkPage.PHONE`, `DkNumPad`); OTP खाने में कॉपी किए मैसेज का कोड (4-8 अंक) चिप में, छूते ही भर जाता है.
+
+## 17 दिसंबर 2026 — KB1 पूरी तरह हटा, सिर्फ़ KB2
+
+मालिक: "KB1 को पूरी तरह से हटा दो. KB2 ही रखो, सिर्फ़."
+
+- `typewriter/TwKeyboardService` (नाम वही, ताकि फ़ोन में चालू कीबोर्ड चालू रहे) अब सीधे `dkkb.DkPhotoHost` (KB2) दिखाती है —
+  `Dk2Switch` / `Dk2ComponentFactory` / manifest का `appComponentFactory` हटे. अब Android 8 (API 26-27) पर भी KB2.
+- KB1 का code हटा: `TwKeyboardView`, `TwPhotoLayers`, `TwRodMap`, `TwArt`, `TwGeometry`, `TwPanels`, `TwSize`, `TwTheme`, `TwSwipe`,
+  `TwHaptic`, `TwSound`, `TwEmoji`, `TwFonts`, `TwStrip` (उसके `typedLine` / `TYPED_MAX` अब `TwText` में).
+- KB1 के चित्र / आवाज़ें हटे: `rod_*`, `axle_housing`, `bar_toolbar`, `bg_mechanical_cavity`, `ic_kb1_theme`, `raw/tw_*.ogg`, `assets/kb/tw/`.
+- साझा हिस्से रहे (KB2 इन्हें इस्तेमाल करता है): `TwLang`, `TwLayouts`, `TwPrefs`, `TwPredict`, `TwTranslit`, `TwPrivacy`, `TwText`,
+  `TwVoice`, `TwVoiceText`, `TwGhostVoice`, `TwClip`, `TwClipStore`, `TwEmails`, `TwPermActivity`, `TwSettingsLink`.
+- DK AI → Settings → DK Typewriter Keyboard: सिर्फ़ वे विकल्प जो KB2 पढ़ता है (चालू करना, सुझाव / ऑटो-करेक्ट / सीखना, भाषाएँ,
+  क्लिपबोर्ड / स्क्रीनशॉट). आवाज़, कंपन, साइज़, ऊँचाई, भूत की रफ़्तार = कीबोर्ड पर ⚙ लंबा दबाएँ.

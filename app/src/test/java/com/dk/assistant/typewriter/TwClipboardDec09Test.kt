@@ -81,112 +81,17 @@ class TwClipboardDec09Test {
         assertTrue(TwClipStore.looksLikeShot("Screenshot_20261209-101010.png", "Pictures/Screenshots/"))
         assertTrue(TwClipStore.looksLikeShot("IMG_1.png", "DCIM/Screenshots/"))
         assertFalse(TwClipStore.looksLikeShot("IMG_20261209.jpg", "DCIM/Camera/"))
-        assertEquals("15 मिनट", TwKeyboardService.clearLabel(15))
-        assertEquals("1 घंटे", TwKeyboardService.clearLabel(60))
-        assertEquals("24 घंटे", TwKeyboardService.clearLabel(1440))
+        // 17 दिसंबर 2026: "अपने-आप साफ़" के लेबल KB1 की सेवा में थे - KB1 के साथ हटे
         assertEquals(60, TwPrefs.int(ctx, TwPrefs.CLIP_CLEAR_MIN))
         assertFalse("स्क्रीनशॉट डिफ़ॉल्ट बंद (इजाज़त पहली बार चालू करने पर)", TwPrefs.on(ctx, TwPrefs.SHOTS))
-    }
-
-    // ---------- पट्टी ----------
-
-    @Test fun chipZoneSitsBeforeSuggestions() {
-        val r = TwRect(0f, 0f, 1000f, 100f)
-        val plain = TwStrip(r)
-        val s = TwStrip(r, chipW = 150f)
-        assertNull(plain.chip)
-        val chip = s.chip!!
-        assertEquals(s.center.l, chip.l, 0.01f)
-        assertEquals(s.center.l + 150f, chip.r, 0.01f)
-        assertEquals(TwZone.CHIP, s.zone(chip.cx, 50f))
-        assertTrue("सुझाव चिप के बाद", s.slot(0).l >= chip.r - 0.01f)
-        assertEquals(TwZone.CENTER, s.zone(s.slot(1).cx, 50f))
-        assertEquals(1, s.slotAt(s.slot(1).cx))
-        // बहुत चौड़ी चिप भी बीच के आधे से ज़्यादा नहीं
-        assertTrue(TwStrip(r, chipW = 5000f).chip!!.w <= s.center.w * 0.5f + 0.01f)
-    }
-
-    private val zones = ArrayList<Pair<TwZone, Boolean>>()
-
-    private fun view(): TwKeyboardView = TwKeyboardView(ctx, object : TwKeyboardView.Listener {
-        override fun onKey(k: TwKey) = Unit
-        override fun onText(t: String) = Unit
-        override fun onDeleteRepeat() = Unit
-        override fun onCursor(steps: Int) = Unit
-        override fun onSwipeWord(path: String) = Unit
-        override fun onZone(z: TwZone, slot: Int, long: Boolean) { zones.add(z to long) }
-        override fun onSpaceLong() = Unit
-        override fun onQuick(item: TwKeyboardView.Quick) = Unit
-        override fun onOneHand(action: Int) = Unit
-        override fun onResizeDone(s: TwSize) = Unit
-        override fun onResizeReset(): TwSize = TwSize(260f)
-        override fun press(k: TwKey) = Unit
-    })
-
-    private fun render(v: TwKeyboardView): Bitmap {
-        val dm = v.resources.displayMetrics
-        val w = dm.widthPixels / dm.density; val h = dm.heightPixels / dm.density
-        v.setScreen(h)
-        v.limits = TwSize.limits(w, h, 4)
-        v.size = TwSize.default(w, h, false, false, 4)
-        v.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
-        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-        v.draw(Canvas(b))
-        return b
-    }
-
-    private fun save(b: Bitmap, name: String) {
-        val dir = listOf(File("build"), File("app/build")).first { it.exists() }.let { File(it, "tw-shots") }.apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    @Test fun textChipDrawsAndTapGoesToChipZone() {
-        val v = view()
-        v.suggestions = listOf("I'm", "I", "The")
-        render(v)
-        assertNull(v.stripNow()?.chip)
-        v.chip = TwKeyboardView.Chip(1L, "कॉपी किया टेक्स्ट", null, false)
-        SystemClock.sleep(TwKeyboardView.CHIP_IN_MS + 50)
-        render(v)
-        val b = render(v)
-        save(b, "phone_clip_chip")
-        val chip = v.stripNow()?.chip
-        assertNotNull("चिप की जगह बनी", chip)
-        val x = v.kb.left + chip!!.cx; val y = v.kb.top + chip.cy
-        val t = SystemClock.uptimeMillis()
-        v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
-        v.dispatchTouchEvent(MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0))
-        assertEquals(TwZone.CHIP to false, zones.last())
-        // चिप हटी = पट्टी पहले जैसी
-        v.chip = null
-        render(v)
-        assertNull(v.stripNow()?.chip)
-    }
-
-    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    @Test fun screenshotChipShowsThumbnail() {
-        val v = view()
-        v.suggestions = listOf("I'm", "I", "The")
-        val thumb = Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(Color.rgb(30, 110, 200))
-            Canvas(this).drawRect(0f, 0f, 90f, 28f, android.graphics.Paint().apply { color = Color.WHITE })
-        }
-        v.chip = TwKeyboardView.Chip(2L, "", thumb, true)
-        SystemClock.sleep(TwKeyboardView.CHIP_IN_MS + 50)
-        render(v)
-        val b = render(v)
-        save(b, "phone_shot_chip")
-        val chip = v.stripNow()!!.chip!!
-        val px = b.getPixel((v.kb.left + chip.cx).toInt(), (v.kb.top + chip.cy).toInt())
-        assertTrue("चिप में स्क्रीनशॉट का नीला", Color.blue(px) > 150 && Color.red(px) < 90)
     }
 
     @Test fun manifestPathAndSoundExist() {
         val xml = listOf(File("src/main/res/xml/computer_files.xml"), File("app/src/main/res/xml/computer_files.xml")).first { it.exists() }.readText()
         assertTrue(xml.contains("path=\"tw_clips/\""))
-        val ding = listOf(File("src/main/res/raw/tw_ding.ogg"), File("app/src/main/res/raw/tw_ding.ogg")).first { it.exists() }
-        assertTrue("छोटी फ़ाइल", ding.length() in 1..40_000)
+        // 17 दिसंबर 2026: KB1 की tw_ding.ogg KB1 के साथ हटी - अब कोई tw_*.ogg नहीं, KB2 की घंटी अपनी (typewriter_return_bell)
+        assertFalse(listOf(File("src/main/res/raw/tw_ding.ogg"), File("app/src/main/res/raw/tw_ding.ogg")).any { it.exists() })
+        val bell = listOf(File("src/main/res/raw"), File("app/src/main/res/raw")).first { it.isDirectory }.listFiles()!!.first { it.name.startsWith("typewriter_return_bell.") }
+        assertTrue("छोटी फ़ाइल", bell.length() in 1..200_000)
     }
 }
