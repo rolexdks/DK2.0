@@ -18,7 +18,6 @@ import com.dk.assistant.typewriter.TwLang
 import com.dk.assistant.typewriter.TwTranslit
 import com.dk.assistant.typewriter.TwPrefs
 import com.dk.assistant.typewriter.TwPrivacy
-import com.dk.assistant.typewriter.TwStrip
 import com.dk.assistant.typewriter.TwText
 import com.dk.assistant.typewriter.TwVoice
 import com.dk.assistant.typewriter.TwVoiceText
@@ -26,7 +25,7 @@ import com.dk.assistant.typewriter.TwVoiceText
 /**
  * 12 दिसंबर 2026 (मालिक: "अलग कीबोर्ड नहीं, थीम में DK कीबोर्ड 2 चुनें तो यही फ़ोटो वाला आए"):
  * DK Photo टाइपराइटर कीबोर्ड अब अलग Android कीबोर्ड नहीं - "DK Typewriter Keyboard" की ही सेवा के अंदर
- * थीम 2 (DK कीबोर्ड 2) का view. सेवा [com.dk.assistant.dk2kb.Dk2Switch] से `setInputView(DkPhotoHost)` करती है.
+ * DK कीबोर्ड 2 का view. 17 दिसंबर 2026: KB1 हटा - सेवा [com.dk.assistant.typewriter.TwKeyboardService] सीधे इसे दिखाती है.
  *
  * सेवा का onStartInputView इस view तक नहीं आता, इसलिए नया खाना = [check] (दिखते ही, हर बटन के बाद, और हर [POLL_MS]).
  * ऊपर बाएँ "English ⌄" = थीम चुनने की छोटी पट्टी (DK कीबोर्ड 1 / DK कीबोर्ड 2).
@@ -49,7 +48,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         fun selectTheme(n: Int) {}
         /** कीबोर्ड छिपाना (⚙ खोलते समय) */
         fun hide() {}
-        /** सेवा बंद / view हटा - सेवा को बताना (Dk2Switch फिर से लगाता है) */
+        /** सेवा बंद / view हटा - सेवा को बताना */
         fun detached(h: DkPhotoHost) {}
     }
 
@@ -339,8 +338,8 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         if (clearArmed) return
         val live = ghostPartial
         if (live.isNotEmpty()) { kb.showTyped(live); return }
-        val before = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
-        val line = TwStrip.typedLine(before, password())
+        val before = runCatching { ime.ic()?.getTextBeforeCursor(TwText.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
+        val line = TwText.typedLine(before, password())
         val clip = clipShow()
         if (!suggestOn()) { if (clip != null) kb.showTyped(line, emptyList(), clip) else kb.showTyped(line); return }
         if (line.isEmpty() && clip == null) { kb.showTyped(line); return }
@@ -348,7 +347,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     }
 
     /** पट्टी के 3 खाने: "लिखा हुआ" + 2 अनुमान ([DkWords.bar]) */
-    fun barSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> {
+    fun barSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwText.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> {
         val lit = if (hinglish() && roman.isNotEmpty()) roman.toString() else DkWords.currentWord(before)
         return DkWords.bar(currentSuggestions(before), lit, kb.lang == TwLang.EN)
     }
@@ -409,7 +408,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     private fun suggestOn() = rules.suggest && !password() && kb.page == DkPage.LETTERS
 
     /** अभी के सुझाव (test भी) */
-    fun currentSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwStrip.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> =
+    fun currentSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwText.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> =
         DkWords.suggestions(DkWords.predict, DkWords.hinglish, if (hinglish()) roman.toString() else "", before,
             rules.autocorrect, kb.lang == TwLang.EN)
 

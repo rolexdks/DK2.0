@@ -39,8 +39,8 @@ class TwWiringTest {
         assertTrue(s.contains("ACTION_INPUT_METHOD_SETTINGS") && s.contains("showInputMethodPicker"))
         assertTrue(s.contains("Enable DK Typewriter Keyboard") && s.contains("Select Default Keyboard"))
         assertFalse(s.contains("Settings.Secure.putString") || s.contains("setInputMethod("))
-        // Size सेक्शन + Resize
-        assertTrue(s.contains("Resize") && s.contains("RESIZE_PENDING") && s.contains("PER_APP") && s.contains("bottomDp"))
+        // 17 दिसंबर 2026: KB1 हटा - उसका Resize सेक्शन भी हटा; KB2 का साइज़ = कीबोर्ड पर ⚙ लंबा दबाना
+        assertFalse(s.contains("RESIZE_PENDING") || s.contains("TwKeyboardView"))
         val a = f("src/main/java/com/dk/assistant/SettingsActivity.kt")
         assertTrue(a.contains("\"keyboard\" -> {") && a.contains("DK Typewriter Keyboard") && a.contains("TwKeyboardService.enabled"))
     }

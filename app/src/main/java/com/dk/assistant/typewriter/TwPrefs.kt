@@ -66,7 +66,7 @@ object TwPrefs {
     /** अपने-आप साफ़ होने के विकल्प (मिनट) */
     val CLIP_CLEAR_CHOICES = listOf(15, 60, 360, 1440)
     private val STRS = mapOf(
-        SOUND_STYLE to STYLE_TYPEWRITER, THEME to TwTheme.PEARL, FONT to "serif_bold", MODE to "light", ONE_HAND_SIDE to "right",
+        SOUND_STYLE to STYLE_TYPEWRITER, FONT to "serif_bold", MODE to "light", ONE_HAND_SIDE to "right",
         CUSTOM_BODY to "#E9E5DC", CUSTOM_CAP to "#F7F5EF", CUSTOM_RING to "#C9C9C6",
     )
 
@@ -78,12 +78,6 @@ object TwPrefs {
     fun set(c: Context, k: String, v: String) = p(c).edit().putString(k, v).apply()
 
     /** कंपन की ताक़त. पुरानी सेटिंग में 0 (बंद) चुना था तो बंद ही रहे */
-    fun haptic(c: Context): TwHaptic.Level {
-        val sp = p(c)
-        if (!sp.contains(HAPTIC) && sp.contains(VIBRATION)) return if (sp.getInt(VIBRATION, 35) <= 0) TwHaptic.Level.OFF else TwHaptic.Level.MEDIUM
-        return TwHaptic.Level.of(sp.getString(HAPTIC, null))
-    }
-
     fun emails(c: Context): List<String> = p(c).getString(EMAILS, null).orEmpty().split('\n').filter { it.isNotBlank() }
     fun rememberEmail(c: Context, e: String) = set(c, EMAILS, TwEmails.remember(emails(c), e).joinToString("\n"))
 
@@ -91,35 +85,6 @@ object TwPrefs {
     fun setLangs(c: Context, l: List<TwLang>) = set(c, LANGS, TwLang.join(l.ifEmpty { listOf(TwLang.EN) }))
     fun lang(c: Context): TwLang = TwLang.of(p(c).getString(LANG, null))?.takeIf { it in langs(c) } ?: langs(c).first()
     fun setLang(c: Context, l: TwLang) = set(c, LANG, l.id)
-
-    fun theme(c: Context, nightUi: Boolean): TwTheme {
-        val id = str(c, THEME)
-        val base = if (id == TwTheme.CUSTOM) {
-            TwTheme.custom(TwTheme.color(str(c, CUSTOM_BODY)) ?: 0xFFE9E5DC.toInt(), TwTheme.color(str(c, CUSTOM_CAP)) ?: 0xFFF7F5EF.toInt(),
-                TwTheme.color(str(c, CUSTOM_RING)) ?: 0xFFC9C9C6.toInt())
-        } else TwTheme.preset(id)
-        val dark = when (str(c, MODE)) { "dark" -> true; "system" -> nightUi; else -> false }
-        return if (dark && id != TwTheme.BLACK) base.dark() else base
-    }
-
-    // ---- आकार
-    private fun sizeKey(profile: String, app: String?) = "size_" + profile + (if (app.isNullOrEmpty()) "" else "@$app")
-
-    fun size(c: Context, profile: String, app: String?): TwSize? {
-        if (on(c, PER_APP) && !app.isNullOrEmpty()) TwSize.parse(p(c).getString(sizeKey(profile, app), null))?.let { return it }
-        return TwSize.parse(p(c).getString(sizeKey(profile, null), null))
-    }
-
-    fun setSize(c: Context, profile: String, app: String?, s: TwSize) {
-        p(c).edit().putString(sizeKey(profile, if (on(c, PER_APP)) app else null), s.save()).apply()
-    }
-
-    /** Reset: इस प्रोफ़ाइल (और इस ऐप) का आकार हटाओ = डिफ़ॉल्ट */
-    fun clearSize(c: Context, profile: String, app: String?) {
-        val e = p(c).edit().remove(sizeKey(profile, null))
-        if (!app.isNullOrEmpty()) e.remove(sizeKey(profile, app))
-        e.apply()
-    }
 
     fun dictFile(c: Context): File = File(c.noBackupFilesDir, "tw_user_dict.tsv")
 

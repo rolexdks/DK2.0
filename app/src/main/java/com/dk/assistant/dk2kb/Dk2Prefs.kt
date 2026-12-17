@@ -18,7 +18,7 @@ object Dk2Prefs {
     fun p(c: Context): SharedPreferences = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     @Suppress("UNUSED_PARAMETER")
-    fun theme(c: Context): Int = if (Dk2Switch.supported()) KB2 else KB1
+    fun theme(c: Context): Int = KB2  // 17 दिसंबर 2026: KB1 पूरा हटा - हर Android पर KB2
     /** पुरानी सहेजी थीम मिटाना - अब चुनने को कुछ नहीं (हमेशा KB2) */
     fun setTheme(c: Context, @Suppress("UNUSED_PARAMETER") t: Int) { p(c).edit().remove(THEME).commit() }
 

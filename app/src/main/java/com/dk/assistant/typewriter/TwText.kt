@@ -35,4 +35,13 @@ object TwText {
 
     private fun isModifier(cp: Int) = cp in 0x1F3FB..0x1F3FF
     private fun isRegional(cp: Int) = cp in 0x1F1E6..0x1F1FF
+
+    /** 17 दिसंबर 2026: KB1 की पट्टी (TwStrip) हटी - KB2 की पट्टी के ये दो हिस्से यहाँ आए. खाने से कितने अक्षर पढ़ें */
+    const val TYPED_MAX = 80
+
+    /** पट्टी में दिखने वाली लाइन: कर्सर वाली लाइन का हिस्सा; password खाने में हर अक्षर की जगह बिंदु */
+    fun typedLine(before: String, password: Boolean): String {
+        val line = before.substringAfterLast('\n')
+        return if (password) "•".repeat(line.codePointCount(0, line.length)) else line
+    }
 }

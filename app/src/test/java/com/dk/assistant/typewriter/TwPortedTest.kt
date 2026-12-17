@@ -159,14 +159,6 @@ class TwPortedTest {
         assertFalse(TwVoiceText.isDuplicate(null, "hello", 0))
     }
 
-    @Test fun emojiRecents() {
-        var r = emptyList<String>()
-        r = TwEmoji.pushRecent(r, "😀"); r = TwEmoji.pushRecent(r, "👍"); r = TwEmoji.pushRecent(r, "😀")
-        assertEquals(listOf("😀", "👍"), r)
-        assertEquals(r, TwEmoji.parseRecent(r.joinToString(" ")))
-        assertTrue(TwEmoji.CATS.size >= 5 && TwEmoji.CATS.all { it.second.size >= 30 })
-    }
-
     @Test fun deleteCountHandlesHindiAndEmoji() {
         assertEquals(0, TwText.deleteCount(""))
         assertEquals(1, TwText.deleteCount("abc"))
