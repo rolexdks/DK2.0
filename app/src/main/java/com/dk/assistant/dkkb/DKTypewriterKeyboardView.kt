@@ -96,7 +96,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
      */
     private var top: Bitmap = bmp(R.drawable.tw_chassis_top)
     /** 17 दिसंबर 2026: [top] की कड़ियाँ (हर बटन की टोपी + उससे जुड़े लीवर / जोड़) - दबाने पर पूरी कड़ी नीचे */
-    internal var links = DkRodLinks(top)
+    internal var links = DkRodLinks(top, rods, base)
         private set
     /** chassis फ़ोटो के नीचे का रंग - नीचे की पट्टी भी वैसी ही, कोई जोड़ न दिखे */
     private var baseColor = base.getPixel(base.width / 2, base.height - 2)
@@ -162,7 +162,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             base = bmp(if (v) R.drawable.tw_chassis_base_dark else R.drawable.tw_chassis_base)
             rods = bmp(if (v) R.drawable.tw_chassis_rods_dark else R.drawable.tw_chassis_rods)
             top = bmp(if (v) R.drawable.tw_chassis_top_dark else R.drawable.tw_chassis_top)
-            links.recycle(); links = DkRodLinks(top); keyChains.clear()
+            links.recycle(); links = DkRodLinks(top, rods, base); keyChains.clear()
             baseColor = base.getPixel(base.width / 2, base.height - 2)
             baseStrip = strip(base)
             bg?.recycle(); bg = null
@@ -686,7 +686,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     internal fun linkedBars(k: TypewriterKeyView): List<Pair<Int, Float>> {
         val mine = chainsFor(k)
         if (mine.isEmpty()) return emptyList()
-        val f = DkRodLinks.fall(maxOf(0f, keyChassis(k)[1] - BAR_BOTTOM))
+        val f = 1f   // मालिक: "जितना भी दब रहा है, उतना" - डंडी भी बटन जितनी ही
         val out = ArrayList<Pair<Int, Float>>()
         for (i in BAR_X.indices) if (mine.any { BAR_X[i] in links.chains[it].l..links.chains[it].r }) out += i to f
         return out
@@ -695,6 +695,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     /** कड़ी [i] की पंक्ति [row] अभी कितनी नीचे (px) - test / preview */
     internal fun chainOffset(i: Int, row: Int): Float = links.chains[i].off[row]
 
+    /**
+     * 17 दिसंबर 2026 (मालिक: "पूरा रॉड आना चाहिए नीचे, जितना भी दब रहा है उतना"): कड़ी का हर हिस्सा बटन जितना ही नीचे -
+     * ऊपर की टोपी से नीचे के आख़िरी सिरे तक, और उसके नीचे Space-छड़ वाले हिस्से में लटकी डंडी / स्प्रिंग / रोलर भी.
+     */
     private fun drawChains(canvas: Canvas, spring: Float, sx: Float, sy: Float) {
         val chains = links.chains
         for (c in chains) java.util.Arrays.fill(c.off, 0f)
@@ -702,29 +706,19 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         for (k in keys) {
             val t = k.translationY
             if (t <= 0.01f) continue
-            if (k.key.action == DkAction.SPACE) {
-                for (c in chains) if (c.anchored) {
-                    for (r in 0..c.rows) c.off[r] = maxOf(c.off[r], t * DkRodLinks.spacePull(rowY(c, r), c.t))
-                    any = true
-                }
-                continue
-            }
-            val ky = keyChassis(k)[1]
-            for (i in chainsFor(k)) {
+            val list = if (k.key.action == DkAction.SPACE) chains.indices.filter { chains[it].anchored } else chainsFor(k).toList()
+            for (i in list) {
                 val c = chains[i]
-                for (r in 0..c.rows) {
-                    val y = rowY(c, r)
-                    var v = t * DkRodLinks.fall(kotlin.math.abs(y - ky))
-                    if (c.anchored) v *= DkRodLinks.joinFade(y)
-                    c.off[r] = maxOf(c.off[r], v)
-                }
+                if (t > c.off[0]) java.util.Arrays.fill(c.off, t)
                 any = true
             }
         }
         if (!any) return
+        for (c in chains) if (c.off[0] > 0.01f) fillHole(canvas, c, spring, sx, sy)
+        // Space दबा हो तो छड़ वाला पूरा हिस्सा पहले ही नीचे ([moveShaft]) - टुकड़े उसी के साथ
+        if (spring <= 0.01f) drawPieces(canvas, sx, sy)
         for (c in chains) {
-            if (c.off.all { it <= 0.01f }) continue
-            fillHole(canvas, c, spring, sx, sy)
+            if (c.off[0] <= 0.01f) continue
             for (r in 0..c.rows) {
                 val y = toolbarH + rowY(c, r) * sy + c.off[r]
                 val j = r * 4
@@ -732,6 +726,34 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 c.verts[j + 2] = c.r * sx; c.verts[j + 3] = y
             }
             canvas.drawBitmapMesh(c.art, 1, c.rows, c.verts, 0, null, 0, meshPaint)
+        }
+    }
+
+    /** कड़ी के नीचे लटके टुकड़े: पुरानी जगह प्लेट + आड़ी छड़, टुकड़ा कड़ी जितना नीचे, आड़ी छड़ फिर ऊपर (टुकड़ा उसके पीछे से) */
+    private val pieceSrc = android.graphics.Rect()
+    private val pieceDst = RectF()
+
+    private fun drawPieces(canvas: Canvas, sx: Float, sy: Float) {
+        val bottom = (toolbarH + chassisH).toFloat()
+        for (p in links.pieces) {
+            val o = links.chains[p.chain].off[0]
+            if (o <= 0.01f) continue
+            holeDst.set(p.l * sx, toolbarH + p.t * sy, p.r * sx, toolbarH + p.b * sy)
+            canvas.save()
+            canvas.clipRect(holeDst.left, holeDst.top, holeDst.right, minOf(holeDst.bottom + o, bottom))
+            canvas.drawBitmap(p.hole, null, holeDst, paint)
+            holeDst.offset(0f, o)
+            canvas.drawBitmap(p.art, null, holeDst, paint)
+            // छड़ के नीचे लटका टुकड़ा: ऊपर का सिरा छड़ से जुड़ा दिखे (बीच में खाली जगह नहीं) - ऊपरी पट्टी खिंचती है
+            val top = DkRodLinks.BAR_Y1 + 2
+            if (p.t in DkRodLinks.BAR_Y0..top + 4) {
+                val sy0 = top - p.t
+                pieceSrc.set(0, sy0, p.art.width, minOf(p.art.height, sy0 + PIECE_STRIP))
+                pieceDst.set(p.l * sx, toolbarH + top * sy, p.r * sx, toolbarH + (top + PIECE_STRIP) * sy + o)
+                canvas.drawBitmap(p.art, pieceSrc, pieceDst, paint)
+            }
+            blit(canvas, rods, p.l, DkRodLinks.BAR_Y0 - 1, p.r, DkRodLinks.BAR_Y1 + 2, 0f, sx, sy)
+            canvas.restore()
         }
     }
 
@@ -797,8 +819,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         canvas.clipRect(l * sx, toolbarH + SPRING_TOP * sy, r * sx, (toolbarH + chassisH).toFloat())
         blit(canvas, base, l, SPRING_TOP, r, base.height, 0f, sx, sy)
         rodSrc.set(l, SPRING_TOP, r, SPRING_MID)
-        // ऊपर का सिरा भी कड़ियों के साथ [DkRodLinks.SPACE_JOIN] नीचे - जोड़ पर कोई दरार नहीं
-        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy + o * DkRodLinks.SPACE_JOIN, r * sx, toolbarH + SPRING_MID * sy + o)
+        // मालिक: "जितना दब रहा है उतना" - ऊपर का सिरा भी कड़ियों के साथ पूरा [o] नीचे, कोई खिंचाव / दरार नहीं
+        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy + o, r * sx, toolbarH + SPRING_MID * sy + o)
         canvas.drawBitmap(rods, rodSrc, rodDst, paint)
         blit(canvas, rods, l, SPRING_MID, r, SPRING_BOTTOM, o, sx, sy)
         blit(canvas, top, l, SPRING_TOP, r, top.height, 0f, sx, sy)
@@ -943,6 +965,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val SPRING_BAR = -1
         /** बटन के बीच से इतने chassis px तक उसकी टोपी ढूँढो */
         const val KEY_WIN = 25f
+        /** लटके टुकड़े की ऊपरी पट्टी (px) जो छड़ तक खिंचती है */
+        const val PIECE_STRIP = 3
         /** चौड़े बटन (Shift / ⌫ / Enter / 123): चौड़ाई का इतना हिस्सा */
         const val WIDE_WIN = 0.8f
         /** बटन की पंक्ति कहाँ से कहाँ तक (चौड़ाई का हिस्सा) - इसी पर बाएँ-दाएँ typebar चुनी जाती है */

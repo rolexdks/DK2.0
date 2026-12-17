@@ -11,7 +11,22 @@ import android.graphics.Bitmap
  * यहाँ सिर्फ़ एक बार (परत बदलने पर) हिसाब: हर कड़ी का खाना, उसकी अपनी तस्वीर ([Chain.art], बाकी पारदर्शी) और
  * उसका साँचा ([Chain.mask], पुरानी जगह भरने के लिए). चलते समय कोई नई allocation नहीं.
  */
-internal class DkRodLinks(top: Bitmap) {
+internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = null) {
+    /**
+     * 17 दिसंबर 2026 (मालिक: "जो रॉड लगा हुआ है, वो नीचे नहीं आता... पूरा रॉड आना चाहिए नीचे, जितना भी दब रहा है उतना"):
+     * Space-छड़ वाले हिस्से ([rods] परत, y >= [SHAFT_Y0]) में कड़ियों के नीचे लटकी खड़ी डंडी / स्प्रिंग / रोलर - आड़ी छड़
+     * ([BAR_Y0]..[BAR_Y1]) को छोड़कर हर अलग टुकड़ा. जिस कड़ी के नीचे लगा है, उसी के साथ पूरा नीचे.
+     */
+    class Piece(
+        val l: Int, val t: Int, val r: Int, val b: Int,
+        /** टुकड़े के अपने पिक्सेल (बाकी पारदर्शी) */
+        val art: Bitmap,
+        /** पुरानी जगह: सादी प्लेट + आड़ी छड़ (टुकड़े के आकार में, बाकी पारदर्शी) */
+        val hole: Bitmap,
+        /** किस कड़ी के नीचे लगा ([chains] index) */
+        val chain: Int,
+    )
+
     class Chain(
         /** chassis px में खाना (2px फैलाया, ताकि नरम किनारे भी साथ चलें) */
         val l: Int, val t: Int, val r: Int, val b: Int,
@@ -36,6 +51,7 @@ internal class DkRodLinks(top: Bitmap) {
     /** हर पिक्सेल किस कड़ी का (0 = कोई नहीं, n = chains[n-1]) */
     private val owner = ByteArray(w * h)
     val chains: List<Chain>
+    val pieces: List<Piece>
 
     init {
         val px = IntArray(w * h)
@@ -64,6 +80,87 @@ internal class DkRodLinks(top: Bitmap) {
             out += build(px, lab, next, out.size + 1, l, t, r, b)
         }
         chains = out
+        pieces = if (rods != null && base != null) buildPieces(rods, base, px) else emptyList()
+    }
+
+    private fun buildPieces(rods: Bitmap, base: Bitmap, topPx: IntArray): List<Piece> {
+        val rw = rods.width; val rh = rods.height
+        val px = IntArray(rw * rh); rods.getPixels(px, 0, rw, 0, 0, rw, rh)
+        val bp = IntArray(rw * rh); base.getPixels(bp, 0, rw, 0, 0, rw, rh)
+        fun solid(i: Int): Boolean { val y = i / rw; return y >= SHAFT_Y0 && (y < BAR_Y0 || y > BAR_Y1) && (px[i] ushr 24) > ALPHA_MIN }
+        val lab = IntArray(rw * rh); val q = IntArray(rw * rh)
+        class Raw(val id: Int, val l: Int, val t: Int, val r: Int, val b: Int, var chain: Int = -1)
+        val raws = ArrayList<Raw>()
+        var next = 0
+        for (start in SHAFT_Y0 * rw until rw * rh) {
+            if (lab[start] != 0 || !solid(start)) continue
+            next++
+            var head = 0; var tail = 0
+            q[tail++] = start; lab[start] = next
+            var l = rw; var t = rh; var r = 0; var b = 0
+            while (head < tail) {
+                val p = q[head++]; val x = p % rw; val y = p / rw
+                l = minOf(l, x); r = maxOf(r, x)
+                t = minOf(t, y); b = maxOf(b, y)
+                for (n in intArrayOf(if (x > 0) p - 1 else -1, if (x < rw - 1) p + 1 else -1, if (y > 0) p - rw else -1, if (y < rh - 1) p + rw else -1)) {
+                    if (n < 0 || lab[n] != 0 || !solid(n)) continue
+                    lab[n] = next; q[tail++] = n
+                }
+            }
+            if (tail >= PIECE_MIN) raws += Raw(next, l, t, r, b)
+        }
+        // छड़ के ऊपर वाले टुकड़े: ऊपर से जिस कड़ी का निचला सिरा इन पर टिका है (x में सबसे ज़्यादा मेल)
+        for (p in raws) if (p.t <= JOIN_Y + 12) p.chain = bestChainAbove(p.l, p.r)
+        // छड़ के नीचे वाले टुकड़े: ऊपर वाले उसी x के टुकड़े की कड़ी
+        for (p in raws) if (p.chain < 0) {
+            p.chain = raws.filter { it.chain >= 0 && it.b < BAR_Y0 }
+                .maxByOrNull { minOf(it.r, p.r) - maxOf(it.l, p.l) }
+                ?.takeIf { minOf(it.r, p.r) - maxOf(it.l, p.l) > 0 }?.chain ?: -1
+        }
+        val out = ArrayList<Piece>()
+        for (p in raws) {
+            if (p.chain < 0) continue
+            val l = maxOf(0, p.l - GROW); val t = maxOf(0, p.t - GROW)
+            val r = minOf(rw - 1, p.r + GROW) + 1; val b = minOf(rh - 1, p.b + GROW) + 1
+            val cw = r - l; val chh = b - t
+            val art = IntArray(cw * chh); val hole = IntArray(cw * chh)
+            for (y in t until b) for (x in l until r) {
+                var near = false
+                for (dy in -GROW..GROW) { val yy = y + dy; if (yy < 0 || yy >= rh) continue
+                    for (dx in -GROW..GROW) { val xx = x + dx; if (xx in 0 until rw && lab[yy * rw + xx] == p.id) { near = true; break } }
+                    if (near) break }
+                if (!near) continue
+                val i = (y - t) * cw + (x - l); val src = y * rw + x
+                // नरम किनारा / परछाईं भी साथ - पर आड़ी छड़ की अपनी परछाईं (उसके ठीक ऊपर-नीचे) अपनी जगह
+                val mine = lab[src] == p.id || ((px[src] ushr 24) in 1..ALPHA_MIN && (y < BAR_Y0 - BAR_SHADE || y > BAR_Y1 + BAR_SHADE))
+                if (mine) art[i] = px[src]
+                // पुरानी जगह: प्लेट, उस पर आड़ी छड़ (टुकड़ा नहीं)
+                // ऊपर की परत की हल्की परछाईं भी (आराम में वह भी यहीं पड़ती है) - सफ़ेद धब्बा नहीं
+                val shade = topPx[src].let { if ((it ushr 24) <= ALPHA_MIN) it else 0 }
+                hole[i] = over(shade, if (mine) bp[src] else over(px[src], bp[src]))
+            }
+            out += Piece(l, t, r, b, Bitmap.createBitmap(art, cw, chh, Bitmap.Config.ARGB_8888),
+                Bitmap.createBitmap(hole, cw, chh, Bitmap.Config.ARGB_8888), p.chain)
+        }
+        return out
+    }
+
+    /** [l]..[r] के ठीक ऊपर (y [JOIN_Y] के पास) किस छड़-वाली कड़ी का सिरा सबसे ज़्यादा */
+    private fun bestChainAbove(l: Int, r: Int): Int {
+        val counts = IntArray(chains.size)
+        for (y in maxOf(0, JOIN_Y - 14)..minOf(h - 1, JOIN_Y + 6)) for (x in maxOf(0, l)..minOf(w - 1, r)) {
+            val o = owner[y * w + x].toInt()
+            if (o > 0) counts[o - 1]++
+        }
+        val best = counts.indices.maxByOrNull { counts[it] } ?: return -1
+        return if (counts[best] >= 8) best else -1
+    }
+
+    private fun over(fg: Int, bg: Int): Int {
+        val a = fg ushr 24
+        if (a == 0) return bg
+        fun ch(sh: Int) = (((fg shr sh) and 0xFF) * a + ((bg shr sh) and 0xFF) * (255 - a)) / 255
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     private fun visit(px: IntArray, lab: IntArray, q: IntArray, tail: Int, p: Int, id: Int): Int {
@@ -153,7 +250,7 @@ internal class DkRodLinks(top: Bitmap) {
         return -1
     }
 
-    fun recycle() = chains.forEach { it.art.recycle(); it.mask.recycle() }
+    fun recycle() { chains.forEach { it.art.recycle(); it.mask.recycle() }; pieces.forEach { it.art.recycle(); it.hole.recycle() } }
 
     companion object {
         const val ALPHA_MIN = 60
@@ -169,31 +266,14 @@ internal class DkRodLinks(top: Bitmap) {
         val NEAR_STEPS = floatArrayOf(45f, 70f, 100f, 140f)
         /** ऊपर की कड़ियाँ यहाँ नीचे की छड़ वाली परत (rods) से मिलती हैं */
         const val JOIN_Y = 503
-        /** जोड़ से इतने ऊपर तक (chassis px) खिसकना धीरे-धीरे शून्य - जोड़ पर टूट नहीं, खिंचाव */
-        const val JOIN_FADE = 70f
-        /** दबे बटन से इतनी दूरी तक पूरी कड़ी उतनी ही नीचे */
-        const val FULL_D = 45f
-        /** फिर धीरे-धीरे कम, इतनी दूरी पर [FAR_FRAC] - दूर के जोड़ पर खिसकना दिखे, पर कड़ी फिर भी नीचे */
-        const val FAR_D = 345f
-        const val FAR_FRAC = 0.45f
-        /** Space: छड़ से जुड़ी कड़ियाँ जोड़ पर इतनी नीचे, ऊपर के सिरे पर [SPACE_TOP_FRAC] */
-        const val SPACE_JOIN = 0.6f
-        const val SPACE_TOP_FRAC = 0.3f
-
-        /** दबे बटन से [d] chassis px दूर कड़ी का हिस्सा कितना नीचे (0..1) */
-        fun fall(d: Float): Float = when {
-            d <= FULL_D -> 1f
-            d >= FAR_D -> FAR_FRAC
-            else -> 1f - (1f - FAR_FRAC) * (d - FULL_D) / (FAR_D - FULL_D)
-        }
-
-        /** छड़ से जुड़ी कड़ी पर बटन का खिंचाव जोड़ के पास शून्य (छड़ अपनी जगह) */
-        fun joinFade(y: Float): Float = ((JOIN_Y - y) / JOIN_FADE).coerceIn(0f, 1f)
-
-        /** Space: छड़ से जुड़ी कड़ी का हिस्सा कितना नीचे (0..1) - नीचे जोड़ पर [SPACE_JOIN], ऊपर [SPACE_TOP_FRAC] */
-        fun spacePull(y: Float, top: Int): Float {
-            val f = ((y - top) / (JOIN_Y - top).coerceAtLeast(1)).coerceIn(0f, 1f)
-            return SPACE_TOP_FRAC + (SPACE_JOIN - SPACE_TOP_FRAC) * f
-        }
+        /** Space-छड़ वाला हिस्सा यहाँ से नीचे ([rods] परत) */
+        const val SHAFT_Y0 = 495
+        /** आड़ी छड़ की पंक्तियाँ (अपनी जगह; टुकड़े इसके ऊपर / नीचे) */
+        const val BAR_Y0 = 561
+        const val BAR_Y1 = 593
+        /** इससे छोटे टुकड़े (नट, धूल) नहीं */
+        const val PIECE_MIN = 150
+        /** आड़ी छड़ की परछाईं इतने px तक */
+        const val BAR_SHADE = 16
     }
 }
