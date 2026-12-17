@@ -117,7 +117,10 @@ class DkKb2TypewriterDec13Test {
         k.showPressedForShot(true)
         val travel = 7f * c.resources.displayMetrics.density
         assertEquals(travel, k.translationY, 0.01f)
-        assertEquals("डंडी बटन जितनी नीचे", travel, v.barOffset(bar), 0.01f)
+        // 17 दिसंबर 2026 (मालिक: "rod plunges 15% to 20% of its visible height"): डंडी अब बटन के 7dp से नहीं, अपनी ऊँचाई के 15-20%
+        val rodH = (DKTypewriterKeyboardView.BAR_BOTTOM - DKTypewriterKeyboardView.BAR_TOP) * v.chassisH / 719f
+        assertEquals("डंडी अपनी ऊँचाई का 17.5% नीचे", rodH * DKTypewriterKeyboardView.ROD_DROP, v.barOffset(bar), 0.01f)
+        assertTrue(v.barOffset(bar) / rodH in 0.15f..0.20f)
         shot(v, "23_kb2_pressed_rod")
         k.showPressedForShot(false)
         assertEquals(0f, k.translationY, 0f)

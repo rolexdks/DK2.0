@@ -9,10 +9,13 @@ import kotlin.random.Random
 
 /**
  * 12 दिसंबर 2026: असली टाइपराइटर (Hermes Precisa 305) की रिकॉर्डिंग - BigSoundBank, Joseph Sardin, CC0.
+ * 17 दिसंबर 2026 (मालिक: "real vintage mechanical typewriter .wav, 0ms leading silence"): सब आवाज़ें अब 16-bit PCM mono
+ * .wav (कोई decode देर नहीं), हर एक की शुरुआत ठीक चोट से (0ms खाली नहीं), < 200ms (Enter 320ms) - docs/DK_PHOTO_KEYBOARD.md.
  * SoundPool = तुरंत, बिना देर. अक्षरों पर हर बार थोड़ा अलग सुर (0.95–1.05) ताकि मशीन जैसी एक-सी आवाज़ न लगे.
  */
 class DkKbSound(context: Context) {
-    enum class Kind { KEY, SPACE, BACKSPACE, RETURN }
+    /** 17 दिसंबर 2026: SHIFT = ⇧ / Caps Lock का लीवर (2 रॉड का ताला लगना / खुलना) */
+    enum class Kind { KEY, SPACE, BACKSPACE, RETURN, SHIFT }
 
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val pool = SoundPool.Builder()
@@ -27,8 +30,11 @@ class DkKbSound(context: Context) {
         Kind.KEY to pool.load(context, R.raw.typewriter_key, 1),
         Kind.SPACE to pool.load(context, R.raw.typewriter_space, 1),
         Kind.BACKSPACE to pool.load(context, R.raw.typewriter_backspace, 1),
-        Kind.RETURN to pool.load(context, R.raw.typewriter_return_bell, 1),
+        Kind.RETURN to pool.load(context, R.raw.typewriter_enter, 1),
+        Kind.SHIFT to pool.load(context, R.raw.typewriter_shift, 1),
     )
+    /** Enter = कैरिज का भारी धक्का + साथ में बहुत धीमी घंटी (उसी मशीन जैसी, 340ms) */
+    private val bellId = pool.load(context, R.raw.typewriter_return_bell, 1)
     /**
      * 17 दिसंबर 2026 (मालिक, दूसरी बार: "साउंड एकदम लोहे की तरह टन टन मार रहा है... टाइपराइटर का एक्चुअल साउंड इंटरनेट पे देखो"):
      * जड़ - पिछली बार की आवाज़ें Python से बनाई (synthetic) थीं: उनमें धातु की खनक (metallic ring partials) जोड़ी गई थी, वही
@@ -48,26 +54,41 @@ class DkKbSound(context: Context) {
     fun play(kind: Kind) {
         // फ़ोन साइलेंट / वाइब्रेट पर = कोई आवाज़ नहीं
         if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        val rate = if (kind == Kind.KEY) pitch() else 1f
+        val rate = rateFor(kind)
         val id = if (kind == Kind.KEY) keyIds[nextKey(lastKey).also { lastKey = it }] else ids.getValue(kind)
         pool.play(id, VOLUME, VOLUME, 1, 0, rate)
+        if (kind == Kind.RETURN) pool.play(bellId, VOLUME * BELL_VOLUME, VOLUME * BELL_VOLUME, 0, 0, 1f)
     }
 
     /** ⌫ दबाए रखा: हर हटे अक्षर पर छोटी खटक (थोड़ा धीमी, थोड़ा अलग सुर - मशीनगन जैसी एक-सी नहीं) */
     fun playRepeat() {
         if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        pool.play(repeatId, VOLUME * REPEAT_VOLUME, VOLUME * REPEAT_VOLUME, 1, 0, pitch())
+        pool.play(repeatId, VOLUME * REPEAT_VOLUME, VOLUME * REPEAT_VOLUME, 1, 0, rateFor(Kind.BACKSPACE))
     }
 
     fun release() = pool.release()
 
     companion object {
-        /** 14 दिसंबर 2026 (मालिक: "SoundPool maxStreams >= 8, तेज़ टाइपिंग में आवाज़ें आपस में कटें नहीं"): 6 → 8 */
-        const val MAX_STREAMS = 8
+        /**
+         * 14 दिसंबर 2026 (मालिक: "SoundPool maxStreams >= 8, तेज़ टाइपिंग में आवाज़ें आपस में कटें नहीं"): 6 → 8.
+         * 17 दिसंबर 2026 (मालिक: "maxStreams = 10"): 8 → 10 (Enter पर घंटी भी साथ बजती है)
+         */
+        const val MAX_STREAMS = 10
         private const val VOLUME = 0.85f
-        const val PITCH_MIN = 0.95f
-        const val PITCH_MAX = 1.05f
+        /** 17 दिसंबर 2026 (मालिक: "letters 0.96 to 1.04, Space/Backspace 0.90 to 0.98") */
+        const val PITCH_MIN = 0.96f
+        const val PITCH_MAX = 1.04f
+        const val LOW_PITCH_MIN = 0.90f
+        const val LOW_PITCH_MAX = 0.98f
+        const val BELL_VOLUME = 0.22f
         fun pitch(r: Random = Random.Default) = PITCH_MIN + r.nextFloat() * (PITCH_MAX - PITCH_MIN)
+        fun lowPitch(r: Random = Random.Default) = LOW_PITCH_MIN + r.nextFloat() * (LOW_PITCH_MAX - LOW_PITCH_MIN)
+        /** हर दबाने पर थोड़ा अलग सुर: अक्षर / ⇧ = 0.96–1.04, Space / ⌫ = 0.90–0.98 (भारी), Enter = असली */
+        fun rateFor(kind: Kind, r: Random = Random.Default): Float = when (kind) {
+            Kind.KEY, Kind.SHIFT -> pitch(r)
+            Kind.SPACE, Kind.BACKSPACE -> lowPitch(r)
+            Kind.RETURN -> 1f
+        }
         /** अक्षर की आवाज़ के नमूने */
         const val KEY_VARIANTS = 4
         const val REPEAT_VOLUME = 0.8f

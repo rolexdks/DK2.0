@@ -93,7 +93,9 @@ class DkKb2TypewriterDec14Test {
 
     @Test fun soundPoolHasEightStreamsAndDistinctSounds() {
         assertTrue(DkKbSound.MAX_STREAMS >= 8)
-        assertEquals(4, DkKbSound.Kind.values().size)
+        // 17 दिसंबर 2026 (मालिक: "maxStreams = 10", ⇧ लीवर की अपनी आवाज़): 4 → 5 (KEY, SPACE, BACKSPACE, RETURN, SHIFT)
+        assertEquals(10, DkKbSound.MAX_STREAMS)
+        assertEquals(5, DkKbSound.Kind.values().size)
     }
 
     // ---------------------------------------------------------------- 7dp गहराई + डंडी नीचे
@@ -116,9 +118,11 @@ class DkKb2TypewriterDec14Test {
         val travel = TypewriterKeyView.PRESS_DP * c.resources.displayMetrics.density
         assertTrue(k.down)
         assertEquals("दबाए रखा = बटन पूरा नीचे", travel, k.translationY, 0.5f)
-        assertEquals("दबाए रखा = डंडी पूरी नीचे ही", travel, v.barOffset(bar), 0.5f)
+        // 17 दिसंबर 2026: डंडी की दूरी = उसकी अपनी ऊँचाई का 15-20% ([DKTypewriterKeyboardView.rodTravel]), बटन के 7dp से अलग
+        val rod = v.rodTravel()
+        assertEquals("दबाए रखा = डंडी पूरी नीचे ही", rod, v.barOffset(bar), 0.5f)
         idleFor(600)
-        assertEquals("देर तक दबाए रखा = अब भी नीचे, ऊपर नहीं गई", travel, v.barOffset(bar), 0.5f)
+        assertEquals("देर तक दबाए रखा = अब भी नीचे, ऊपर नहीं गई", rod, v.barOffset(bar), 0.5f)
         val down = shot(v, "41_kb2_rod_held_down")
         // ऊपर खांचे में डंडी की जगह अब खाली (गहरा); खाना ख़ुद अपनी जगह (उसके बाहर का रंग वही)
         var changed = 0

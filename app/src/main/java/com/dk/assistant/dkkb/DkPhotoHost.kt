@@ -264,6 +264,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                 DkAction.SPACE -> DkKbSound.Kind.SPACE
                 DkAction.DELETE -> DkKbSound.Kind.BACKSPACE
                 DkAction.ENTER -> DkKbSound.Kind.RETURN
+                DkAction.SHIFT -> DkKbSound.Kind.SHIFT
                 else -> DkKbSound.Kind.KEY
             },
         )

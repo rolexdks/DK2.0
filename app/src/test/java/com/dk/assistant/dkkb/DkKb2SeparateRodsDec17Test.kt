@@ -236,6 +236,7 @@ class DkKb2SeparateRodsDec17Test {
         assertEquals("सब नमूने बजते", DkKbSound.KEY_VARIANTS, seen.size)
         val raw = listOf(File("src/main/res/raw"), File("app/src/main/res/raw")).first { it.isDirectory }
         for (n in listOf("typewriter_key", "typewriter_key_2", "typewriter_key_3", "typewriter_key_4", "typewriter_backspace_repeat"))
-            assertTrue("$n.ogg है", File(raw, "$n.ogg").length() in 1000..20000)
+            // 17 दिसंबर 2026 (मालिक: ".wav (16-bit PCM, mono), 0ms leading silence"): .ogg → .wav (पूरी जाँच DkKb2SoundRodLockDec17Test में)
+            assertTrue("$n.wav है", File(raw, "$n.wav").length() in 1000..40000)
     }
 }

@@ -9,12 +9,14 @@
 | `drawable-xxhdpi/key_{round,pill,red,space}_{normal,pressed}.png` | AI photoreal बटन, Python (OpenCV) से सिर्फ़ background हटाया (परछाईं रखी), crop, resize |
 | `drawable-xxhdpi/ic_*.png`, `ic_top_coil.png` | AI icon sheet से crop (पारदर्शी) |
 | `font/typewriter_serif.ttf` | Libre Baskerville Regular (wght 400 instance), Google Fonts, SIL OFL 1.1 - `docs/licenses/LibreBaskerville-OFL.txt` |
-| `raw/typewriter_key.ogg`, `_2`, `_3`, `_4` | 17 दिसंबर 2026 से: "WWS Typewriter" - Work With Sounds / Konrad Gutkowski (Erika 5, Seidel & Naumann 1940), **CC BY 4.0**, Wikimedia Commons - https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg - 4.45s / 8.24s / 16.78s / 7.08s की असली अक्षर-चोट, 140ms, 70Hz high-pass, अंत में fade |
-| `raw/typewriter_space.ogg` | उसी recording में शब्दों के बीच Space bar (9.31s), 300ms |
-| `raw/typewriter_backspace.ogg`, `typewriter_backspace_repeat.ogg` | उसी recording का Space bar / कैरिज खटका (6.13s और 11.99s), 170ms / 150ms |
-| `raw/typewriter_return_bell.ogg` | BigSoundBank #1065 (कैरिज खिसकना) + #2844 "Typewriter, Bell" (CC0) - https://bigsoundbank.com/typewriter-s1065.html , https://bigsoundbank.com/typewriter-bell-s2844.html |
+| `raw/typewriter_key.wav`, `_2`, `_3`, `_4` | 17 दिसंबर 2026 से: "WWS Typewriter" - Work With Sounds / Konrad Gutkowski (Erika 5, Seidel & Naumann 1940), **CC BY 4.0**, Wikimedia Commons - https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg - 4.45s / 8.24s / 16.78s / 7.08s की असली अक्षर-चोट ("clack-tack"), 140ms |
+| `raw/typewriter_space.wav` | उसी recording में Space bar (9.31s), 190ms - SoundPool पर 0.90–0.98 सुर (भारी "thud") |
+| `raw/typewriter_backspace.wav`, `typewriter_backspace_repeat.wav` | उसी recording का कैरिज खटका (6.13s और 11.99s), 170ms / 150ms |
+| `raw/typewriter_enter.wav` | उसी recording में कैरिज लौटकर टकराना (21.02s), 320ms |
+| `raw/typewriter_shift.wav` | उसी recording का लीवर-खटका (21.55s), 150ms - ⇧ / Caps Lock |
+| `raw/typewriter_return_bell.wav` | BigSoundBank #2844 "Typewriter, Bell" (CC0) - https://bigsoundbank.com/typewriter-bell-s2844.html - घंटी की चोट से 340ms, Enter के साथ 22% आवाज़ पर |
 
-सब आवाज़ें ffmpeg से mono 44.1kHz Vorbis (.ogg). Work With Sounds की आवाज़ें CC BY 4.0 हैं: श्रेय - "WWS Typewriter" by Work With Sounds / Konrad Gutkowski, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), काटी / छाँटी गई.
+17 दिसंबर 2026 से सब आवाज़ें 16-bit PCM mono 44.1kHz .wav: 110Hz high-pass (बिजली की गुनगुनाहट हटी), शुरुआत ठीक चोट के पहले zero-crossing से (0ms खाली हवा), अंत में cos² fade, चोटी -1.5 से -6 dBFS. Work With Sounds की आवाज़ें CC BY 4.0 हैं: श्रेय - "WWS Typewriter" by Work With Sounds / Konrad Gutkowski, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), काटी / छाँटी गई.
 
 ## KB1 (DK Typewriter Keyboard) — photoreal skin, 12 Dec 2026
 
