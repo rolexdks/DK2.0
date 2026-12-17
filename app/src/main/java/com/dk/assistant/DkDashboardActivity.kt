@@ -36,7 +36,12 @@ class DkDashboardActivity : AppCompatActivity() {
     private var listView = false
     private val ui = Handler(Looper.getMainLooper())
     private var lastCpu = 0L; private var lastWall = 0L
-    private val tick = object : Runnable { override fun run() { if (tab == 0 || tab == 1 || tab == 4) render(); ui.postDelayed(this, 2000) } }
+    private val tick = object : Runnable {
+        override fun run() {
+            if (tab == 0 || tab == 1 || tab == 4) render()
+            ui.postDelayed(this, 2000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

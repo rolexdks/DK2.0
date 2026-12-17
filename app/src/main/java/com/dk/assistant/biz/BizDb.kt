@@ -21,7 +21,7 @@ class BizDb private constructor(c: Context) : SQLiteOpenHelper(c.applicationCont
         db.execSQL("CREATE TABLE queue(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, name TEXT, phone TEXT, status TEXT, amount INTEGER, note TEXT)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit   // अभी v1 - कोई बदलाव नहीं
 
     /** हर तालिका के 6 कॉलम एक ही रूप में: (a, b, c, n, d) = तालिका के हिसाब से (नीचे [COLS]) */
     fun add(table: String, a: String, b: String = "", c: String = "", n: Long = 0, d: String = "", ts: Long = System.currentTimeMillis()): Long {

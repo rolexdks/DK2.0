@@ -61,7 +61,11 @@ object CalibAudio {
             val out = ShortArray((RATE.toLong() * ms / 1000).toInt())
             rec.startRecording()
             var got = 0
-            while (got < out.size) { val n = rec.read(out, got, minOf(1600, out.size - got)); if (n <= 0) break; got += n }
+            while (got < out.size) {
+                val n = rec.read(out, got, minOf(1600, out.size - got))
+                if (n <= 0) break
+                got += n
+            }
             if (got < out.size) out.copyOf(got) else out
         } catch (e: Exception) { DKLog.caught("CalibAudio.capture", e); ShortArray(0) }
         finally { try { rec?.stop() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }; try { rec?.release() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) } }

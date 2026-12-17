@@ -29,7 +29,11 @@ object AgentSpeak {
 
     @Volatile private var lastAt = 0L
     /** 4 s में एक बार से ज़्यादा नहीं (वरना DK लगातार बोलता रहे) */
-    fun allow(now: Long): Boolean { if (now - lastAt < GAP_MS) return false; lastAt = now; return true }
+    fun allow(now: Long): Boolean {
+        if (now - lastAt < GAP_MS) return false
+        lastAt = now
+        return true
+    }
 
     /** Live की हिदायत (सिर्फ़ जब मालिक ने खुद चुना हो) */
     fun liveNote(c: Context): String = try {

@@ -100,7 +100,10 @@ object TelegramBot {
             TgRules.Auth.PAIR -> { Prefs.edit(c) { putString(P_OWNER, chat); remove(P_CODE) }; send(c, chat, "✅ जुड़ गया. मैं DK हूँ (${PersonaCore.OWNER} का असिस्टेंट).\n" + TgRules.HELP); return }
             TgRules.Auth.IGNORE -> return
             TgRules.Auth.OWNER -> Unit
-            else -> { if (a == TgRules.Auth.ASK_PAIR) send(c, chat, "पहले DK ऐप → Setting में दिखा कोड भेजें: /start 123456"); return }
+            else -> {
+                if (a == TgRules.Auth.ASK_PAIR) send(c, chat, "पहले DK ऐप → Setting में दिखा कोड भेजें: /start 123456")
+                return
+            }
         }
         // फ़ाइल आई = DK फ़ाइलों में रखो
         m.optJSONObject("document")?.let { d -> send(c, chat, receive(c, d.optString("file_id"), d.optString("file_name").ifBlank { "telegram_file" })); return }

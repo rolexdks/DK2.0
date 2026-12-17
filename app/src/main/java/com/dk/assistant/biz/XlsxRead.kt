@@ -26,7 +26,12 @@ object XlsxRead {
 
     private fun read(z: ZipInputStream): String {
         val buf = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); var total = 0
-        while (true) { val n = z.read(b); if (n <= 0) break; total += n; if (total > MAX) break; buf.write(b, 0, n) }
+        while (true) {
+            val n = z.read(b)
+            if (n <= 0 || total + n > MAX) break
+            total += n
+            buf.write(b, 0, n)
+        }
         return buf.toString("UTF-8")
     }
 
