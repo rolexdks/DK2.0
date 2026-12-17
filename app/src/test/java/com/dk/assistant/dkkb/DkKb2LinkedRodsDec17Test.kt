@@ -75,12 +75,13 @@ class DkKb2LinkedRodsDec17Test {
         assertTrue("Space की ऊपर कोई टोपी नहीं", v.chainsFor(act(v, DkAction.SPACE)).isEmpty())
     }
 
-    @Test fun fullAtKeyLessFarAway() {
-        assertEquals(1f, DkRodLinks.fall(0f), 0f)
-        assertEquals(1f, DkRodLinks.fall(DkRodLinks.FULL_D), 0f)
-        assertTrue(DkRodLinks.fall(200f) < 1f && DkRodLinks.fall(200f) > DkRodLinks.FAR_FRAC)
-        assertEquals(DkRodLinks.FAR_FRAC, DkRodLinks.fall(1000f), 0f)
-        assertEquals("छड़ के जोड़ पर बटन का खिंचाव शून्य", 0f, DkRodLinks.joinFade(DkRodLinks.JOIN_Y.toFloat()), 0f)
+    @Test fun hangingPiecesBelongToChains() {
+        // मालिक (17 दिसंबर): "जो रॉड लगा हुआ है, वो भी नीचे आना चाहिए" - छड़ वाले हिस्से की लटकी डंडियाँ कड़ियों से जुड़ीं
+        val v = view()
+        val pieces = v.links.pieces
+        assertTrue("लटके टुकड़े मिले (${pieces.size})", pieces.size >= 6)
+        assertTrue("हर टुकड़ा छड़ से जुड़ी कड़ी का", pieces.all { v.links.chains[it.chain].anchored })
+        assertTrue("r की कड़ी के नीचे स्प्रिंग वाली डंडी", pieces.any { p -> p.chain in v.chainsFor(key(v, "r")) })
     }
 
     @Test fun pressedChainOffsets() {
@@ -94,7 +95,8 @@ class DkKb2LinkedRodsDec17Test {
         val ky = v.keyChassis(d)[1]
         val near = (0..ch.rows).minByOrNull { kotlin.math.abs(ch.t + (ch.b - ch.t) * it / ch.rows.toFloat() - ky) }!!
         assertEquals("बटन के पास पूरी कड़ी उतनी ही नीचे", t, v.chainOffset(i, near), 0.5f)
-        assertTrue("दूर का सिरा थोड़ा कम, पर नीचे", v.chainOffset(i, 0) in 0.3f * t..t)
+        // मालिक: "जितना भी दब रहा है, उतना" - ऊपर से नीचे तक पूरी कड़ी बराबर नीचे
+        for (r in 0..ch.rows) assertEquals("पंक्ति $r भी पूरी नीचे", t, v.chainOffset(i, r), 0.01f)
         val other = v.chainsFor(key(v, "p")).first()
         assertEquals("दूसरी कड़ी अपनी जगह", 0f, v.chainOffset(other, 0), 0f)
         d.showPressedForShot(false); shot(v, "x")
@@ -107,7 +109,7 @@ class DkKb2LinkedRodsDec17Test {
         sp.showPressedForShot(true); shot(v, "x")
         val anchored = v.links.chains.indices.filter { v.links.chains[it].anchored }
         assertTrue("छड़ से जुड़ी कड़ियाँ (${anchored.size})", anchored.size >= 4)
-        for (i in anchored) assertTrue(v.chainOffset(i, v.links.chains[i].rows) > 0.4f * sp.translationY)
+        for (i in anchored) for (r in 0..v.links.chains[i].rows) assertEquals(sp.translationY, v.chainOffset(i, r), 0.01f)
     }
 
     private fun pixelsMoved(a: Bitmap, b: Bitmap, v: DKTypewriterKeyboardView, ch: DkRodLinks.Chain): Int {
