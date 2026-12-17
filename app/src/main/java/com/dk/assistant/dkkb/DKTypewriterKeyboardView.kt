@@ -661,7 +661,9 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             if (k.key.action == DkAction.SPACE) { keyChains[k] = IntArray(0); continue }
             val (cx, cy) = keyChassis(k).let { it[0] to it[1] }
             val hw = if (k.key.art == DkArt.ROUND) KEY_WIN else maxOf(KEY_WIN, (k.cell.artW - k.gap) / 2f / sx * WIDE_WIN)
-            val c = links.chainsUnder(cx, cy, hw, KEY_WIN)
+            var c = links.chainsUnder(cx, cy, hw, KEY_WIN)
+            // ठीक नीचे टोपी नहीं ('.', फ़ोन का 0, हिंदी की लंबी पंक्ति) = सबसे पास की कड़ी - हर बटन पर कड़ी का असर
+            if (c.isEmpty()) links.nearestChain(cx, cy).let { if (it >= 0) c = intArrayOf(it) }
             c.forEach { owned[it] = true }
             keyChains[k] = c
         }

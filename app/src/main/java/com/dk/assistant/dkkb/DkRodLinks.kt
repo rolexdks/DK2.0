@@ -131,6 +131,28 @@ internal class DkRodLinks(top: Bitmap) {
         return counts.indices.filter { counts[it] >= MIN_UNDER && counts[it] * 2 >= best }.toIntArray()
     }
 
+    /**
+     * 17 दिसंबर 2026 (मालिक: "KB2 के बाकी कीबोर्ड बटन पर भी कड़ी का यही असर जोड़ो"): जिस बटन के ठीक नीचे टोपी नहीं
+     * ('.', फ़ोन पैड का 0, हिंदी की 11 बटन वाली पंक्ति) - खाना धीरे-धीरे बड़ा करो, सबसे पास / सबसे ज़्यादा दिखती कड़ी उसकी.
+     */
+    fun nearestChain(cx: Float, cy: Float): Int {
+        for (r in NEAR_STEPS) {
+            val c = chainsUnder(cx, cy, r, r)
+            if (c.isEmpty()) continue
+            if (c.size == 1) return c[0]
+            // कई मिलीं = सबसे ज़्यादा पिक्सेल वाली
+            val counts = IntArray(chains.size)
+            val x0 = maxOf(0, (cx - r).toInt()); val x1 = minOf(w - 1, (cx + r).toInt())
+            val y0 = maxOf(0, (cy - r).toInt()); val y1 = minOf(h - 1, (cy + r).toInt())
+            for (y in y0..y1) for (x in x0..x1) {
+                val o = owner[y * w + x].toInt()
+                if (o > 0) counts[o - 1]++
+            }
+            return c.maxByOrNull { counts[it] } ?: c[0]
+        }
+        return -1
+    }
+
     fun recycle() = chains.forEach { it.art.recycle(); it.mask.recycle() }
 
     companion object {
@@ -143,6 +165,8 @@ internal class DkRodLinks(top: Bitmap) {
         /** बटन के नीचे इतने पिक्सेल टोपी के हों तभी वह कड़ी उसकी */
         const val MIN_UNDER = 300
         const val MESH_STEP = 8
+        /** [nearestChain] के खाने (chassis px) - छोटे से बड़े */
+        val NEAR_STEPS = floatArrayOf(45f, 70f, 100f, 140f)
         /** ऊपर की कड़ियाँ यहाँ नीचे की छड़ वाली परत (rods) से मिलती हैं */
         const val JOIN_Y = 503
         /** जोड़ से इतने ऊपर तक (chassis px) खिसकना धीरे-धीरे शून्य - जोड़ पर टूट नहीं, खिंचाव */
