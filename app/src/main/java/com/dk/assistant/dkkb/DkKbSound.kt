@@ -29,12 +29,33 @@ class DkKbSound(context: Context) {
         Kind.BACKSPACE to pool.load(context, R.raw.typewriter_backspace, 1),
         Kind.RETURN to pool.load(context, R.raw.typewriter_return_bell, 1),
     )
+    /**
+     * 17 दिसंबर 2026 (मालिक: "साउंड यूनिक नहीं लगता, पुराने ज़माने के टाइपराइटर जैसा नहीं"): जड़ - पुरानी "की" आवाज़ सिर्फ़
+     * ~10ms की पतली ऊँची टिक थी (आवाज़ का बीच ~8 kHz, शुरू में 20ms चुप्पी; ⌫ में 80ms चुप्पी = देर से बजती) और हर बार वही.
+     * अब हर अक्षर की आवाज़ में तीन हिस्से: उँगली से बटन की भारी "ठक" → typebar की रोलर पर "खट" + धातु की हल्की खनक →
+     * कैरिज के एक खाना आगे खिसकने की छोटी "टिक". 4 अलग नमूने, हर बार कोई एक (और थोड़ा अलग सुर) - असली मशीन जैसी.
+     */
+    private val keyIds = intArrayOf(
+        ids.getValue(Kind.KEY),
+        pool.load(context, R.raw.typewriter_key_2, 1),
+        pool.load(context, R.raw.typewriter_key_3, 1),
+        pool.load(context, R.raw.typewriter_key_4, 1),
+    )
+    private val repeatId = pool.load(context, R.raw.typewriter_backspace_repeat, 1)
+    private var lastKey = -1
 
     fun play(kind: Kind) {
         // फ़ोन साइलेंट / वाइब्रेट पर = कोई आवाज़ नहीं
         if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         val rate = if (kind == Kind.KEY) pitch() else 1f
-        pool.play(ids.getValue(kind), VOLUME, VOLUME, 1, 0, rate)
+        val id = if (kind == Kind.KEY) keyIds[nextKey(lastKey).also { lastKey = it }] else ids.getValue(kind)
+        pool.play(id, VOLUME, VOLUME, 1, 0, rate)
+    }
+
+    /** ⌫ दबाए रखा: हर हटे अक्षर पर छोटी खटक (थोड़ा धीमी, थोड़ा अलग सुर - मशीनगन जैसी एक-सी नहीं) */
+    fun playRepeat() {
+        if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        pool.play(repeatId, VOLUME * REPEAT_VOLUME, VOLUME * REPEAT_VOLUME, 1, 0, pitch())
     }
 
     fun release() = pool.release()
@@ -46,5 +67,14 @@ class DkKbSound(context: Context) {
         const val PITCH_MIN = 0.95f
         const val PITCH_MAX = 1.05f
         fun pitch(r: Random = Random.Default) = PITCH_MIN + r.nextFloat() * (PITCH_MAX - PITCH_MIN)
+        /** अक्षर की आवाज़ के नमूने */
+        const val KEY_VARIANTS = 4
+        const val REPEAT_VOLUME = 0.8f
+        /** अगला नमूना - पिछले वाला दोबारा नहीं (लगातार दो एक-सी आवाज़ नहीं) */
+        fun nextKey(last: Int, r: Random = Random.Default): Int {
+            if (last !in 0 until KEY_VARIANTS) return r.nextInt(KEY_VARIANTS)
+            val n = r.nextInt(KEY_VARIANTS - 1)
+            return if (n >= last) n + 1 else n
+        }
     }
 }

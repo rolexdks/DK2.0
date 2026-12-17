@@ -1,0 +1,188 @@
+package com.dk.assistant.dkkb
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
+import com.dk.assistant.dk2kb.Dk2Prefs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import kotlin.random.Random
+
+/**
+ * 17 दिसंबर 2026 (मालिक: "E दबाता हूँ तो चार रोड एक साथ नीचे आता है, जबकि E एक ही रोड से जुड़ा है... सबका सेपरेट रोड होना
+ * चाहिए"; "स्पेस दबाता हूँ तो आधा आता है, ऊपर का खांचा नीचे नहीं आता"; "⌫ दबाए रखो तो आवाज़ नहीं"; "आवाज़ पुराने टाइपराइटर जैसी").
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class DkKb2SeparateRodsDec17Test {
+    private val c get() = ApplicationProvider.getApplicationContext<Application>()
+
+    @Before fun clean() { Dk2Prefs.p(c).edit().clear().commit() }
+
+    private fun view(l: DKTypewriterKeyboardView.Listener = object : DKTypewriterKeyboardView.Listener {}): DKTypewriterKeyboardView {
+        val v = DKTypewriterKeyboardView(c, l)
+        val dm = v.resources.displayMetrics
+        repeat(2) {
+            v.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        }
+        return v
+    }
+
+    private fun shot(v: View, name: String): Bitmap {
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(b))
+        val dir = listOf(File("build"), File("app/build")).first { it.exists() }.let { File(it, "dkkb-shots/separate") }.apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return b
+    }
+
+    private fun key(v: DKTypewriterKeyboardView, label: String) = v.keys.first { it.key.label == label }
+    private fun act(v: DKTypewriterKeyboardView, a: DkAction) = v.keys.first { it.key.action == a }
+    private fun downBars(v: DKTypewriterKeyboardView) = DKTypewriterKeyboardView.BAR_X.indices.filter { v.barOffset(it) > 0.01f }
+    private fun movedBars(v: DKTypewriterKeyboardView, k: TypewriterKeyView): Set<Int> {
+        // barOffset सिर्फ़ barFor देखता है - असली खींची typebar गिनने के लिए Space की typebar भी
+        val own = downBars(v).toMutableSet()
+        if (k.key.action == DkAction.SPACE) own += v.spaceBars()
+        return own
+    }
+
+    @Test fun everyLetterHasItsOwnRod() {
+        val v = view()
+        val letters = "qwertyuiopasdfghjklzxcvbnm".map { key(v, it.toString()) }
+        // हर अक्षर की अपनी कड़ी - किसी दूसरे अक्षर की टोपी उसमें नहीं
+        for (a in letters) for (b in letters) if (a !== b) {
+            val shared = v.chainsFor(a).toSet().intersect(v.chainsFor(b).toSet())
+            assertTrue("'${a.key.label}' और '${b.key.label}' की रॉड अलग ($shared)", shared.isEmpty())
+        }
+    }
+
+    @Test fun eachLetterPullsExactlyOneTypebar() {
+        val v = view()
+        for (ch in "qwertyuiopasdfghjklzxcvbnm") {
+            val k = key(v, ch.toString())
+            assertTrue("'$ch' पर कोई अतिरिक्त typebar नहीं", v.linkedBars(k).isEmpty())
+            k.showPressedForShot(true); shot(v, "x")
+            val bars = downBars(v)
+            assertEquals("'$ch' = सिर्फ़ एक typebar नीचे ($bars)", listOf(v.barFor(k)), bars)
+            k.showPressedForShot(false); shot(v, "x")
+        }
+    }
+
+    @Test fun ownTypebarSitsOverOwnRod() {
+        // मालिक: "जो रोड E के साथ ऊपर कनेक्ट है, वही नीचे आना चाहिए" - typebar बटन की अपनी रॉड के खाने से ही गुज़रे
+        val v = view()
+        for (ch in "eyui") {
+            val k = key(v, ch.toString())
+            val x = DKTypewriterKeyboardView.BAR_X[v.barFor(k)]
+            assertTrue("'$ch' की typebar उसकी रॉड पर", v.chainsFor(k).any { x in v.links.chains[it].l..v.links.chains[it].r })
+        }
+    }
+
+    private fun lum(p: Int) = (Color.red(p) + Color.green(p) + Color.blue(p)) / 3
+
+    @Test fun pressingEMovesOnlyItsRod() {
+        val v = view()
+        v.keys.forEach { it.visibility = View.INVISIBLE }
+        val rest = shot(v, "10_rest")
+        val e = key(v, "e")
+        e.showPressedForShot(true)
+        val down = shot(v, "11_e_down")
+        e.showPressedForShot(false)
+        // S / D / X की टोपियाँ (E के पड़ोसी, पहले एक ही कड़ी में) अब अपनी जगह
+        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        for (n in listOf("s", "d", "x")) {
+            val p = v.keyChassis(key(v, n))
+            var diff = 0
+            for (dy in -14..14 step 2) for (dx in -14..14 step 2) {
+                val x = ((p[0] + dx) * sx).toInt(); val y = (v.toolbarH + (p[1] + dy) * sy).toInt()
+                if (kotlin.math.abs(lum(rest.getPixel(x, y)) - lum(down.getPixel(x, y))) > 12) diff++
+            }
+            assertEquals("E दबाने पर '$n' की टोपी नहीं हिली", 0, diff)
+        }
+        v.keys.forEach { it.visibility = View.VISIBLE }
+        for (n in listOf("e", "y", "u", "i", "t", "o")) {
+            key(v, n).showPressedForShot(true); shot(v, "12_keys_$n"); key(v, n).showPressedForShot(false)
+        }
+    }
+
+    @Test fun spaceBringsWholeRodDownIncludingSlot() {
+        val v = view()
+        v.keys.forEach { it.visibility = View.INVISIBLE }
+        val rest = shot(v, "20_space_rest")
+        val sp = act(v, DkAction.SPACE)
+        val bars = v.spaceBars()
+        assertTrue("Space से जुड़ी typebar (${bars.size})", bars.size >= 4)
+        sp.showPressedForShot(true)
+        val down = shot(v, "21_space_down")
+        val t = sp.translationY
+        // खांचे के पास (typebar का हुक) भी नीचे - अब आधी रॉड नहीं
+        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        for (i in bars) {
+            var changed = 0
+            val bx = DKTypewriterKeyboardView.BAR_X[i] * sx
+            for (y in 30..90 step 2) for (dx in -6..6) {
+                val px = (bx + dx).toInt(); val py = (v.toolbarH + y * sy).toInt()
+                if (kotlin.math.abs(lum(rest.getPixel(px, py)) - lum(down.getPixel(px, py))) > 12) changed++
+            }
+            assertTrue("typebar $i खांचे से नीचे आई ($changed)", changed > 8)
+        }
+        for (i in v.links.chains.indices.filter { v.links.chains[it].anchored }) assertEquals(t, v.chainOffset(i, 0), 0.01f)
+        v.keys.forEach { it.visibility = View.VISIBLE }
+        shot(v, "22_space_keys_down")
+        sp.showPressedForShot(false)
+        v.keys.forEach { it.visibility = View.INVISIBLE }
+        val after = shot(v, "23_space_rest_again")
+        var diff = 0
+        for (y in 0 until rest.height step 4) for (x in 0 until rest.width step 4) if (rest.getPixel(x, y) != after.getPixel(x, y)) diff++
+        assertEquals("छोड़ने पर बिल्कुल पहले जैसा", 0, diff)
+    }
+
+    @Test fun heldDeleteMakesSoundOnEveryRepeat() {
+        var repeats = 0; var fires = 0
+        val v = view(object : DKTypewriterKeyboardView.Listener {
+            override fun onKeyRepeat(key: DkKey) { if (key.action == DkAction.DELETE) repeats++ }
+            override fun onKey(key: DkKey, shown: String) { if (key.action == DkAction.DELETE) fires++ }
+        })
+        // दोहराव postDelayed से - बटन window में हो तभी चलता है
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        activity.setContentView(v); shadowOf(Looper.getMainLooper()).idle()
+        val del = act(v, DkAction.DELETE)
+        del.press()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(TypewriterKeyView.REPEAT_START_MS + TypewriterKeyView.REPEAT_MS * 10))
+        del.release(fire = false)
+        assertTrue("दोहराव हुए ($repeats)", repeats >= 5)
+        // पहली बार (उँगली लगते ही) = onKeyDown की आवाज़; उसके बाद हर हटे अक्षर पर एक आवाज़
+        assertEquals("हर दोहराव पर आवाज़", fires - 1, repeats)
+    }
+
+    @Test fun keySoundVariesAndNeverRepeatsBackToBack() {
+        val r = Random(4)
+        var last = -1
+        val seen = HashSet<Int>()
+        repeat(400) {
+            val n = DkKbSound.nextKey(last, r)
+            assertTrue(n in 0 until DkKbSound.KEY_VARIANTS)
+            assertNotEquals("लगातार वही आवाज़ नहीं", last, n)
+            seen += n; last = n
+        }
+        assertEquals("सब नमूने बजते", DkKbSound.KEY_VARIANTS, seen.size)
+        val raw = listOf(File("src/main/res/raw"), File("app/src/main/res/raw")).first { it.isDirectory }
+        for (n in listOf("typewriter_key", "typewriter_key_2", "typewriter_key_3", "typewriter_key_4", "typewriter_backspace_repeat"))
+            assertTrue("$n.ogg है", File(raw, "$n.ogg").length() in 1000..20000)
+    }
+}

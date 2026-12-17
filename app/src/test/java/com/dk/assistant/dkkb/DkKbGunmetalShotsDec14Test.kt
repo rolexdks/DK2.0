@@ -63,22 +63,28 @@ class DkKbGunmetalShotsDec14Test {
         shot(v, "63_gm_${tag}_with_keys_pressed")
         // प्लेट कभी नहीं खिंचती: दबी डंडियों के खाने और Space-शाफ़्ट के बाहर एक भी पिक्सेल नहीं बदलता
         val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        // 17 दिसंबर 2026 (मालिक: "स्पेस में ऊपर का खांचा भी नीचे आए"): Space दबा है, तो उससे जुड़ी typebar के खाने भी
         val cols = listOf(a, b).flatMap { k -> listOf(v.barFor(k)) + v.linkedBars(k).map { it.first } }.map { DKTypewriterKeyboardView.BAR_X[it] }
+        val spaceCols = v.spaceBars().map { DKTypewriterKeyboardView.BAR_X[it] }
         // 17 दिसंबर 2026 (मालिक: "जुड़ी पूरी कड़ी साथ नीचे आए"): दबे बटनों की कड़ियाँ (+ Space से जुड़ी) भी अब चलती हैं -
         // उनके खाने (नीचे खिसकने की दूरी समेत) छोड़कर बाकी प्लेट अब भी एक पिक्सेल नहीं बदले
         val travel = (TypewriterKeyView.PRESS_DP * v.resources.displayMetrics.density / sy).toInt() + 3
-        val linked = (listOf(a, b).flatMap { v.chainsFor(it).toList() } + v.links.chains.indices.filter { v.links.chains[it].anchored })
+        val linked = (listOf(a, b).flatMap { v.chainsFor(it).toList() } + v.spaceChains().toList())
             .map { v.links.chains[it] }
         var moved = 0; var seen = 0
         for (cy in 0 until 719 step 3) for (cx in 0 until 1240 step 3) {
             if (cols.any { kotlin.math.abs(cx - it) <= DKTypewriterKeyboardView.BAR_EDGE + 2 }) continue
+            // Space से जुड़ी typebar सिर्फ़ अपने डंडी वाले हिस्से (खांचे से नीचे तक) में खिसकती है
+            if (cy <= DKTypewriterKeyboardView.BAR_BOTTOM + travel && spaceCols.any { kotlin.math.abs(cx - it) <= DKTypewriterKeyboardView.BAR_HALF + 6 }) continue
             if (cx in 360..886 && cy >= DKTypewriterKeyboardView.SPRING_TOP - 2) continue
             if (linked.any { cx in it.l - 2..it.r + 2 && cy in it.t - 2..it.b + travel }) continue
             val x = (cx * sx).toInt().coerceIn(0, v.width - 1); val yy = (v.toolbarH + cy * sy).toInt().coerceIn(0, v.height - 1)
             seen++
             if (kotlin.math.abs(lum(rodsRest.getPixel(x, yy)) - lum(rodsDown.getPixel(x, yy))) > 6) moved++
         }
-        assertTrue("जाँच हुई ($seen)", seen > 50_000)
+        // 17 दिसंबर 2026: Space अब अपनी typebar भी खांचे तक नीचे लाता है (मालिक का बदलाव) - वे खाने जाँच से बाहर, इसलिए
+        // जाँचे गए पिक्सेल ~53k से ~43k. असली जाँच (प्लेट एक पिक्सेल भी न खिंचे, नीचे) वैसी ही सख़्त.
+        assertTrue("जाँच हुई ($seen)", seen > 40_000)
         assertTrue("प्लेट नहीं खिंची ($moved)", moved <= 20)
     }
 

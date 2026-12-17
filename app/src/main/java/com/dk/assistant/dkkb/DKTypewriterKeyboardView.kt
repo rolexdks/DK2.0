@@ -49,6 +49,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     interface Listener {
         fun onKey(key: DkKey, shown: String) {}
         fun onKeyDown(key: DkKey) {}
+        /** ⌫ दबाए रखा: हर दोहराव पर (आवाज़) */
+        fun onKeyRepeat(key: DkKey) {}
         /** "English ⌄" लंबा दबाना = फ़ोन के कीबोर्ड चुनना */
         fun onGlobeLong() {}
         fun onAi() {}
@@ -162,7 +164,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             base = bmp(if (v) R.drawable.tw_chassis_base_dark else R.drawable.tw_chassis_base)
             rods = bmp(if (v) R.drawable.tw_chassis_rods_dark else R.drawable.tw_chassis_rods)
             top = bmp(if (v) R.drawable.tw_chassis_top_dark else R.drawable.tw_chassis_top)
-            links.recycle(); links = DkRodLinks(top, rods, base); keyChains.clear()
+            links.recycle(); links = DkRodLinks(top, rods, base); clearChains()
             baseColor = base.getPixel(base.width / 2, base.height - 2)
             baseStrip = strip(base)
             bg?.recycle(); bg = null
@@ -593,8 +595,60 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     fun barFor(k: TypewriterKeyView): Int {
         if (k.key.action == DkAction.SPACE) return SPRING_BAR
         if (width <= 0) return 0
+        // 17 दिसंबर 2026 (मालिक: "जो रोड E के साथ ऊपर कनेक्ट है, वही नीचे आना चाहिए"): बटन की अपनी रॉड के ठीक ऊपर से
+        // गुज़रती typebar में से बटन के सबसे पास वाली एक - बाकी पड़ोसी typebar अपनी जगह
+        if (chassisH > 0 && !wide) {
+            val mine = chainsFor(k)
+            if (mine.isNotEmpty()) {
+                val cx = keyChassis(k)[0]
+                var best = -1; var bd = Float.MAX_VALUE
+                for (i in BAR_X.indices) {
+                    if (mine.none { BAR_X[i] in links.chains[it].l..links.chains[it].r }) continue
+                    val d = kotlin.math.abs(BAR_X[i] - cx)
+                    if (d < bd) { bd = d; best = i }
+                }
+                if (best >= 0) return best
+            }
+            // रॉड के ऊपर कोई typebar नहीं (किनारे के बटन) = बटन के सबसे पास वाली - बाएँ से दाएँ क्रम बना रहे
+            val cx = keyChassis(k)[0]
+            return BAR_X.indices.minByOrNull { kotlin.math.abs(BAR_X[it] - cx) } ?: 0
+        }
         val f = ((k.cell.artCx / width - KEY_X0) / (KEY_X1 - KEY_X0)).coerceIn(0f, 1f)
         return Math.round(f * (BAR_X.size - 1))
+    }
+
+    /**
+     * 17 दिसंबर 2026 (मालिक: "स्पेस दबाता हूँ तो नीचे तो आता है लेकिन आधा... ऊपर का खांचा नीचे नहीं आता"): जड़ - Space पर
+     * सिर्फ़ नीचे की छड़ + उससे जुड़ी कड़ियाँ हिलती थीं, उन कड़ियों के ऊपर खांचे तक जाती typebar अपनी जगह रह जाती थी (रॉड आधी
+     * कटी दिखती थी). अब छड़ से जुड़ी हर कड़ी के ऊपर की typebar भी Space जितनी नीचे - खांचे से छड़ तक पूरी रॉड एक साथ.
+     */
+    private var spaceCache: IntArray? = null
+    private var spaceBarCache: List<Int>? = null
+    private fun clearChains() { keyChains.clear(); spaceCache = null; spaceBarCache = null }
+
+    internal fun spaceBars(): List<Int> {
+        if (width <= 0 || chassisH <= 0 || wide) return emptyList()
+        chainsFor(keys.firstOrNull() ?: return emptyList())
+        spaceBarCache?.let { return it }
+        val anchored = spaceChains().map { links.chains[it] }
+        return BAR_X.indices.filter { i -> anchored.any { BAR_X[i] in it.l..it.r } }.also { spaceBarCache = it }
+    }
+
+    /**
+     * Space से नीचे खिंचने वाली कड़ियाँ: छड़ से जुड़ी ([DkRodLinks.Chain.anchored]) + उसी बटन की बाकी रॉड (जैसे U की टोपी,
+     * जिसकी डंडी छड़ से जुड़ी है) - टोपी और डंडी के बीच दरार नहीं.
+     */
+    internal fun spaceChains(): IntArray {
+        if (width <= 0 || chassisH <= 0 || wide) return IntArray(0)
+        chainsFor(keys.firstOrNull() ?: return IntArray(0))
+        spaceCache?.let { return it }
+        val chains = links.chains
+        val out = BooleanArray(chains.size) { chains[it].anchored }
+        for (k in keys) {
+            val mine = chainsFor(k)
+            if (mine.any { chains[it].anchored }) mine.forEach { out[it] = true }
+        }
+        return out.indices.filter { out[it] }.toIntArray().also { spaceCache = it }
     }
 
     /** typebar [i] अभी कितनी नीचे (px) - test / preview */
@@ -612,10 +666,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             val t = k.translationY
             if (t <= 0.01f) continue
             val i = barFor(k)
-            if (i == SPRING_BAR) { spring = maxOf(spring, t); continue }
+            if (i == SPRING_BAR) {
+                spring = maxOf(spring, t)
+                for (j in spaceBars()) rodOff[j] = maxOf(rodOff[j], t)
+                continue
+            }
+            // 17 दिसंबर 2026 (मालिक: "सबका सेपरेट रोड"): हर बटन = सिर्फ़ उसकी अपनी एक typebar ([barFor])
             rodOff[i] = maxOf(rodOff[i], t)
-            // 17 दिसंबर 2026: उसी कड़ी पर बैठे बाकी बटनों की typebar भी साथ (दूरी के हिसाब से थोड़ी कम)
-            for ((j, f) in linkedBars(k)) rodOff[j] = maxOf(rodOff[j], t * f)
         }
         val sx = width / base.width.toFloat()
         val sy = chassisH / base.height.toFloat()
@@ -643,7 +700,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     /** बटन की टोपी किन कड़ियों की (index [links].chains में) - test / preview भी */
     internal fun chainsFor(k: TypewriterKeyView): IntArray {
         if (width <= 0 || chassisH <= 0 || wide) return IntArray(0)
-        if (keyChainsW != width * 31 + chassisH) { keyChains.clear(); keyChainsW = width * 31 + chassisH }
+        if (keyChainsW != width * 31 + chassisH) { clearChains(); keyChainsW = width * 31 + chassisH }
         if (keyChains.isEmpty()) assignChains()
         return keyChains[k] ?: IntArray(0)
     }
@@ -674,7 +731,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             val k = keys.filter { k ->
                 val p = keyChassis(k)
                 k.key.action != DkAction.SPACE && p[0] >= ch.l && p[0] <= ch.r && p[1] < ch.t
-            }.maxByOrNull { keyChassis(it)[1] } ?: continue
+            }.maxByOrNull { keyChassis(it)[1] }
+                // ऊपर कोई बटन नहीं = सबसे पास वाला बटन (कोई टुकड़ा बिना मालिक के न रहे)
+                ?: keys.filter { it.key.action != DkAction.SPACE }.minByOrNull { k ->
+                    val p = keyChassis(k)
+                    val dx = maxOf(0f, ch.l - p[0], p[0] - ch.r); val dy = maxOf(0f, ch.t - p[1], p[1] - ch.b)
+                    dx * dx + dy * dy
+                } ?: continue
             keyChains[k] = (keyChains[k] ?: IntArray(0)) + i
         }
     }
@@ -684,12 +747,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
      * कड़ी हटे तो उसके नीचे की डंडी कटी न दिखे, साथ खिसके.
      */
     internal fun linkedBars(k: TypewriterKeyView): List<Pair<Int, Float>> {
-        val mine = chainsFor(k)
-        if (mine.isEmpty()) return emptyList()
-        val f = 1f   // मालिक: "जितना भी दब रहा है, उतना" - डंडी भी बटन जितनी ही
-        val out = ArrayList<Pair<Int, Float>>()
-        for (i in BAR_X.indices) if (mine.any { BAR_X[i] in links.chains[it].l..links.chains[it].r }) out += i to f
-        return out
+        // 17 दिसंबर 2026 (मालिक: "E दबाता हूँ तो चार रोड एक साथ नीचे आता है"): जड़ - यहाँ कड़ी के खाने से गुज़रती हर typebar
+        // (3-4) साथ खींची जाती थी. अब हर बटन सिर्फ़ अपनी एक typebar ([barFor]) - पड़ोसी कोई नहीं. Space = [spaceBars].
+        if (k.key.action == DkAction.SPACE) return spaceBars().map { it to 1f }
+        return emptyList()
     }
 
     /** कड़ी [i] की पंक्ति [row] अभी कितनी नीचे (px) - test / preview */
@@ -706,7 +767,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         for (k in keys) {
             val t = k.translationY
             if (t <= 0.01f) continue
-            val list = if (k.key.action == DkAction.SPACE) chains.indices.filter { chains[it].anchored } else chainsFor(k).toList()
+            val list = if (k.key.action == DkAction.SPACE) spaceChains().toList() else chainsFor(k).toList()
             for (i in list) {
                 val c = chains[i]
                 if (t > c.off[0]) java.util.Arrays.fill(c.off, t)
@@ -854,7 +915,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     fun releaseAll() = keys.forEach { it.reset() }
 
     private fun rebuildKeys() {
-        keyChains.clear()
+        clearChains()
         if (width == 0) return
         keys.forEach { removeView(it) }
         keys.clear()
@@ -937,6 +998,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     }
 
     override fun onKeyFire(v: TypewriterKeyView) = listener.onKey(v.key, shown(v.key))
+    override fun onKeyRepeat(v: TypewriterKeyView) {
+        if (vibrate) v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        listener.onKeyRepeat(v.key)
+    }
 
     /** preview / test: एक बटन दबा हुआ दिखाना */
     fun pressForShot(label: String, on: Boolean = true) {

@@ -34,6 +34,8 @@ class TypewriterKeyView(
         fun onKeyDown(v: TypewriterKeyView)
         /** बटन का काम (⌫ लंबा दबाने पर बार-बार) */
         fun onKeyFire(v: TypewriterKeyView)
+        /** 17 दिसंबर 2026: ⌫ दबाए रखा - हर दोहराव पर (आवाज़ / कंपन), [onKeyFire] से ठीक पहले */
+        fun onKeyRepeat(v: TypewriterKeyView) {}
     }
 
     val key get() = cell.key
@@ -93,6 +95,9 @@ class TypewriterKeyView(
     private val repeater = object : Runnable {
         override fun run() {
             if (!down) return
+            // 17 दिसंबर 2026 (मालिक: "टैप करके रखते हैं तो आवाज़ नहीं करता, एक साथ हटते चले जाता है"): जड़ - आवाज़ सिर्फ़
+            // उँगली लगते ही ([onKeyDown]) बजती थी, दोहराव पर सिर्फ़ [onKeyFire] (काम) - अब हर हटे अक्षर पर अपनी खटक
+            listener.onKeyRepeat(this@TypewriterKeyView)
             listener.onKeyFire(this@TypewriterKeyView)
             postDelayed(this, REPEAT_MS)
         }
