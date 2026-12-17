@@ -62,9 +62,9 @@ class DkKb2EveryKeyRodShotsDec17Test {
                 if (kotlin.math.abs(Color.red(a) - Color.red(b)) + kotlin.math.abs(Color.green(a) - Color.green(b)) + kotlin.math.abs(Color.blue(a) - Color.blue(b)) > 30) moved++
             }
             val chains = v.chainsFor(k)
-            val bars = (if (k.key.action == DkAction.SPACE) emptyList() else listOf(v.barFor(k)) + v.linkedBars(k).map { it.first }).distinct()
+            val bars = (if (k.key.action == DkAction.SPACE) emptyList() else listOf(v.barFor(k)) + v.linkedBars(k).map { it.first }).filter { it >= 0 }.distinct()
             val pieces = if (k.key.action == DkAction.SPACE) v.links.pieces.size else v.links.pieces.count { it.chain in chains }
-            val sp = if (k.key.action == DkAction.SPACE) v.links.chains.count { it.anchored } else chains.size
+            val sp = if (k.key.action == DkAction.SPACE) v.links.chains.count { it.spaceRod } else chains.size
             info.append("$n\t${k.key.label}\t${k.key.action}\t${k.translationY}\t$sp\t${bars.size}\t$pieces\t$moved\t${(k.cell.artCx).toInt()}\t${(k.cell.cy).toInt()}\n")
             assertTrue("'${k.key.label}' दबाने पर धातु नीचे ($moved)", moved > 300)
             k.showPressedForShot(false)

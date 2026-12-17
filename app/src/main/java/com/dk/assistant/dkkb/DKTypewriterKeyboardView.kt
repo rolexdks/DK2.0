@@ -603,15 +603,18 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 val cx = keyChassis(k)[0]
                 var best = -1; var bd = Float.MAX_VALUE
                 for (i in BAR_X.indices) {
-                    if (mine.none { BAR_X[i] in links.chains[it].l..links.chains[it].r }) continue
+                    // 17 दिसंबर 2026: रॉड सचमुच typebar तक ऊपर पहुँचे (z / x / c की रॉड s / d / f के नीचे से शुरू होती है -
+                    // पहले उसी x पर होने भर से z भी s की typebar खींचता था, एक typebar = दो अक्षर)
+                    if (mine.none { links.chains[it].t <= BAR_BOTTOM && BAR_X[i] in links.chains[it].l..links.chains[it].r }) continue
                     val d = kotlin.math.abs(BAR_X[i] - cx)
                     if (d < bd) { bd = d; best = i }
                 }
                 if (best >= 0) return best
             }
-            // रॉड के ऊपर कोई typebar नहीं (किनारे के बटन) = बटन के सबसे पास वाली - बाएँ से दाएँ क्रम बना रहे
-            val cx = keyChassis(k)[0]
-            return BAR_X.indices.minByOrNull { kotlin.math.abs(BAR_X[it] - cx) } ?: 0
+            // 17 दिसंबर 2026 (मालिक: "हर एक बटन का काम ऊपर एक ही जो रॉड है, उसका वही रखना चाहिए, ना कि अलग-अलग"): जड़ -
+            // किनारे के बटन (q, w, a, o, p, l, ⌫, Enter...) की अपनी रॉड के ऊपर कोई typebar नहीं, फिर भी उन्हें सबसे पास की
+            // (किसी दूसरे खाने की) typebar दे दी जाती थी - q दबाओ तो s वाली रॉड हिलती. अब ऐसे बटन की सिर्फ़ अपनी रॉड.
+            return NO_BAR
         }
         val f = ((k.cell.artCx / width - KEY_X0) / (KEY_X1 - KEY_X0)).coerceIn(0f, 1f)
         return Math.round(f * (BAR_X.size - 1))
@@ -630,25 +633,20 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         if (width <= 0 || chassisH <= 0 || wide) return emptyList()
         chainsFor(keys.firstOrNull() ?: return emptyList())
         spaceBarCache?.let { return it }
-        val anchored = spaceChains().map { links.chains[it] }
-        return BAR_X.indices.filter { i -> anchored.any { BAR_X[i] in it.l..it.r } }.also { spaceBarCache = it }
+        val rods = spaceChains().map { links.chains[it] }
+        return BAR_X.indices.filter { i -> rods.any { BAR_X[i] in it.l..it.r } }.also { spaceBarCache = it }
     }
 
     /**
-     * Space से नीचे खिंचने वाली कड़ियाँ: छड़ से जुड़ी ([DkRodLinks.Chain.anchored]) + उसी बटन की बाकी रॉड (जैसे U की टोपी,
-     * जिसकी डंडी छड़ से जुड़ी है) - टोपी और डंडी के बीच दरार नहीं.
+     * 17 दिसंबर 2026 (मालिक: "स्पेस वाले को दो रॉड से कनेक्ट करके रखो, स्पेस दबाए तो दो ही रॉड ऊपर का नीचे आए... ऊपर का सिर्फ
+     * दो ही रॉड बचता है, बाकी सब नीचे आता है"): जड़ - Space पर छड़ से जुड़ी हर कड़ी (x, r, c, v, b, u, n... 22 कड़ियाँ) और
+     * उनकी 15 typebar नीचे आती थीं. अब Space सिर्फ़ अपनी दो लंबी डंडियाँ ([DkRodLinks.Chain.spaceRod]) - खांचे से छड़ तक.
      */
     internal fun spaceChains(): IntArray {
         if (width <= 0 || chassisH <= 0 || wide) return IntArray(0)
         chainsFor(keys.firstOrNull() ?: return IntArray(0))
         spaceCache?.let { return it }
-        val chains = links.chains
-        val out = BooleanArray(chains.size) { chains[it].anchored }
-        for (k in keys) {
-            val mine = chainsFor(k)
-            if (mine.any { chains[it].anchored }) mine.forEach { out[it] = true }
-        }
-        return out.indices.filter { out[it] }.toIntArray().also { spaceCache = it }
+        return links.chains.indices.filter { links.chains[it].spaceRod }.toIntArray().also { spaceCache = it }
     }
 
     /** typebar [i] अभी कितनी नीचे (px) - test / preview */
@@ -671,6 +669,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 for (j in spaceBars()) rodOff[j] = maxOf(rodOff[j], t)
                 continue
             }
+            if (i < 0) continue
             // 17 दिसंबर 2026 (मालिक: "सबका सेपरेट रोड"): हर बटन = सिर्फ़ उसकी अपनी एक typebar ([barFor])
             rodOff[i] = maxOf(rodOff[i], t)
         }
@@ -713,33 +712,23 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     private fun assignChains() {
         val sx = width / base.width.toFloat()
-        val owned = BooleanArray(links.chains.size)
         for (k in keys) {
             if (k.key.action == DkAction.SPACE) { keyChains[k] = IntArray(0); continue }
             val (cx, cy) = keyChassis(k).let { it[0] to it[1] }
             val hw = if (k.key.art == DkArt.ROUND) KEY_WIN else maxOf(KEY_WIN, (k.cell.artW - k.gap) / 2f / sx * WIDE_WIN)
-            var c = links.chainsUnder(cx, cy, hw, KEY_WIN)
+            var c = links.chainsUnder(cx, cy, hw, KEY_WIN).filter { !links.chains[it].spaceRod }.toIntArray()
+            // 17 दिसंबर 2026 (मालिक: "हर एक रॉड से एक-एक अक्षर ही कनेक्ट रहे"): जड़ - टोपी के खाने में झाँकती पड़ोस की
+            // कड़ी (E के नीचे S-D के बीच का रोलर-गुच्छा) भी E की मान ली जाती थी, E दबाओ तो गुच्छा + दो पराई रॉड नीचे.
+            // अब टोपी के बीच वाली कड़ी ही बटन की (वहाँ धातु न हो तो पहले जैसा)
+            val mid = links.ownerAt(cx.toInt(), cy.toInt())
+            if (mid in c) c = intArrayOf(mid)
             // ठीक नीचे टोपी नहीं ('.', फ़ोन का 0, हिंदी की लंबी पंक्ति) = सबसे पास की कड़ी - हर बटन पर कड़ी का असर
             if (c.isEmpty()) links.nearestChain(cx, cy).let { if (it >= 0) c = intArrayOf(it) }
-            c.forEach { owned[it] = true }
             keyChains[k] = c
         }
-        // बिना टोपी का टुकड़ा (लीवर का बीच का हिस्सा) = ठीक ऊपर के बटन की कड़ी का
-        for (i in links.chains.indices) {
-            if (owned[i]) continue
-            val ch = links.chains[i]
-            val k = keys.filter { k ->
-                val p = keyChassis(k)
-                k.key.action != DkAction.SPACE && p[0] >= ch.l && p[0] <= ch.r && p[1] < ch.t
-            }.maxByOrNull { keyChassis(it)[1] }
-                // ऊपर कोई बटन नहीं = सबसे पास वाला बटन (कोई टुकड़ा बिना मालिक के न रहे)
-                ?: keys.filter { it.key.action != DkAction.SPACE }.minByOrNull { k ->
-                    val p = keyChassis(k)
-                    val dx = maxOf(0f, ch.l - p[0], p[0] - ch.r); val dy = maxOf(0f, ch.t - p[1], p[1] - ch.b)
-                    dx * dx + dy * dy
-                } ?: continue
-            keyChains[k] = (keyChains[k] ?: IntArray(0)) + i
-        }
+        // 17 दिसंबर 2026: बिना टोपी का टुकड़ा (रोलर-गुच्छा, धुरी, लंबी लटकन) अब किसी बटन का नहीं - पहले "ठीक ऊपर वाले"
+        // बटन को दे दिया जाता था (E = 2 कड़ी, O = 3, Enter = 3), दबाने पर पराई रॉड भी खिसकती और उसकी जगह प्लेट झलकती.
+        // ये असली मशीन की तरह धुरी हैं - अपनी जगह; बटन की रॉड जोड़ पर इनके पीछे घुसती है ([coverJoint])
     }
 
     /**
@@ -778,6 +767,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         for (c in chains) if (c.off[0] > 0.01f) fillHole(canvas, c, spring, sx, sy)
         // Space दबा हो तो छड़ वाला पूरा हिस्सा पहले ही नीचे ([moveShaft]) - टुकड़े उसी के साथ
         if (spring <= 0.01f) drawPieces(canvas, sx, sy)
+        for (j in links.joints) stretchJoint(canvas, j, sx, sy)
         for (c in chains) {
             if (c.off[0] <= 0.01f) continue
             for (r in 0..c.rows) {
@@ -788,6 +778,47 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             }
             canvas.drawBitmapMesh(c.art, 1, c.rows, c.verts, 0, null, 0, meshPaint)
         }
+        for (j in links.joints) coverJoint(canvas, j, sx, sy)
+    }
+
+    private val jointSrc = android.graphics.Rect()
+    private val jointDst = RectF()
+
+    /**
+     * 17 दिसंबर 2026 (मालिक: "कोई भी बटन दबाने पे रॉड कटना नहीं चाहिए"): जड़ - नीचे वाली कड़ी (z की टोपी) दबकर नीचे गई,
+     * ऊपर की रॉड (s की) अपनी जगह - दोनों के बीच प्लेट दिखती थी, रॉड आधे पर कटी लगती. अब ऊपर की रॉड का आख़िरी हिस्सा
+     * उतना ही लंबा खिंचता है (रॉड टोपी के पीछे घुसी ही रहती है), कोई दरार नहीं.
+     */
+    private fun stretchJoint(canvas: Canvas, j: DkRodLinks.Joint, sx: Float, sy: Float) {
+        val up = links.chains[j.upper]; val lo = links.chains[j.lower]
+        val d = lo.off[0] - up.off[0]
+        if (d <= 0.01f) return
+        val s1 = j.y0 - DkRodLinks.GROW
+        val s0 = s1 - JOINT_STRIP
+        if (s0 < up.t) return
+        jointSrc.set(j.l - DkRodLinks.GROW - up.l, s0 - up.t, j.r + DkRodLinks.GROW - up.l, s1 - up.t)
+        jointDst.set((j.l - DkRodLinks.GROW) * sx, toolbarH + s0 * sy + up.off[0],
+            (j.r + DkRodLinks.GROW) * sx, toolbarH + j.y1 * sy + lo.off[0])
+        canvas.drawBitmap(up.art, jointSrc, jointDst, paint)
+    }
+
+    /**
+     * उल्टा: ऊपर की रॉड (s) दबकर नीचे गई, नीचे की टोपी (z) अपनी जगह - रॉड का सिरा टोपी के ऊपर चढ़ा दिखता था.
+     * अब टोपी फिर ऊपर से - रॉड उसके पीछे घुसती है, जैसे असली जोड़ में.
+     */
+    private fun coverJoint(canvas: Canvas, j: DkRodLinks.Joint, sx: Float, sy: Float) {
+        val up = links.chains[j.upper]; val lo = links.chains[j.lower]
+        val d = up.off[0] - lo.off[0]
+        if (d <= 0.01f || lo.off[0] > 0.01f) return
+        val t = j.y0 + DkRodLinks.GROW
+        val b = minOf(lo.b, j.y1 + DkRodLinks.GROW + (d / sy).toInt() + 2)
+        if (b <= t) return
+        // पूरी तस्वीर उसी जगह (आराम वाली ही px-मैपिंग) - सिर्फ़ जोड़ वाली पट्टी में, ताकि बाकी एक पिक्सेल न बदले
+        canvas.save()
+        val l = maxOf(lo.l, j.l - DkRodLinks.GROW * 2); val r = minOf(lo.r, j.r + DkRodLinks.GROW * 2)
+        canvas.clipRect(l * sx, toolbarH + t * sy, r * sx, toolbarH + b * sy)
+        blit(canvas, top, l, t, r, b, 0f, sx, sy)
+        canvas.restore()
     }
 
     /** कड़ी के नीचे लटके टुकड़े: पुरानी जगह प्लेट + आड़ी छड़, टुकड़ा कड़ी जितना नीचे, आड़ी छड़ फिर ऊपर (टुकड़ा उसके पीछे से) */
@@ -880,8 +911,9 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         canvas.clipRect(l * sx, toolbarH + SPRING_TOP * sy, r * sx, (toolbarH + chassisH).toFloat())
         blit(canvas, base, l, SPRING_TOP, r, base.height, 0f, sx, sy)
         rodSrc.set(l, SPRING_TOP, r, SPRING_MID)
-        // मालिक: "जितना दब रहा है उतना" - ऊपर का सिरा भी कड़ियों के साथ पूरा [o] नीचे, कोई खिंचाव / दरार नहीं
-        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy + o, r * sx, toolbarH + SPRING_MID * sy + o)
+        // 17 दिसंबर 2026: अब Space के साथ सिर्फ़ उसकी दो डंडियाँ नीचे, बाकी अक्षरों की रॉड अपनी जगह - इसलिए छड़ के ऊपर का
+        // जोड़ (स्प्रिंग / लटकन) ऊपर से टिका रहकर [o] px खिंचता है: ऊपर की रॉड और नीचे की छड़ के बीच कोई दरार नहीं
+        rodDst.set(l * sx, toolbarH + SPRING_TOP * sy, r * sx, toolbarH + SPRING_MID * sy + o)
         canvas.drawBitmap(rods, rodSrc, rodDst, paint)
         blit(canvas, rods, l, SPRING_MID, r, SPRING_BOTTOM, o, sx, sy)
         blit(canvas, top, l, SPRING_TOP, r, top.height, 0f, sx, sy)
@@ -1028,6 +1060,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val SPRING_MID = 554
         const val SPRING_BOTTOM = 712
         const val SPRING_BAR = -1
+        /** 17 दिसंबर 2026: जिस बटन की अपनी रॉड के ऊपर कोई typebar नहीं (किनारे वाले) - कोई typebar नहीं हिलती */
+        const val NO_BAR = -2
+        /** जोड़ पर ऊपर की रॉड का कितना हिस्सा (chassis px) खिंचकर दरार भरता है */
+        const val JOINT_STRIP = 6
         /** बटन के बीच से इतने chassis px तक उसकी टोपी ढूँढो */
         const val KEY_WIN = 25f
         /** लटके टुकड़े की ऊपरी पट्टी (px) जो छड़ तक खिंचती है */

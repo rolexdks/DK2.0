@@ -78,7 +78,10 @@ class DkKb2SeparateRodsDec17Test {
             assertTrue("'$ch' पर कोई अतिरिक्त typebar नहीं", v.linkedBars(k).isEmpty())
             k.showPressedForShot(true); shot(v, "x")
             val bars = downBars(v)
-            assertEquals("'$ch' = सिर्फ़ एक typebar नीचे ($bars)", listOf(v.barFor(k)), bars)
+            // 17 दिसंबर 2026 (मालिक: "हर एक बटन का काम ऊपर एक ही जो रॉड है, उसका वही"): जिस अक्षर की रॉड ऊपर typebar तक
+            // जाती है = वही एक typebar; किनारे / नीचे की पंक्ति (q, w, z, x...) = कोई पराई typebar नहीं
+            val own = v.barFor(k)
+            assertEquals("'$ch' = सिर्फ़ अपनी typebar नीचे ($bars)", if (own >= 0) listOf(own) else emptyList<Int>(), bars)
             k.showPressedForShot(false); shot(v, "x")
         }
     }
@@ -126,7 +129,9 @@ class DkKb2SeparateRodsDec17Test {
         val rest = shot(v, "20_space_rest")
         val sp = act(v, DkAction.SPACE)
         val bars = v.spaceBars()
-        assertTrue("Space से जुड़ी typebar (${bars.size})", bars.size >= 4)
+        // 17 दिसंबर 2026 (मालिक: "स्पेस वाले को दो रॉड से कनेक्ट करके रखो... दो ही रॉड ऊपर का नीचे आए"): पहले >= 4
+        // (असल में 15) typebar - अब ठीक Space की अपनी दो लंबी डंडियों वाली
+        assertEquals("Space = सिर्फ़ दो typebar", listOf(6, 13), bars)
         sp.showPressedForShot(true)
         val down = shot(v, "21_space_down")
         val t = sp.translationY
@@ -141,7 +146,11 @@ class DkKb2SeparateRodsDec17Test {
             }
             assertTrue("typebar $i खांचे से नीचे आई ($changed)", changed > 8)
         }
-        for (i in v.links.chains.indices.filter { v.links.chains[it].anchored }) assertEquals(t, v.chainOffset(i, 0), 0.01f)
+        val rods = v.links.chains.indices.filter { v.links.chains[it].spaceRod }
+        assertEquals("Space की दो रॉड", 2, rods.size)
+        for (i in rods) assertEquals(t, v.chainOffset(i, 0), 0.01f)
+        // बाकी कोई अक्षर की रॉड Space के साथ नहीं
+        for (i in v.links.chains.indices) if (i !in rods) assertEquals("कड़ी $i अपनी जगह", 0f, v.chainOffset(i, 0), 0f)
         v.keys.forEach { it.visibility = View.VISIBLE }
         shot(v, "22_space_keys_down")
         sp.showPressedForShot(false)
@@ -150,6 +159,46 @@ class DkKb2SeparateRodsDec17Test {
         var diff = 0
         for (y in 0 until rest.height step 4) for (x in 0 until rest.width step 4) if (rest.getPixel(x, y) != after.getPixel(x, y)) diff++
         assertEquals("छोड़ने पर बिल्कुल पहले जैसा", 0, diff)
+    }
+
+    @Test fun noTwoLettersShareATypebar() {
+        val v = view()
+        val bars = v.keys.filter { it.key.action != DkAction.SPACE }.map { v.barFor(it) }.filter { it >= 0 }
+        assertEquals("एक typebar = एक ही बटन ($bars)", bars.distinct().size, bars.size)
+        assertTrue("Space की typebar किसी अक्षर की नहीं", bars.none { it in v.spaceBars() })
+        for (k in v.keys) {
+            val b = v.barFor(k)
+            if (b < 0) continue
+            val x = DKTypewriterKeyboardView.BAR_X[b]
+            assertTrue("'${k.key.label}' की typebar उसकी अपनी रॉड पर", v.chainsFor(k).any { x in v.links.chains[it].l..v.links.chains[it].r })
+        }
+    }
+
+    @Test fun rodJointsSitUnderButtonsAndNeverOpen() {
+        // मालिक: "कोई भी बटन दबाने पे रॉड कटना नहीं चाहिए" - दो रॉड जहाँ मिलती हैं, वह जोड़ किसी बटन के नीचे (खुले में नहीं)
+        val v = view()
+        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        val joints = v.links.joints.filter { j -> !v.links.chains[j.upper].spaceRod && !v.links.chains[j.lower].spaceRod }
+        assertTrue("जोड़ मिले (${joints.size})", joints.size >= 10)
+        for (j in joints) {
+            val cx = (j.l + j.r) / 2f * sx; val cy = v.toolbarH + (j.y0 + j.y1) / 2f * sy
+            assertTrue("जोड़ ${j.upper}->${j.lower} (${j.l},${j.y0}) किसी बटन के नीचे",
+                v.keys.any { cx >= it.left && cx <= it.right && cy >= it.top && cy <= it.bottom })
+        }
+        // z दबाओ: z की टोपी और s की रॉड के बीच प्लेट नहीं झलकती (रॉड खिंचकर टोपी के पीछे ही)
+        v.keys.forEach { it.visibility = View.INVISIBLE }
+        val z = key(v, "z")
+        val j = v.links.joints.first { it.lower in v.chainsFor(z) && it.upper in v.chainsFor(key(v, "s")) }
+        z.showPressedForShot(true)
+        val down = shot(v, "30_z_joint")
+        val t = z.translationY
+        var plate = 0; var seen = 0
+        val x0 = ((j.l + 2) * sx).toInt(); val x1 = ((j.r - 2) * sx).toInt()
+        val y0 = (v.toolbarH + j.y0 * sy).toInt(); val y1 = (v.toolbarH + j.y1 * sy + t).toInt()
+        for (y in y0..y1) for (x in x0..x1) { seen++; if (lum(down.getPixel(x, y)) > 190) plate++ }
+        z.showPressedForShot(false)
+        assertTrue("जाँच हुई ($seen)", seen > 50)
+        assertTrue("जोड़ पर दरार नहीं ($plate/$seen)", plate * 10 < seen)
     }
 
     @Test fun heldDeleteMakesSoundOnEveryRepeat() {
