@@ -485,6 +485,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: (if (name == LiveToolSlim.SEARCH) LiveToolSlim.search(args.optString("query")) else null)
                 // 7 दिसंबर 2026 (मालिक: "जो वॉइस मैसेज भेजा उसे प्ले करके सुनाओ" पर DK कुछ नहीं करता था): अपना tool, या मॉडल ने
                 // phone_task / whatsapp_task / show_page चुना पर बात वॉइस मैसेज सुनाने की = सीधे सुनाओ (DoneTasks की "चैट दिखाओ" से पहले)
+                // 17 दिसंबर 2026 (मालिक, मॉड्यूल 1): किसी और को कॉल / मैसेज करके गाली = मना (ULTRON: "रूल्स हैं भाई...") - [UltronGuard]
+                ?: UltronGuard.intercept(name, args, turnUser.trim().ifBlank { lastUserLine.trim() }, PersonaCore.current)?.also { log("tool $name - बाहर गाली मना (UltronGuard)") }
                 ?: voicePlayIntercept(name, args)
                 // 6 दिसंबर 2026 (मालिक): "मैंने क्या-क्या बोला" = सूची; "जो काम बोला था दिखाओ" / "तीसरा वाला" = वही ऐप + वही सर्च दोबारा
                 ?: DoneTasks.liveIntercept(svc, name, args, turnUser.trim().ifBlank { lastUserLine.trim() }.ifBlank { DKState.lastUser.trimEnd('…').trim() })   // अभी बोली बात ही, आइलैंड वाली पुरानी नहीं

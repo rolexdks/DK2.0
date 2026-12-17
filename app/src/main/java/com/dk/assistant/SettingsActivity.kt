@@ -98,7 +98,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun build() {
         val title = findViewById<TextView>(R.id.txtTitle)
         when (section) {
-            null -> { title.text = "CONTROL CENTER"; title.letterSpacing = 0.05f; title.maxLines = 1
+            null -> { title.text = "Setting"; title.letterSpacing = 0.05f; title.maxLines = 1
                 // छोटे फ़ोन पर भी एक ही लाइन: जगह के हिसाब से 22sp से 14sp तक छोटा (एक बार, layout के बाद)
                 title.post {
                     val room = title.width - title.paddingLeft - title.paddingRight

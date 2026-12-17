@@ -69,6 +69,9 @@ internal suspend fun <T> SettingsActivity.withDkMicPaused(block: suspend () -> T
 
 /** 20 नवंबर 2026 (मालिक: "JARVIS, FRIDAY / VENOM, DK का स्वभाव - ये सब DK लाइव पैनल में, आवाज़ अलग"): DK लाइव → स्वभाव और मोड */
 internal fun SettingsActivity.secDkLive() {
+    // 17 दिसंबर 2026 (मालिक, मॉड्यूल 1): पाँचों किरदारों की आवाज़ + animation स्विच - सबसे ऊपर
+    secPersonaVoices()
+    secMasterModules()
     // v3.69: पुराना "आवाज़" हिस्सा (महिला/पुरुष, आवाज़ का प्रकार, सूची, अंदाज़, स्पीड, पिच, फ़ोन TTS) हटाया -
     // बैकअप: branch backup/dk-before-backup-folder-cleanup-1102, फ़ोल्डर backup/v3.69-settings/. अब सिर्फ़ DK लाइव का बोलने वाला इंजन.
     // नवंबर 2026 (मालिक): JARVIS मोड - बोलकर भी, यहाँ से भी

@@ -126,7 +126,9 @@ internal fun GeminiLive.startPlayThread() {
                     var o = 0; for (p in parts) { System.arraycopy(p, 0, out, o, p.size); o += p.size } }
             } else b0
             // नवंबर 2026 (मालिक): JARVIS मोड = JARVIS वाली मशीनी परत (JarvisFx) - बजने से ठीक पहले
-            val bFx = if (JarvisFx.enabled(svc)) JarvisFx.process(bRaw) else bRaw
+            val bFx0 = if (JarvisFx.enabled(svc)) JarvisFx.process(bRaw) else bRaw
+            // 17 दिसंबर 2026 (मालिक, मॉड्यूल 1): VENOM = भारी, गहरी, गूँजती आवाज़ (pitch नीचे + bass + dark echo) - VenomFx
+            val bFx = if (VenomFx.enabled(svc)) VenomFx.process(bFx0) else bFx0
             // 21 नवंबर 2026 (मालिक): DK Live की आवाज़ का slider (Settings → आवाज़, डिफ़ॉल्ट बंद = वही array)
             val b = LiveVoiceLevel.apply(svc, bFx)
             val g = gen
@@ -195,6 +197,7 @@ internal fun GeminiLive.flushPlayback() {
     startHold.clear()                            // नवंबर 2026: आपके बोलते समय रुका पुराना जवाब भी
     playQ.clear()
     playEnd = 0L
+    VenomFx.reset()
     JarvisFx.reset()                             // टोका = पुरानी JARVIS गूँज भी नहीं
     track?.let { try { it.pause(); it.flush(); it.play() } catch (e: Exception) { Quiet.note(e) } }
     pipeStop()                                   // v3.68: आवाज़ इंजन की कतार + चलती आवाज़ भी तुरंत

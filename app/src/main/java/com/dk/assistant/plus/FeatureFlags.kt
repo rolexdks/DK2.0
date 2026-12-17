@@ -65,6 +65,13 @@ object FeatureFlags {
     const val EDGE_GLOW = "plus_edge_glow"
     const val EARPIECE = "plus_earpiece"
     const val ECHO_GUARD = "plus_echo_guard"
+    /** 17 दिसंबर 2026 (MASTER PROMPT): बोलकर रंगीन Excel / नया contact सेव */
+    const val MAKE_EXCEL = "plus_make_excel"
+    const val SAVE_CONTACT = "plus_save_contact"
+    /** Module 5: Telegram bot से फ़ोन DK का रिमोट (मुफ़्त Bot API) */
+    const val TELEGRAM = "plus_telegram"
+    /** Module 6: कमरे की आवाज़ पहचान (फ़ोन पर ही) */
+    const val ROOM_SENSE = "plus_room_sense"
     const val MEDIA_MODE = "plus_media_mode"
     const val START_ON_BOOT = "plus_start_on_boot"
     const val REALISTIC_TYPING = "plus_realistic_typing"
@@ -161,6 +168,10 @@ object FeatureFlags {
         Flag(EV_WIFI_OFF, "Wi-Fi टूटा", "", Section.EVENTS),
         Flag(EV_BATTERY_SAVER, "बैटरी सेवर बदला", "", Section.EVENTS),
         Flag(TERMUX, "Termux ऑटोमेशन", "Termux में कमांड / लोकल सर्वर (RUN_COMMAND इजाज़त)", Section.TOOLS),
+        Flag(MAKE_EXCEL, "बोलकर Excel बनाना", "\"100 ग्राहकों का डेटा बनाकर Excel बनाओ\" - रंगीन header वाली असली .xlsx, फ़ोन पर ही, अपने-आप खुले", Section.CREATE),
+        Flag(SAVE_CONTACT, "नया नंबर contact में सेव", "कॉल वाला नाम contacts में न मिले तो DK नंबर + नाम पूछकर सेव करे", Section.CALL_DRIVE),
+        Flag(TELEGRAM, "Telegram रिमोट कंट्रोल", "अपने Telegram bot से फ़ोन वाले DK को काम दें, फ़ाइलें मँगाएँ/भेजें (मुफ़्त Bot API, token Setting में)", Section.TOOLS),
+        Flag(ROOM_SENSE, "कमरे की आवाज़ पहचान", "3 सेकंड सुनकर बताए - शांत / टाइपिंग / पंखा / TV / शोर (फ़ोन पर ही, आवाज़ सेव नहीं)", Section.BEHAVIOR),
         Flag(IMAGE_GEN, "बोलकर तस्वीर बनाना", "\"एक शेर की तस्वीर बनाओ\" - DK सर्वर का Cloudflare FLUX (चैट, DK लाइव, DK कंप्यूटर)", Section.CREATE),
         Flag(TOOL_AGENT, "टूल एजेंट (Retry Loop)", "लंबे फ़ोन-काम: Gemini खुद tool चुने (15 कदम तक), हर कदम जाँचकर 3 बार तक दोबारा", Section.BEHAVIOR),
         Flag(CONTENT_WRITING, "DK कंटेंट राइटिंग", "कहानी (पहले जैसी) + फैक्ट्स / स्क्रिप्ट / कैप्शन / सुधार / फ़ोटो से - एक ही जगह", Section.CREATE),
@@ -196,6 +207,8 @@ object FeatureFlags {
         KEY_POOL_ALL,
         // 24 नवंबर 2026: DK कंटेंट राइटिंग
         CONTENT_WRITING,
+        // 17 दिसंबर 2026: Echo Guard (कैलिब्रेशन की गूँज नाप से)
+        ECHO_GUARD, MAKE_EXCEL, SAVE_CONTACT, TELEGRAM, ROOM_SENSE,
     )
     fun ready(key: String): Boolean = key in READY
 
