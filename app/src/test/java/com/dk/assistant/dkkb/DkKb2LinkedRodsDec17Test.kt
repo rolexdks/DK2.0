@@ -53,7 +53,8 @@ class DkKb2LinkedRodsDec17Test {
 
     @Test fun topLayerSplitsIntoChains() {
         val v = view()
-        assertTrue("कड़ियाँ मिलीं (${v.links.chains.size})", v.links.chains.size in 12..30)
+        // 17 दिसंबर 2026 (मालिक का बदलाव: "सबका सेपरेट रोड"): जुड़े टुकड़े अब हर टोपी की अलग रॉड में बँटते हैं - 12..30 से ज़्यादा
+        assertTrue("कड़ियाँ मिलीं (${v.links.chains.size})", v.links.chains.size in 30..80)
     }
 
     @Test fun everyLetterHasItsChain() {
@@ -61,17 +62,21 @@ class DkKb2LinkedRodsDec17Test {
         for (ch in "qwertyuiopasdfghjklzxcvbnm") assertTrue("$ch की कड़ी", v.chainsFor(key(v, ch.toString())).isNotEmpty())
     }
 
+    /**
+     * 17 दिसंबर 2026 (मालिक का बदलाव: "E दबाता हूँ तो चार रोड एक साथ नीचे आता है... सबका सेपरेट रोड होना चाहिए"):
+     * पहले यहाँ q / a / Shift और d / e / s एक ही कड़ी और d के नीचे 3+ typebar जाँचे जाते थे. अब वही test नए नियम से:
+     * हर बटन की अपनी अलग रॉड, और कोई पड़ोसी typebar साथ नहीं.
+     */
     @Test fun linkedKeysShareOneChain() {
         val v = view()
         val q = v.chainsFor(key(v, "q")).toSet()
-        assertEquals("q / a एक ही लीवर पर", q, v.chainsFor(key(v, "a")).toSet())
-        assertTrue("Shift भी उसी कड़ी पर", v.chainsFor(act(v, DkAction.SHIFT)).toSet().containsAll(q))
-        assertTrue("d / e / s एक कड़ी", v.chainsFor(key(v, "d")).toSet() == v.chainsFor(key(v, "e")).toSet())
+        assertTrue("q / a अलग रॉड", q.intersect(v.chainsFor(key(v, "a")).toSet()).isEmpty())
+        val e = v.chainsFor(key(v, "e")).toSet()
+        for (n in listOf("d", "s")) assertTrue("e / $n अलग रॉड", e.intersect(v.chainsFor(key(v, n)).toSet()).isEmpty())
         assertTrue("q और p अलग", q.intersect(v.chainsFor(key(v, "p")).toSet()).isEmpty())
         assertTrue("Enter = दो कड़ियाँ", v.chainsFor(act(v, DkAction.ENTER)).size >= 2)
-        val under = v.linkedBars(key(v, "d")).map { it.first }
-        assertTrue("d की कड़ी के नीचे की typebar भी साथ ($under)", under.size >= 3)
-        assertTrue("q की कड़ी (बाएँ किनारे) के नीचे कोई typebar नहीं", v.linkedBars(key(v, "q")).isEmpty())
+        assertTrue("d के साथ कोई पड़ोसी typebar नहीं", v.linkedBars(key(v, "d")).isEmpty())
+        assertTrue("q के साथ कोई typebar नहीं", v.linkedBars(key(v, "q")).isEmpty())
         assertTrue("Space की ऊपर कोई टोपी नहीं", v.chainsFor(act(v, DkAction.SPACE)).isEmpty())
     }
 

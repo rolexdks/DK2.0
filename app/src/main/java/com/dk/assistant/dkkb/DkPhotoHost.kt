@@ -269,6 +269,10 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         )
     }
 
+    override fun onKeyRepeat(key: DkKey) {
+        if (soundOn && key.action == DkAction.DELETE) sound?.playRepeat()
+    }
+
     override fun onKey(key: DkKey, shown: String) {
         check()
         val ic = ime.ic() ?: return

@@ -60,6 +60,9 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         val queue = IntArray(w * h)
         val out = ArrayList<Chain>()
         var next = 0
+        // धातु का हर जुड़ा टुकड़ा (पुराना हिसाब) - कौन सा टुकड़ा नीचे की छड़ तक जाता है, यह इसी से
+        val compAnchored = ArrayList<Boolean>().apply { add(false) }
+        val compBig = ArrayList<Boolean>().apply { add(false) }
         for (start in px.indices) {
             if (lab[start] != 0 || (px[start] ushr 24) <= ALPHA_MIN) continue
             next++
@@ -76,8 +79,28 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
                 if (y > 0) tail = visit(px, lab, queue, tail, p - w, next)
                 if (y < h - 1) tail = visit(px, lab, queue, tail, p + w, next)
             }
-            if (tail < MIN_PIXELS || out.size >= MAX_CHAINS) continue
-            out += build(px, lab, next, out.size + 1, l, t, r, b)
+            compBig += tail >= MIN_PIXELS
+            compAnchored += isAnchored(l, r, b)
+        }
+        // 17 दिसंबर 2026 (मालिक: "E दबाता हूँ तो चार रोड एक साथ नीचे आता है, जबकि E एक ही रोड से जुड़ा है... सबका सेपरेट रोड"):
+        // जड़ - फ़ोटो में पड़ोसी लीवर आड़े जोड़ / रोलर पर छूते हैं, इसलिए एक "जुड़ा टुकड़ा" में 3-5 बटनों की टोपियाँ थीं
+        // (E + S + D + X..., Y + H + N, I + K + ...). अब हर गोल टोपी अपनी अलग रॉड: टुकड़े को टोपियों के बीच बाँटो
+        // (हर पिक्सेल = धातु के अंदर-अंदर सबसे पास वाली टोपी का).
+        val part = splitByCaps(px, lab, next, compBig)
+        val parts = part.maxOrNull() ?: 0
+        val pl = IntArray(parts + 1) { w }; val pt = IntArray(parts + 1) { h }
+        val pr = IntArray(parts + 1); val pb = IntArray(parts + 1); val pn = IntArray(parts + 1)
+        val pc = IntArray(parts + 1)
+        for (i in part.indices) {
+            val id = part[i]; if (id == 0) continue
+            val x = i % w; val y = i / w
+            pl[id] = minOf(pl[id], x); pr[id] = maxOf(pr[id], x)
+            pt[id] = minOf(pt[id], y); pb[id] = maxOf(pb[id], y)
+            pn[id]++; pc[id] = lab[i]
+        }
+        for (id in 1..parts) {
+            if (pn[id] < PART_MIN || out.size >= MAX_CHAINS) continue
+            out += build(px, part, id, out.size + 1, pl[id], pt[id], pr[id], pb[id], compAnchored[pc[id]])
         }
         chains = out
         pieces = if (rods != null && base != null) buildPieces(rods, base, px) else emptyList()
@@ -156,6 +179,82 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         return if (counts[best] >= 8) best else -1
     }
 
+    private fun isAnchored(l0: Int, r0: Int, b0: Int): Boolean {
+        val sx = DKTypewriterKeyboardView.SPRING_X[0]
+        return b0 >= JOIN_Y - 8 && r0 > sx[0] && l0 < sx[1]
+    }
+
+    /**
+     * गोल टोपियाँ = धातु के मोटे हिस्से (किनारे से [CAP_DEPTH] px अंदर; पतली डंडी / लीवर इतने मोटे नहीं).
+     * हर बड़े जुड़े टुकड़े ([big]) को उसकी टोपियों में बाँटो: सब टोपियों से एक साथ धातु के अंदर-अंदर फैलो (BFS),
+     * जो पिक्सेल जिस टोपी तक पहले पहुँचे वह उसकी रॉड. एक (या शून्य) टोपी वाला टुकड़ा पूरा एक रॉड.
+     * लौटाता है: हर पिक्सेल का रॉड-नंबर (0 = कुछ नहीं).
+     */
+    private fun splitByCaps(px: IntArray, lab: IntArray, comps: Int, big: List<Boolean>): IntArray {
+        val n = w * h
+        // धातु के किनारे से दूरी (taxicab, दो pass)
+        val d = IntArray(n)
+        val inf = w + h
+        for (i in 0 until n) d[i] = if (lab[i] != 0 && big[lab[i]]) inf else 0
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x; if (d[i] == 0) continue
+            val up = if (y > 0) d[i - w] else 0; val lf = if (x > 0) d[i - 1] else 0
+            d[i] = minOf(d[i], up + 1, lf + 1)
+        }
+        for (y in h - 1 downTo 0) for (x in w - 1 downTo 0) {
+            val i = y * w + x; if (d[i] == 0) continue
+            val dn = if (y < h - 1) d[i + w] else 0; val rt = if (x < w - 1) d[i + 1] else 0
+            d[i] = minOf(d[i], dn + 1, rt + 1)
+        }
+        // टोपियों के बीच (मोटे हिस्सों का केंद्र), पास-पास वाले एक
+        val seen = BooleanArray(n); val q = IntArray(n)
+        val seedX = ArrayList<Int>(); val seedY = ArrayList<Int>()
+        for (start in 0 until n) {
+            if (seen[start] || d[start] < CAP_DEPTH) continue
+            var head = 0; var tail = 0; q[tail++] = start; seen[start] = true
+            var sxs = 0L; var sys = 0L
+            while (head < tail) {
+                val p = q[head++]; val x = p % w; val y = p / w
+                sxs += x; sys += y
+                for (nb in intArrayOf(if (x > 0) p - 1 else -1, if (x < w - 1) p + 1 else -1, if (y > 0) p - w else -1, if (y < h - 1) p + w else -1)) {
+                    if (nb < 0 || seen[nb] || d[nb] < CAP_DEPTH) continue
+                    seen[nb] = true; q[tail++] = nb
+                }
+            }
+            val cx = (sxs / tail).toInt(); val cy = (sys / tail).toInt()
+            if (lab[cy * w + cx] == 0) continue
+            if (seedX.indices.any { kotlin.math.abs(seedX[it] - cx) < CAP_MERGE && kotlin.math.abs(seedY[it] - cy) < CAP_MERGE }) continue
+            seedX += cx; seedY += cy
+        }
+        val perComp = IntArray(comps + 1)
+        for (k in seedX.indices) perComp[lab[seedY[k] * w + seedX[k]]]++
+        val part = IntArray(n)
+        var id = 0
+        // कई टोपियों वाले टुकड़े: सब टोपियों से साथ-साथ फैलो
+        var head = 0; var tail = 0
+        for (k in seedX.indices) {
+            val p = seedY[k] * w + seedX[k]
+            if (perComp[lab[p]] < 2) continue
+            id++; part[p] = id; q[tail++] = p
+        }
+        while (head < tail) {
+            val p = q[head++]; val x = p % w; val y = p / w
+            for (nb in intArrayOf(if (x > 0) p - 1 else -1, if (x < w - 1) p + 1 else -1, if (y > 0) p - w else -1, if (y < h - 1) p + w else -1)) {
+                if (nb < 0 || part[nb] != 0 || lab[nb] != lab[p]) continue
+                part[nb] = part[p]; q[tail++] = nb
+            }
+        }
+        // बाकी (एक / शून्य टोपी) = पूरा टुकड़ा एक रॉड
+        val whole = IntArray(comps + 1)
+        for (i in 0 until n) {
+            val c = lab[i]
+            if (c == 0 || part[i] != 0 || !big[c]) continue
+            if (whole[c] == 0) { id++; whole[c] = id }
+            part[i] = whole[c]
+        }
+        return part
+    }
+
     private fun over(fg: Int, bg: Int): Int {
         val a = fg ushr 24
         if (a == 0) return bg
@@ -170,7 +269,7 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         return tail + 1
     }
 
-    private fun build(px: IntArray, lab: IntArray, id: Int, index: Int, l0: Int, t0: Int, r0: Int, b0: Int): Chain {
+    private fun build(px: IntArray, lab: IntArray, id: Int, index: Int, l0: Int, t0: Int, r0: Int, b0: Int, anchored: Boolean): Chain {
         val l = maxOf(0, l0 - GROW); val t = maxOf(0, t0 - GROW)
         val r = minOf(w - 1, r0 + GROW) + 1; val b = minOf(h - 1, b0 + GROW) + 1
         val cw = r - l; val chh = b - t
@@ -205,8 +304,6 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         }
         val tint = if (n == 0L) 0 else
             ((sa / n).toInt() shl 24) or ((sr / n).toInt() shl 16) or ((sg / n).toInt() shl 8) or (sb / n).toInt()
-        val sx = DKTypewriterKeyboardView.SPRING_X[0]
-        val anchored = b0 >= JOIN_Y - 8 && r0 > sx[0] && l0 < sx[1]
         return Chain(l, t, r, b, Bitmap.createBitmap(art, cw, chh, Bitmap.Config.ARGB_8888),
             Bitmap.createBitmap(mask, cw, chh, Bitmap.Config.ARGB_8888), anchored, tint)
     }
@@ -273,6 +370,12 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         const val BAR_Y1 = 593
         /** इससे छोटे टुकड़े (नट, धूल) नहीं */
         const val PIECE_MIN = 150
+        /** गोल टोपी = धातु के किनारे से इतने px अंदर तक मोटी (डंडी / लीवर इससे पतले) */
+        const val CAP_DEPTH = 16
+        /** इतने पास के दो मोटे हिस्से = एक ही टोपी */
+        const val CAP_MERGE = 24
+        /** बँटने के बाद इससे छोटा रॉड-टुकड़ा अलग कड़ी नहीं */
+        const val PART_MIN = 150
         /** आड़ी छड़ की परछाईं इतने px तक */
         const val BAR_SHADE = 16
     }
