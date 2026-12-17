@@ -10,7 +10,6 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import androidx.dynamicanimation.animation.DynamicAnimation
@@ -36,6 +35,18 @@ class TypewriterKeyView(
         fun onKeyFire(v: TypewriterKeyView)
         /** 17 दिसंबर 2026: ⌫ दबाए रखा - हर दोहराव पर (आवाज़ / कंपन), [onKeyFire] से ठीक पहले */
         fun onKeyRepeat(v: TypewriterKeyView) {}
+        /** 17 दिसंबर 2026: उँगली उठी (रॉड छूटकर वापस अटकती है - हल्की धातु की खटक) */
+        fun onKeyUp(v: TypewriterKeyView) {}
+        /** लंबा दबाया ([hint] वाले बटन): विकल्प दिखे तो true */
+        fun onLongPress(v: TypewriterKeyView): Boolean = false
+        /** विकल्प खुले हैं, उँगली खिसकी ([x] = स्क्रीन पर) */
+        fun onLongMove(v: TypewriterKeyView, x: Float) {}
+        /** विकल्प खुले थे, उँगली उठी: [commit] = चुना हुआ लिखो, false = बिना लिखे बंद */
+        fun onLongUp(v: TypewriterKeyView, commit: Boolean) {}
+        /** Space / ⌫ पर उँगली खिसकाई: Space = cursor कितने खाने (+ दाएँ / - बाएँ), ⌫ = कितने शब्द (कुल) */
+        fun onSlide(v: TypewriterKeyView, total: Int) {}
+        /** खिसकाना ख़त्म: [commit] = ⌫ के चुने शब्द मिटाओ */
+        fun onSlideEnd(v: TypewriterKeyView, commit: Boolean) {}
     }
 
     val key get() = cell.key
@@ -52,6 +63,14 @@ class TypewriterKeyView(
     /** आइकन का रंग (⌫ पर सफ़ेद, Caps Lock पर गहरा लाल) - null = PNG जैसा है */
     var iconTint: Int? = null
         set(v) { field = v; paintIcon.colorFilter = v?.let { PorterDuffColorFilter(it, PorterDuff.Mode.SRC_IN) }; invalidate() }
+
+    /**
+     * 17 दिसंबर 2026 (मालिक: "QWERTYUIOP प्रेस एंड होल्ड करके रखता है तो नंबर आता है 1, 2, 3"): लंबा दबाने का पहला
+     * विकल्प - बटन के ऊपर-दाएँ कोने में छोटा (Gboard का "Long press for symbols"). null = लंबा दबाने पर कुछ नहीं.
+     */
+    var hint: String? = null
+        set(v) { if (field != v) { field = v; invalidate() } }
+    private val paintHint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     /** अक्षर का साइज़ (⚙ लंबा दबाने वाले पैनल से; 1 = सामान्य) */
     var textScale = 1f
@@ -170,29 +189,86 @@ class TypewriterKeyView(
         paintText.color = if (key.art == DkArt.RED) Color.WHITE else ink
         val fm = paintText.fontMetrics
         canvas.drawText(label, body.centerX(), body.centerY() - (fm.ascent + fm.descent) / 2f, paintText)
+        drawHint(canvas)
     }
+
+    /** कोने का छोटा संकेत (टोपी के गोल किनारे के अंदर, अक्षर से न टकराए) */
+    private fun drawHint(canvas: Canvas) {
+        val h = hint ?: return
+        val r = body.height() / 2f
+        paintHint.typeface = serif
+        paintHint.textSize = diameter * HINT_SIZE * textScale.coerceAtMost(HINT_MAX_SCALE)
+        paintHint.color = ink
+        paintHint.alpha = HINT_ALPHA
+        val fm = paintHint.fontMetrics
+        canvas.drawText(h, body.centerX() + r * HINT_DX, body.centerY() - r * HINT_DY - (fm.ascent + fm.descent) / 2f, paintHint)
+    }
+
+    // ---- 17 दिसंबर 2026 (मालिक: "जितना भी कीबोर्ड के फीचर होते हैं, इसमें डालो"): लंबा दबाना, Space पर खिसकाकर cursor,
+    // ⌫ से बाएँ खिसकाकर पूरे शब्द मिटाना (Gboard: "Gesture cursor control", "Gesture delete")
+    private var downX = 0f
+    /** लंबा दबाने के विकल्प खुले हैं */
+    var longShown = false
+        private set
+    /** Space / ⌫ पर उँगली खिसक रही है */
+    var sliding = false
+        private set
+    private var slideTotal = 0
+    private val longRunnable = Runnable { if (down && !sliding && listener.onLongPress(this)) longShown = true }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> press()
-            MotionEvent.ACTION_UP -> release(fire = !key.repeats)
-            MotionEvent.ACTION_CANCEL -> release(fire = false)
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX; longShown = false; sliding = false; slideTotal = 0
+                press()
+                if (hint != null) postDelayed(longRunnable, LONG_MS)
+            }
+            MotionEvent.ACTION_MOVE -> move(e.rawX)
+            MotionEvent.ACTION_UP -> finish(commit = true)
+            MotionEvent.ACTION_CANCEL -> finish(commit = false)
         }
         return true
+    }
+
+    private fun finish(commit: Boolean) {
+        removeCallbacks(longRunnable)
+        when {
+            longShown -> { longShown = false; listener.onLongUp(this, commit); release(fire = false) }
+            sliding -> { sliding = false; listener.onSlideEnd(this, commit); release(fire = false) }
+            else -> release(fire = commit && !key.repeats)
+        }
+    }
+
+    /** उँगली खिसकी: विकल्प चुनना / Space पर cursor / ⌫ पर शब्द */
+    fun move(x: Float) {
+        if (!down) return
+        if (longShown) { listener.onLongMove(this, x); return }
+        val dx = x - downX
+        val space = key.action == DkAction.SPACE
+        if (!space && key.action != DkAction.DELETE) return
+        if (!sliding) {
+            if (kotlin.math.abs(dx) < SLIDE_START_DP * dp || (!space && dx > 0f)) return
+            sliding = true
+            removeCallbacks(repeater); removeCallbacks(longRunnable)
+        }
+        val total = if (space) (dx / (CURSOR_STEP_DP * dp)).toInt() else (-dx / (WORD_STEP_DP * dp)).toInt().coerceAtLeast(0) + 1
+        if (total != slideTotal) { slideTotal = total; listener.onSlide(this, total) }
     }
 
     /** दबाना (टेस्ट / preview भी इसी से) */
     fun press() {
         if (down) return
         down = true
+        // 17 दिसंबर 2026 (मालिक: "टैप करता हूँ तो कभी-कभी लैग करता है, साउंड कभी बाद में सुनाई देता है... तुरंत"): जड़ -
+        // पहले animation बनाना + system का haptic (binder call) + रॉड का animator पहले, आवाज़ सबसे आख़िर में.
+        // अब उँगली लगते ही पहला काम आवाज़ ([Listener.onKeyDown]), फिर कंपन / animation.
+        listener.onKeyDown(this)
         springY.cancel(); springSX.cancel(); springSY.cancel()
         // 14 दिसंबर 2026 (मालिक: "6-8dp नीचे, तेज़"): 7dp, 45ms, शुरू में तेज़ (Decelerate) - टाइपराइटर की तरह झटके से नीचे
         animate().translationY(PRESS_DP * dp).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS)
             .setInterpolator(PRESS_EASE).setUpdateListener { moveParent.run() }.start()
         moveRod(1f, ROD_DOWN_MS, ROD_DOWN_EASE)
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        listener.onKeyDown(this)
         invalidate()
         (parent as? android.view.View)?.invalidate()
         if (key.repeats) {
@@ -205,6 +281,8 @@ class TypewriterKeyView(
         if (!down) return
         down = false
         removeCallbacks(repeater)
+        removeCallbacks(longRunnable)
+        listener.onKeyUp(this)
         animate().cancel()
         moveRod(0f, ROD_UP_MS, ROD_UP_EASE)
         // spring सिर्फ़ main thread पर और window में हो तब; वरना सीधे अपनी जगह (कभी crash नहीं)
@@ -225,7 +303,10 @@ class TypewriterKeyView(
     /** window से हटते समय / छिपते समय: दबा हुआ न रह जाए, ⌫ का दोहराना रुके */
     fun reset() {
         down = false
+        if (longShown) { longShown = false; listener.onLongUp(this, false) }
+        if (sliding) { sliding = false; listener.onSlideEnd(this, false) }
         removeCallbacks(repeater)
+        removeCallbacks(longRunnable)
         animate().cancel()
         rodAnim.cancel(); rod = 0f
         settle()
@@ -271,6 +352,20 @@ class TypewriterKeyView(
         val ROD_UP_EASE = android.view.animation.DecelerateInterpolator()
         /** Caps Lock पर ⇧ टोपी के ऊपर गहरी परत */
         const val LOCK_SHADE = 0x66000000
+        /** लंबा दबाना: इतनी देर बाद विकल्प (Gboard ~300ms) */
+        const val LONG_MS = 320L
+        /** Space / ⌫ पर इतना खिसकाओ तब खिसकाना शुरू (छोटा हिलना = साधारण टैप) */
+        const val SLIDE_START_DP = 14f
+        /** Space: हर इतने dp पर cursor एक खाना */
+        const val CURSOR_STEP_DP = 9f
+        /** ⌫: हर इतने dp पर एक शब्द और */
+        const val WORD_STEP_DP = 26f
+        /** कोने का संकेत: व्यास का हिस्सा, बीच से दूरी (त्रिज्या का हिस्सा), फीकापन */
+        private const val HINT_SIZE = 0.20f
+        private const val HINT_MAX_SCALE = 1.3f
+        private const val HINT_DX = 0.50f
+        private const val HINT_DY = 0.50f
+        private const val HINT_ALPHA = 150
         const val REPEAT_START_MS = 400L
         const val REPEAT_MS = 55L
         /** लंबे बटन की ऊँचाई = गोल बटन का 90%; Space = 78% */

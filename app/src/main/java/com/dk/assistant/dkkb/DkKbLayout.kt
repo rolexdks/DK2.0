@@ -103,6 +103,51 @@ object DkKbLayout {
         )
     }
 
+    // ---- 17 दिसंबर 2026 (मालिक: "QWERTYUIOP प्रेस एंड होल्ड करके रखता है तो उसमें नंबर आता है 1, 2, 3... वैसा नहीं आ रहा";
+    // "इंटरनेट पर से सर्च करो कि कीबोर्ड में क्या-क्या चीज़ें होनी चाहिए"): Gboard जैसा "Long press for symbols".
+    // पहला विकल्प = बटन के कोने में छोटा संकेत और लंबा दबाकर छोड़ो तो वही; उँगली खिसकाकर बाकी (é, ₹ ...) भी.
+
+    /** अंग्रेज़ी अक्षरों पर लंबा दबाना: ऊपर की पंक्ति = अंक, बीच / नीचे = 123 पन्ने वाले चिह्न (उसी जगह) + उच्चारण-चिह्न */
+    private val LATIN_LONG = mapOf(
+        "q" to listOf("1"), "w" to listOf("2"), "e" to listOf("3", "é", "è", "ê", "ë"), "r" to listOf("4"), "t" to listOf("5"),
+        "y" to listOf("6", "ý", "ÿ"), "u" to listOf("7", "ú", "ù", "û", "ü"), "i" to listOf("8", "í", "ì", "î", "ï"),
+        "o" to listOf("9", "ó", "ò", "ô", "ö", "œ"), "p" to listOf("0"),
+        "a" to listOf("@", "á", "à", "â", "ä", "æ"), "s" to listOf("#", "ß"), "d" to listOf("$", "₹"), "f" to listOf("_"),
+        "g" to listOf("&"), "h" to listOf("-"), "j" to listOf("+"), "k" to listOf("("), "l" to listOf(")"),
+        "z" to listOf("*"), "x" to listOf("\""), "c" to listOf("'", "ç"), "v" to listOf(":"), "b" to listOf(";"),
+        "n" to listOf("!", "ñ"), "m" to listOf("?"),
+    )
+    /** "." / "," लंबा दबाओ = बाकी विराम-चिह्न */
+    val PUNCT_LONG = listOf(",", "?", "!", "'", "\"", ":", ";", "-", "@", "/")
+    /** 123 पन्ने के अंक: घात / भिन्न (Gboard जैसा) */
+    private val DIGIT_LONG = mapOf(
+        "1" to listOf("¹", "½", "⅓", "¼"), "2" to listOf("²", "⅔"), "3" to listOf("³", "¾"), "4" to listOf("⁴"), "5" to listOf("⁵"),
+        "6" to listOf("⁶"), "7" to listOf("⁷"), "8" to listOf("⁸"), "9" to listOf("⁹"), "0" to listOf("⁰", "ⁿ", "∅"),
+        "-" to listOf("–", "—", "·"), "$" to listOf("₹", "€", "£", "¥", "¢"), "?" to listOf("¿"), "!" to listOf("¡"),
+        "%" to listOf("‰"), "*" to listOf("★", "†"), "&" to listOf("§"),
+    )
+
+    /**
+     * बटन लंबा दबाने के विकल्प (खाली = कुछ नहीं). [row] / [col] = पंक्ति में जगह (हिंदी वगैरह की ऊपर की पंक्ति = अंक 1-0
+     * और उसी लिपि के अंक, जैसे १).
+     */
+    fun longPress(key: DkKey, page: DkPage, lang: TwLang, row: Int, col: Int, shifted: Boolean = false): List<String> {
+        if (key.action != DkAction.CHAR) return emptyList()
+        val l = key.label
+        if (l == "." || (l == "," && page != DkPage.PHONE)) return PUNCT_LONG.filter { it != l }.let { if (l == ",") listOf(".") + it else it }
+        return when (page) {
+            DkPage.LETTERS -> if (lang.latin) {
+                LATIN_LONG[l.lowercase()].orEmpty().map { if (shifted && it.length == 1 && it[0].isLetter()) it.uppercase() else it }
+            } else if (row == 0 && col in 0..9) {
+                val d = (col + 1) % 10
+                listOf(d.toString(), String(Character.toChars(DEVANAGARI_ZERO + lang.script.coerceAtLeast(0) + d)))
+            } else emptyList()
+            DkPage.NUM -> DIGIT_LONG[l].orEmpty()
+            else -> emptyList()
+        }
+    }
+    private const val DEVANAGARI_ZERO = 0x0966
+
     /** एक बटन का खाना (px) - छूने की जगह पूरी, बीच में खाली दरार नहीं */
     data class Cell(
         val key: DkKey, val row: Int, val left: Float, val top: Float, val right: Float, val bottom: Float,

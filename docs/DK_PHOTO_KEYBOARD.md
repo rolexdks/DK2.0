@@ -100,3 +100,12 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
   `TwVoice`, `TwVoiceText`, `TwGhostVoice`, `TwClip`, `TwClipStore`, `TwEmails`, `TwPermActivity`, `TwSettingsLink`.
 - DK AI → Settings → DK Typewriter Keyboard: सिर्फ़ वे विकल्प जो KB2 पढ़ता है (चालू करना, सुझाव / ऑटो-करेक्ट / सीखना, भाषाएँ,
   क्लिपबोर्ड / स्क्रीनशॉट). आवाज़, कंपन, साइज़, ऊँचाई, भूत की रफ़्तार = कीबोर्ड पर ⚙ लंबा दबाएँ.
+
+## 17 दिसंबर 2026 - लंबा दबाना, तुरंत आवाज़, कंपन की ताक़त
+
+- लंबा दबाओ (320ms): q-p = 1-0, a-m = @ # $ _ & - + ( ) * " ' : ; ! ?, स्वर पर é è ê ë आदि; हिंदी ऊपर की पंक्ति = 1-0 और १-०. बटन के कोने में संकेत. सेटिंग में बंद कर सकते हैं.
+- Space दो बार (600ms में) = ". " (हिंदी में "। "). Space पर उँगली खिसकाओ = cursor; ⌫ से बाएँ खिसकाओ = पूरे शब्द मिटें.
+- आवाज़ पहले: उँगली लगते ही पहले SoundPool.play, फिर कंपन / animation. खाली loop (`typewriter_silence`) 30 सेकंड तक audio को जगाए रखता है ताकि पहला टैप देर से न बजे.
+- कंपन: `DkHaptics` (VibrationEffect.createOneShot, अलग thread), ताक़त 10-100% सेटिंग से. आवाज़ की ताक़त 10-100%.
+- उँगली उठाने पर हल्की "खटक" (`typewriter_release`, पुराने मेटल कैलकुलेटर की आवाज़, CC BY-SA 4.0, Subhashish Panigrahi, https://commons.wikimedia.org/wiki/File:Keystrokes_in_a_vintage_mechanical_calculator.webm).
+- बटन की आवाज़ें (Erika 5, CC BY 4.0, https://commons.wikimedia.org/wiki/File:WWS_Typewriter.ogg) 5 kHz से ऊपर दबाई गईं, ताकि चुभें नहीं.

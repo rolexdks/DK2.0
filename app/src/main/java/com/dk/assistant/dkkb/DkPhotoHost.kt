@@ -55,6 +55,11 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     private val main = Handler(Looper.getMainLooper())
     val kb = DKTypewriterKeyboardView(context, this)
     private var sound: DkKbSound? = DkKbSound(context)
+    /** 17 दिसंबर 2026 (मालिक: "वाइब्रेशन अच्छा सा फील नहीं हो रहा, बढ़ाने का ऑप्शन"): अपना कंपन, ताक़त ⚙ पैनल से */
+    val haptics = DkHaptics(context)
+    /** audio hardware जगा रहे: आख़िरी टैप के इतनी देर बाद सोने दो */
+    private val coolDown = Runnable { sound?.cool() }
+    private var lastSpaceAt = 0L
     private var lastShiftTap = 0L
     private var lastInfo: EditorInfo? = null
     private val dp = resources.displayMetrics.density
@@ -102,8 +107,16 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     }
 
     private fun click(k: DkKbSound.Kind) {
-        if (soundOn) sound?.play(k)
-        if (kb.vibrate) kb.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+        if (soundOn) { warm(); sound?.play(k) }
+        if (kb.vibrate) haptics.tap(heavy = k != DkKbSound.Kind.KEY)
+    }
+
+    /** audio hardware जगाओ (और [WARM_MS] बाद सोने दो) - पहली खटक भी तुरंत */
+    private fun warm() {
+        if (!soundOn) return
+        sound?.warm()
+        main.removeCallbacks(coolDown)
+        main.postDelayed(coolDown, WARM_MS)
     }
 
     private val poll = object : Runnable {
@@ -127,6 +140,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     }
 
     private var soundOn = true
+    private var doubleSpace = true
     private var ghostCps = com.dk.assistant.dk2kb.Dk2Prefs.GHOST_SPEEDS[1]
 
     /** ⚙ पैनल की सहेजी सेटिंग लगाना (अक्षर का साइज़, ऊँचाई, आवाज़, कंपन, भूत की रफ़्तार) */
@@ -136,7 +150,13 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         kb.heightPct = P.height(context)
         kb.keyPct = P.keys(context)
         kb.vibrate = P.vibrate(context)
+        haptics.enabled = kb.vibrate
+        haptics.strength = P.vibe(context)
+        kb.longPress = P.longPress(context)
+        doubleSpace = P.doubleSpace(context)
         soundOn = P.sound(context)
+        sound?.volume = P.volume(context) / 100f
+        if (!soundOn) sound?.cool()
         ghostCps = P.ghostSpeed(context)
         kb.lang = TwPrefs.lang(context)
         // 14 दिसंबर 2026: दो परत वाली थीम (बटन की टोपी + Match Dark Mode)
@@ -222,14 +242,19 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check(); clipboard.onShown(); refreshTyped() } else { kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost(); DkWords.save(context) }
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); clipboard.onShown(); refreshTyped(); warm() } else {
+            kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost(); DkWords.save(context)
+            main.removeCallbacks(coolDown); sound?.cool()
+        }
     }
 
     fun release() {
         main.removeCallbacks(poll)
+        main.removeCallbacks(coolDown)
         stopGhost()
         sound?.release()
         sound = null
+        haptics.release()
     }
 
     /** नया खाना? (पहला अक्षर बड़ा, Enter का काम) */
@@ -257,27 +282,103 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         kb.shift = if (caps) DKTypewriterKeyboardView.Shift.ONCE else DKTypewriterKeyboardView.Shift.OFF
     }
 
+    /**
+     * 17 दिसंबर 2026 (मालिक: "जैसे ही टैप किया तो साउंड उसी टाइम बजना चाहिए, तुरंत"): उँगली लगते ही पहला काम - आवाज़,
+     * फिर कंपन (अलग thread पर, आवाज़ को नहीं रोकता). बटन का animation इसके बाद ([TypewriterKeyView.press]).
+     */
     override fun onKeyDown(key: DkKey) {
-        if (!soundOn) return
-        sound?.play(
-            when (key.action) {
-                DkAction.SPACE -> DkKbSound.Kind.SPACE
-                DkAction.DELETE -> DkKbSound.Kind.BACKSPACE
-                DkAction.ENTER -> DkKbSound.Kind.RETURN
-                DkAction.SHIFT -> DkKbSound.Kind.SHIFT
-                else -> DkKbSound.Kind.KEY
-            },
-        )
+        val heavy = key.action == DkAction.SPACE || key.action == DkAction.DELETE || key.action == DkAction.ENTER
+        if (soundOn) {
+            sound?.play(
+                when (key.action) {
+                    DkAction.SPACE -> DkKbSound.Kind.SPACE
+                    DkAction.DELETE -> DkKbSound.Kind.BACKSPACE
+                    DkAction.ENTER -> DkKbSound.Kind.RETURN
+                    DkAction.SHIFT -> DkKbSound.Kind.SHIFT
+                    else -> DkKbSound.Kind.KEY
+                },
+            )
+            warm()
+        }
+        if (kb.vibrate) haptics.tap(heavy = heavy)
+    }
+
+    /** उँगली उठी = रॉड छूटकर वापस अटकी (बहुत हल्की धातु की खटक) */
+    override fun onKeyUp(key: DkKey) {
+        if (soundOn) sound?.play(DkKbSound.Kind.RELEASE)
     }
 
     override fun onKeyRepeat(key: DkKey) {
         if (soundOn && key.action == DkAction.DELETE) sound?.playRepeat()
+        if (kb.vibrate) haptics.tap(light = true)
+    }
+
+    override fun onLongOpen() { if (kb.vibrate) haptics.tap(light = true) }
+
+    // ---- 17 दिसंबर 2026 (मालिक: "जितना भी कीबोर्ड के फीचर होते हैं, इसमें डालो"): Gboard जैसा -
+    // Space पर उँगली खिसकाओ = cursor चले; ⌫ से बाएँ खिसकाओ = पीछे के पूरे शब्द चुने, उँगली उठाओ = मिटे
+
+    override fun onCursor(delta: Int) {
+        commitRoman()
+        val ic = ime.ic() ?: return
+        // पहले सीधे cursor रखो (हर app में, बिना key event); text न मिले तो ← / → key
+        val et = ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
+        if (et?.text != null && et.selectionStart == et.selectionEnd && et.selectionStart >= 0) {
+            val to = (et.selectionStart + delta).coerceIn(0, et.text.length)
+            ic.setSelection(et.startOffset + to, et.startOffset + to)
+            if (kb.vibrate) haptics.tap(light = true)
+            return
+        }
+        val code = if (delta > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        repeat(kotlin.math.abs(delta)) {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        if (kb.vibrate) haptics.tap(light = true)
+    }
+
+    /** ⌫ खिसकाना: शुरू में cursor कहाँ था (खाने में) और उसके पहले का लिखा */
+    private var wordStarted = false
+    private var wordAnchor = -1
+    private var wordBefore = ""
+    private var wordLen = 0
+
+    override fun onDeleteWords(words: Int) {
+        val ic = ime.ic() ?: return
+        if (!wordStarted) {
+            wordStarted = true
+            commitRoman()
+            wordBefore = ic.getTextBeforeCursor(WORD_LOOKBACK, 0)?.toString().orEmpty()
+            wordAnchor = runCatching { ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0) }.getOrNull()
+                ?.let { it.startOffset + it.selectionEnd } ?: -1
+        }
+        val n = wordsBack(wordBefore, words)
+        if (n == wordLen) return
+        wordLen = n
+        if (wordAnchor >= 0) ic.setSelection(wordAnchor - n, wordAnchor)
+        if (kb.vibrate) haptics.tap(light = true)
+    }
+
+    override fun onDeleteWordsEnd(commit: Boolean) {
+        val ic = ime.ic()
+        if (ic != null && wordLen > 0) {
+            when {
+                !commit -> if (wordAnchor >= 0) ic.setSelection(wordAnchor, wordAnchor)
+                wordAnchor >= 0 -> ic.commitText("", 1)
+                else -> ic.deleteSurroundingText(wordLen, 0)
+            }
+            if (commit && soundOn) sound?.play(DkKbSound.Kind.BACKSPACE)
+        }
+        wordStarted = false; wordAnchor = -1; wordBefore = ""; wordLen = 0
+        if (kb.page == DkPage.LETTERS) autoShift()
+        refreshTyped()
     }
 
     override fun onKey(key: DkKey, shown: String) {
         check()
         val ic = ime.ic() ?: return
         clearArmed = false
+        if (key.action != DkAction.SPACE) lastSpaceAt = 0L
         when (key.action) {
             DkAction.CHAR -> {
                 if (hinglish() && shown.length == 1 && shown[0].code < 128 && shown[0].isLetter()) {
@@ -286,8 +387,18 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                 if (kb.shift == DKTypewriterKeyboardView.Shift.ONCE) kb.shift = DKTypewriterKeyboardView.Shift.OFF
             }
             DkAction.SPACE -> {
-                if (roman.isEmpty()) autoFixOrLearn(ic) else commitRoman()
-                ic.commitText(" ", 1)
+                val now = SystemClock.uptimeMillis()
+                val before = if (doubleSpace && roman.isEmpty() && !password()) ic.getTextBeforeCursor(2, 0)?.toString().orEmpty() else ""
+                if (now - lastSpaceAt < DOUBLE_SPACE_MS && periodAfter(before)) {
+                    // 17 दिसंबर 2026: Space दो बार = पूर्ण विराम (Gboard जैसा) - "शब्द " → "शब्द. " (हिंदी में "। ")
+                    ic.deleteSurroundingText(1, 0)
+                    ic.commitText(if (kb.lang == TwLang.HI) "। " else ". ", 1)
+                    lastSpaceAt = 0L
+                } else {
+                    if (roman.isEmpty()) autoFixOrLearn(ic) else commitRoman()
+                    ic.commitText(" ", 1)
+                    lastSpaceAt = now
+                }
                 if (kb.page == DkPage.LETTERS) autoShift()
             }
             DkAction.DELETE -> if (roman.isNotEmpty()) {
@@ -627,6 +738,25 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     companion object {
         const val POLL_MS = 700L
+        /** इतनी देर कोई टैप नहीं = audio hardware को सोने दो */
+        const val WARM_MS = 30_000L
+        /** दो Space इतने ms के अंदर = ". " */
+        const val DOUBLE_SPACE_MS = 600L
+        private const val WORD_LOOKBACK = 1000
+
+        /** "शब्द " के बाद ही ". " (दो Space पहले से हों / विराम हो तो नहीं) */
+        fun periodAfter(before: String): Boolean =
+            before.length == 2 && before[1] == ' ' && !before[0].isWhitespace() && before[0] !in ".,!?।:;"
+
+        /** पीछे के [words] शब्द (उनके बाद की खाली जगह समेत) कितने अक्षर */
+        fun wordsBack(before: String, words: Int): Int {
+            var i = before.length
+            repeat(words) {
+                while (i > 0 && before[i - 1].isWhitespace()) i--
+                while (i > 0 && !before[i - 1].isWhitespace()) i--
+            }
+            return before.length - i
+        }
         const val LONG_CONFIRM = 300
         private const val CLEAR_LOOK = 5000
         private const val CONFIRM_MS = 4000L

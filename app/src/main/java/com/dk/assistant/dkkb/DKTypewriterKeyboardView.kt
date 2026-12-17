@@ -71,6 +71,16 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         fun onClip() {}
         /** चिप लंबा दबाया = हटाओ */
         fun onClipLong() {}
+        /** 17 दिसंबर 2026: उँगली उठी (रॉड छूटने की हल्की खटक) */
+        fun onKeyUp(key: DkKey) {}
+        /** Space पर उँगली खिसकाई: cursor इतने खाने (+ दाएँ / - बाएँ) */
+        fun onCursor(delta: Int) {}
+        /** ⌫ से बाएँ खिसकाया: पीछे के इतने शब्द चुने (अभी मिटे नहीं) */
+        fun onDeleteWords(words: Int) {}
+        /** ⌫ वाला खिसकाना ख़त्म: [commit] = चुने शब्द मिटाओ, false = वापस */
+        fun onDeleteWordsEnd(commit: Boolean) {}
+        /** लंबा दबाने के विकल्प खुले (हल्की टिक) */
+        fun onLongOpen() {}
     }
 
     enum class Shift { OFF, ONCE, LOCK }
@@ -151,6 +161,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         set(v) { field = v; refreshLabels() }
 
     val keys = ArrayList<TypewriterKeyView>()
+
+    /** 17 दिसंबर 2026 (मालिक: "QWERTYUIOP प्रेस एंड होल्ड = 1, 2, 3"): लंबा दबाना चालू (⚙ पैनल) - बटन के कोने में संकेत भी */
+    var longPress = true
+        set(v) { if (field != v) { field = v; refreshLabels() } }
 
     /**
      * 14 दिसंबर 2026 (मालिक: "दो परत वाली थीम"): परत 1 = बटन की टोपी ([darkmatter] = काले गोल बटन, हल्के अक्षर; ⌫ लाल ही,
@@ -577,6 +591,118 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         canvas.drawRect(0f, toolbarH - dp(1f), w, toolbarH.toFloat(), paint)
     }
 
+    // ---- 17 दिसंबर 2026: लंबा दबाने के विकल्प - बटन के ठीक ऊपर एक पट्टी (Gboard जैसी), उँगली खिसकाकर चुनो, छोड़ो = लिखो
+    /** खुले विकल्प (खाली = बंद) */
+    var popup: List<String> = emptyList()
+        private set
+    /** चुना हुआ विकल्प */
+    var popupSel = 0
+        private set
+    private var popupKey: TypewriterKeyView? = null
+    val popupRect = RectF()
+    private var popupCell = 0f
+    private val popupBox = android.graphics.drawable.GradientDrawable()
+    private val popupSelBox = android.graphics.drawable.GradientDrawable()
+    private val popupText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val popupTmp = RectF()
+    private val screenXY = IntArray(2)
+
+    /** इस बटन के लंबा-दबाने वाले विकल्प (पन्ना / भाषा / पंक्ति में जगह के हिसाब से) */
+    fun longOptions(v: TypewriterKeyView): List<String> {
+        if (!longPress) return emptyList()
+        val col = keys.filter { it.cell.row == v.cell.row }.indexOf(v)
+        return DkKbLayout.longPress(v.key, page, lang, v.cell.row, col, shift != Shift.OFF)
+    }
+
+    override fun onLongPress(v: TypewriterKeyView): Boolean {
+        val opts = longOptions(v)
+        if (opts.isEmpty()) return false
+        popup = opts; popupSel = 0; popupKey = v
+        val body = v.bodyRect()
+        popupCell = v.diameter * POPUP_CELL
+        val h = v.diameter * POPUP_H
+        val w = popupCell * opts.size + dp(POPUP_PAD_DP) * 2
+        val cx = v.left + body.centerX()
+        val l = (cx - popupCell / 2f - dp(POPUP_PAD_DP)).coerceIn(dp(2f), maxOf(dp(2f), width - w - dp(2f)))
+        val t = (v.top + v.translationY + body.top - h - dp(POPUP_GAP_DP)).coerceAtLeast(0f)
+        popupRect.set(l, t, l + w, t + h)
+        listener.onLongOpen()
+        invalidate()
+        return true
+    }
+
+    override fun onLongMove(v: TypewriterKeyView, x: Float) {
+        if (popup.isEmpty()) return
+        getLocationOnScreen(screenXY)
+        val i = ((x - screenXY[0] - popupRect.left - dp(POPUP_PAD_DP)) / popupCell).toInt().coerceIn(0, popup.size - 1)
+        if (i != popupSel) { popupSel = i; invalidate() }
+    }
+
+    override fun onLongUp(v: TypewriterKeyView, commit: Boolean) {
+        val opts = popup
+        val sel = popupSel
+        closePopup()
+        if (commit && sel in opts.indices) listener.onKey(DkKey(opts[sel]), opts[sel])
+    }
+
+    private fun closePopup() {
+        if (popup.isEmpty() && popupKey == null) return
+        popup = emptyList(); popupKey = null; popupSel = 0
+        invalidate()
+    }
+
+    /** test / preview: विकल्प चुनना (उँगली खिसकाए बिना) */
+    internal fun selectPopupForShot(i: Int) { if (i in popup.indices) { popupSel = i; invalidate() } }
+
+    private fun drawPopup(canvas: Canvas) {
+        val k = popupKey ?: return
+        if (popup.isEmpty()) return
+        val r = dp(POPUP_RADIUS_DP)
+        // पट्टी = GradientDrawable (बटन के चित्र नहीं, सिर्फ़ एक सादा डिब्बा)
+        popupBox.cornerRadius = r
+        popupBox.setColor(if (darkMode) TOOLBAR_BG_DARK else TOOLBAR_BG)
+        popupBox.setStroke(dp(1f).toInt().coerceAtLeast(1), POPUP_EDGE)
+        popupBox.setBounds(popupRect.left.toInt(), popupRect.top.toInt(), popupRect.right.toInt(), popupRect.bottom.toInt())
+        popupBox.draw(canvas)
+        popupText.typeface = serif
+        popupText.textSize = k.diameter * POPUP_TEXT
+        val fm = popupText.fontMetrics
+        val ink = if (darkMode) TypewriterKeyView.INK_LIGHT else TypewriterKeyView.INK
+        for ((i, o) in popup.withIndex()) {
+            val l = popupRect.left + dp(POPUP_PAD_DP) + i * popupCell
+            popupTmp.set(l + dp(2f), popupRect.top + dp(4f), l + popupCell - dp(2f), popupRect.bottom - dp(4f))
+            if (i == popupSel) {
+                popupSelBox.cornerRadius = r * 0.8f
+                popupSelBox.setColor(POPUP_SEL)
+                popupSelBox.setBounds(popupTmp.left.toInt(), popupTmp.top.toInt(), popupTmp.right.toInt(), popupTmp.bottom.toInt())
+                popupSelBox.draw(canvas)
+            }
+            popupText.color = if (i == popupSel) Color.WHITE else ink
+            canvas.drawText(o, popupTmp.centerX(), popupTmp.centerY() - (fm.ascent + fm.descent) / 2f, popupText)
+        }
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        drawPopup(canvas)
+    }
+
+    // ---- 17 दिसंबर 2026: Space पर खिसकाकर cursor, ⌫ से बाएँ खिसकाकर पूरे शब्द (Gboard: gesture cursor / gesture delete)
+    private var cursorAt = 0
+    override fun onSlide(v: TypewriterKeyView, total: Int) {
+        if (v.key.action == DkAction.SPACE) {
+            val d = total - cursorAt
+            cursorAt = total
+            if (d != 0) listener.onCursor(d)
+        } else listener.onDeleteWords(total)
+    }
+
+    override fun onSlideEnd(v: TypewriterKeyView, commit: Boolean) {
+        if (v.key.action == DkAction.SPACE) cursorAt = 0 else listener.onDeleteWordsEnd(commit)
+    }
+
+    override fun onKeyUp(v: TypewriterKeyView) = listener.onKeyUp(v.key)
+
     override fun onDraw(canvas: Canvas) {
         var b = bg
         if (b == null || b.width != width || b.height != height) { b?.recycle(); b = buildBackground(width, height); bg = b }
@@ -985,10 +1111,11 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     }
 
     /** सब बटन छोड़ो (window छिपी / हटी) */
-    fun releaseAll() = keys.forEach { it.reset() }
+    fun releaseAll() { keys.forEach { it.reset() }; closePopup() }
 
     private fun rebuildKeys() {
         clearChains()
+        closePopup()
         if (width == 0) return
         keys.forEach { removeView(it) }
         keys.clear()
@@ -1057,7 +1184,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 }
                 DkAction.PAGE_EMOJI -> { v.icon = icEmoji; v.contentDescription = context.getString(R.string.dkkb_emoji) }
                 DkAction.SPACE -> { v.label = ""; v.contentDescription = context.getString(R.string.dkkb_space) }
-                DkAction.CHAR -> { v.label = shown(k); v.contentDescription = v.label }
+                DkAction.CHAR -> { v.label = shown(k); v.contentDescription = v.label; v.hint = longOptions(v).firstOrNull() }
                 else -> { v.label = k.label; v.contentDescription = k.label }
             }
         }
@@ -1067,15 +1194,13 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     fun shown(k: DkKey) = if (shift != Shift.OFF && page == DkPage.LETTERS && lang.latin) k.label.uppercase() else k.label
 
     override fun onKeyDown(v: TypewriterKeyView) {
-        wobbleCoil()
+        // 17 दिसंबर 2026 (मालिक: "जैसे ही टैप किया तो साउंड उसी टाइम बजना चाहिए, तुरंत"): पहले आवाज़ / कंपन, फिर स्प्रिंग हिलाना
         listener.onKeyDown(v.key)
+        wobbleCoil()
     }
 
     override fun onKeyFire(v: TypewriterKeyView) = listener.onKey(v.key, shown(v.key))
-    override fun onKeyRepeat(v: TypewriterKeyView) {
-        if (vibrate) v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-        listener.onKeyRepeat(v.key)
-    }
+    override fun onKeyRepeat(v: TypewriterKeyView) = listener.onKeyRepeat(v.key)
 
     /** preview / test: एक बटन दबा हुआ दिखाना */
     fun pressForShot(label: String, on: Boolean = true) {
@@ -1084,6 +1209,15 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     companion object {
         const val TOOLBAR_DP = 46f
+        /** लंबा दबाने की पट्टी: एक खाना = बटन के व्यास का, ऊँचाई, अक्षर; किनारा, गोलाई, बटन से दूरी (dp) */
+        const val POPUP_CELL = 0.92f
+        const val POPUP_H = 1.05f
+        const val POPUP_TEXT = 0.42f
+        const val POPUP_PAD_DP = 4f
+        const val POPUP_RADIUS_DP = 10f
+        const val POPUP_GAP_DP = 6f
+        private const val POPUP_SEL = 0xFF262320.toInt()
+        private const val POPUP_EDGE = 0xFF8A7F6E.toInt()
         /** 17 typebar डंडियों के बीच (chassis फ़ोटो के px, 1240 चौड़ी) - tw_chassis_base / tw_chassis_rods में यही काटी गईं */
         val BAR_X = intArrayOf(267, 311, 355, 398, 443, 487, 532, 573, 616, 656, 699, 743, 787, 832, 875, 918, 963)
         const val BAR_HALF = 18
