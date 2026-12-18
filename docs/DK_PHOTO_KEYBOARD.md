@@ -145,3 +145,15 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 ### 17 दिसंबर 2026 (रात, बाद में) - शोर हटा
 
 मालिक की तीसरी recording `AUD-20261217-WA0020.mp3` जाँची: यह दूसरी (`WA0019`) ही है - समय एक-एक नमूने तक वही, बस 29 dB (27 गुना) तेज़ और पीछे का शोर साथ (मिलान 92%). इसलिए बटन वही रखे, सिर्फ़ शोर हटाया: recording के खाली हिस्सों (1.03-1.15s, 9.40-9.85s, 16.3-16.8s आदि) से शोर का नमूना लेकर पूरी recording से stationary noise reduction (`noisereduce`, ~30 dB कम; बटन की चोट सिर्फ़ ~1 dB), फिर ऊपर की तालिका वाली जगहों से दोबारा काटा. पिछली आवाज़ों का backup: `backup/dk-kb2-sounds-before-denoise`.
+
+### 18 दिसंबर 2026: विंटेज टाइपराइटर "खटखट" परत
+
+मालिक की recording वाली आवाज़ें वैसी ही हैं; उन्हीं पर हल्की विंटेज टाइपराइटर की खटखट मिलाई (typebar की धातु "खट",
+platen की "थक", carriage की escapement "टिक"; Enter पर carriage की किर्र-किर्र, Shift पर basket की "चक").
+दोनों का बैलेंस: खटखट पुरानी से ~2 dB धीमी. बनाने वाला: `tools/sounds/kb2_vintage_clack/`.
+पुरानी फ़ाइलें: branch `backup/dk-before-kb2-vintage-clack`. घंटी (`typewriter_return_bell.wav`) नहीं बदली.
+
+### 18 दिसंबर 2026 (दूसरा रूप): लोहे की हल्की टन + वाइब्रेशन ठीक
+- पहली खटखट हटाई. अब नरम "ठक" + हल्की लोहे की "टन" (style A, `tools/sounds/kb2_vintage_clack/clack2.py`). B / C विकल्प वहीं से बनते हैं.
+- वाइब्रेशन: झटका अब `USAGE_HARDWARE_FEEDBACK` (Android 13+) के साथ - बैटरी सेवर / touch-vibration बंद पर भी चलता है;
+  Android 11+ पर फ़ोन का अपना CLICK/THUD; सबसे हल्की सेटिंग पर भी तीव्रता ≥110; पहली गलती DKLog में.
