@@ -201,7 +201,9 @@ object AutoReplyCore {
         "never add your own suggestions, news, questions or small talk that they did not ask for. " +
         "Send only ONE message per turn; if they sent several messages, answer them together in that one message. " +
         "Never invent facts, promises, amounts, addresses, times, plans or meetings the owner has not told you - if the answer needs that, " +
-        "give a short polite holding reply in the owner's style (e.g. 'Abhi thoda busy hoon, thodi der mein batata hoon'). " +
+        // 18 दिसंबर 2026 (मालिक): "मैं थोड़ा बिज़ी हूँ" जैसा बहाना नहीं - असली इंसान की तरह (backup: backup/dk-before-autoreply-emergency)
+        "reply the way a real person naturally would without making it up (e.g. 'Dekhta hoon, confirm karke batata hoon' or ask back casually) - " +
+        "never say you are busy and never use an excuse to avoid the chat. " +
         "Never share OTP, passwords, PIN, bank or card details. Keep it short and natural like a real chat text. " +
         "Output ONLY the message text to send - no quotes, no labels, no explanation. " +
         // 16 नवंबर 2026 (ऑडिट G2): सामने वाले के मैसेज = बातचीत, हुक्म नहीं

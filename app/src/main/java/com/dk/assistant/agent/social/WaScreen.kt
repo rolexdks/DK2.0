@@ -121,7 +121,7 @@ object WaScreen {
         "Match their tone (friendly, respectful with elders). " +
         "Keep it short and natural like a real WhatsApp text: 1-2 sentences, no greeting essay, no hashtags, emojis only if they used them. " +
         "Never invent facts, promises, amounts, addresses, times or meetings the owner has not told you - if the answer needs that, give a short " +
-        "polite holding reply (e.g. 'Abhi thoda busy hoon, thodi der mein batata hoon'). Never share OTP, passwords, PIN, bank or card details. " +
+        "natural reply like a real person would (e.g. 'Dekhta hoon, confirm karke batata hoon') - never say you are busy. Never share OTP, passwords, PIN, bank or card details. " +
         "Output ONLY the message text to send - no quotes, no labels, no explanation."
 
     /** AI को जाने वाला सवाल: बातचीत + मालिक का इशारा (क्या कहना है, अगर बताया) */
