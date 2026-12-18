@@ -115,6 +115,16 @@ object LiveNet {
     private fun screenOff() {
         warmedThisScreen = false
         warmCall?.cancel(); warmCall = null
-        try { warmHttp.connectionPool.evictAll() } catch (e: Exception) { Quiet.note(e) }
+        evictOffMain()
+    }
+
+    /**
+     * 18 दिसंबर 2026 (issue #702, "दबी गलती" 6× LiveNet.kt:118 NetworkOnMainThreadException): स्क्रीन बंद का receiver main thread
+     * पर चलता है, और evictAll() TLS socket बंद करते समय नेटवर्क पर लिखता है - इसलिए अलग thread पर.
+     */
+    private fun evictOffMain() {
+        try {
+            Thread({ try { warmHttp.connectionPool.evictAll() } catch (e: Exception) { Quiet.note(e) } }, "dk-live-evict").apply { isDaemon = true }.start()
+        } catch (e: Exception) { Quiet.note(e) }
     }
 }
