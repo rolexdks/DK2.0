@@ -2,7 +2,6 @@ package com.dk.assistant.rakshak
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
-import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -15,7 +14,6 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
@@ -40,7 +38,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
@@ -89,6 +86,16 @@ object Rakshak {
 
     @Volatile var active = false
         private set
+    /** [RakshakWa] अभी फ़ोन खोलकर WhatsApp भेज रहा है = रक्षक की स्क्रीन / पावर-मेनू जाँच चुप (काम बीच में न रुके) */
+    @Volatile var sending = false
+    /** WhatsApp से HELP भेजने वाले का आख़िरी notification (उसी के अंदर से जवाब - लॉक पर भी, ऐप खोले बिना) */
+    private val waKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val waPkg = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val waSeen = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun idKey(id: String) = if (RakshakRules.waOnly(id)) id.lowercase() else RakshakRules.norm(id)
+
+    /** पीछे का काम (रक्षक के अपने scope में) */
+    fun later(c: Context, block: suspend () -> Unit) { scope.launch { try { block() } catch (e: Exception) { note(c, "गलती: ${e.message?.take(40)}") } } }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var alarmJob: Job? = null
     private var trackJob: Job? = null
@@ -112,13 +119,45 @@ object Rakshak {
         start(app, from)
     }
 
+    /**
+     * 18 दिसंबर 2026 (मालिक: "दूसरे नंबर से हेल्प लिखा पर कुछ नहीं हुआ"): [DKNotifListener] से - WhatsApp पर नया मैसेज.
+     * पहले सिर्फ़ SMS सुना जाता था; WhatsApp पर "HELP" लिखने पर कुछ नहीं होता था. अब वही नियम (कोड-शब्द समेत), ग्रुप नहीं.
+     */
+    fun onWhatsApp(c: Context, key: String, pkg: String, title: String, extras: android.os.Bundle, canReply: Boolean, vararg ids: String?) {
+        val app = c.applicationContext
+        if (!RakshakRules.isWa(pkg) || !on(app) || !pinSet(app)) return
+        if (extras.getBoolean(android.app.Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return
+        val msgs = extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES)
+        val last = msgs?.lastOrNull()?.let { (it as? android.os.Bundle)?.getCharSequence("text")?.toString() }
+        val text = last ?: extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString().orEmpty()
+        if (!RakshakRules.isTrigger(text, code(app))) return
+        // WhatsApp वही notification बार-बार ताज़ा करता है (हमारा जवाब जुड़ने पर भी) - एक ही HELP मैसेज पर एक ही बार
+        val at = (msgs?.lastOrNull() as? android.os.Bundle)?.getLong("time", 0L) ?: 0L
+        val fp = "$key|$at|$text"
+        if (at > 0L && waSeen.put(key, fp) == fp) return
+        val person = if (Build.VERSION.SDK_INT >= 28) senderKey(msgs?.lastOrNull() as? android.os.Bundle) else null
+        val number = RakshakRules.waSender(title, *ids, person)
+        if (number.isNotEmpty() && RakshakRules.same(number, sim(app))) return
+        val id = RakshakRules.waId(number, title)
+        if (canReply) { waKeys[idKey(id)] = key; waPkg[idKey(id)] = pkg }
+        note(app, "WhatsApp पर HELP आया: ${if (number.isNotEmpty()) number else title}")
+        start(app, id)
+    }
+
+    /** WhatsApp के मैसेज में भेजने वाले की पहचान (अक्सर "91…@s.whatsapp.net") */
+    @Suppress("DEPRECATION")
+    private fun senderKey(b: android.os.Bundle?): String? = try {
+        if (b == null || Build.VERSION.SDK_INT < 28) null
+        else (b.get("sender_person") as? android.app.Person)?.let { p -> p.key ?: p.uri }
+    } catch (_: Exception) { null }
+
     @Synchronized
     fun start(c: Context, from: String) {
         val app = c.applicationContext
         val list = RakshakRules.addSender(senders(app), from)
         setSenders(app, list)
         Prefs.edit(app) { putBoolean(K_ACTIVE, true) }
-        if (list.any { RakshakRules.same(it, from) }) scope.launch { sendTo(app, from, 0) }      // इस नंबर को तुरंत
+        if (list.any { RakshakRules.sameId(it, from) }) scope.launch { sendTo(app, from, 0) }      // इस नंबर को तुरंत
         if (active) return
         active = true
         DKLog.d("${RakshakRules.NAME}: शुरू - सायरन + लोकेशन (${list.size} नंबर, हर ${interval(app)} मिनट)")
@@ -145,8 +184,15 @@ object Rakshak {
         alarmJob?.cancel(); trackJob?.cancel(); alarmJob = null; trackJob = null
         Prefs.edit(app) { putBoolean(K_ACTIVE, false); putString(K_SENDERS, "[]") }
         synchronized(lastSent) { lastSent.clear() }
+        RakshakWa.clear(app)
         note(app, "सही PIN - रक्षक बंद")
-        scope.launch { l.forEach { sms(app, it, RakshakRules.STOPPED_MSG) } }
+        scope.launch {
+            l.forEach { to ->
+                waKeys[idKey(to)]?.let { k -> com.dk.assistant.DKNotifListener.reply(app, k, RakshakRules.STOPPED_MSG) }
+                if (!RakshakRules.waOnly(to)) sms(app, to, RakshakRules.STOPPED_MSG)
+            }
+            waKeys.clear(); waPkg.clear()
+        }
         RakshakActivity.closeAll()
         return true
     }
@@ -166,7 +212,7 @@ object Rakshak {
     }
 
     private suspend fun sendTo(c: Context, to: String, n: Int) {
-        val key = RakshakRules.norm(to)
+        val key = idKey(to)
         val now = System.currentTimeMillis()
         if (n == 0) synchronized(lastSent) {
             if (!RakshakRules.replyNow(lastSent[key] ?: 0L, now)) return
@@ -175,11 +221,32 @@ object Rakshak {
         val fix = try { Guard.preciseFix(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
         val time = SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(Date())
         val msg = RakshakRules.message(fix?.lat, fix?.lon, fix?.accM ?: -1f, fix?.gps ?: false, battery(c), time, n)
-        val ok = sms(c, to, msg)
         val upd = if (n > 0) " (अपडेट #$n)" else ""
         val where = if (fix == null) " • लोकेशन नहीं मिली" else ""
-        note(c, (if (ok) "लोकेशन SMS भेजा: $to" else "SMS नहीं गया: $to") + upd + where)
-        if (RakshakRules.whatsapp(netOn(c), DKAccessibilityService.instance != null, installed(c, "com.whatsapp")) && !locked(c)) whatsapp(c, to, msg)
+        // 1) WhatsApp notification के अंदर से (HELP WhatsApp पर आया हो) - लॉक स्क्रीन पर भी, ऐप खोले बिना, तुरंत
+        var waDone = false
+        waKeys[key]?.let { k ->
+            val err = com.dk.assistant.DKNotifListener.reply(c, k, msg)
+            waDone = err == null
+            note(c, (if (waDone) "WhatsApp लोकेशन (notification से): $to" else "WhatsApp notification से नहीं गया: ${err?.take(40)}") + upd)
+        }
+        // 2) SMS - असली नतीजा (रिचार्ज / नेटवर्क न हो तो "गया" नहीं माना जाता)
+        val smsOk: Boolean? = if (RakshakRules.waOnly(to)) false else if (!smsOut(c)) false else RakshakWa.smsSent(c, to, msg)
+        if (!RakshakRules.waOnly(to)) note(c, when (smsOk) {
+            true -> "लोकेशन SMS भेजा: $to"
+            false -> "SMS नहीं गया (रिचार्ज/नेटवर्क?): $to"
+            null -> "SMS का पता नहीं चला: $to"
+        } + upd + where)
+        // 3) WhatsApp ऐप से (लॉक हो तो खुद खोलकर, भेजकर, फिर लॉक)
+        val pkg = waPkg[key] ?: RakshakRules.WA_PKGS.firstOrNull { installed(c, it) } ?: "com.whatsapp"
+        if (RakshakRules.waOpen(n, smsOk, waDone, netOn(c), DKAccessibilityService.instance != null, installed(c, pkg), !RakshakRules.waOnly(to)))
+            note(c, "WhatsApp लोकेशन: $to • " + RakshakWa.send(c, to, msg, pkg) + upd)
+        else if (!waDone && smsOk != true) note(c, "WhatsApp नहीं भेजा: " + when {
+            RakshakRules.waOnly(to) -> "नंबर पता नहीं"
+            !netOn(c) -> "इंटरनेट नहीं"
+            DKAccessibilityService.instance == null -> "Accessibility बंद"
+            else -> "WhatsApp नहीं मिला"
+        })
     }
 
     private fun sms(c: Context, to: String, msg: String): Boolean {
@@ -191,21 +258,6 @@ object Rakshak {
         } catch (e: Exception) { DKLog.d("रक्षक SMS: ${e.message}"); false }
     }
 
-    /** WhatsApp पर वही मैसेज (फ़ोन खुला हो तभी - लॉक स्क्रीन पर WhatsApp नहीं खुलता). फिर रक्षक की स्क्रीन ऊपर */
-    private suspend fun whatsapp(c: Context, to: String, msg: String) {
-        val svc = DKAccessibilityService.instance ?: return
-        try {
-            withContext(Dispatchers.Main) {
-                c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=${RakshakRules.waNumber(to)}&text=" + Uri.encode(msg)))
-                    .setPackage("com.whatsapp").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            }
-            delay(3_500)
-            val r = com.dk.assistant.plus.A11yRetry.click(svc, "Send", viewId = "com.whatsapp:id/send")
-            note(c, "WhatsApp लोकेशन: $to • ${r.report()}")
-        } catch (e: Exception) { note(c, "WhatsApp नहीं गया: ${e.message?.take(40)}") }
-        if (active) RakshakActivity.show(c)
-    }
-
     private fun battery(c: Context): Int = try { c.getSystemService(BatteryManager::class.java)?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1 } catch (_: Exception) { -1 }
 
     private fun netOn(c: Context): Boolean = try {
@@ -214,8 +266,6 @@ object Rakshak {
     } catch (_: Exception) { false }
 
     private fun installed(c: Context, pkg: String) = try { c.packageManager.getLaunchIntentForPackage(pkg) != null } catch (_: Exception) { false }
-
-    private fun locked(c: Context) = try { c.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true } catch (_: Exception) { true }
 
     // ------------------------------------------------------------------ सायरन
 
@@ -256,7 +306,7 @@ object Rakshak {
         try { st.wake = c.getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dk:rakshak")?.apply { acquire(6 * 60 * 60_000L) } } catch (e: Exception) { Quiet.note(e) }
         // स्क्रीन बंद की (power बटन) = फिर जलाओ, रक्षक की स्क्रीन फिर ऊपर
         try {
-            val r = object : BroadcastReceiver() { override fun onReceive(ctx: Context?, i: Intent?) { if (active) RakshakActivity.show(c) } }
+            val r = object : BroadcastReceiver() { override fun onReceive(ctx: Context?, i: Intent?) { if (active && !sending) RakshakActivity.show(c) } }
             ContextCompat.registerReceiver(c, r, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
             st.screenOff = r
         } catch (e: Exception) { Quiet.note(e) }
@@ -334,7 +384,8 @@ object Rakshak {
 
     /** accessibility event: रक्षक चालू हो और पावर मेनू / ऊपर का पैनल खुले = तुरंत बंद (फ़ोन बंद / आवाज़ कम न हो) */
     fun onEvent(svc: DKAccessibilityService, e: AccessibilityEvent) {
-        if (!active || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        // WhatsApp भेजते समय (फ़ोन खोलना / लॉक स्क्रीन systemui की है) BACK न दबे - वरना PIN वाला हिस्सा बंद
+        if (!active || sending || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString().orEmpty()
         if (pkg != "android" && !pkg.contains("systemui")) return
         val texts = ArrayList<String>()

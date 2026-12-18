@@ -16,7 +16,7 @@ internal fun SettingsActivity.secRakshak() {
         val miss = Rakshak.missing(this)
         state.text = UiLang.s(when {
             Rakshak.active -> "🚨 अभी चल रहा है — सायरन + लोकेशन (PIN से बंद होगा)"
-            Rakshak.on(this) && miss.isEmpty() -> "✓ चालू — किसी भी नंबर से \"${RakshakRules.triggerText(Rakshak.code(this))}\" SMS आते ही काम करेगा"
+            Rakshak.on(this) && miss.isEmpty() -> "✓ चालू — किसी भी नंबर से \"${RakshakRules.triggerText(Rakshak.code(this))}\" SMS या WhatsApp आते ही काम करेगा"
             miss.isEmpty() -> "✗ बंद — सब तैयार है, बस ऊपर का स्विच चालू करें"
             else -> "✗ बंद — पहले ये पूरा करें: " + miss.joinToString(", ")
         })
@@ -71,7 +71,8 @@ internal fun SettingsActivity.secRakshak() {
         fun permText() {
             fun t(ok: Boolean) = if (ok) "✓" else "✗"
             perm.text = UiLang.s("${t(Rakshak.smsIn(this))} SMS पढ़ना  ${t(Rakshak.smsOut(this))} SMS भेजना  ${t(Rakshak.location(this))} लोकेशन  " +
-                "${t(Rakshak.bgLocation(this))} पीछे से लोकेशन (हमेशा)  ${t(DKAccessibilityService.instance != null)} Accessibility (WhatsApp + पावर मेनू)")
+                "${t(Rakshak.bgLocation(this))} पीछे से लोकेशन (हमेशा)  ${t(DKAccessibilityService.instance != null)} Accessibility (WhatsApp + पावर मेनू)  " +
+                "${t(DKNotifListener.enabled(this))} Notification access (WhatsApp पर HELP)  ${t(PhoneLockStore.unlockOn(this) && PhoneLockStore.hasSecret(this))} फ़ोन का PIN सेव (लॉक पर WhatsApp)")
         }
         permText()
         row(box, button("SMS + लोकेशन इजाज़त") {
@@ -82,11 +83,14 @@ internal fun SettingsActivity.secRakshak() {
                 else askMissing(72, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             }
         })
+        row(box, button("Notification access") { DKNotifListener.openSettings(this) }, button("फ़ोन PIN सेव") { toast("Settings → फ़ोन लॉक / अनलॉक में PIN सेव करें") })
         row(box, button("DND पार करना") {
             try { startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) } catch (e: Exception) { Quiet.note(e) }
         }, button("ताज़ा करें") { permText(); refresh() })
 
-        hint(box, "सीमाएँ: WhatsApp पर भेजना सिर्फ़ तब होगा जब फ़ोन खुला (unlocked) हो, इंटरनेट हो और DK Accessibility चालू हो — वरना SMS जाएगा। " +
+        hint(box, "WhatsApp: किसी ने WhatsApp पर HELP लिखा = जवाब उसी WhatsApp notification से (लॉक पर भी, ऐप खोले बिना; Notification access चाहिए)। " +
+            "SMS पर HELP आया और SMS नहीं गया (रिचार्ज/नेटवर्क नहीं) या पहली बार = DK फ़ोन खुद खोलकर WhatsApp पर लोकेशन भेजेगा और तुरंत फिर लॉक करेगा — " +
+            "इसके लिए इंटरनेट, Accessibility और Settings → फ़ोन लॉक / अनलॉक में फ़ोन का PIN सेव चाहिए (PIN सेव नहीं = फ़ोन खुलते ही भेजेगा)। " +
             "पावर बटन से फ़ोन बंद होना पूरी तरह नहीं रोका जा सकता (DK पावर मेनू तुरंत बंद करता है); दोबारा चालू होते ही DK रक्षक फिर शुरू हो जाता है। SMS भेजने का खर्च आपके प्लान के हिसाब से।")
 
         label(box, "हाल का हिसाब")
