@@ -94,7 +94,8 @@ class RakshakActivity : AppCompatActivity() {
 
         @Suppress("DEPRECATION")
         fun show(c: Context) {
-            if (!Rakshak.active) return
+            // WhatsApp भेजते समय (फ़ोन खोलना → भेजना → लॉक) यह स्क्रीन ऊपर न आए - काम बीच में न रुके; भेजते ही फिर आती है
+            if (!Rakshak.active || Rakshak.sending) return
             val pm = c.getSystemService(android.os.PowerManager::class.java)
             try {
                 if (pm != null && !pm.isInteractive)

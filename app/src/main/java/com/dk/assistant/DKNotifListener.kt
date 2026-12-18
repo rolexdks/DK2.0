@@ -166,6 +166,11 @@ class DKNotifListener : NotificationListenerService() {
             if (push) com.dk.assistant.agent.android.WaAutoChat.onPosted(this, sbn.key, sbn.packageName, title.trim(), ex, r != null)
             // नवंबर 2026 (मालिक): सेटिंग → ऑटो रिप्लाई - जिस मैसेज ऐप का स्विच चालू, उसका जवाब मालिक के ढंग में (बंद = कुछ नहीं)
             if (push) com.dk.assistant.autoreply.AutoReply.onPosted(this, sbn.key, sbn.packageName, title.trim(), ex, r != null)
+            // 18 दिसंबर 2026 (मालिक): DK रक्षक - WhatsApp पर "HELP" आया = वही काम जो SMS पर (जवाब इसी notification के अंदर से, लॉक पर भी)
+            if (push) try {
+                com.dk.assistant.rakshak.Rakshak.onWhatsApp(this, sbn.key, sbn.packageName, title.trim(), ex, r != null,
+                    if (android.os.Build.VERSION.SDK_INT >= 26) n.shortcutId else null, sbn.tag, sbn.key)
+            } catch (e: Exception) { DKLog.d("रक्षक (WhatsApp): ${e.message}") }
             if (DKState.live) DKLog.d("🔔 notification: [$app] ${title.take(30)}" + if (r != null) " (reply हो सकता है)" else "")
             val liveUp = NotifSpeak.liveUp()
             if (push && isNew && DKState.live && liveUp) DKAccessibilityService.instance?.gemLive?.pushNotif(app, title.trim(), text.trim())
