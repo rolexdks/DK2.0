@@ -201,6 +201,7 @@ class DKAccessibilityService : AccessibilityService() {
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)
         if (event != null) try { PayGuard.onEvent(this, event) } catch (e: Exception) { DKLog.d("PayGuard: ${e.message}") }
         if (event != null) try { Guard.onEvent(this, event) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // नवंबर 2026: लॉक में पावर मेनू / PIN खाना
+        if (event != null) try { com.dk.assistant.rakshak.Rakshak.onEvent(this, event) } catch (e: Exception) { DKLog.d("रक्षक: ${e.message}") }   // 18 दिसंबर 2026: DK रक्षक में पावर मेनू बंद
         if (event != null) try { PrivacyScreen.onEvent(this, event) } catch (e: Exception) { DKLog.d("प्राइवेसी: ${e.message}") }   // सामने वाला ऐप बदला
         if (event != null) try { AppLock.onEvent(this, event) } catch (e: Exception) { DKLog.d("ऐप लॉक: ${e.message}") }   // 21 नवंबर 2026: ताले वाला ऐप खुला
         if (event != null) try { com.dk.assistant.ironlock.IronLock.onEvent(this, event) } catch (e: Exception) { DKLog.d("आयरन लॉक: ${e.message}") }   // 6 दिसंबर 2026

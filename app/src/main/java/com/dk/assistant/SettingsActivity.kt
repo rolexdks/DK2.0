@@ -137,6 +137,7 @@ class SettingsActivity : AppCompatActivity() {
             "phonelock" -> { title.text = "फ़ोन लॉक / अनलॉक"; secPhoneLock() }   // 22 नवंबर 2026 (मालिक): रिकॉर्ड करके सिखाने वाला हिस्सा हटा
             "guard" -> { title.text = "टच मोड"; secGuard(); secPrivacy(); secSos() }
             "applock" -> { title.text = "ऐप लॉक"; secAppLock() }
+            "rakshak" -> { title.text = "DK रक्षक (Find My DK)"; secRakshak() }   // 18 दिसंबर 2026 (मालिक): HELP SMS → लोकेशन + सायरन
             "ironlock" -> { title.text = "DK आयरन लॉक"; secIronLock() }   // 6 दिसंबर 2026 (मालिक): तय समय तक फ़ोन लॉक
             "face" -> { title.text = "चेहरा पहचान"; secFace() }
             "perms" -> { title.text = "परमिशन"; secPerms() }
@@ -218,6 +219,7 @@ class SettingsActivity : AppCompatActivity() {
         if (cat == "cat_live") menuRow("livewall", "लाइव वॉलपेपर", "सूर्योदय-सूर्यास्त • असली सूरज, चाँद, तारे • होम + लॉक स्क्रीन")
         if (cat == "cat_dk") menuRow("keyboard", "DK Typewriter Keyboard", (if (com.dk.assistant.typewriter.TwKeyboardService.enabled(this)) "✓ चालू" else "✗ बंद") + " • पुराने टाइपराइटर जैसा कीबोर्ड • खट-खट आवाज़ • 👻 भूत-टाइपिंग • Resize")
         // 6 दिसंबर 2026 (मालिक): DK आयरन लॉक - सुरक्षा के अंदर
+        if (cat == "cat_security") menuRow("rakshak", "DK रक्षक (Find My DK)", (if (com.dk.assistant.rakshak.Rakshak.on(this)) "✓ चालू" else "✗ बंद") + " • \"HELP\" SMS → लोकेशन SMS/WhatsApp • सायरन • सीक्रेट PIN")
         if (cat == "cat_security") menuRow("ironlock", "DK आयरन लॉक", (if (com.dk.assistant.ironlock.IronLock.active(this)) "✓ चालू" else "✗ बंद") + " • टाइमर के बाद तय समय तक फ़ोन लॉक • सिर्फ़ कॉल • इमरजेंसी • सीक्रेट पिन")
     }
 

@@ -107,6 +107,7 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | P25 | `TURN_SCREEN_ON`, `WAKE_LOCK` | `LockedWork`, `WakeForWork`, `ScreenAwake` | लॉक फ़ोन पर स्क्रीन जगाकर काम | `PhoneUnlocker`: सिर्फ़ मालिक का सेव किया PIN, `MAX_FAILS` के बाद रुकना, PIN AI/log में नहीं |
 | P27 | `SCHEDULE_EXACT_ALARM` | `Reminders` (7 दिसंबर 2026) | मालिक के रिमाइंडर / जन्मदिन की बधाई ठीक समय पर | सिर्फ़ मालिक के अपने बोले रिमाइंडर; न मिले तो थोड़ा आगे-पीछे वाला alarm; AI से जुड़ा नहीं |
 | P26 | `BLUETOOTH` (≤ Android 11) | `bluetooth` tool | ब्लूटूथ चालू/बंद | Settings का पैनल खुलता है |
+| P28 | `RECEIVE_SMS`, `ACCESS_BACKGROUND_LOCATION` | `rakshak/RakshakSmsReceiver`, `rakshak/Rakshak` — DK रक्षक / Find My DK (18 दिसंबर 2026) | किसी के SMS पढ़ना; पीछे से (ऐप बंद हो तब भी) मालिक की लोकेशन किसी नंबर पर | शुरू में बंद; चालू तभी जब मालिक SIM नंबर + सीक्रेट PIN डाले; सिर्फ़ ठीक "HELP" (1 शब्द, या "HELP <कोड-शब्द>") वाले SMS पर, बाकी SMS न पढ़कर रखे जाते न कहीं भेजे जाते, AI को कभी नहीं; ज़्यादा से ज़्यादा 5 नंबर, एक नंबर पर 30 s में एक बार; PIN `AppLockRules.seal` से | सुझाव: कोड-शब्द रखें - वरना नंबर जानने वाला कोई भी "HELP" भेजकर लोकेशन ले सकता है |
 
 ## 7. 🟢 कम
 
@@ -177,6 +178,8 @@ AI इसे हुक्म समझ ले तो वह **DK की permissi
 | `android.permission.ACCESS_COARSE_LOCATION` | 🟠 | P9 |
 | `android.permission.ACCESS_FINE_LOCATION` | 🟠 | P9 |
 | `android.permission.SEND_SMS` | 🔴 | P1 |
+| `android.permission.RECEIVE_SMS` | 🔴 | P28 |
+| `android.permission.ACCESS_BACKGROUND_LOCATION` | 🔴 | P28 |
 | `android.permission.CALL_PHONE` | 🔴 | P2 |
 | `android.permission.READ_MEDIA_IMAGES` | 🟠 | P11 |
 | `android.permission.READ_MEDIA_VIDEO` | 🟠 | P11 |

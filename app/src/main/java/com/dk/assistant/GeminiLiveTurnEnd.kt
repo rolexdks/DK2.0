@@ -55,6 +55,7 @@ internal fun GeminiLive.onLocalEndOfSpeech(now: Long) {
     eosAt = trace.speechEndAt; firstAudioAt = 0
     trace.backlogBytes = w?.queueSize() ?: 0
     beginTimeline(trace.speechEndAt, now, "फ़ोन VAD")
+    LiveTurnProbe.ended(trace.speechEndAt, now)   // 18 दिसंबर 2026: Settings का लाइव टेस्ट
     if (trace.backlogBytes == 0L) timeline.upload(now)
     // v3.39: एक बात पर एक ही "बात खत्म"; बहुत छोटी आवाज़ (खटखट) पर बिना caption शब्दों के नहीं - सर्वर का VAD संभाले
     val capNow = caption?.text().orEmpty()
@@ -72,6 +73,7 @@ internal fun GeminiLive.onLocalEndOfSpeech(now: Long) {
     // pehle yahan watchdog band ho jaata tha aur toka-ke-boli baat ko server na sune to DK chup reh jaata.
     if ((generating && !dropOld) || isPlaying()) replyWatch.onServerAnswered() else replyWatch.onEndOfSpeech(now, turnDet.lastSpeechMs)
     scheduleFast()
+    if (words) watchNetSlow(eosAt)   // 18 दिसंबर 2026 (मालिक): जवाब देर से = "ठीक है, देखता हूँ…" / "इंटरनेट थोड़ा धीमा है…"
     log("फ़ोन: बोलना खत्म (${now - trace.speechEndAt} ms चुप) → " + (if (endSent) "audioStreamEnd भेजा" else if (holdEnd) "audioStreamEnd रोका (वाक्य अधूरा लगा - सर्वर ${SERVER_SILENCE_MS}ms चुप्पी पर तय करेगा)" else "audioStreamEnd नहीं (पहले भेजा जा चुका / बहुत छोटी आवाज़)") +
         if (trace.backlogBytes > 16 * 1024) " • नेटवर्क में ${trace.backlogBytes / 1024}KB अटका (upload धीमा)" else "")
     // sochne ka halka pulse - sannata na lage
