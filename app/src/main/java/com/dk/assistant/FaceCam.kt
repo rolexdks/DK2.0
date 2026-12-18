@@ -87,11 +87,16 @@ class FaceCam(
                         if (rot != 0) x = Bitmap.createBitmap(x, 0, 0, x.width, x.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
                         x
                     } catch (_: Throwable) { null } finally { img.close() }
-                    done(b)
+                    safeDone(done, b)
                 }
-                override fun onError(e: ImageCaptureException) { done(null) }
+                // 18 दिसंबर 2026 (issue #702): कैमरे के thread पर callback की गलती = पूरा ऐप crash था - अब सिर्फ़ log
+                override fun onError(e: ImageCaptureException) { safeDone(done, null) }
             })
         } catch (_: Throwable) { done(null) }
+    }
+
+    private fun safeDone(done: (Bitmap?) -> Unit, b: Bitmap?) {
+        try { done(b) } catch (ex: Throwable) { b?.recycle(); DKLog.caught("FaceCam.snap", ex) }
     }
 
     /**

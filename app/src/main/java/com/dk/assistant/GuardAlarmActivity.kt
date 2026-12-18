@@ -163,7 +163,7 @@ class GuardAlarmActivity : AppCompatActivity() {
         if (busy || !Guard.alarming) return
         busy = true
         val copy = try { b.copy(Bitmap.Config.ARGB_8888, false) } catch (_: Throwable) { busy = false; return }
-        work.execute {
+        val queued = runWork {
             try {
                 val now = System.currentTimeMillis()
                 val dets = if (face) try { FaceAI.detectAll(this, copy, minScore = 0.6f) } catch (_: Throwable) { emptyList() } else emptyList()
@@ -178,12 +178,13 @@ class GuardAlarmActivity : AppCompatActivity() {
                         if (c != null && c.canSnap && !snapFailed) {
                             snapping = true; lastShot = now
                             c.snap { full ->
-                                work.execute {
+                                val ok = runWork {
                                     try {
                                         if (full != null && Guard.savePhoto(this, full) != null) { shots++; dueSince = 0L }
                                         else { snapFailed = true; lastShot = 0L }   // अगली बार पहचान वाला फ़्रेम
                                     } finally { full?.recycle(); snapping = false }
                                 }
+                                if (!ok) { full?.recycle(); snapping = false }        // स्क्रीन बंद हो चुकी - crash नहीं (issue #702)
                             }
                         } else if (Guard.savePhoto(this, copy) != null) { shots++; lastShot = now; dueSince = 0L }
                     }
@@ -191,6 +192,17 @@ class GuardAlarmActivity : AppCompatActivity() {
                 if (face && !authorized && now >= pauseUntil) faceStep(copy, dets, det, now)
             } catch (ex: Throwable) { DKLog.caught("GuardAlarmActivity.onFrame", ex) } finally { copy.recycle(); busy = false }
         }
+        if (!queued) { copy.recycle(); busy = false }
+    }
+
+    /**
+     * 18 दिसंबर 2026 (issue #702 crash): स्क्रीन बंद ([onDestroy] में work.shutdown()) होने के बाद भी कैमरा अपना देर से आया
+     * जवाब (फ़ोटो नहीं खिंची - onError) भेजता था -> बंद executor पर execute = RejectedExecutionException -> पूरा ऐप crash.
+     * अब बंद हो तो काम छोड़ो. @return काम कतार में गया?
+     */
+    private fun runWork(task: () -> Unit): Boolean {
+        if (work.isShutdown) return false
+        return try { work.execute(task); true } catch (e: java.util.concurrent.RejectedExecutionException) { Quiet.note(e); false }
     }
 
     /** एक फ़्रेम की चेहरा-जाँच ([QuickFaceGate]) - सही = सायरन बंद */
