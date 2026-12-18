@@ -152,3 +152,8 @@ Owner: "अलग कीबोर्ड नहीं - एक ही DK Typewrit
 platen की "थक", carriage की escapement "टिक"; Enter पर carriage की किर्र-किर्र, Shift पर basket की "चक").
 दोनों का बैलेंस: खटखट पुरानी से ~2 dB धीमी. बनाने वाला: `tools/sounds/kb2_vintage_clack/`.
 पुरानी फ़ाइलें: branch `backup/dk-before-kb2-vintage-clack`. घंटी (`typewriter_return_bell.wav`) नहीं बदली.
+
+### 18 दिसंबर 2026 (दूसरा रूप): लोहे की हल्की टन + वाइब्रेशन ठीक
+- पहली खटखट हटाई. अब नरम "ठक" + हल्की लोहे की "टन" (style A, `tools/sounds/kb2_vintage_clack/clack2.py`). B / C विकल्प वहीं से बनते हैं.
+- वाइब्रेशन: झटका अब `USAGE_HARDWARE_FEEDBACK` (Android 13+) के साथ - बैटरी सेवर / touch-vibration बंद पर भी चलता है;
+  Android 11+ पर फ़ोन का अपना CLICK/THUD; सबसे हल्की सेटिंग पर भी तीव्रता ≥110; पहली गलती DKLog में.

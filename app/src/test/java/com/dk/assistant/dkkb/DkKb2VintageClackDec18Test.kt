@@ -9,7 +9,7 @@ import java.nio.ByteOrder
 
 /**
  * 18 दिसंबर 2026 (मालिक): "आवाज़ सही है, उसी पर हल्की विंटेज टाइपराइटर की खटखट जोड़ो - पुरानी हटानी नहीं, दोनों का बैलेंस".
- * हर बटन की शुरुआत में typebar की तेज़ "खट" (पहले 2 ms में ही चोटी के पास), लंबाई वही, और चुभन (5 kHz+) नहीं बढ़ी.
+ * (पहली खटखट मालिक को पसंद नहीं आई - अब नरम "ठक" + हल्की लोहे की "टन", tools/sounds/kb2_vintage_clack/clack2.py style A). लंबाई वही, चुभन (5 kHz+) नहीं बढ़ी.
  * बनाने वाला: tools/sounds/kb2_vintage_clack. पुरानी फ़ाइलें: branch backup/dk-before-kb2-vintage-clack.
  */
 class DkKb2VintageClackDec18Test {
@@ -46,12 +46,30 @@ class DkKb2VintageClackDec18Test {
         "typewriter_enter" to 320, "typewriter_shift" to 170, "typewriter_release" to 80,
     )
 
-    @Test fun everyKeyStartsWithTypebarClack() {
-        for (n in lengths.keys - "typewriter_release") {
+    /** 18 दिसंबर 2026 (दूसरी बार, मालिक: "खटखट अच्छा नहीं - लोहे की हल्की टन, ठक-ठक, कानों को न चुभे"): तेज़ खट हटाई,
+     *  अब हर अक्षर-बटन में 20-70 ms पर ~1.6 kHz की हल्की धातु वाली टन (पुरानी में ~1% थी). बहुत तेज़ भी नहीं (< 45%). */
+    @Test fun everyKeyHasSoftMetalTing() {
+        for (n in listOf("typewriter_key", "typewriter_key_2", "typewriter_key_3", "typewriter_key_4")) {
+            val (rate, x) = pcm(n)
+            val s = x.copyOfRange(rate / 50, rate * 70 / 1000); val m = s.size
+            var band = 0.0; var all = 0.0
+            for (k in 1 until m / 2) {
+                var re = 0.0; var im = 0.0
+                for (t in 0 until m) { val a = 2 * Math.PI * k * t / m; re += s[t] * Math.cos(a); im -= s[t] * Math.sin(a) }
+                val p = re * re + im * im; val f = k.toDouble() * rate / m
+                all += p; if (f > 1550 && f < 1750) band += p
+            }
+            val share = band / all
+            assertTrue("$n: लोहे की टन ${(share * 100).toInt()}% (8-45%)", share in 0.08..0.45)
+        }
+    }
+
+    @Test fun softAttackStillStartsQuickly() {
+        for (n in lengths.keys) {
             val (rate, x) = pcm(n)
             val peak = x.maxOf { Math.abs(it) }
-            val first = (0 until rate / 500).maxOf { Math.abs(x[it]) }
-            assertTrue("$n: पहले 2 ms में खटखट (${(first / peak * 100).toInt()}%)", first >= 0.55 * peak)
+            val on = x.indexOfFirst { Math.abs(it) >= peak / 10 }
+            assertTrue("$n: शुरुआत ${on * 1000.0 / rate} ms", on * 1000.0 / rate <= 1.0)
         }
     }
 
