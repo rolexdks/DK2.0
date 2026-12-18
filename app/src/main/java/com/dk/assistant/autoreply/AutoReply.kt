@@ -131,6 +131,7 @@ object AutoReply {
     fun onPosted(c: Context, nKey: String, pkg: String, title: String, extras: Bundle, canReply: Boolean) {
         try {
             if (pkg == c.packageName) return
+            SmartReply.owner = com.dk.assistant.Prefs.userName(c)
             val h = WaAutoChat.history(extras.getParcelableArray(Notification.EXTRA_MESSAGES))
             if (canReply && AutoReplyCore.looksLikeMessenger(h.isNotEmpty(), canReply)) remember(c, pkg)
             val self = selfName(extras)
@@ -156,7 +157,16 @@ object AutoReply {
             val now = System.currentTimeMillis()
             val app = AutoReplyCore.known(pkg)?.name ?: try { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
             var wait = AutoReplyCore.SETTLE_MS
-            when (val d = AutoReplyCore.decide(true, appOn(c, pkg), c.packageName, pkg, last.text, false, isGroup, canReply, busy, st, now)) {
+            // 18 दिसंबर 2026 (मालिक): इमरजेंसी (अस्पताल / हादसा / इमरजेंसी में पैसे...) = माफ़ी + "मैं DK, असिस्टेंट हूँ, उन्हें कॉल कीजिए"
+            val emerg = Emergency.detect(AutoReplyCore.afterAnswered(pending, answered(c, k)).ifEmpty { pending }.map { it.text })
+            val d0 = AutoReplyCore.decide(true, appOn(c, pkg), c.packageName, pkg, last.text, false, isGroup, canReply, busy, st, now)
+            if (emerg && (d0 !is AutoReplyCore.Decision.Skip || d0.why == "too soon" || d0.why == "hour limit")) {
+                synchronized(latest) { latest[k] = Snap(nKey, title, raw, self) }
+                synchronized(gen) { gen[k] = (gen[k] ?: 0) + 1 }        // चल रहा आम जवाब न जाए
+                scope.launch { lock(k).withLock { emergencyReply(c, k, app) } }
+                return
+            }
+            when (val d = d0) {
                 is AutoReplyCore.Decision.Skip -> {
                     // अभी-अभी जवाब दिया था और उन्होंने फिर लिखा = छोड़ना नहीं, थोड़ा रुककर सब का एक ही जवाब
                     if (d.why != "too soon" || st == null) return
@@ -188,8 +198,11 @@ object AutoReply {
                     val full = AutoReplyCore.markMine(SmartReply.merge(history(c, k), now2), snap.self, sentList())
                     saveHistory(c, k, full)
                     val sys = AutoReplyCore.system(app, style(c)) + "\n" + SmartReply.rules(fresh.map { it.text }, SmartReply.ownerWith(full, sentList()))
-                    val text = AutoReplyCore.clean(SmartReply.reply(BrainManager(c).quickText(sys,
-                        AutoReplyCore.promptAll(snap.title, full, fresh, SmartReply.PROMPT_MAX) + SmartReply.UNDERSTAND)))
+                    val said = SmartReply.reply(BrainManager(c).quickText(sys,
+                        AutoReplyCore.promptAll(snap.title, full, fresh, SmartReply.PROMPT_MAX) + SmartReply.UNDERSTAND))
+                    // AI ने समझा कि सच्ची इमरजेंसी है (शब्दों से नहीं पकड़ी गई थी) = माफ़ी वाला जवाब
+                    if (Emergency.marked(said)) { emergencyReply(c, k, app); return@withLock }
+                    val text = AutoReplyCore.clean(said)
                     if (text == null || AutoReplyCore.unsafe(text)) {
                         setAnswered(c, k, AutoReplyCore.fp(pend.last()))      // "ok/👍" जैसा - इस पर फिर कोशिश नहीं
                         DKLog.d("ऑटो रिप्लाई ($app): जवाब नहीं भेजा (ज़रूरत नहीं / बना नहीं / निजी जानकारी)"); return@withLock
@@ -215,6 +228,46 @@ object AutoReply {
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 
+
+    /** आख़िरी इमरजेंसी जवाब कब (हर बातचीत) - वही माफ़ी बार-बार नहीं */
+    private val emergAt = HashMap<String, Long>()
+
+    /**
+     * 18 दिसंबर 2026 (मालिक): इमरजेंसी पर एक ही जवाब - उनकी भाषा/लिपि में माफ़ी, "मैं DK हूँ, <नाम> का असिस्टेंट, उनकी तरफ़ से बात कर रहा था,
+     * वे अभी नहीं हैं, उन्हें एक बार कॉल कर लीजिए". AI न चले / गलत लिखे = [Emergency.fallback]. मालिक को तुरंत ख़बर.
+     * [lock] के अंदर बुलाओ.
+     */
+    private suspend fun emergencyReply(c: Context, k: String, app: String) {
+        val snap = synchronized(latest) { latest[k] } ?: return
+        val msgs = AutoReplyCore.markMine(snap.msgs, snap.self, sentList())
+        val pend = AutoReplyCore.unanswered(msgs)
+        if (pend.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (!Emergency.again(synchronized(emergAt) { emergAt[k] } ?: 0L, now)) {
+            setAnswered(c, k, AutoReplyCore.fp(pend.last()))
+            DKLog.d("ऑटो रिप्लाई ($app): इमरजेंसी वाला जवाब अभी-अभी भेजा था - दोबारा नहीं"); return
+        }
+        val owner = com.dk.assistant.Prefs.userName(c)
+        val lang = SmartReply.lang(pend.map { it.text })
+        val ai = try {
+            AutoReplyCore.clean(BrainManager(c).quickText(Emergency.system(owner, SmartReply.langRule(lang)),
+                AutoReplyCore.promptAll(snap.title, msgs, pend, 10)))
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
+        val text = if (Emergency.ok(ai)) ai!! else Emergency.fallback(lang, owner)
+        synchronized(dkSent) { dkSent.addLast(text.trim()); while (dkSent.size > 60) dkSent.removeFirst() }
+        setAnswered(c, k, AutoReplyCore.fp(pend.last()))
+        val err = DKNotifListener.reply(c, snap.key, text)
+        if (err == null) {
+            synchronized(emergAt) { emergAt[k] = now }
+            synchronized(chats) { AutoReplyCore.sent(chats.getOrPut(k) { AutoReplyCore.ChatState() }, pend.last().text, now) }
+            saveHistory(c, k, SmartReply.merge(history(c, k), listOf(AutoReplyCore.In("", text, now, true))))
+            DKLog.d("ऑटो रिप्लाई ($app): ${snap.title.take(24)} - इमरजेंसी, माफ़ी + कॉल करने को कहा")
+            tell(Emergency.note(app, snap.title, pend.joinToString(" / ") { it.text }, text))
+        } else {
+            setAnswered(c, k, "")
+            DKLog.d("ऑटो रिप्लाई ($app): इमरजेंसी जवाब नहीं गया - $err")
+        }
+    }
 
     private fun tell(note: String) {
         if (DKState.live) DKAccessibilityService.instance?.gemLive?.pushNote(note)

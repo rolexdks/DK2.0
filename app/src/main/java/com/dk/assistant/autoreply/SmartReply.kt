@@ -124,12 +124,28 @@ object SmartReply {
     /** AI को पहले समझने और फिर जवाब देने का ढाँचा */
     const val UNDERSTAND = "\n\nFirst understand the chat: what exactly did they say or ask in their new message(s), what was already discussed, " +
         "and how the owner usually talks with them. Then answer in this exact format (two lines, nothing else):\n" +
-        "INTENT: <one short line, in English, what they mean/want>\n" +
-        "REPLY: <the single message to send, or ${AutoReplyCore.NO_REPLY}>"
+        "INTENT: <one short line, in English, what they mean/want, and their mood: casual / joking / romantic / friendly / respectful / EMERGENCY>\n" +
+        "REPLY: <the single message to send, or ${AutoReplyCore.NO_REPLY}>\n" +
+        // 18 दिसंबर 2026 (मालिक): सच्ची इमरजेंसी (अस्पताल, हादसा, इमरजेंसी में पैसे...) = बात न खींचो - DK खुद माफ़ी वाला जवाब भेजता है ([Emergency])
+        "If their new message is a real emergency (someone in hospital / hurt / accident / in danger, or urgently needs money or help for an emergency), " +
+        "do NOT keep chatting as the owner - output exactly REPLY: ${Emergency.MARK}. Normal, joking or loving talk is never an emergency."
+
+    /**
+     * 18 दिसंबर 2026 (मालिक: "असली इंसान की तरह बात करे - सामने वाले को न लगे कि कोई और / कंप्यूटर लिख रहा है; मज़ाक में मज़ाक,
+     * प्यार वाली बात (गर्लफ्रेंड / पत्नी) में प्यार से, दोस्त से दोस्त की तरह; पुरानी चैट हो तो पूरी देखकर, नई हो तो आम इंसान की तरह; बिज़ी का बहाना नहीं")
+     */
+    const val HUMAN = "HOW TO TALK (most important after the language rule): you ARE the owner texting - they must never feel a different person, " +
+        "an assistant or a computer is typing. First read what they actually said / asked, then answer that smartly and to the point, like a real person. " +
+        "Mirror their mood and relationship: if they joke or tease, joke back playfully; if it is loving / romantic talk (girlfriend, wife, partner), " +
+        "reply warmly and affectionately in the same sweet way; with friends - easy friendly banter; with elders or formal people - respectful. " +
+        "If there is earlier chat, follow exactly how the owner and this person talk to each other; if it is a new person, talk like a normal friendly person would. " +
+        "Never say you are busy, never give an excuse like 'baad mein baat karta hoon', never sound like customer support or a bot " +
+        "(no 'How can I help you', 'Sure!', 'I understand your concern', no over-polite formal lines, no long paragraphs). " +
+        "Short, natural, casual chat text with the owner's own words and habits."
 
     /** pure: सिस्टम नियम में जोड़ने वाला हिस्सा - भाषा + इस व्यक्ति से मालिक का ढंग */
     fun rules(theirTexts: List<String>, ownerWithThem: List<String>): String {
-        val b = StringBuilder(langRule(lang(theirTexts)))
+        val b = StringBuilder(langRule(lang(theirTexts))).append("\n").append(HUMAN)
         val tone = toneOf(ownerWithThem)
         if (tone.isNotEmpty()) b.append("\n").append(tone)
         if (ownerWithThem.isNotEmpty()) b.append("\nReal messages the owner sent to THIS person (copy this way of talking; follow the language rule above):\n")
@@ -158,8 +174,15 @@ object SmartReply {
     }
 
     /** pure: WhatsApp अपने-आप बात ([com.dk.assistant.agent.android.WaAutoChat]) - पुराना नियम + सामने वाले की भाषा + मालिक का ढंग */
-    fun waSystem(base: String, msgs: List<com.dk.assistant.agent.social.WaScreen.Msg>): String =
-        base + "\n" + rules(msgs.filter { !it.mine }.map { it.text }.takeLast(4), msgs.filter { it.mine }.map { it.text }.takeLast(10))
+    fun waSystem(base: String, msgs: List<com.dk.assistant.agent.social.WaScreen.Msg>): String {
+        val their = msgs.filter { !it.mine }.map { it.text }.takeLast(4)
+        val r = base + "\n" + rules(their, msgs.filter { it.mine }.map { it.text }.takeLast(10))
+        // 18 दिसंबर 2026: इमरजेंसी = बात न खींचो, माफ़ी + "मैं DK, <मालिक> का असिस्टेंट... उन्हें कॉल कीजिए"
+        return if (Emergency.detect(their.takeLast(2))) r + "\n" + Emergency.system(owner, langRule(lang(their))) else r
+    }
+
+    /** मालिक का नाम (Settings) - [AutoReply] हर notification पर ताज़ा करता है */
+    @Volatile var owner: String = ""
 
     const val MAX_HISTORY = 40
     /** AI को कितनी पुरानी बातें दिखानी (पूरी चैट, पर बहुत लंबी नहीं) */
