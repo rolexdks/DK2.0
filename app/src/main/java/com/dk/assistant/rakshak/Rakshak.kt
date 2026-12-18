@@ -59,9 +59,19 @@ object Rakshak {
     private const val K_ACTIVE = "rk_active"
     private const val K_SENDERS = "rk_senders"
     private const val K_LOG = "rk_log"
+    // 18 दिसंबर 2026: DK प्रोटेक्टर
+    private const val K_TRUST = "rk_trusted"
+    private const val K_TRIGGER = "rk_trigger"
+    private const val K_STOP = "rk_stop"
+    private const val K_TEMPLATE = "rk_template"
+    private const val K_STRIKES = "rk_strikes"
+    private const val K_SETUP = "rk_setup_asked"
 
     fun on(c: Context) = Prefs.bool(c, K_ON, false)
-    fun setOn(c: Context, v: Boolean) { Prefs.edit(c) { putBoolean(K_ON, v) }; DKLog.d("${RakshakRules.NAME}: " + if (v) "चालू" else "बंद") }
+    fun setOn(c: Context, v: Boolean) {
+        Prefs.edit(c) { putBoolean(K_ON, v) }; DKLog.d("${RakshakRules.NAME}: " + if (v) "चालू" else "बंद")
+        RakshakService.refresh(c.applicationContext)        // चालू = हमेशा पीछे चलने वाली सेवा; बंद = सेवा भी बंद
+    }
     fun sim(c: Context) = Prefs.str(c, K_SIM, "").trim()
     fun setSim(c: Context, n: String) = Prefs.edit(c) { putString(K_SIM, n.trim()) }
     fun pinSet(c: Context) = Prefs.str(c, K_PIN, "").isNotBlank()
@@ -77,12 +87,40 @@ object Rakshak {
     fun code(c: Context) = Prefs.str(c, K_CODE, "").trim()
     fun setCode(c: Context, v: String) = Prefs.edit(c) { putString(K_CODE, v.trim().lowercase().filter { it.isLetterOrDigit() }.take(16)) }
 
+    /** भरोसेमंद नंबर (लोकेशन इन्हें भी; लौटाने के लिए इन्हीं पर कॉल) */
+    fun trusted(c: Context): List<String> = ProtectorRules.parseTrusted(Prefs.str(c, K_TRUST, ""))
+    fun setTrusted(c: Context, l: List<String>) = Prefs.edit(c) { putString(K_TRUST, l.joinToString(",")) }
+    fun trigger(c: Context) = ProtectorRules.phrase(Prefs.str(c, K_TRIGGER, ""), ProtectorRules.DEFAULT_TRIGGER)
+    fun stopWord(c: Context) = ProtectorRules.phrase(Prefs.str(c, K_STOP, ""), ProtectorRules.DEFAULT_STOP)
+    fun setPhrases(c: Context, help: String, stop: String): Boolean {
+        if (!ProtectorRules.phraseOk(help) || !ProtectorRules.phraseOk(stop) || ProtectorRules.compact(help) == ProtectorRules.compact(stop)) return false
+        Prefs.edit(c) { putString(K_TRIGGER, help.trim()); putString(K_STOP, stop.trim()) }; return true
+    }
+    fun template(c: Context) = Prefs.str(c, K_TEMPLATE, "").takeIf { ProtectorRules.templateOk(it) } ?: ProtectorRules.DEFAULT_TEMPLATE
+    fun setTemplate(c: Context, t: String) = Prefs.edit(c) { putString(K_TEMPLATE, if (ProtectorRules.templateOk(t)) t.trim() else "") }
+    /** सेटअप की इजाज़तें एक बार माँगी जा चुकीं (बार-बार पॉपअप नहीं) */
+    fun setupAsked(c: Context) = Prefs.bool(c, K_SETUP, false)
+    fun markSetupAsked(c: Context) = Prefs.edit(c) { putBoolean(K_SETUP, true) }
+
+    private fun strikes(c: Context, k: String): ProtectorRules.Strikes = try {
+        val o = org.json.JSONObject(Prefs.str(c, K_STRIKES, "{}")).optJSONObject(k)
+        if (o == null) ProtectorRules.Strikes() else ProtectorRules.Strikes(o.optInt("n"), o.optLong("f"), o.optLong("b"))
+    } catch (_: Exception) { ProtectorRules.Strikes() }
+    @Synchronized private fun setStrikes(c: Context, k: String, s: ProtectorRules.Strikes) {
+        try {
+            val all = org.json.JSONObject(Prefs.str(c, K_STRIKES, "{}"))
+            if (s == ProtectorRules.Strikes()) all.remove(k)
+            else all.put(k, org.json.JSONObject().put("n", s.count).put("f", s.firstAt).put("b", s.blockedUntil))
+            Prefs.edit(c) { putString(K_STRIKES, all.toString()) }
+        } catch (e: Exception) { Quiet.note(e) }
+    }
+
     private fun granted(c: Context, p: String) = ContextCompat.checkSelfPermission(c, p) == PackageManager.PERMISSION_GRANTED
     fun smsIn(c: Context) = granted(c, Manifest.permission.RECEIVE_SMS)
     fun smsOut(c: Context) = granted(c, Manifest.permission.SEND_SMS)
     fun location(c: Context) = granted(c, Manifest.permission.ACCESS_FINE_LOCATION) || granted(c, Manifest.permission.ACCESS_COARSE_LOCATION)
     fun bgLocation(c: Context) = Build.VERSION.SDK_INT < 29 || granted(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-    fun missing(c: Context) = RakshakRules.missing(RakshakRules.simOk(sim(c)), pinSet(c), smsIn(c), smsOut(c), location(c))
+    fun missing(c: Context) = ProtectorRules.missing(trusted(c).isNotEmpty(), pinSet(c), smsIn(c), smsOut(c), location(c))
 
     @Volatile var active = false
         private set
@@ -92,7 +130,9 @@ object Rakshak {
     private val waKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val waPkg = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val waSeen = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private fun idKey(id: String) = if (RakshakRules.waOnly(id)) id.lowercase() else RakshakRules.norm(id)
+    /** किस माध्यम से कोड आया (लॉग के लिए) */
+    private val lastVia = java.util.concurrent.ConcurrentHashMap<String, ProtectorRules.Via>()
+    private fun idKey(id: String) = if (ProtectorRules.notifOnly(id)) id.lowercase() else RakshakRules.norm(id)
 
     /** पीछे का काम (रक्षक के अपने scope में) */
     fun later(c: Context, block: suspend () -> Unit) { scope.launch { try { block() } catch (e: Exception) { note(c, "गलती: ${e.message?.take(40)}") } } }
@@ -108,40 +148,75 @@ object Rakshak {
 
     // ------------------------------------------------------------------ SMS आया
 
-    /** [RakshakSmsReceiver] से: किसी नंबर से SMS. HELP नहीं = कुछ नहीं */
-    fun onSms(c: Context, from: String, body: String) {
+    /**
+     * [RakshakSmsReceiver] से: किसी नंबर से SMS. 18 दिसंबर 2026 (DK प्रोटेक्टर): अब सिर्फ़ "HELP DK <पिन>" / "STOP DK <पिन>" -
+     * पिन ग़लत / न हो = कुछ नहीं, कोई जवाब नहीं. @return कोड जैसा मैसेज था (बाकी DK इसे न पढ़े / न बोले)?
+     */
+    fun onSms(c: Context, from: String, body: String): Boolean {
         val app = c.applicationContext
-        if (!on(app) || !pinSet(app)) return
-        if (!RakshakRules.isTrigger(body, code(app))) return
-        if (!RakshakRules.replyable(from)) { note(app, "HELP आया पर नंबर जवाब लायक नहीं ($from)"); return }
-        if (RakshakRules.same(from, sim(app))) { note(app, "अपने ही नंबर से HELP - अनदेखा"); return }
-        note(app, "HELP आया: $from")
-        start(app, from)
+        if (!on(app) || !pinSet(app)) return false
+        val cmd = ProtectorRules.parse(body, trigger(app), stopWord(app))
+        if (cmd is ProtectorRules.Cmd.None) return false
+        if (!RakshakRules.replyable(from)) { note(app, "कोड आया पर नंबर जवाब लायक नहीं (${ProtectorRules.mask(from)})"); return true }
+        handle(app, cmd, from, ProtectorRules.Via.SMS)
+        return true
     }
 
     /**
-     * 18 दिसंबर 2026 (मालिक: "दूसरे नंबर से हेल्प लिखा पर कुछ नहीं हुआ"): [DKNotifListener] से - WhatsApp पर नया मैसेज.
-     * पहले सिर्फ़ SMS सुना जाता था; WhatsApp पर "HELP" लिखने पर कुछ नहीं होता था. अब वही नियम (कोड-शब्द समेत), ग्रुप नहीं.
+     * [DKNotifListener] से - WhatsApp / मैसेंजर (Telegram, Messenger, Instagram, Signal…) / SMS ऐप पर नया मैसेज.
+     * जवाब उसी notification के "जवाब दें" से (लॉक पर भी, ऐप खोले बिना). ग्रुप नहीं.
+     * @return कोड वाला मैसेज था = true (तब ऑटो-रिप्लाई / आवाज़ में पढ़ना / notification याद रखना नहीं - पिन कहीं न दिखे/बोले)
      */
-    fun onWhatsApp(c: Context, key: String, pkg: String, title: String, extras: android.os.Bundle, canReply: Boolean, vararg ids: String?) {
+    fun onWhatsApp(c: Context, key: String, pkg: String, title: String, extras: android.os.Bundle, canReply: Boolean, vararg ids: String?): Boolean {
         val app = c.applicationContext
-        if (!RakshakRules.isWa(pkg) || !on(app) || !pinSet(app)) return
-        if (extras.getBoolean(android.app.Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return
+        val sms = ProtectorRules.isSmsApp(pkg)
+        if ((!RakshakRules.isWa(pkg) && !ProtectorRules.isChat(pkg) && !sms) || !on(app) || !pinSet(app)) return false
+        if (extras.getBoolean(android.app.Notification.EXTRA_IS_GROUP_CONVERSATION, false)) return false
         val msgs = extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES)
         val last = msgs?.lastOrNull()?.let { (it as? android.os.Bundle)?.getCharSequence("text")?.toString() }
         val text = last ?: extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString().orEmpty()
-        if (!RakshakRules.isTrigger(text, code(app))) return
-        // WhatsApp वही notification बार-बार ताज़ा करता है (हमारा जवाब जुड़ने पर भी) - एक ही HELP मैसेज पर एक ही बार
+        val cmd = ProtectorRules.parse(text, trigger(app), stopWord(app))
+        if (cmd is ProtectorRules.Cmd.None) return false
+        // ऐप वही notification बार-बार ताज़ा करता है (हमारा जवाब जुड़ने पर भी) - एक ही कोड मैसेज पर एक ही बार
         val at = (msgs?.lastOrNull() as? android.os.Bundle)?.getLong("time", 0L) ?: 0L
-        val fp = "$key|$at|$text"
-        if (at > 0L && waSeen.put(key, fp) == fp) return
+        val fp = "$key|$at|${text.hashCode()}"
+        if (at > 0L && waSeen.put(key, fp) == fp) return true
+        // SMS ऐप: SMS रिसीवर यही मैसेज सुन चुका (या सुनेगा) - दोबारा नहीं; बस notification छिपे (पिन लॉक स्क्रीन पर न दिखे)
+        if (sms) return true
         val person = if (Build.VERSION.SDK_INT >= 28) senderKey(msgs?.lastOrNull() as? android.os.Bundle) else null
         val number = RakshakRules.waSender(title, *ids, person)
-        if (number.isNotEmpty() && RakshakRules.same(number, sim(app))) return
-        val id = RakshakRules.waId(number, title)
+        val via = ProtectorRules.via(pkg)
+        val id = if (via == ProtectorRules.Via.WHATSAPP) RakshakRules.waId(number, title) else ProtectorRules.imId(number, title)
         if (canReply) { waKeys[idKey(id)] = key; waPkg[idKey(id)] = pkg }
-        note(app, "WhatsApp पर HELP आया: ${if (number.isNotEmpty()) number else title}")
-        start(app, id)
+        handle(app, cmd, id, via)
+        return true
+    }
+
+    /** कोड जाँचो: ग़लत = चुप (5 बार = 1 घंटा अनदेखा + मालिक को ख़बर); सही HELP = शुरू / ताज़ा लोकेशन; सही STOP = बंद */
+    private fun handle(app: Context, cmd: ProtectorRules.Cmd, from: String, via: ProtectorRules.Via) {
+        val who = from.trim()           // लॉग में पूरा (सिर्फ़ मालिक के फ़ोन में); बाहर भेजी ख़बर में छिपा ([ProtectorRules.mask])
+        val now = System.currentTimeMillis()
+        val sk = idKey(from)
+        val st = strikes(app, sk)
+        if (ProtectorRules.blocked(st, now)) { DKLog.d("${ProtectorRules.NAME}: रोका हुआ भेजने वाला ($who) - अनदेखा"); return }
+        if (RakshakRules.same(from, sim(app))) { note(app, "अपने ही नंबर से कोड - अनदेखा"); return }
+        val pin = when (cmd) { is ProtectorRules.Cmd.Help -> cmd.pin; is ProtectorRules.Cmd.Stop -> cmd.pin; else -> return }
+        if (!pinOk(app, pin)) {
+            val (ns, nowBlocked) = ProtectorRules.wrong(st, now)
+            setStrikes(app, sk, ns)
+            note(app, "ग़लत कोड • ${ProtectorRules.viaLabel(via)} • $who" + if (nowBlocked) " • ${ProtectorRules.MAX_WRONG} बार - 1 घंटा अनदेखा" else "")
+            if (nowBlocked) tellOwner(app, ProtectorRules.blockedNote(from))
+            return                          // कोई जवाब नहीं - सामने वाले को पता ही न चले
+        }
+        setStrikes(app, sk, ProtectorRules.Strikes())
+        if (cmd is ProtectorRules.Cmd.Stop) {
+            note(app, "STOP कोड सही • ${ProtectorRules.viaLabel(via)} • $who")
+            stopNow(app)
+            return
+        }
+        lastVia[idKey(from)] = via
+        note(app, (if (active) "फिर HELP कोड (ताज़ा लोकेशन)" else "HELP कोड सही - शुरू") + " • ${ProtectorRules.viaLabel(via)} • $who")
+        start(app, from)
     }
 
     /** WhatsApp के मैसेज में भेजने वाले की पहचान (अक्सर "91…@s.whatsapp.net") */
@@ -154,15 +229,22 @@ object Rakshak {
     @Synchronized
     fun start(c: Context, from: String) {
         val app = c.applicationContext
-        val list = RakshakRules.addSender(senders(app), from)
+        var list = RakshakRules.addSender(senders(app), from)
+        trusted(app).forEach { t -> if (!RakshakRules.same(t, sim(app))) list = RakshakRules.addSender(list, t) }   // भरोसेमंद नंबर भी
         setSenders(app, list)
         Prefs.edit(app) { putBoolean(K_ACTIVE, true) }
-        if (list.any { RakshakRules.sameId(it, from) }) scope.launch { sendTo(app, from, 0) }      // इस नंबर को तुरंत
+        RakshakService.start(app)
+        // जिस माध्यम से कोड आया, पहले उसी में (इसी भेजने वाले को), फिर भरोसेमंद नंबरों को
+        if (list.any { RakshakRules.sameId(it, from) }) scope.launch {
+            sendTo(app, from, 0)
+            trusted(app).filter { t -> !RakshakRules.sameId(t, from) }.forEach { t -> sendTo(app, t, 0) }
+        }
         if (active) return
         active = true
         DKLog.d("${RakshakRules.NAME}: शुरू - सायरन + लोकेशन (${list.size} नंबर, हर ${interval(app)} मिनट)")
         alarmJob = scope.launch { runAlarm(app) }
         trackJob = scope.launch { track(app) }
+        RakshakService.refresh(app)         // notification में पूरी स्क्रीन की चेतावनी (लॉक स्क्रीन के ऊपर)
     }
 
     /** फ़ोन फिर चालू हुआ और रक्षक चल रहा था = फिर शुरू (PIN डले बिना बंद नहीं) */
@@ -179,6 +261,12 @@ object Rakshak {
     fun stop(c: Context, pin: String): Boolean {
         val app = c.applicationContext
         if (!pinOk(app, pin)) { note(app, "गलत PIN डाला गया"); return false }
+        stopNow(app)
+        return true
+    }
+
+    /** सही पिन (ऐप में या "STOP DK <पिन>" मैसेज से) = सायरन, लोकेशन, स्क्रीन सब बंद; पूछने वालों को ख़बर */
+    private fun stopNow(app: Context) {
         val l = senders(app)
         active = false
         alarmJob?.cancel(); trackJob?.cancel(); alarmJob = null; trackJob = null
@@ -189,12 +277,18 @@ object Rakshak {
         scope.launch {
             l.forEach { to ->
                 waKeys[idKey(to)]?.let { k -> com.dk.assistant.DKNotifListener.reply(app, k, RakshakRules.STOPPED_MSG) }
-                if (!RakshakRules.waOnly(to)) sms(app, to, RakshakRules.STOPPED_MSG)
+                if (!ProtectorRules.notifOnly(to)) sms(app, to, RakshakRules.STOPPED_MSG)
             }
-            waKeys.clear(); waPkg.clear()
+            waKeys.clear(); waPkg.clear(); lastVia.clear()
         }
         RakshakActivity.closeAll()
-        return true
+        RakshakService.refresh(app)
+    }
+
+    /** मालिक को ख़बर: इस फ़ोन पर notification + भरोसेमंद नंबरों पर SMS (हमलावर को कुछ नहीं) */
+    private fun tellOwner(app: Context, text: String) {
+        RakshakService.alert(app, text)
+        scope.launch { trusted(app).forEach { t -> sms(app, t, text) } }
     }
 
     // ------------------------------------------------------------------ लोकेशन भेजना
@@ -218,11 +312,13 @@ object Rakshak {
             if (!RakshakRules.replyNow(lastSent[key] ?: 0L, now)) return
             lastSent[key] = now
         }
-        val fix = try { Guard.preciseFix(c) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
-        val time = SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(Date())
-        val msg = RakshakRules.message(fix?.lat, fix?.lon, fix?.accM ?: -1f, fix?.gps ?: false, battery(c), time, n)
+        val fix = locate(c)
+        val link = fix?.let { RakshakRules.mapsLink(it.lat, it.lon) }
+        val where = fix?.let { ProtectorRules.where(it.ageMs, it.gps, it.accM) }.orEmpty()
+        val msg = (if (n > 0) "#$n " else "") + ProtectorRules.reply(template(c), Prefs.userName(c), trusted(c), link, where, battery(c))
+        note(c, "लोकेशन" + (lastVia[key]?.let { " • " + ProtectorRules.viaLabel(it) } ?: "") + " • $to • " + (link?.let { "$it $where" } ?: "नहीं मिली"))
         val upd = if (n > 0) " (अपडेट #$n)" else ""
-        val where = if (fix == null) " • लोकेशन नहीं मिली" else ""
+        val miss = if (fix == null) " • लोकेशन नहीं मिली" else ""
         // 1) WhatsApp notification के अंदर से (HELP WhatsApp पर आया हो) - लॉक स्क्रीन पर भी, ऐप खोले बिना, तुरंत
         var waDone = false
         waKeys[key]?.let { k ->
@@ -231,22 +327,41 @@ object Rakshak {
             note(c, (if (waDone) "WhatsApp लोकेशन (notification से): $to" else "WhatsApp notification से नहीं गया: ${err?.take(40)}") + upd)
         }
         // 2) SMS - असली नतीजा (रिचार्ज / नेटवर्क न हो तो "गया" नहीं माना जाता)
-        val smsOk: Boolean? = if (RakshakRules.waOnly(to)) false else if (!smsOut(c)) false else RakshakWa.smsSent(c, to, msg)
-        if (!RakshakRules.waOnly(to)) note(c, when (smsOk) {
+        val smsOk: Boolean? = if (ProtectorRules.notifOnly(to)) false else if (!smsOut(c)) false else RakshakWa.smsSent(c, to, msg)
+        if (!ProtectorRules.notifOnly(to)) note(c, when (smsOk) {
             true -> "लोकेशन SMS भेजा: $to"
             false -> "SMS नहीं गया (रिचार्ज/नेटवर्क?): $to"
             null -> "SMS का पता नहीं चला: $to"
-        } + upd + where)
+        } + upd + miss)
         // 3) WhatsApp ऐप से (लॉक हो तो खुद खोलकर, भेजकर, फिर लॉक)
         val pkg = waPkg[key] ?: RakshakRules.WA_PKGS.firstOrNull { installed(c, it) } ?: "com.whatsapp"
-        if (RakshakRules.waOpen(n, smsOk, waDone, netOn(c), DKAccessibilityService.instance != null, installed(c, pkg), !RakshakRules.waOnly(to)))
+        if (RakshakRules.waOpen(n, smsOk, waDone, netOn(c), DKAccessibilityService.instance != null, installed(c, pkg), !ProtectorRules.notifOnly(to)))
             note(c, "WhatsApp लोकेशन: $to • " + RakshakWa.send(c, to, msg, pkg) + upd)
         else if (!waDone && smsOk != true) note(c, "WhatsApp नहीं भेजा: " + when {
-            RakshakRules.waOnly(to) -> "नंबर पता नहीं"
+            ProtectorRules.notifOnly(to) -> "नंबर पता नहीं"
             !netOn(c) -> "इंटरनेट नहीं"
             DKAccessibilityService.instance == null -> "Accessibility बंद"
             else -> "WhatsApp नहीं मिला"
         })
+    }
+
+    /**
+     * लोकेशन: पहले GPS से ताज़ा ([ProtectorRules.GPS_WAIT_MS] तक), न मिले तो फ़ोन की आख़िरी ज्ञात (GPS / नेटवर्क / fused) -
+     * कितनी पुरानी है वह साथ में ([GuardRules.Fix.ageMs]).
+     */
+    private suspend fun locate(c: Context): GuardRules.Fix? {
+        val f = try { Guard.preciseFix(c, ProtectorRules.GPS_WAIT_MS) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); null }
+        return f ?: lastKnown(c)
+    }
+
+    @Suppress("MissingPermission")
+    private fun lastKnown(c: Context): GuardRules.Fix? {
+        if (!location(c)) return null
+        val lm = c.getSystemService(android.location.LocationManager::class.java) ?: return null
+        val all = try { lm.getProviders(false) } catch (_: Exception) { emptyList<String>() }
+        val best = all.mapNotNull { p -> try { lm.getLastKnownLocation(p) } catch (_: Exception) { null } }.maxByOrNull { it.elapsedRealtimeNanos } ?: return null
+        val age = (android.os.SystemClock.elapsedRealtimeNanos() - best.elapsedRealtimeNanos) / 1_000_000L
+        return GuardRules.Fix(best.latitude, best.longitude, if (best.hasAccuracy()) best.accuracy else -1f, best.provider == android.location.LocationManager.GPS_PROVIDER, age)
     }
 
     private fun sms(c: Context, to: String, msg: String): Boolean {
@@ -329,11 +444,13 @@ object Rakshak {
                 .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                 .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(pcm.size * 2).build().apply { write(pcm, 0, pcm.size); setLoopPoints(0, pcm.size, -1) }
         } catch (e: Exception) { DKLog.d("रक्षक: सायरन track नहीं बना (${e.message})"); null }
-        val line = RakshakRules.say(Prefs.userName(c))
+        val line = ProtectorRules.say(trusted(c))
         val clip = try { com.dk.assistant.voice.HeyDk.clipPcm(c, line) } catch (_: Exception) { null }
         if (clip == null) st.tts = phoneTts(c)
         try {
             while (active) {
+                // फ़ोन लौटाने वाली कॉल चल रही है (स्क्रीन के बटन से / किसी ने कॉल किया) = सायरन थमे, बात हो सके; कॉल ख़त्म = फिर
+                if (inCall(c)) { delay(1_000); continue }
                 try { st.track?.let { it.reloadStaticData(); it.play() } } catch (e: Exception) { Quiet.note(e) }
                 delay(RakshakRules.SIREN_MS)
                 try { st.track?.pause() } catch (e: Exception) { Quiet.note(e) }
@@ -342,6 +459,12 @@ object Rakshak {
             }
         } finally { volJob.cancel() }
     }
+
+    /** कॉल चल रही है? (बजती / बात) */
+    fun inCall(c: Context): Boolean = try {
+        val m = (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
+        m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_RINGTONE
+    } catch (_: Exception) { false }
 
     private suspend fun say(st: State, clip: ByteArray?, line: String) {
         if (clip != null && clip.size > 1000) {

@@ -44,9 +44,17 @@ class RakshakActivity : AppCompatActivity() {
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
         }
-        root.addView(tv("⚠ यह फ़ोन आपका नहीं है", 28f, true))
-        root.addView(tv(if (owner.isNotEmpty()) "यह फ़ोन $owner का है। कृपया इसे लौटा दीजिए।" else "कृपया इसे इसके मालिक को लौटा दीजिए।", 18f))
-        root.addView(tv("This phone is protected by DK Rakshak. Its location is being sent to the owner.", 14f))
+        val trusted = Rakshak.trusted(this)
+        root.addView(tv("⚠ यह फ़ोन आपका नहीं है", 30f, true))
+        root.addView(tv(ProtectorRules.screen(owner, trusted), 21f))
+        root.addView(tv("This phone is not yours. Please return it to its owner" + (trusted.firstOrNull()?.let { " - call $it" } ?: "") + ". Thank you.", 14f))
+        // 18 दिसंबर 2026 (DK प्रोटेक्टर): लौटाने के लिए भरोसेमंद नंबर पर कॉल का बटन (लॉक स्क्रीन पर भी - कॉल की स्क्रीन लॉक के ऊपर आती है)
+        trusted.firstOrNull()?.let { num ->
+            root.addView(Button(this).apply {
+                text = "📞 $num पर कॉल करें"; textSize = 20f
+                setOnClickListener { call(num) }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * d).toInt() })
+        }
         val pin = EditText(this).apply {
             hint = "सीक्रेट PIN"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x99FFFFFF.toInt()); gravity = Gravity.CENTER; textSize = 22f
@@ -62,6 +70,15 @@ class RakshakActivity : AppCompatActivity() {
         })
         root.addView(st)
         setContentView(root)
+    }
+
+    /** भरोसेमंद नंबर पर कॉल: CALL_PHONE हो तो सीधे (कॉल की स्क्रीन लॉक के ऊपर), नहीं तो डायलर में नंबर भरा */
+    private fun call(num: String) {
+        val uri = android.net.Uri.parse("tel:" + num.filter { it.isDigit() || it == '+' })
+        val direct = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        try { startActivity(Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (e: Exception) { Quiet.note(e); try { startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { Quiet.note(e2) } }
+        Rakshak.note(this, "स्क्रीन से लौटाने वाली कॉल का बटन दबा")
     }
 
     /** volume / camera / back बटन यहीं रुकें (PIN के बिना आवाज़ कम नहीं) */
@@ -96,6 +113,7 @@ class RakshakActivity : AppCompatActivity() {
         fun show(c: Context) {
             // WhatsApp भेजते समय (फ़ोन खोलना → भेजना → लॉक) यह स्क्रीन ऊपर न आए - काम बीच में न रुके; भेजते ही फिर आती है
             if (!Rakshak.active || Rakshak.sending) return
+            if (Rakshak.inCall(c)) return          // लौटाने वाली कॉल चल रही - कॉल की स्क्रीन ऊपर रहे
             val pm = c.getSystemService(android.os.PowerManager::class.java)
             try {
                 if (pm != null && !pm.isInteractive)
