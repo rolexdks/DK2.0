@@ -1,0 +1,167 @@
+package com.dk.assistant.autoreply
+
+/**
+ * 18 दिसंबर 2026 (मालिक: "पहले मैसेज को पूरी तरह समझे, फिर जवाब; हिंदी में नहीं - जिस भाषा में सामने वाला लिख रहा है उसी में;
+ * पूरी चैट देखे - पहले क्या बात हुई, यूज़र उससे किस तरह बात करता है - ताकि लगे यूज़र खुद जवाब दे रहा है"):
+ *  - [lang]: सामने वाले के आख़िरी मैसेज की भाषा + लिपि (देवनागरी हिंदी / Roman Hindi / English / उर्दू / बांग्ला / …).
+ *  - [ownerWith]: मालिक ने इसी व्यक्ति को जो लिखा (DK के भेजे नहीं) - उसी का ढंग, आप/तुम/तू, लंबाई.
+ *  - [merge]: notification में सिर्फ़ आख़िरी कुछ मैसेज होते हैं - फ़ोन में रखी उस चैट की पुरानी बातें जोड़कर पूरी चैट.
+ *  - [UNDERSTAND] + [reply]: AI पहले एक लाइन में समझे (INTENT), फिर जवाब (REPLY) - भेजा सिर्फ़ REPLY जाता है.
+ *
+ * Android import नहीं -> JVM test.
+ */
+object SmartReply {
+    enum class Lang(val label: String) {
+        HINDI_DEVANAGARI("Hindi written in Devanagari script (हिंदी)"),
+        ROMAN_HINDI("Hinglish - Hindi written in Roman/English letters (e.g. 'haan bhai kal milte hain')"),
+        ENGLISH("English"),
+        URDU("Urdu in Urdu/Arabic script (اردو)"),
+        BENGALI("Bengali script (বাংলা)"),
+        GURMUKHI("Punjabi in Gurmukhi script (ਪੰਜਾਬੀ)"),
+        GUJARATI("Gujarati script (ગુજરાતી)"),
+        TAMIL("Tamil script (தமிழ்)"),
+        TELUGU("Telugu script (తెలుగు)"),
+        KANNADA("Kannada script (ಕನ್ನಡ)"),
+        MALAYALAM("Malayalam script (മലയാളം)"),
+        ORIYA("Odia script (ଓଡ଼ିଆ)"),
+        OTHER_LATIN("the same Latin-script language they wrote in"),
+        OTHER("the same language and script they wrote in"),
+        UNKNOWN("");
+    }
+
+    /** Roman में लिखी हिंदी/उर्दू के आम शब्द (English में लगभग कभी नहीं) */
+    private val HINGLISH = setOf(
+        "hai", "h", "hain", "hu", "hoon", "hun", "ho", "tha", "thi", "the", "kya", "kyu", "kyun", "kyon", "nahi", "nahin", "nhi", "na", "haan", "han", "ha",
+        "bhai", "bhaiya", "yaar", "yar", "kal", "aaj", "abhi", "kab", "kaha", "kahan", "kaise", "kaisa", "kaisi", "kitna", "kitne", "kuch", "sab", "bahut", "bohot",
+        "mai", "main", "mein", "me", "mujhe", "mera", "meri", "mere", "tum", "tu", "tera", "teri", "tumhara", "aap", "aapka", "aapko", "apna", "hum", "humko",
+        "kar", "karo", "karna", "kara", "kiya", "raha", "rahi", "rahe", "gaya", "gayi", "jao", "jana", "aana", "aao", "aaya", "bolo", "bol", "bata", "batao", "dekh", "dekho",
+        "acha", "accha", "achha", "theek", "thik", "chal", "chalo", "matlab", "wala", "wali", "ji", "bhi", "toh", "to", "ki", "ka", "ke", "ko", "se", "par", "pe", "aur",
+        "kyaa", "kaun", "kon", "kidhar", "idhar", "udhar", "jaldi", "baad", "pehle", "khana", "ghar", "paisa", "paise", "sahi", "mast", "badhiya", "kab", "lekin", "agar",
+    )
+    private val ENGLISH = setOf(
+        "the", "is", "are", "am", "was", "were", "you", "your", "i", "we", "they", "what", "when", "where", "why", "how", "will", "would", "can", "could",
+        "please", "thanks", "thank", "yes", "no", "not", "and", "but", "with", "for", "this", "that", "have", "has", "do", "does", "did", "okay", "sure",
+        "meeting", "tomorrow", "today", "call", "send", "going", "coming", "done", "let", "know", "it", "of", "in", "on", "at", "my", "me", "be",
+    )
+
+    /** pure: एक text की लिपि-गिनती से भाषा */
+    fun langOf(text: String): Lang {
+        val t = text.trim()
+        if (t.isEmpty()) return Lang.UNKNOWN
+        val count = HashMap<Character.UnicodeBlock, Int>()
+        var latin = 0
+        var letters = 0
+        t.forEach { ch ->
+            if (!Character.isLetter(ch)) return@forEach
+            letters++
+            if (ch.code < 0x250) { latin++; return@forEach }
+            val b = Character.UnicodeBlock.of(ch) ?: return@forEach
+            count[b] = (count[b] ?: 0) + 1
+        }
+        if (letters == 0) return Lang.UNKNOWN
+        val top = count.maxByOrNull { it.value }
+        if (top != null && top.value >= latin) return when (top.key) {
+            Character.UnicodeBlock.DEVANAGARI -> Lang.HINDI_DEVANAGARI
+            Character.UnicodeBlock.ARABIC, Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_A, Character.UnicodeBlock.ARABIC_PRESENTATION_FORMS_B -> Lang.URDU
+            Character.UnicodeBlock.BENGALI -> Lang.BENGALI
+            Character.UnicodeBlock.GURMUKHI -> Lang.GURMUKHI
+            Character.UnicodeBlock.GUJARATI -> Lang.GUJARATI
+            Character.UnicodeBlock.TAMIL -> Lang.TAMIL
+            Character.UnicodeBlock.TELUGU -> Lang.TELUGU
+            Character.UnicodeBlock.KANNADA -> Lang.KANNADA
+            Character.UnicodeBlock.MALAYALAM -> Lang.MALAYALAM
+            Character.UnicodeBlock.ORIYA -> Lang.ORIYA
+            else -> Lang.OTHER
+        }
+        val words = t.lowercase().split(Regex("[^a-z']+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return Lang.UNKNOWN
+        val hi = words.count { it in HINGLISH && it !in ENGLISH }
+        val en = words.count { it in ENGLISH && it !in HINGLISH }
+        return when {
+            hi > 0 && hi >= en -> Lang.ROMAN_HINDI
+            en > 0 -> Lang.ENGLISH
+            words.size <= 2 -> Lang.UNKNOWN        // "ok", "hmm" - तय नहीं
+            else -> Lang.OTHER_LATIN
+        }
+    }
+
+    /** pure: सामने वाले के सबसे नए मैसेज से भाषा (वह न बताए - "ok" - तो उससे पहले वाले से) */
+    fun lang(theirNewestLast: List<String>): Lang {
+        theirNewestLast.asReversed().forEach { val l = langOf(it); if (l != Lang.UNKNOWN) return l }
+        return Lang.UNKNOWN
+    }
+
+    /** pure: AI का भाषा-नियम (पुराने "Hinglish में लिखो" को इस बातचीत के लिए बदल देता है) */
+    fun langRule(l: Lang): String = if (l == Lang.UNKNOWN)
+        "LANGUAGE: reply in the same language and script the other person has been using in this chat."
+    else "LANGUAGE (most important, overrides any earlier language instruction): the other person wrote in ${l.label}. " +
+        "Reply in exactly that same language and the same script - mirror them. Do not switch to Hindi/Devanagari or to English unless they did. " +
+        "Keep the owner's tone, length and word habits, but in their language."
+
+    /** pure: मालिक ने इसी व्यक्ति को जो लिखा (DK के भेजे छोड़कर) - सबसे नए आख़िर में */
+    fun ownerWith(history: List<AutoReplyCore.In>, dkSent: Collection<String>, max: Int = 10): List<String> {
+        val dk = dkSent.map { it.trim().lowercase() }.toHashSet()
+        return history.filter { it.mine && it.text.isNotBlank() && it.text.trim().lowercase() !in dk && !AutoReplyCore.unsafe(it.text) }
+            .map { it.text.trim().replace(Regex("\\s+"), " ").take(200) }.distinct().takeLast(max)
+    }
+
+    /** pure: इस व्यक्ति से मालिक का रिश्ता/ढंग (आप/तुम/तू, औसत लंबाई, emoji) - एक छोटा इशारा */
+    fun toneOf(mine: List<String>): String {
+        if (mine.isEmpty()) return ""
+        val all = " " + mine.joinToString(" ").lowercase() + " "
+        val address = when {
+            Regex("\\s(aap|aapko|aapka|आप|आपको|आपका|ji|जी)\\s").containsMatchIn(all) -> "respectfully (aap / ji)"
+            Regex("\\s(tu|tera|teri|तू|तेरा|तेरी)\\s").containsMatchIn(all) -> "very casually (tu)"
+            Regex("\\s(tum|tumhara|tumko|तुम|तुम्हारा)\\s").containsMatchIn(all) -> "casually (tum)"
+            else -> ""
+        }
+        val avg = mine.sumOf { it.length } / mine.size
+        val len = if (avg <= 25) "very short texts" else if (avg <= 70) "short texts" else "a few sentences"
+        val emoji = if (mine.any { m -> m.any { Character.getType(it) == Character.SURROGATE.toInt() || Character.getType(it) == Character.OTHER_SYMBOL.toInt() } }) "uses emojis sometimes" else "no emojis"
+        return "With this person the owner writes " + listOf(address, len, emoji).filter { it.isNotEmpty() }.joinToString(", ") + "."
+    }
+
+    /** AI को पहले समझने और फिर जवाब देने का ढाँचा */
+    const val UNDERSTAND = "\n\nFirst understand the chat: what exactly did they say or ask in their new message(s), what was already discussed, " +
+        "and how the owner usually talks with them. Then answer in this exact format (two lines, nothing else):\n" +
+        "INTENT: <one short line, in English, what they mean/want>\n" +
+        "REPLY: <the single message to send, or ${AutoReplyCore.NO_REPLY}>"
+
+    /** pure: सिस्टम नियम में जोड़ने वाला हिस्सा - भाषा + इस व्यक्ति से मालिक का ढंग */
+    fun rules(theirTexts: List<String>, ownerWithThem: List<String>): String {
+        val b = StringBuilder(langRule(lang(theirTexts)))
+        val tone = toneOf(ownerWithThem)
+        if (tone.isNotEmpty()) b.append("\n").append(tone)
+        if (ownerWithThem.isNotEmpty()) b.append("\nReal messages the owner sent to THIS person (copy this way of talking; follow the language rule above):\n")
+            .append(ownerWithThem.joinToString("\n") { "- " + it.take(160) })
+        return b.toString()
+    }
+
+    /** pure: AI के "INTENT/REPLY" जवाब से सिर्फ़ भेजने वाला हिस्सा (ढाँचा न माना हो तो पूरा text, INTENT लाइन हटाकर) */
+    fun reply(raw: String?): String? {
+        val t = raw?.trim() ?: return null
+        if (t.isEmpty()) return null
+        val m = Regex("(?is)(?:^|\\n)\\s*\\**\\s*REPLY\\s*\\**\\s*[:：]\\s*\\**\\s*(.+)$").find(t)
+        if (m != null) return m.groupValues[1].trim()
+        return t.lines().filterNot { Regex("^\\s*\\**\\s*INTENT\\s*\\**\\s*[:：]", RegexOption.IGNORE_CASE).containsMatchIn(it) }.joinToString("\n").trim().ifEmpty { null }
+    }
+
+    /** pure: फ़ोन में रखी चैट + notification के नए मैसेज = पूरी चैट (दोहराव नहीं, पुराने पहले), आख़िरी [max] */
+    fun merge(stored: List<AutoReplyCore.In>, fresh: List<AutoReplyCore.In>, max: Int = MAX_HISTORY): List<AutoReplyCore.In> {
+        val seen = HashSet<String>()
+        val out = ArrayList<AutoReplyCore.In>()
+        fun key(m: AutoReplyCore.In) = if (m.at > 0) AutoReplyCore.fp(m) else (if (m.mine) "me|" else "them|") + m.text.trim().lowercase()
+        (stored + fresh).forEach { m -> if (m.text.isNotBlank() && seen.add(key(m))) out += m }
+        val timed = out.all { it.at > 0 }
+        val list = if (timed) out.sortedBy { it.at } else out
+        return list.takeLast(max)
+    }
+
+    /** pure: WhatsApp अपने-आप बात ([com.dk.assistant.agent.android.WaAutoChat]) - पुराना नियम + सामने वाले की भाषा + मालिक का ढंग */
+    fun waSystem(base: String, msgs: List<com.dk.assistant.agent.social.WaScreen.Msg>): String =
+        base + "\n" + rules(msgs.filter { !it.mine }.map { it.text }.takeLast(4), msgs.filter { it.mine }.map { it.text }.takeLast(10))
+
+    const val MAX_HISTORY = 40
+    /** AI को कितनी पुरानी बातें दिखानी (पूरी चैट, पर बहुत लंबी नहीं) */
+    const val PROMPT_MAX = 30
+}

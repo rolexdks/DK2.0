@@ -61,6 +61,7 @@ internal fun GeminiLive.ownerScore(audio: ByteArray): Float? =
 // ================================================================ v3.66: सिर्फ़ मालिक की आवाज़
 internal fun GeminiLive.refreshOwnerCfg(now: Long) {
     ownerCfgAt = now
+    LiveEndTune.load(svc)   // 18 दिसंबर 2026: "बात खत्म" का धैर्य (Settings)
     vgOn = com.dk.assistant.voice.VoiceGuardian.gateOn(svc)
     vgStrict = vgOn && com.dk.assistant.voice.VoiceGuardian.strictOn(svc)
     owner.fast = vgStrict

@@ -683,6 +683,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
             timeline.play(at)
             if (trace.speechEndAt > 0 && trace.firstPlayAt == 0L) {
                 trace.firstPlayAt = at
+                LiveTurnProbe.played(trace.firstChunkAt.takeIf { it > 0 } ?: at, at)   // 18 दिसंबर 2026: लाइव टेस्ट
                 val ms = at - trace.speechEndAt
                 lastLatency = ms
                 if (ms in 0..60_000 && engineId.isNotBlank() && engineId != "phone") com.dk.assistant.voice.engine.VoiceEngines.recordLatency(svc, engineId, ms)

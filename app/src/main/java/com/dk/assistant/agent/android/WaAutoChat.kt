@@ -190,7 +190,7 @@ object WaAutoChat {
                     is WaChatMode.Here.Reply -> {
                         if (!claim(k, h.msg.text)) continue
                         synchronized(gen) { gen[k] = (gen[k] ?: 0) + 1 }        // notification वाला पुराना जवाब (अगर कतार में) रद्द
-                        val text = WaScreen.clean(BrainManager(svc).quickText(WaScreen.SYSTEM, WaScreen.replyPrompt(title, msgs, "")))
+                        val text = WaScreen.clean(BrainManager(svc).quickText(com.dk.assistant.autoreply.SmartReply.waSystem(WaScreen.SYSTEM, msgs), WaScreen.replyPrompt(title, msgs, "")))
                         if (text == null || WaScreen.unsafe(text)) { tell(WaChatMode.askNote(h.msg, false)); continue }
                         val r = WaLook.sendHere(svc, title, text)
                         if (r == null || r.startsWith("SUBMITTED")) {
@@ -223,7 +223,7 @@ object WaAutoChat {
             if (synchronized(gen) { gen[k] } != my || chat !== s) return@launch
             if (!claim(k, inc.text)) return@launch                 // खुली चैट वाले ने यह बात पहले ही ले ली
             val msgs = h.takeLast(14).map { WaScreen.Msg(it.second, it.first.isEmpty()) }.ifEmpty { listOf(WaScreen.Msg(inc.text, false)) }
-            val text = WaScreen.clean(BrainManager(c).quickText(WaScreen.SYSTEM, WaScreen.replyPrompt(inc.chat, msgs, "")))
+            val text = WaScreen.clean(BrainManager(c).quickText(com.dk.assistant.autoreply.SmartReply.waSystem(WaScreen.SYSTEM, msgs), WaScreen.replyPrompt(inc.chat, msgs, "")))
             if (text == null || WaScreen.unsafe(text)) { tell(WaChatMode.askNote(inc, false)); return@launch }
             if (DKNotifListener.reply(c, key, text) == null) {
                 WaChatMode.answered(s, k, text)
@@ -285,7 +285,7 @@ object WaAutoChat {
             delay(SETTLE_MS)   // और मैसेज आ रहे हों तो रुककर एक साथ जवाब
             if (synchronized(gen) { gen[k] } != my || session !== s) return@launch
             val msgs = h.takeLast(14).map { WaScreen.Msg(it.second, it.first.isEmpty()) }
-            val text = WaScreen.clean(BrainManager(c).quickText(WaScreen.SYSTEM, WaScreen.replyPrompt(title, msgs, s.hint)))
+            val text = WaScreen.clean(BrainManager(c).quickText(com.dk.assistant.autoreply.SmartReply.waSystem(WaScreen.SYSTEM, msgs), WaScreen.replyPrompt(title, msgs, s.hint)))
             if (text == null || WaScreen.unsafe(text)) { DKLog.d("WhatsApp अपने-आप बात: जवाब नहीं भेजा (बना नहीं / निजी जानकारी)"); return@launch }
             val err = DKNotifListener.reply(c, key, text)
             if (err == null) {

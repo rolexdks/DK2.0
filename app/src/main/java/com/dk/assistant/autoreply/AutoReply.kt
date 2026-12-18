@@ -97,6 +97,18 @@ object AutoReply {
     private fun answered(c: Context, k: String): String = sp(c).getString("ans_$k", "").orEmpty()
     private fun setAnswered(c: Context, k: String, fp: String) { sp(c).edit().putString("ans_$k", fp).apply() }
 
+    /** 18 दिसंबर 2026: हर चैट की आख़िरी [SmartReply.MAX_HISTORY] बातें फ़ोन में ही (सिर्फ़ इसी फ़ोन में, कहीं भेजी नहीं जातीं) */
+    private fun history(c: Context, k: String): List<AutoReplyCore.In> = try {
+        val a = JSONArray(sp(c).getString("hist_$k", "[]"))
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { AutoReplyCore.In(it.optString("w"), it.optString("t"), it.optLong("a"), it.optBoolean("m")) } }
+    } catch (e: Exception) { com.dk.assistant.Quiet.note(e); emptyList() }
+
+    private fun saveHistory(c: Context, k: String, l: List<AutoReplyCore.In>) {
+        val a = JSONArray()
+        l.takeLast(SmartReply.MAX_HISTORY).forEach { a.put(JSONObject().put("w", it.who).put("t", it.text.take(500)).put("a", it.at).put("m", it.mine)) }
+        sp(c).edit().putString("hist_$k", a.toString()).apply()
+    }
+
     /** notification के MessagingStyle मैसेज: भेजने वाला, text, समय */
     fun parse(arr: Array<android.os.Parcelable>?): List<AutoReplyCore.In> = arr.orEmpty().mapNotNull { p ->
         val b = p as? Bundle ?: return@mapNotNull null
@@ -171,7 +183,13 @@ object AutoReply {
                     val pend = AutoReplyCore.unanswered(now2)
                     if (AutoReplyCore.pendingSkip(pend, ans) != null) return@withLock
                     val fresh = AutoReplyCore.afterAnswered(pend, ans).ifEmpty { pend }
-                    val text = AutoReplyCore.clean(BrainManager(c).quickText(AutoReplyCore.system(app, style(c)), AutoReplyCore.promptAll(snap.title, now2, fresh)))
+                    // 18 दिसंबर 2026 (मालिक): पूरी चैट (फ़ोन में रखी पुरानी बातें भी) + सामने वाले की भाषा/लिपि + इस व्यक्ति से मालिक का ढंग,
+                    // AI पहले समझे (INTENT) फिर जवाब (REPLY) - [SmartReply]
+                    val full = AutoReplyCore.markMine(SmartReply.merge(history(c, k), now2), snap.self, sentList())
+                    saveHistory(c, k, full)
+                    val sys = AutoReplyCore.system(app, style(c)) + "\n" + SmartReply.rules(fresh.map { it.text }, SmartReply.ownerWith(full, sentList()))
+                    val text = AutoReplyCore.clean(SmartReply.reply(BrainManager(c).quickText(sys,
+                        AutoReplyCore.promptAll(snap.title, full, fresh, SmartReply.PROMPT_MAX) + SmartReply.UNDERSTAND)))
                     if (text == null || AutoReplyCore.unsafe(text)) {
                         setAnswered(c, k, AutoReplyCore.fp(pend.last()))      // "ok/👍" जैसा - इस पर फिर कोशिश नहीं
                         DKLog.d("ऑटो रिप्लाई ($app): जवाब नहीं भेजा (ज़रूरत नहीं / बना नहीं / निजी जानकारी)"); return@withLock
@@ -185,6 +203,7 @@ object AutoReply {
                     val err = DKNotifListener.reply(c, key, text)
                     if (err == null) {
                         synchronized(chats) { AutoReplyCore.sent(chats.getOrPut(k) { AutoReplyCore.ChatState() }, pend.last().text, System.currentTimeMillis()) }
+                        saveHistory(c, k, SmartReply.merge(history(c, k), listOf(AutoReplyCore.In("", text, System.currentTimeMillis(), true))))
                         DKLog.d("ऑटो रिप्लाई ($app): ${snap.title.take(24)} को एक जवाब भेजा")
                         tell(AutoReplyCore.sentNote(app, snap.title, fresh.joinToString(" / ") { it.text }, text))
                     } else {
