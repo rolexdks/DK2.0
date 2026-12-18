@@ -73,7 +73,7 @@ object SettingsSearch {
         "orb" to "orb ओर्ब चेहरा",
         "access" to "accessibility फ़ोन कंट्रोल control battery बैटरी call कॉल",
         "applock" to "app lock ऐप लॉक एप लॉक applock lock लॉक ताला पिन pin pattern पैटर्न fingerprint फ़िंगरप्रिंट फिंगरप्रिंट face फ़ेस फेस password पासवर्ड locker लॉकर hide छिपाना private",
-        "rakshak" to "find my dk find my device फ़ोन ढूँढो चोरी चोर गुम lost stolen help हेल्प मदद sms location लोकेशन सायरन siren rakshak रक्षक",
+        "rakshak" to "find my dk find my device फ़ोन ढूँढो चोरी चोर गुम lost stolen help हेल्प मदद sms location लोकेशन सायरन siren rakshak रक्षक protector प्रोटेक्टर help dk stop dk भरोसेमंद नंबर trusted",
         "ironlock" to "iron lock आयरन लॉक आइरन focus फ़ोकस timer टाइमर emergency इमरजेंसी adb device owner पहेली puzzle पढ़ाई study",
         "guard" to "touch mode टच मोड screen guard स्क्रीन गार्ड गार्ड मोड guard गार्ड security सुरक्षा chor चोर चोरी theft anti alarm siren सायरन intruder घुसपैठिया पहरा चौकीदार",
         // 15 नवंबर 2026 (मालिक): चेहरा पहचान वापस (v3.99 में हटाया था)

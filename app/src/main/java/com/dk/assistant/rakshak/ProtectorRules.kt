@@ -1,0 +1,234 @@
+package com.dk.assistant.rakshak
+
+/**
+ * 18 दिसंबर 2026 (मालिक): **DK प्रोटेक्टर - Find My DK** (DK रक्षक का नया रूप). Pure नियम (Android import नहीं, JUnit से जाँच).
+ *  - गुप्त कोड: "HELP DK <पिन>" (ट्रिगर शब्द मालिक बदल सकता है), रोकना: "STOP DK <पिन>". पिन 4-6 अंक.
+ *  - पिन ग़लत / न हो = कुछ नहीं, कोई जवाब नहीं (हमलावर को पता ही न चले कि सुविधा चालू है).
+ *  - एक भेजने वाले से 5 ग़लत कोशिश = 1 घंटे अनदेखा + मालिक को ख़बर.
+ *  - भरोसेमंद नंबर (एक या ज़्यादा) - उन्हें भी लोकेशन, और फ़ोन लौटाने के लिए इन्हीं पर कॉल.
+ *  - जवाब का संदेश मालिक बदल सकता है ([नाम] [नंबर] [लोकेशन]); लोकेशन कितनी पुरानी है, साथ में.
+ *  - आवाज़ में सिर्फ़ विनम्र अपील, नंबर अंक-अंक करके. पुलिस / धमकी / डराने वाली बात कभी नहीं.
+ */
+object ProtectorRules {
+    const val NAME = "DK प्रोटेक्टर"
+    const val NAME_FULL = "DK प्रोटेक्टर - Find My DK"
+
+    const val DEFAULT_TRIGGER = "HELP DK"
+    const val DEFAULT_STOP = "STOP DK"
+
+    const val PIN_MIN = 4
+    const val PIN_MAX = 6
+    fun pinOk(pin: String): Boolean = pin.length in PIN_MIN..PIN_MAX && pin.all { it in '0'..'9' }
+
+    /** 1 मिनट में वही कोड फिर = दोबारा शुरू नहीं, सिर्फ़ ताज़ा लोकेशन */
+    const val REPEAT_MS = 60_000L
+    /** GPS से ताज़ा लोकेशन का इंतज़ार, फिर आख़िरी ज्ञात / नेटवर्क */
+    const val GPS_WAIT_MS = 15_000L
+
+    const val MAX_WRONG = 5
+    const val BLOCK_MS = 60 * 60_000L
+    /** ग़लत कोशिशें इतनी देर में गिनी जाती हैं */
+    const val WRONG_WINDOW_MS = 60 * 60_000L
+
+    /** लंबा मैसेज कोड नहीं (आम बातचीत में "help dk ..." गलती से न गिने) */
+    private const val MAX_LEN = 40
+
+    /** सिर्फ़ अक्षर + अंक, छोटे अक्षर, बीच की जगह/चिह्न हटे: "Help-DK  1234!" -> "helpdk1234" */
+    fun compact(s: String): String = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /** ट्रिगर / रोकने का शब्द सेव करने लायक? (2-20 अक्षर, कम से कम एक अक्षर, अंक नहीं - वरना पिन से मिल जाए) */
+    fun phraseOk(p: String): Boolean {
+        val t = p.trim()
+        return t.length in 2..20 && t.any { it.isLetter() } && t.none { it.isDigit() }
+    }
+
+    fun phrase(p: String, def: String): String = p.trim().replace(Regex("\\s+"), " ").let { if (phraseOk(it)) it.uppercase() else def }
+
+    sealed class Cmd {
+        object None : Cmd()
+        /** ट्रिगर शब्द + अंक आए (सही या ग़लत - Android हिस्सा जाँचेगा) */
+        data class Help(val pin: String) : Cmd()
+        data class Stop(val pin: String) : Cmd()
+    }
+
+    /**
+     * मैसेज में कोड है? "HELP DK 1234" / "help dk1234" / "Help-DK 1234." = Help("1234").
+     * सिर्फ़ "HELP DK" (पिन नहीं) या "help dk app kaise chalaun" = None (कुछ नहीं, जवाब नहीं).
+     * ट्रिगर शब्द के बाद सिर्फ़ अंक (4-8) हों तभी गिना जाता है.
+     */
+    fun parse(body: String, trigger: String = DEFAULT_TRIGGER, stop: String = DEFAULT_STOP): Cmd {
+        if (body.isBlank() || body.trim().length > MAX_LEN) return Cmd.None
+        val b = compact(body)
+        fun after(p: String): String? {
+            val c = compact(p)
+            if (c.isEmpty() || !b.startsWith(c)) return null
+            val rest = b.removePrefix(c)
+            return rest.takeIf { it.length in PIN_MIN..8 && it.all { ch -> ch in '0'..'9' } }
+        }
+        after(stop)?.let { return Cmd.Stop(it) }
+        after(trigger)?.let { return Cmd.Help(it) }
+        return Cmd.None
+    }
+
+    /** Settings में दिखाने के लिए (पिन कभी नहीं छपता) */
+    fun example(trigger: String): String = "$trigger <पिन>"
+
+    // ------------------------------------------------------------------ ग़लत कोशिशें
+
+    data class Strikes(val count: Int = 0, val firstAt: Long = 0L, val blockedUntil: Long = 0L)
+
+    fun blocked(s: Strikes, now: Long): Boolean = s.blockedUntil > now
+
+    /** ग़लत पिन. @return नई गिनती + अभी रोका गया? (तभी मालिक को एक बार ख़बर) */
+    fun wrong(s: Strikes, now: Long): Pair<Strikes, Boolean> {
+        if (blocked(s, now)) return s to false
+        val fresh = s.count == 0 || now - s.firstAt > WRONG_WINDOW_MS
+        val n = if (fresh) 1 else s.count + 1
+        val first = if (fresh) now else s.firstAt
+        return if (n >= MAX_WRONG) Strikes(0, 0L, now + BLOCK_MS) to true else Strikes(n, first, 0L) to false
+    }
+
+    /** भेजने वाले का छिपा नाम (लॉग / मालिक की ख़बर में आख़िरी 4 अंक) */
+    fun mask(id: String): String {
+        val d = id.filter { it.isDigit() }
+        return when {
+            d.length >= 6 -> "xxxxxx" + d.takeLast(4)
+            id.contains(":") -> id.substringAfter(":").take(20)
+            else -> id.take(20)
+        }
+    }
+
+    fun blockedNote(who: String): String =
+        "DK Protector: ${mask(who)} se $MAX_WRONG baar galat code aaya - 1 ghante ke liye andekha kiya. Aapka phone surakshit hai."
+
+    // ------------------------------------------------------------------ भरोसेमंद नंबर
+
+    const val MAX_TRUSTED = 5
+
+    fun trustedOk(n: String): Boolean = n.filter { it.isDigit() }.length in 10..15
+
+    /** "98..., +91 97...; 96..." -> साफ़ सूची (दोहराव / ग़लत हटे, ज़्यादा से ज़्यादा [MAX_TRUSTED]) */
+    fun parseTrusted(s: String): List<String> {
+        val out = ArrayList<String>()
+        s.split(',', ';', '\n').map { it.trim() }.filter { trustedOk(it) }.forEach { n ->
+            if (out.none { RakshakRules.same(it, n) } && out.size < MAX_TRUSTED) out.add(n.filter { c -> c.isDigit() || c == '+' })
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------ लोकेशन + संदेश
+
+    /** लोकेशन कितनी पुरानी: "अभी की" / "3 मिनट पुरानी" / "2 घंटे पुरानी" / "1 दिन पुरानी" */
+    fun age(ms: Long): String {
+        val m = (ms.coerceAtLeast(0L) / 60_000L)
+        return when {
+            m < 1 -> "अभी की"
+            m < 60 -> "$m मिनट पुरानी"
+            m < 48 * 60 -> "${m / 60} घंटे पुरानी"
+            else -> "${m / (24 * 60)} दिन पुरानी"
+        }
+    }
+
+    const val T_NAME = "[नाम]"
+    const val T_NUMBER = "[नंबर]"
+    const val T_LOC = "[लोकेशन]"
+    const val DEFAULT_TEMPLATE = "यह फ़ोन $T_NAME का है। कृपया इसे लौटा दीजिए। संपर्क: $T_NUMBER। फ़ोन की लोकेशन: $T_LOC"
+
+    fun templateOk(t: String): Boolean = t.trim().length in 10..300
+
+    /**
+     * जवाब का संदेश. [link] null = लोकेशन नहीं मिली. [where] = "(3 मिनट पुरानी, GPS ±8 m)".
+     * मालिक के संदेश में [लोकेशन] न हो तो भी आख़िर में लोकेशन जुड़ती है.
+     */
+    fun reply(template: String, owner: String, trusted: List<String>, link: String?, where: String, battery: Int = -1): String {
+        val t = if (templateOk(template)) template.trim() else DEFAULT_TEMPLATE
+        val name = owner.trim().ifEmpty { "इसके मालिक" }
+        val num = trusted.joinToString(", ").ifEmpty { "इसी फ़ोन पर दिखे नंबर" }
+        val loc = if (link != null) (link + if (where.isNotBlank()) " $where" else "") else "अभी लोकेशन नहीं मिली, थोड़ी देर में फिर भेजेंगे"
+        var s = t.replace(T_NAME, name).replace(T_NUMBER, num)
+        s = if (s.contains(T_LOC)) s.replace(T_LOC, loc) else "$s ${if (link != null) "लोकेशन: " else ""}$loc"
+        if (battery in 0..100) s += " • बैटरी $battery%"
+        return s
+    }
+
+    /** "(3 मिनट पुरानी, GPS ±8 m)" */
+    fun where(ageMs: Long, gps: Boolean, accM: Float): String =
+        "(" + age(ageMs) + ", " + (if (gps) "GPS" else "नेटवर्क") + (if (accM in 0f..9_000f) " ±${accM.toInt().coerceAtLeast(1)} m" else "") + ")"
+
+    // ------------------------------------------------------------------ आवाज़
+
+    private val DIGIT_HI = listOf("शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ")
+
+    /** नंबर अंक-अंक करके, साफ़: "98 76" -> "नौ, आठ, सात, छह" (+91 / 0 हटे - आख़िरी 10) */
+    fun digits(n: String): String = RakshakRules.norm(n).map { DIGIT_HI[it - '0'] }.joinToString(", ")
+
+    /** कभी न बोलें (डराना / धमकी) - [say] इनसे बचा है, test जाँचता है */
+    val NEVER_SAY = listOf("पुलिस", "police", "जेल", "केस", "FIR", "धमकी", "सज़ा", "पकड़")
+
+    /** सायरन के बीच की विनम्र अपील (मालिक के शब्द) */
+    fun say(trusted: List<String>): String {
+        val num = trusted.firstOrNull()?.let { digits(it) }.orEmpty()
+        return "यह फ़ोन आपका नहीं है। जिसका फ़ोन है उसे लौटा दीजिए। " +
+            (if (num.isNotEmpty()) "कृपया $num पर कॉल कीजिए और यह फ़ोन लौटा दीजिए, धन्यवाद।" else "कृपया यह फ़ोन लौटा दीजिए, धन्यवाद।")
+    }
+
+    /** स्क्रीन पर बड़ा संदेश */
+    fun screen(owner: String, trusted: List<String>): String {
+        val who = owner.trim()
+        return (if (who.isNotEmpty()) "यह फ़ोन $who का है। " else "") + "जिसका फ़ोन है उसे लौटा दीजिए।" +
+            (trusted.firstOrNull()?.let { " कृपया $it पर कॉल कीजिए और यह फ़ोन लौटा दीजिए, धन्यवाद।" } ?: " धन्यवाद।")
+    }
+
+    // ------------------------------------------------------------------ माध्यम (SMS / WhatsApp / मैसेंजर)
+
+    /** मैसेंजर ऐप जिनके notification से कोड सुना जाता है और "जवाब दें" से जवाब जाता है */
+    val CHAT_PKGS = setOf(
+        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+        "com.facebook.orca", "com.facebook.mlite", "com.instagram.android", "org.thoughtcrime.securesms", "com.snapchat.android",
+        "jp.naver.line.android", "com.viber.voip", "com.imo.android.imoim", "com.discord", "com.microsoft.teams", "com.google.android.apps.dynamite",
+    )
+    /** SMS वाले ऐप - इनका मैसेज SMS रिसीवर भी सुनता है; जवाब सीधे SMS से (notification से नहीं) */
+    val SMS_PKGS = setOf("com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms", "com.android.messaging",
+        "com.oneplus.mms", "com.miui.mms", "com.xiaomi.mms")
+
+    fun isChat(pkg: String): Boolean = pkg in CHAT_PKGS
+    fun isSmsApp(pkg: String): Boolean = pkg in SMS_PKGS
+
+    enum class Via { SMS, WHATSAPP, MESSENGER }
+
+    fun via(pkg: String): Via = when {
+        RakshakRules.isWa(pkg) -> Via.WHATSAPP
+        isChat(pkg) -> Via.MESSENGER
+        else -> Via.SMS
+    }
+
+    fun viaLabel(v: Via): String = when (v) { Via.SMS -> "SMS"; Via.WHATSAPP -> "WhatsApp"; Via.MESSENGER -> "मैसेंजर" }
+
+    /** मैसेंजर (WhatsApp नहीं) से आया, नंबर पता नहीं - सूची में "im:<नाम>" (सिर्फ़ notification से जवाब) */
+    const val IM_ONLY = "im:"
+    fun imId(number: String, title: String): String = if (number.isNotBlank()) number else IM_ONLY + title.trim().take(40)
+
+    /** सिर्फ़ notification से जवाब जा सकता है (नंबर पता नहीं) */
+    fun notifOnly(id: String): Boolean = RakshakRules.waOnly(id) || id.startsWith(IM_ONLY)
+
+    // ------------------------------------------------------------------ सेटअप
+
+    /** चालू करने से पहले क्या कमी है (खाली = सब ठीक) */
+    fun missing(trusted: Boolean, pinSet: Boolean, smsIn: Boolean, smsOut: Boolean, location: Boolean): List<String> = buildList {
+        if (!trusted) add("कम से कम एक भरोसेमंद नंबर")
+        if (!pinSet) add("गुप्त पिन (4-6 अंक)")
+        if (!smsIn) add("SMS पढ़ने की इजाज़त")
+        if (!smsOut) add("SMS भेजने की इजाज़त")
+        if (!location) add("लोकेशन की इजाज़त")
+    }
+
+    /** ज़रूरी पर वैकल्पिक (चालू हो सकता है, पर पूरा काम नहीं) - सेटअप में एक बार दिखे */
+    fun advice(bgLocation: Boolean, notif: Boolean, overlay: Boolean, battery: Boolean, fullScreen: Boolean, dnd: Boolean): List<String> = buildList {
+        if (!bgLocation) add("हर समय की लोकेशन")
+        if (!notif) add("Notification access (WhatsApp/मैसेंजर)")
+        if (!overlay) add("दूसरे ऐप के ऊपर दिखाना")
+        if (!battery) add("बैटरी की रोक हटाना")
+        if (!fullScreen) add("पूरी स्क्रीन का notification")
+        if (!dnd) add("DND पार करना (साइलेंट में सायरन)")
+    }
+}
