@@ -29,10 +29,11 @@ internal fun SettingsActivity.secRakshak() {
         })
     }
     fun open(i: Intent) = try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { Quiet.note(e); toast("यह सेटिंग इस फ़ोन पर नहीं खुली") }
-    fun overlayOk() = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+    // ऊपर दिखाना Accessibility से (DK में SYSTEM_ALERT_WINDOW नहीं - पुराना नियम); स्क्रीन लॉक पर full-screen notification से
+    fun a11yOk() = DKAccessibilityService.instance != null
     fun fullOk() = Build.VERSION.SDK_INT < 34 || try { getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent() } catch (_: Exception) { true }
     fun dndOk() = try { getSystemService(android.app.NotificationManager::class.java).isNotificationPolicyAccessGranted } catch (_: Exception) { false }
-    fun advice() = ProtectorRules.advice(Rakshak.bgLocation(this), DKNotifListener.enabled(this), overlayOk(), Setup.batteryExempt(this), fullOk(), dndOk())
+    fun advice() = ProtectorRules.advice(Rakshak.bgLocation(this), DKNotifListener.enabled(this), a11yOk(), Setup.batteryExempt(this), fullOk(), dndOk())
 
     card(RakshakRules.NAME, "${ProtectorRules.NAME_FULL}: फ़ोन खो जाए / कोई उठा ले तो किसी भी फ़ोन से गुप्त कोड भेजो — DK बिना लॉक खोले लोकेशन भेजेगा, सायरन बजाएगा और फ़ोन लौटाने की विनम्र अपील बोलेगा") { box ->
         state = status(box)
@@ -108,8 +109,8 @@ internal fun SettingsActivity.secRakshak() {
             fun t(ok: Boolean) = if (ok) "✓" else "✗"
             perm.text = UiLang.s("${t(Rakshak.smsIn(this))} SMS पढ़ना  ${t(Rakshak.smsOut(this))} SMS भेजना  ${t(Rakshak.location(this))} लोकेशन  " +
                 "${t(Rakshak.bgLocation(this))} हर समय की लोकेशन  ${t(DKNotifListener.enabled(this))} Notification access (WhatsApp / मैसेंजर)  " +
-                "${t(overlayOk())} दूसरे ऐप के ऊपर  ${t(fullOk())} पूरी स्क्रीन का notification  ${t(Setup.batteryExempt(this))} बैटरी की रोक हटी  " +
-                "${t(dndOk())} DND / साइलेंट पार  ${t(DKAccessibilityService.instance != null)} Accessibility (पावर मेनू + लॉक पर WhatsApp ऐप)  " +
+                "${t(a11yOk())} Accessibility (चेतावनी ऊपर लाना, पावर मेनू, लॉक पर WhatsApp ऐप)  ${t(fullOk())} पूरी स्क्रीन का notification  ${t(Setup.batteryExempt(this))} बैटरी की रोक हटी  " +
+                "${t(dndOk())} DND / साइलेंट पार  " +
                 "${t(PhoneLockStore.unlockOn(this) && PhoneLockStore.hasSecret(this))} फ़ोन का PIN सेव (वैकल्पिक)")
         }
         permText()
@@ -124,7 +125,7 @@ internal fun SettingsActivity.secRakshak() {
                 need.isNotEmpty() -> askMissing(71, *need.toTypedArray())
                 Build.VERSION.SDK_INT >= 29 && !Rakshak.bgLocation(this) -> { toast("अगली स्क्रीन पर \"हर समय अनुमति दें\" चुनें"); askMissing(72, Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
                 !DKNotifListener.enabled(this) -> DKNotifListener.openSettings(this)
-                !overlayOk() -> open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                !a11yOk() -> Setup.openAccessibility(this)
                 !Setup.batteryExempt(this) -> Setup.requestBatteryExempt(this)
                 !fullOk() -> open(Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT", Uri.parse("package:$packageName")))
                 !dndOk() -> open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))

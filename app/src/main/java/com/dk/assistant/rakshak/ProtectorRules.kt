@@ -223,10 +223,10 @@ object ProtectorRules {
     }
 
     /** ज़रूरी पर वैकल्पिक (चालू हो सकता है, पर पूरा काम नहीं) - सेटअप में एक बार दिखे */
-    fun advice(bgLocation: Boolean, notif: Boolean, overlay: Boolean, battery: Boolean, fullScreen: Boolean, dnd: Boolean): List<String> = buildList {
+    fun advice(bgLocation: Boolean, notif: Boolean, a11y: Boolean, battery: Boolean, fullScreen: Boolean, dnd: Boolean): List<String> = buildList {
         if (!bgLocation) add("हर समय की लोकेशन")
         if (!notif) add("Notification access (WhatsApp/मैसेंजर)")
-        if (!overlay) add("दूसरे ऐप के ऊपर दिखाना")
+        if (!a11y) add("Accessibility (चेतावनी ऊपर लाना + पावर मेनू)")
         if (!battery) add("बैटरी की रोक हटाना")
         if (!fullScreen) add("पूरी स्क्रीन का notification")
         if (!dnd) add("DND पार करना (साइलेंट में सायरन)")

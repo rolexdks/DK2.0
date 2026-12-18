@@ -115,6 +115,7 @@ class ProtectorFindMyDkDec18Test {
         val a = src("rakshak/RakshakActivity.kt")
         assertTrue(a.contains("ProtectorRules.screen(owner, trusted)") && a.contains("Intent.ACTION_CALL") && a.contains("Rakshak.inCall(c)) return"))
         val m = manifest()
+        assertFalse(m.contains("SYSTEM_ALERT_WINDOW"))
         assertTrue(m.contains(".rakshak.RakshakService") && m.contains("android.permission.USE_FULL_SCREEN_INTENT") && m.contains("android.intent.action.MY_PACKAGE_REPLACED"))
         val st = src("SettingsRakshak.kt")
         assertTrue(st.contains("Rakshak.setTrusted(") && st.contains("Rakshak.setPhrases(") && st.contains("Rakshak.setTemplate(") && st.contains("ProtectorRules.pinOk(a)"))

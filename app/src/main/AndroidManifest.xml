@@ -17,7 +17,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 18 दिसंबर 2026: DK प्रोटेक्टर - लॉक स्क्रीन पर पूरी स्क्रीन की चेतावनी -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 7 दिसंबर 2026 (मालिक): रिमाइंडर / जन्मदिन की बधाई ठीक समय पर (Reminders) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
