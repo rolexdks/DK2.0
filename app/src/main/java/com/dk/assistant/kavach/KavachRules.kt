@@ -33,22 +33,43 @@ object KavachRules {
         "porn", "xvideo", "xnxx", "xhamster", "redtube", "youporn", "brazzers", "onlyfans", "hentai", "xxx", "chaturbate",
         "stripchat", "spankbang", "eporner", "pornhub", "rule34", "bangbros", "fapello", "javhd", "nhentai", "hotbhabhi",
         "sexvideo", "sexyvideo", "sexmovie", "sexstory", "sexchat", "sexcam", "bluefilm", "blufilm", "bluefilam", "desimms",
-        "mmsvideo", "bfvideo", "bfmovie", "bfpicture", "nudevideo", "nudephoto", "nakedgirl", "chudai", "xxvideo",
+        "mmsvideo", "viralmms", "mmsleak", "leakedmms", "leakmms", "mmsclip", "mmsscandal", "mmskand", "bfvideo", "bfmovie", "bfpicture", "nudevideo", "nudephoto", "nakedgirl", "chudai", "xxvideo",
         "antarvasna", "kamukta", "savitabhabhi", "indiansex", "desisex", "hotsexy", "adultvideo", "adultmovie", "camgirl",
+        // 19 दिसंबर 2026 (मालिक: "और भी ऐसा कोई शब्द... सब रोक") - गंदी वीडियो साइटें / ऐप / शब्द
+        "xxnx", "youjizz", "tnaflix", "drtuber", "porntrex", "hqporner", "motherless", "thumbzilla", "xxxbunker", "slutload",
+        "fapster", "fapcat", "erome.com", "noodlemagazine", "spankwire", "xtube", "keezmovies", "nuvid.com", "sunporno", "txxx", "hclips",
+        "upornia", "vjav", "javhub", "javguru", "missav", "supjav", "jable.tv", "porndig", "daftsex", "xozilla", "pornktube",
+        "aagmaal", "masahub", "fsiblog", "kamababa", "mydesi.net", "xmaza", "kooku", "primeplay", "rabbitmovies", "mastram",
+        "sexhd", "xxxhd", "sexkahani", "sexstories", "callgirl", "camsex", "livesex", "sexting", "blowjob", "handjob", "cumshot",
+        "creampie", "gangbang", "threesome", "incest", "stepmom", "stepsis", "deepnude", "nudify", "nudifier", "clothoff",
+        "masturbat", "suhagrat", "suhagraat", "palangtod", "bhosd", "chodna", "chudwa", "beeg.com", "tube8", "xhamsterlive",
+        "pornpics", "sexpic", "nudepic", "nakedpic", "lingerievideo", "bikinivideo", "hotwebseries", "uncutwebseries",
+        "ulluweb", "ulluapp", "ulluseries", "bedscene", "kissingscene", 
         // देवनागरी
         "पोर्न", "सेक्स", "चुदाई", "चोदा", "चोदन", "ब्लूफिल्म", "ब्लूफ़िल्म", "नंगीफोटो", "नंगीवीडियो", "अश्लील", "बीएफवीडियो",
+        "चोद", "हस्तमैथुन", "सुहागरात", "पॉर्न", "एक्सएक्सएक्स", "एक्सवीडियो", "भोसड़", "भोसड", "नंगावीडियो", "गंदावीडियो", "गंदीवीडियो",
+        "अश्लीलवीडियो", "सेक्सीवीडियो", "हॉटवीडियो", "कॉलगर्ल", "बेडसीन", "पलंगतोड़",
     )
 
     /** पूरा शब्द (या उसकी शुरुआत) यही हो = गंदा. ये छोटे हैं, इसलिए बीच में नहीं ढूँढते ("essex", "chutney" बचें) */
     private val WORDS = setOf(
         "sex", "sexy", "nude", "nudes", "naked", "boobs", "boob", "pussy", "fuck", "fucking", "milf", "chut", "lund", "randi",
-        "nangi", "nanga", "horny", "erotic", "nsfw", "18+", "नंगी", "नंगा", "चूत", "लंड", "रंडी", "सेक्सी",
+        "nangi", "nanga", "horny", "erotic", "nsfw", "18+",
+        "gaand", "gand", "lauda", "loda", "lavda", "bhosda", "bhosdi", "chinal", "tits", "nipple", "nipples", 
+        "uncensored", "गांड", "लौड़ा", "लोडा", "लवड़ा", "चिनाल", "नंगी", "नंगा", "चूत", "लंड", "रंडी", "सेक्सी",
     )
     /** इन दो शब्दों का जोड़ा = गंदा (अकेले नहीं: "bf" = boyfriend, "hot" = गर्म) */
     private val PAIRS = listOf(
         "bf" to "video", "bf" to "film", "bf" to "movie", "blue" to "film", "blue" to "picture", "hot" to "video", "hot" to "bhabhi",
-        "desi" to "mms", "mms" to "video", "adult" to "video", "adult" to "movie", "adult" to "site", "18+" to "video",
+        "desi" to "mms", "mms" to "video", "leaked" to "video", "leak" to "video", "scandal" to "video",
+        "kand" to "video", "viral" to "nude", "कांड" to "वीडियो", "लीक" to "वीडियो", "adult" to "video", "adult" to "movie", "adult" to "site", "18+" to "video",
         "bhabhi" to "video", "aunty" to "video", "hot" to "aunty", "hot" to "girl", "xx" to "video", "hot" to "scene",
+        "call" to "girl", "call" to "girls", "ullu" to "web", "ullu" to "app", "ullu" to "series", "hot" to "web", "adult" to "web",
+        "undress" to "ai", "muth" to "mar", "bed" to "scene", "suhag" to "raat",
+        "aunty" to "mms", "bhabhi" to "mms", "college" to "mms",
+        "school" to "mms", "xx" to "videos", "desi" to "bhabhi", "desi" to "aunty",
+        "naughty" to "video", "dirty" to "video", "dirty" to "movie", "18" to "video",
+        "भाभी" to "वीडियो", "आंटी" to "वीडियो", "देसी" to "भाभी", "कॉल" to "गर्ल", "मुठ" to "मार", "गंदे" to "वीडियो",
         "बीएफ" to "वीडियो", "ब्लू" to "फिल्म", "ब्लू" to "फ़िल्म", "हॉट" to "वीडियो", "गंदी" to "फिल्म", "गंदी" to "वीडियो", "गंदा" to "वीडियो",
     )
     /**
@@ -59,6 +80,45 @@ object KavachRules {
         "xvideos" to 4, "xnxx" to 3, "xxx" to 3, "xhamster" to 4, "pornhub" to 4, "porn" to 4, "brazzers" to 5, "onlyfans" to 6,
         "hentai" to 5, "redtube" to 6, "youporn" to 6, "spankbang" to 6, "chudai" to 5, "pornhd" to 4,
         "पोर्न" to 4, "चुदा" to 3, "चुदाई" to 3,
+    )
+
+    /**
+     * 19 दिसंबर 2026 (मालिक): "किसी का भी वायरल MMS" - नहीं चलना चाहिए. "mms" अकेला भी = गंदा ("xyz viral mms", "mms leak",
+     * "m.m.s", "एमएमएस"), सिर्फ़ फ़ोन के संदेश वाली आम बात (MMS settings / APN / message भेजना) छोड़कर.
+     */
+    private val MMS = setOf("mms", "एमएमएस", "ऍमऍमऍस")
+    private val MMS_SAFE = setOf("settings", "setting", "apn", "message", "messages", "messaging", "send", "sending", "sms", "receive",
+        "download", "enable", "disable", "rcs", "सेटिंग", "सेटिंग्स", "मैसेज", "संदेश")
+
+    /** शब्दों में MMS (या "m m s" अलग-अलग अक्षर) है, और संदेश-वाली आम बात नहीं */
+    fun mms(ws: List<String>): Boolean {
+        var hit = ws.any { it in MMS || it.startsWith("mms") && it.length <= 5 }
+        if (!hit) for (i in 0 until ws.size - 2) if (ws[i] == "m" && ws[i + 1] == "m" && ws[i + 2] == "s") { hit = true; break }
+        return hit && ws.none { it in MMS_SAFE }
+    }
+
+    /** पन्ने / वीडियो के नाम-लिखावट में सिर्फ़ पक्के शब्द ("sex ratio" जैसी ख़बर न रुके) */
+    private val PAGE_WORDS = setOf("nude", "nudes", "boobs", "pussy", "fuck", "fucking", "milf", "chut", "lund", "randi", "nsfw", "horny",
+        "नंगी", "चूत", "लंड", "रंडी", "सेक्सी")
+
+    /** खुले पन्ने / वीडियो ऐप में दिखती लिखावट (शीर्षक, कैप्शन) गंदी है? ([dirty] से कड़ा - आम ख़बर-शब्द नहीं रोकता) */
+    fun dirtyPage(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        val all = squash(text)
+        if (all.isEmpty()) return false
+        if (ANY_SQ.any { all.contains(it) }) return true
+        val ws = words(text)
+        if (ws.any { it in PAGE_WORDS } || mms(ws)) return true
+        for (i in 0 until ws.size - 1) if (PAIRS.any { (a, b) -> ws[i] == a && ws[i + 1].startsWith(b) }) return true
+        return false
+    }
+
+    /** वीडियो / सोशल ऐप - इनमें भी खुला वीडियो-नाम / कैप्शन देखो (ब्राउज़र के अलावा) */
+    val VIDEO_APPS = setOf(
+        "com.google.android.youtube", "org.telegram.messenger", "org.telegram.plus", "org.thunderdog.challegram", "in.mohalla.sharechat",
+        "in.mohalla.video", "com.eterno.shortvideos", "com.instagram.android", "com.facebook.katana", "com.facebook.lite",
+        "com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro", "com.snapchat.android", "com.twitter.android", "com.reddit.frontpage",
+        "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.roposo.android", "com.chingari.android", "video.like",
     )
 
     private val LEET = mapOf('0' to 'o', '1' to 'i', '3' to 'e', '4' to 'a', '5' to 's', '@' to 'a', '$' to 's', '!' to 'i')
@@ -93,7 +153,7 @@ object KavachRules {
         if (all.isEmpty()) return false
         if (ANY_SQ.any { all.contains(it) }) return true
         val ws = words(text)
-        if (ws.any { it in WORDS }) return true
+        if (ws.any { it in WORDS } || mms(ws)) return true
         for (i in 0 until ws.size - 1) if (PAIRS.any { (a, b) -> ws[i] == a && ws[i + 1].startsWith(b) }) return true
         if (typing) {
             val last = ws.lastOrNull() ?: return false
@@ -113,8 +173,16 @@ object KavachRules {
     )
 
     /** ये ब्राउज़र (पन्ना बदलने पर "लिखावट बदली" event भी देखते हैं) */
-    fun browser(pkg: String?): Boolean = pkg != null && (URL_BAR_IDS.any { it.startsWith("$pkg:") } ||
-        pkg.contains("browser") || pkg.contains("chrome") || pkg.contains("firefox"))
+    fun browser(pkg: String?): Boolean = pkg != null && (URL_BAR_IDS.any { it.startsWith("$pkg:") } || pkg in MORE_BROWSERS ||
+        pkg.contains("browser") || pkg.contains("chrome") || pkg.contains("firefox") || pkg.contains("mozilla") || pkg.contains("opera"))
+
+    /** मालिक: "कोई सा भी क्रोम" - Google ऐप की सर्च, Edge, UC, Via, Ecosia, DuckDuckGo वगैरह भी */
+    val MORE_BROWSERS = setOf(
+        "com.google.android.googlequicksearchbox", "com.microsoft.emmx", "com.UCMobile.intl", "com.uc.browser.en", "mark.via.gp",
+        "mark.via", "com.ecosia.android", "com.duckduckgo.mobile.android", "com.yandex.browser", "com.cloudmosa.puffinFree",
+        "com.android.htmlviewer", "com.google.android.webview", "com.microsoft.bing", "org.torproject.torbrowser", "com.qwant.liberty",
+        "com.startpage.app", "com.aloha.browser", "com.tcl.browser", "com.transsion.phoenix", "com.jio.web", "com.vivo.browser",
+    )
 
     // ------------------------------------------------------------------ ऐप किला: इंस्टॉल / अनइंस्टॉल
     /** Android का इंस्टॉल / अनइंस्टॉल वाला खाना इन्हीं ऐप का होता है */
@@ -175,4 +243,6 @@ object KavachRules {
     const val ACT_GAP_MS = 1_500L
     /** ब्राउज़र के "लिखावट बदली" events की जाँच इतनी देर में एक बार (बैटरी) */
     const val SCAN_GAP_MS = 700L
+    /** पूरे पन्ने की लिखावट पढ़ने का फ़ासला (भारी काम - कम बार) */
+    const val PAGE_GAP_MS = 1_200L
 }
