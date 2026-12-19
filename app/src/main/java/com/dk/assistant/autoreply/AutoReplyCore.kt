@@ -127,11 +127,20 @@ object AutoReplyCore {
     fun fallbackOk(lastFallbackAt: Long, now: Long): Boolean = lastFallbackAt <= 0L || now - lastFallbackAt >= FALLBACK_GAP_MS
 
     /** AI न चले तो सामने वाले की भाषा/लिपि में छोटा, सच्चा जवाब (कोई वादा/तथ्य नहीं, "बिज़ी" बहाना नहीं) */
-    fun fallbackText(lang: SmartReply.Lang): String = when (lang) {
+    fun fallbackText(lang: SmartReply.Lang, their: String = ""): String = SmartReply.everyday(their, lang) ?: when (lang) {
         SmartReply.Lang.HINDI_DEVANAGARI -> "हाँ, देखता हूँ, थोड़ी देर में बताता हूँ।"
         SmartReply.Lang.ENGLISH, SmartReply.Lang.OTHER_LATIN -> "Got it, let me check and get back to you shortly."
         SmartReply.Lang.URDU -> "جی، دیکھتا ہوں، تھوڑی دیر میں بتاتا ہوں۔"
         else -> "Haan, dekhta hoon, thodi der mein batata hoon."
+    }
+
+    /**
+     * AI ने मालिक के ढंग वाले नमूनों में से कोई पूरा मैसेज जैसा का तैसा उठा लिया (बात से मेल नहीं - "कुछ भी चला जाता है" की एक जड़)?
+     * छोटे आम शब्द ("ok", "haan bhai") चलेंगे.
+     */
+    fun copiedSample(reply: String, samples: List<String>): Boolean {
+        val r = norm(reply)
+        return r.length > 15 && samples.any { norm(it) == r }
     }
 
     /** भेजना फेल: फिर कोशिश करें? notification हट गया / reply नहीं = नए notification का इंतज़ार करके फिर (जड़ #3) */
@@ -233,9 +242,12 @@ object AutoReplyCore {
         "Read the chat and answer ONLY what the other person last said or asked, staying exactly on that topic - never start a new topic, " +
         "never add your own suggestions, news, questions or small talk that they did not ask for. " +
         "Send only ONE message per turn; if they sent several messages, answer them together in that one message. " +
-        "Never invent facts, promises, amounts, addresses, times, plans or meetings the owner has not told you - if the answer needs that, " +
+        "Never invent facts, promises, amounts, addresses, times, plans or meetings the owner has not told you - only if the answer truly needs such a " +
         // 18 दिसंबर 2026 (मालिक): "मैं थोड़ा बिज़ी हूँ" जैसा बहाना नहीं - असली इंसान की तरह (backup: backup/dk-before-autoreply-emergency)
-        "reply the way a real person naturally would without making it up (e.g. 'Dekhta hoon, confirm karke batata hoon' or ask back casually) - " +
+        // 19 दिसंबर 2026 (मालिक: "क्या कर रहे हो / खाना खाया पर भी कुछ भी चला जाता है"): "देखता हूँ, बताता हूँ" सिर्फ़ ऐसी पक्की बात पर,
+        // रोज़ की आम बात (क्या कर रहे हो, खाना खाया, कैसे हो) का सीधा आम इंसान वाला जवाब ([SmartReply.EVERYDAY])
+        "specific fact, reply the way a real person naturally would without making it up (e.g. 'Dekhta hoon, confirm karke batata hoon' or ask back casually). " +
+        "Everyday personal small talk (what are you doing, have you eaten, how are you, slept?, where are you) is NOT such a fact - answer it directly and normally. " +
         "never say you are busy and never use an excuse to avoid the chat. " +
         "Never share OTP, passwords, PIN, bank or card details. Keep it short and natural like a real chat text. " +
         "Output ONLY the message text to send - no quotes, no labels, no explanation. " +
@@ -250,8 +262,9 @@ object AutoReplyCore {
         val style = if (s.isEmpty())
             "Write in Hinglish (Hindi in Roman letters mixed with everyday English words, like 'Haan bhai, kal milte hain'), 1-2 short sentences, " +
                 "emojis only if they used them. Match their tone (friendly, respectful with elders)."
-        else "Write EXACTLY in the owner's own texting style, copied from these real messages he sent earlier - same language and script, " +
-            "same length, same words and spellings, same punctuation and emoji habit (if he never uses emojis, use none):\n" +
+        else "Write in the owner's own texting style, learned from these real messages he sent earlier - same language and script, " +
+            "same length, same words and spellings, same punctuation and emoji habit (if he never uses emojis, use none). " +
+            "These are ONLY style examples from other chats - never copy one of them as the reply; the reply must answer THIS message:\n" +
             s.joinToString("\n") { "- " + it.take(160) }
         return "This is a $app chat. " + BASE_SYSTEM + "\n" + style
     }

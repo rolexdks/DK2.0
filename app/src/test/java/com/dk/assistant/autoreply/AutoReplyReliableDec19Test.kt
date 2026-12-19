@@ -57,4 +57,26 @@ class AutoReplyReliableDec19Test {
     @Test fun liveChatNotCutAt20() {
         assertTrue(AutoReplyCore.MAX_PER_HOUR >= 60)
     }
+
+    @Test fun answersWhatTheyAsked_everydayTalk() {
+        val R = SmartReply.Lang.ROMAN_HINDI
+        assertTrue(SmartReply.everyday("kya kar rahe ho?", R)!!.contains("phone chala raha"))
+        assertTrue(SmartReply.everyday("Khana khaya?", R)!!.startsWith("Haan kha liya"))
+        assertTrue(SmartReply.everyday("खाना खाया?", SmartReply.Lang.HINDI_DEVANAGARI)!!.startsWith("हाँ"))
+        assertTrue(SmartReply.everyday("how are you", SmartReply.Lang.ENGLISH)!!.contains("good"))
+        assertTrue(SmartReply.everyday("kaise ho bhai", R)!!.contains("badhiya"))
+        assertEquals(null, SmartReply.everyday("kal meeting kitne baje hai", R))
+        assertTrue(AutoReplyCore.fallbackText(R, "kya kar rahe ho").contains("phone chala raha"))
+        val rules = SmartReply.rules(listOf("kya kar rahe ho"), emptyList())
+        assertTrue(rules.contains("ANSWER THE ACTUAL QUESTION") && rules.contains("Haan kha liya"))
+        assertTrue(AutoReplyCore.BASE_SYSTEM.contains("Everyday personal small talk") && AutoReplyCore.BASE_SYSTEM.contains("Never invent"))
+        assertTrue(AutoReplyCore.system("WhatsApp", listOf("haan bhai aa raha hu")).contains("never copy one of them"))
+    }
+
+    @Test fun copiedSample_caught() {
+        val samples = listOf("Bhai kal pakka milte hain shaam ko", "ok")
+        assertTrue(AutoReplyCore.copiedSample("bhai kal pakka milte hain  shaam ko", samples))
+        assertFalse(AutoReplyCore.copiedSample("ok", samples))
+        assertFalse(AutoReplyCore.copiedSample("Haan kha liya, tumne khaya?", samples))
+    }
 }

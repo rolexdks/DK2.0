@@ -212,6 +212,11 @@ object AutoReply {
                     for (t in 1..AutoReplyCore.AI_TRIES) {
                         raw = try { BrainManager(c).quickText(sys, prompt) } catch (e: kotlinx.coroutines.CancellationException) { throw e
                         } catch (e: Exception) { DKLog.d("ऑटो रिप्लाई ($app): AI गलती - ${e.message?.take(80)}"); null }
+                        // मालिक के ढंग वाले नमूने जैसा का तैसा उठा लिया = बात से मेल नहीं; एक बार फिर
+                        val r0 = SmartReply.reply(raw).orEmpty()
+                        if (t < AutoReplyCore.AI_TRIES && AutoReplyCore.copiedSample(r0, style(c) + SmartReply.ownerWith(full, sentList()))) {
+                            DKLog.d("ऑटो रिप्लाई ($app): AI ने पुराना मैसेज दोहराया - फिर से"); raw = null; continue
+                        }
                         if (!AutoReplyCore.aiFailed(raw)) break
                         if (t < AutoReplyCore.AI_TRIES) delay(AutoReplyCore.RETRY_MS)
                     }
@@ -227,7 +232,7 @@ object AutoReply {
                         }
                         synchronized(fallbackAt) { fallbackAt[k] = nowF }
                         DKLog.d("ऑटो रिप्लाई ($app): AI नहीं चला - छोटा सादा जवाब")
-                        AutoReplyCore.fallbackText(SmartReply.lang(fresh.map { it.text }))
+                        AutoReplyCore.fallbackText(SmartReply.lang(fresh.map { it.text }), fresh.last().text)
                     } else AutoReplyCore.clean(said)
                     if (text == null || AutoReplyCore.unsafe(text)) {
                         setAnswered(c, k, AutoReplyCore.fp(pend.last()))      // "ok/👍" जैसा - इस पर फिर कोशिश नहीं
