@@ -416,6 +416,25 @@ class AgentRunner(
         return com.dk.assistant.agent.web.WebAgent(svc, say = { t -> say(t) }, ask = { q -> askYesNo(q) }).run(goal)
     }
 
+    /** true = शॉपिंग एजेंट ने काम संभाला ([com.dk.assistant.agent.shop.ShopAgent]) */
+    private suspend fun runShopAgent(goal: String, note: String): Boolean {
+        if (note.isNotBlank() || !com.dk.assistant.agent.shop.ShopAgent.enabled(svc) || !com.dk.assistant.agent.shop.ShopAgent.wants(goal)) return false
+        DKState.set(Mode.WORKING)
+        trace("शॉपिंग एजेंट", goal)
+        return com.dk.assistant.agent.shop.ShopAgent(svc, say = { t -> say(t) }, hear = { q -> askAnswer(q) }).run(goal)
+    }
+
+    /** सवाल बोलकर जवाब सुनो; लिखकर दिया काम (सुनने का रास्ता नहीं) = null */
+    private suspend fun askAnswer(q: String): String? {
+        say(q)
+        if (silent) return null
+        DKState.set(Mode.LISTENING)
+        val ans = svc.hearForAgent()?.trim().orEmpty()
+        DKState.set(Mode.WORKING)
+        if (ans.isNotBlank()) DKState.user(ans)
+        return ans
+    }
+
     /** हाँ / ना: आवाज़ से (लिखकर दिया काम में सुनने का रास्ता नहीं = मना, साफ़ बताकर) */
     private suspend fun askYesNo(q: String): Boolean {
         say(q)
@@ -477,6 +496,9 @@ class AgentRunner(
         // Settings में चालू हो तभी; key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही. (कतार से पहले - एक वेबसाइट का काम टूटे नहीं)
         if (runWebAgent(goal, note)) return
         if (runLayered(goal, note)) return
+        // 19 दिसंबर 2026 (मालिक: शॉपिंग / ग्रोसरी / फूड): Settings में चालू हो तभी - सही ऐप, खोज + फ़िल्टर, Vision से नतीजा,
+        // "क्या यह सही है, कार्ट में जोड़ूँ?" - हाँ पर ही कार्ट. key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही
+        if (runShopAgent(goal, note)) return
         // नवंबर 2026 (मालिक: "DK समझे कि बात काम है, सवाल है या जवाब; 'WhatsApp पर मैसेज भेजो' पर पूछे किसे और क्या भेजूँ"):
         // पहले समझो. काम है और ज़रूरी चीज़ छूटी (किसे / क्या / कब / कौन-सा ऐप / क्या सर्च / कहाँ) = सिर्फ़ वही पूछो, जवाब भरो,
         // सब मिल गया = पूरा साफ़ हुक्म आगे (पुराना रास्ता). पूरा बोला ("धीरज कुमार को हेलो मैसेज भेजो") = कोई सवाल नहीं, सीधे काम.

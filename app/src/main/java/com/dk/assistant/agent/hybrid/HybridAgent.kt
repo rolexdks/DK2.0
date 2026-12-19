@@ -34,6 +34,8 @@ import kotlin.coroutines.coroutineContext
 class HybridAgent(
     private val svc: DKAccessibilityService,
     private val say: suspend (String) -> Unit,
+    /** 19 दिसंबर 2026 (शॉपिंग एजेंट): इस नाम वाले बटन (जैसे "Add to cart") को खुद मत दबाओ - वहीं रुककर true. null = पहले जैसा */
+    private val stopAt: Regex? = null,
 ) {
     companion object {
         const val FLAG = FeatureFlags.HYBRID_AGENT
@@ -48,6 +50,10 @@ class HybridAgent(
     private var lastSaid = ""
     private var patienceSaid = false
     private val tries = HybridCore.Tries()
+
+    /** आख़िरी run: AI ने DONE कहा (काम सच में पूरा) या [stopAt] वाले बटन तक पहुँचा */
+    var lastDone = false
+        private set
 
     private fun log(kind: String, t: String) {
         DKLog.d("हाइब्रिड • $kind: $t")
@@ -81,6 +87,7 @@ class HybridAgent(
     suspend fun run(goal: String): Boolean {
         if (com.dk.assistant.tools.ToolAgent.keys(svc).isEmpty()) return false
         log("शुरू", goal)
+        lastDone = false
         val (sw, sh) = screen.screenSize()
         var firstReply = true
         try {
@@ -140,7 +147,7 @@ class HybridAgent(
                 log("कदम $step", "${a.act} ${if (a.hasPoint) "@${a.x},${a.y}" else ""} [$how] ${a.statusHindi}")
 
                 when (a.act) {
-                    HybridCore.Act.DONE -> { status(a.statusHindi.ifBlank { HybridCore.SAY_DONE }); return true }
+                    HybridCore.Act.DONE -> { lastDone = true; status(a.statusHindi.ifBlank { HybridCore.SAY_DONE }); return true }
                     HybridCore.Act.TAKEOVER -> { status(a.statusHindi.ifBlank { HybridCore.SAY_PAY }); return true }
                     HybridCore.Act.NEED_VISION -> { history += HybridCore.historyLine(step, a, how, "vision gave no element"); status(HybridCore.SAY_NOT_FOUND); return true }
                     else -> {}
@@ -149,6 +156,8 @@ class HybridAgent(
                 if (a.act == HybridCore.Act.CLICK) {
                     val label = HybridCore.nearNode(a, tree.nodes, 40)?.let { it.text.ifBlank { it.desc } }.orEmpty()
                     if (HybridCore.payButton(label) || HybridCore.payButton(a.text.orEmpty())) { log("रुका", "भुगतान बटन: $label"); status(HybridCore.SAY_PAY); return true }
+                    val stop = stopAt
+                    if (stop != null && (stop.containsMatchIn(label) || stop.containsMatchIn(a.text.orEmpty()))) { log("रुका", "यहाँ मालिक की हाँ चाहिए: $label"); lastDone = true; return true }
                 }
                 status(a.statusHindi)
 
