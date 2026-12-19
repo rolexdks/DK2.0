@@ -265,7 +265,7 @@ object Rakshak {
     /** [RakshakActivity] से: PIN सही = सब बंद. @return सही था? */
     fun stop(c: Context, pin: String): Boolean {
         val app = c.applicationContext
-        if (ProtectorRules.pinNeeded(cmd) && !pinOk(app, pin)) { note(app, "गलत PIN डाला गया"); return false }
+        if (!pinOk(app, pin)) { note(app, "गलत PIN डाला गया"); return false }
         stopNow(app)
         return true
     }
