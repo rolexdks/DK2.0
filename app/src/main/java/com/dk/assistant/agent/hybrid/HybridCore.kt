@@ -78,7 +78,7 @@ object HybridCore {
                 if (n.text.isNotBlank() && !n.password) o.put("t", n.text.take(60))
                 if (n.desc.isNotBlank()) o.put("d", n.desc.take(60))
                 if (n.id.isNotBlank()) o.put("id", n.id.substringAfter(":id/").take(40))
-                val k = buildString { if (n.clickable) append('c'); if (n.editable) append('e'); if (n.scrollable) append('s') }
+                val k = (if (n.clickable) "c" else "") + (if (n.editable) "e" else "") + (if (n.scrollable) "s" else "")
                 if (k.isNotEmpty()) o.put("k", k)
                 if (n.password) o.put("pw", true)
                 arr.put(o)

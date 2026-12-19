@@ -408,6 +408,25 @@ class AgentRunner(
     /** v3.33: आवाज़ पहचान (STT) पूरी होने का समय - "सुनना पूरा -> काम" की देरी लॉग में */
     @Volatile var heardAt = 0L
 
+    /** true = वेबसाइट एजेंट ने काम संभाला ([com.dk.assistant.agent.web.WebAgent]) */
+    private suspend fun runWebAgent(goal: String, note: String): Boolean {
+        if (note.isNotBlank() || !com.dk.assistant.agent.web.WebAgent.enabled(svc) || !com.dk.assistant.agent.web.WebAgent.wants(svc, goal)) return false
+        DKState.set(Mode.WORKING)
+        trace("वेबसाइट एजेंट", goal)
+        return com.dk.assistant.agent.web.WebAgent(svc, say = { t -> say(t) }, ask = { q -> askYesNo(q) }).run(goal)
+    }
+
+    /** हाँ / ना: आवाज़ से (लिखकर दिया काम में सुनने का रास्ता नहीं = मना, साफ़ बताकर) */
+    private suspend fun askYesNo(q: String): Boolean {
+        say(q)
+        if (silent) { say("यह इजाज़त आवाज़ से चाहिए। सेटिंग्स में उस साइट के लिए \"हर बार पूछे बिना\" चालू कर सकते हैं।"); return false }
+        DKState.set(Mode.LISTENING)
+        val ans = svc.hearForAgent()?.trim().orEmpty()
+        DKState.set(Mode.WORKING)
+        if (ans.isNotBlank()) DKState.user(ans)
+        return ans.isNotBlank() && com.dk.assistant.agent.core.ConfirmGate.isYes(ans)
+    }
+
     /** परतों वाली कतार अभी चल रही है (उसके काम दोबारा नहीं बाँटे जाते) */
     @Volatile private var inLayered = false
 
@@ -454,6 +473,9 @@ class AgentRunner(
         // 19 दिसंबर 2026 (मालिक: Task Decomposition + Strict Layered Sorting): हाइब्रिड एजेंट चालू और एक साँस में कई काम =
         // अलग-अलग काम बनाओ, परतों में लगाओ (1 सिस्टम -> 2 पीछे वाला ऐप-काम -> 3 सामने वाला ऐप -> 4 गाना / वीडियो आख़िर में),
         // फिर एक-एक करके - पिछला पूरा होते ही अगला. बंद = पहले जैसा ही (कुछ नहीं बदलता)
+        // 19 दिसंबर 2026 (मालिक: वेबसाइट एजेंट): वेबसाइट पर लॉग-इन / वेबसाइट के अंदर का काम = छिपा ब्राउज़र (DOM + JS, फिर Vision).
+        // Settings में चालू हो तभी; key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही. (कतार से पहले - एक वेबसाइट का काम टूटे नहीं)
+        if (runWebAgent(goal, note)) return
         if (runLayered(goal, note)) return
         // नवंबर 2026 (मालिक: "DK समझे कि बात काम है, सवाल है या जवाब; 'WhatsApp पर मैसेज भेजो' पर पूछे किसे और क्या भेजूँ"):
         // पहले समझो. काम है और ज़रूरी चीज़ छूटी (किसे / क्या / कब / कौन-सा ऐप / क्या सर्च / कहाँ) = सिर्फ़ वही पूछो, जवाब भरो,

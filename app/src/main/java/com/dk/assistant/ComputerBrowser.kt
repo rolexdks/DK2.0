@@ -339,9 +339,46 @@ return JSON.stringify(out);})()"""
         main.postDelayed(killer, PARK_MS)
     }
 
+    // ------------------------------------------------------------ 19 दिसंबर 2026: वेब एजेंट ([com.dk.assistant.agent.web.WebAgent]) के लिए
+    // वही छिपा WebView (cookies / login / "पेज दिखाओ" सब वैसे ही). ऊपर का कुछ नहीं बदला - सिर्फ़ ये रास्ते जुड़े.
+    @SuppressLint("StaticFieldLeak") private var bridged: WebView? = null
+
+    /** WebView + पेज के JavaScript से बात करने वाला [com.dk.assistant.agent.web.WebBridge] (एक बार). Main thread */
+    @SuppressLint("JavascriptInterface")
+    internal fun agentView(c: Context, bridge: com.dk.assistant.agent.web.WebBridge): WebView {
+        val w = view(c)
+        if (bridged !== w) { w.addJavascriptInterface(bridge, com.dk.assistant.agent.web.WebBridge.NAME); bridged = w }
+        return w
+    }
+
+    /** JavaScript चलाओ, नतीजा सादा text. Main thread */
+    internal suspend fun agentJs(w: WebView, code: String): String = unquote(js(w, code))
+
+    /** [go] (loadUrl / goBack ...) और पेज पूरा लोड होने तक रुको. Main thread */
+    internal suspend fun agentLoad(w: WebView, go: () -> Unit) = waitLoad(w, go)
+
+    /** "पेज दिखाओ" के लिए याद (कहाँ पहुँचा) */
+    internal fun agentRemember(w: WebView, pay: Boolean = false) {
+        lastUrl = w.url.orEmpty(); lastTitle = w.title.orEmpty()
+        ShowPage.dkWeb(lastUrl, lastTitle, pay = pay || BrowserRules.isPaymentUrl(lastUrl))
+    }
+
+    /** दिखते हिस्से की तस्वीर (Vision के लिए), [maxW] चौड़ाई तक छोटी JPEG base64. Main thread */
+    internal fun agentShot(w: WebView, maxW: Int = 720): String? = try {
+        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val cv = Canvas(bmp); cv.drawColor(Color.WHITE); cv.translate(-w.scrollX.toFloat(), -w.scrollY.toFloat()); w.draw(cv)
+        val small = if (W > maxW) Bitmap.createScaledBitmap(bmp, maxW, H * maxW / W, true) else bmp
+        val out = java.io.ByteArrayOutputStream()
+        small.compress(Bitmap.CompressFormat.JPEG, 70, out)
+        if (small !== bmp) small.recycle()
+        bmp.recycle()
+        android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    } catch (e: Exception) { Quiet.note(e); null }
+
     private fun destroyNow() {
         val w = web ?: return
         web = null
+        if (bridged === w) bridged = null
         try { (w.parent as? android.view.ViewGroup)?.removeView(w); w.stopLoading(); w.destroy() } catch (e: Exception) { Quiet.note(e) }
     }
 }

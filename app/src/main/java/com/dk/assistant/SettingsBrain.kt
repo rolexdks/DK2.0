@@ -125,6 +125,7 @@ internal fun SettingsActivity.secBrainMenu() {
     toolAgentCard()   // 15 नवंबर 2026 (हिस्सा 1): दोनों तरीकों (एक key / अलग keys) में दिखे
     masterAgentCard()   // 24 नवंबर 2026: DK मास्टर एजेंट
     hybridAgentCard()   // 19 दिसंबर 2026: हाइब्रिड एजेंट (UI tree + Vision + cursor)
+    webAgentCard()      // 19 दिसंबर 2026: वेबसाइट एजेंट (ताले वाला लॉग-इन + DOM + Vision)
     // 14 नवंबर 2026 (मालिक): ऊपर वाला "हर काम का मॉडल — खुद चुनें" हटा (अब हर हिस्से - DK लाइव / चैट / कोडिंग / कंप्यूटर -
     // के अंदर उसका अपना). वेबसाइट बिल्डर की अलग key वाली पंक्ति हटी - वेबसाइट कोडिंग एजेंट की API से बनती है.
     // "एक key से सब" चालू = नीचे के अलग-अलग key वाले हिस्से दिखते ही नहीं (एक बार में एक ही तरीका दिखे)
@@ -651,6 +652,49 @@ internal fun SettingsActivity.hybridAgentCard() {
         hint(box, "काम चलते समय स्क्रीन पर एक छोटा माउस-तीर दिखता है जो हर टैप से पहले बटन तक जाता है; आपके छूने को नहीं रोकता और काम खत्म होते ही छिप जाता है।")
         hint(box, "भुगतान, UPI PIN, OTP, पासवर्ड या अंतिम Pay / Place order पर कभी खुद नहीं - रुककर आपको सौंपता है। सुरक्षित (काली) स्क्रीन पर भी रुकता है।")
         hint(box, "सीधे काम (ऐप खोलो, कॉल, टॉर्च …) पहले की तरह फ़ोन पर ही। बंद = पुराना एजेंट, कोई बदलाव नहीं। Gemini key चाहिए।")
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक): वेबसाइट एजेंट - चालू/बंद + वेबसाइट लॉग-इन (AndroidKeyStore के ताले में) */
+internal fun SettingsActivity.webAgentCard() {
+    card("वेबसाइट एजेंट (लॉग-इन + DOM + Vision)", "वेबसाइट के अंदर का काम (\"AutoDraft AI वेबसाइट पर लॉग-इन करके नया ड्राफ्ट बनाओ\"), ${com.dk.assistant.agent.web.WebCore.MAX_STEPS} कदम तक") { box ->
+        flagSwitch(box, "वेबसाइट एजेंट चालू", com.dk.assistant.plus.FeatureFlags.WEB_AGENT)
+        hint(box, "हर कदम: पहले पेज के कोड (DOM) से बटन / खाने; न मिले तो पेज की तस्वीर देखकर। हर क्रिया के बाद पेज लोड और URL बदलने का इंतज़ार, हर कदम पर हिंदी में आवाज़।")
+        hint(box, "भुगतान, OTP, CAPTCHA, कार्ड पर कभी खुद नहीं - पेज आपको दिखाकर रुकता है। खरीद / सबमिट / भेजने वाले बटन से पहले पूछता है।")
+        val vault = com.dk.assistant.agent.web.WebVault(this)
+        fun input(h: String, pass: Boolean) = EditText(this).apply {
+            hint = h; isSingleLine = true; textSize = 15f
+            background = com.dk.assistant.ui.Clay.inset(this@webAgentCard, 18f, 3f)
+            setTextColor(com.dk.assistant.ui.ClayTheme.t.text); setHintTextColor(com.dk.assistant.ui.ClayTheme.t.hint)
+            val pd = (12 * dp).toInt(); setPadding(pd + 4, pd, pd, pd)
+            inputType = if (pass) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            box.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * dp).toInt() })
+        }
+        label(box, "नया लॉग-इन जोड़ें (फ़ोन के ताले में, AI को कभी नहीं दिखता)")
+        val site = input("वेबसाइट, जैसे autodraft.ai या https://app.site.com/login", false)
+        val user = input("username / email / मोबाइल", false)
+        val pass = input("password", true)
+        val always = switch(box, "हर बार पूछे बिना इस्तेमाल करें", false)
+        always.setOnCheckedChangeListener(null)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refresh() {
+            list.removeAllViews()
+            val hs = vault.hosts()
+            if (hs.isEmpty()) hint(list, "अभी कोई लॉग-इन सेव नहीं।")
+            hs.forEach { h ->
+                row(list, TextView(this).apply { text = h; textSize = 14f; setTextColor(com.dk.assistant.ui.ClayTheme.t.text); gravity = Gravity.CENTER_VERTICAL },
+                    button("हटाएँ") { vault.remove(h); refresh() })
+            }
+        }
+        row(box, button("ताले में सेव करें") {
+            val ok = vault.save(site.text.toString(), user.text.toString(), pass.text.toString(), always.isChecked)
+            Toast.makeText(this, if (ok) "सेव हो गया (ताले में)" else "सेव नहीं हुआ - वेबसाइट का सही पता और password डालें", Toast.LENGTH_LONG).show()
+            if (ok) { site.setText(""); user.setText(""); pass.setText(""); always.isChecked = false; refresh() }
+        })
+        label(box, "सेव किए लॉग-इन")
+        box.addView(list)
+        refresh()
     }
 }
 
