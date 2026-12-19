@@ -172,7 +172,10 @@ object AutoReply {
             when (val d = d0) {
                 is AutoReplyCore.Decision.Skip -> {
                     // अभी-अभी जवाब दिया था और उन्होंने फिर लिखा = छोड़ना नहीं, थोड़ा रुककर सब का एक ही जवाब
-                    if (d.why != "too soon" || st == null) { if (d.why != "app off" && d.why != "group") status(c, "$app: ${title.take(24)} - जवाब नहीं (${d.why})"); return }
+                    if (d.why != "too soon" || st == null) {
+                        if (d.why != "app off" && d.why != "group") { status(c, "$app: ${title.take(24)} - जवाब नहीं (${d.why})") }
+                        return
+                    }
                     wait += (AutoReplyCore.GAP_MS - (now - st.lastAt)).coerceAtLeast(0L)
                 }
                 AutoReplyCore.Decision.AskOwner -> {

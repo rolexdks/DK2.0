@@ -18,7 +18,7 @@ class AutoReplyReliableDec19Test {
         assertTrue(AutoReplyCore.otherBusy(sessionOn = false, chatModeOn = true, live = true))
         assertTrue(AutoReplyCore.otherBusy(sessionOn = true, chatModeOn = false, live = false))
         assertFalse(AutoReplyCore.otherBusy(sessionOn = false, chatModeOn = false, live = true))
-        assertTrue(src("agent/android/WaAutoChat.kt").contains("if (canReply && DKState.live) onChat("))
+        assertTrue(src("agent/android/WaAutoChat.kt").contains("if (canReply && DKState.live) { onChat("))
     }
 
     @Test fun aiFailure_isNotNoReply() {

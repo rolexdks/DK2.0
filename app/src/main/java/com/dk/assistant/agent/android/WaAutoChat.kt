@@ -268,7 +268,10 @@ object WaAutoChat {
         if (h.isEmpty()) return
         val isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
         // 19 दिसंबर 2026: चैटिंग मोड बॉस से DK लाइव में पूछता है - Live बंद = यहाँ कुछ नहीं, ऑटो रिप्लाई जवाब देता है (दो जवाब नहीं)
-        chat?.let { if (canReply && DKState.live) onChat(c, it, key, title, h, isGroup); return }
+        chat?.let {
+            if (canReply && DKState.live) { onChat(c, it, key, title, h, isGroup) }
+            return
+        }
         val s = session ?: return
         val last = h.last()
         val lastMine = last.first.isEmpty()
