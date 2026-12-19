@@ -112,3 +112,43 @@ class ProtectorBothPinCallDec19Test {
         assertTrue(a.contains("if (!overCall && Rakshak.inCall(c)) return"))
     }
 }
+
+/** 19 दिसंबर 2026 (मालिक, सुधार 4): होम / बैक / notification से काली स्क्रीन न हटे; ग़लत पिन = फिर लॉक; सिर्फ़ 5 मिनट बजे */
+class ProtectorHardLockRing5Dec19Test {
+    private fun src(p: String): String =
+        listOf("src/main/java/com/dk/assistant/$p", "app/src/main/java/com/dk/assistant/$p").map { File(it) }.first { it.exists() }.readText()
+
+    @Test fun ringsFiveMinutesPerHelp() {
+        val t = 5_000_000L
+        val until = ProtectorRules.ringUntil(t)
+        assertEquals(5 * 60_000L, ProtectorRules.RING_MS)
+        assertTrue(ProtectorRules.ringing(t + 4 * 60_000L, until))
+        assertFalse(ProtectorRules.ringing(t + 5 * 60_000L, until))
+        // फिर HELP = फिर 5 मिनट
+        val again = ProtectorRules.ringUntil(t + 30 * 60_000L)
+        assertTrue(ProtectorRules.ringing(t + 33 * 60_000L, again))
+        assertFalse(ProtectorRules.ringing(1L, 0L))
+    }
+
+    @Test fun ownKeypad() {
+        assertEquals(12, ProtectorRules.KEYS.size)
+        assertEquals("12", ProtectorRules.press("1", "2", 4))
+        assertEquals("1234", ProtectorRules.press("1234", "5", 4))           // ज़्यादा नहीं
+        assertEquals("12", ProtectorRules.press("123", ProtectorRules.KEY_DEL, 4))
+        assertEquals("", ProtectorRules.press("", ProtectorRules.KEY_DEL, 4))
+        assertEquals("1", ProtectorRules.press("1", "", 4))
+    }
+
+    @Test fun wiredIn() {
+        val o = src("rakshak/RakshakOverlay.kt")
+        assertTrue(o.contains("TYPE_ACCESSIBILITY_OVERLAY") && o.contains("KeyEvent.KEYCODE_BACK") && o.contains("KeyEvent.KEYCODE_APP_SWITCH"))
+        assertTrue(o.contains("Rakshak.lockNow(app)") && o.contains("Rakshak.screenWrong(app)") && o.contains("Rakshak.stop(app, typed)"))
+        assertFalse(o.contains("FLAG_KEEP_SCREEN_ON"))                        // स्क्रीन आम लॉक की तरह बंद हो सके
+        val a = src("rakshak/RakshakActivity.kt")
+        assertTrue(a.contains("if (RakshakOverlay.show(c)) { closeAll(); return }"))
+        val r = src("rakshak/Rakshak.kt")
+        assertTrue(r.contains("ringUntil = ProtectorRules.ringUntil(System.currentTimeMillis())"))
+        assertTrue(r.contains("ProtectorRules.ringing(System.currentTimeMillis(), ringUntil)") && r.contains("quiet(st)"))
+        assertTrue(r.contains("RakshakOverlay.close()") && r.contains("RakshakOverlay.hideForCall()") && r.contains("RakshakOverlay.passThrough(v)"))
+    }
+}

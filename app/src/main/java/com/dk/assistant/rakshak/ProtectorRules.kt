@@ -151,6 +151,31 @@ object ProtectorRules {
     fun judgeNow(typed: Int, pinLen: Int): Boolean =
         if (pinLen in RakshakRules.PIN_MIN..RakshakRules.PIN_MAX) typed >= pinLen else typed >= RakshakRules.PIN_MAX
 
+    // ------------------------------------------------------------------ सायरन कितनी देर
+
+    /**
+     * 19 दिसंबर 2026 (मालिक: "फ़ोन हमेशा नहीं बजेगा, बैटरी ख़त्म हो जाएगी - पहली लोकेशन पर ~5 मिनट बजे, फिर चुप; उधर से फिर
+     * HELP DK आए तो फिर 5 मिनट; फ़ोन फिर भी नहीं खुलेगा जब तक सीक्रेट पिन / STOP न आए"). लोकेशन हर N मिनट पहले जैसी.
+     */
+    const val RING_MS = 5 * 60_000L
+
+    /** हर सही HELP पर बजना अब से [RING_MS] तक */
+    fun ringUntil(now: Long): Long = now + RING_MS
+
+    fun ringing(now: Long, until: Long): Boolean = now < until
+
+    // ------------------------------------------------------------------ अपना नंबर-पैड (ओवरले पर कीबोर्ड नीचे दब जाता है)
+
+    const val KEY_DEL = "⌫"
+    val KEYS = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", KEY_DEL)
+
+    /** नंबर-पैड का बटन दबा: अंक = जुड़े ([max] तक), ⌫ = आख़िरी हटे, खाली = कुछ नहीं */
+    fun press(typed: String, key: String, max: Int): String = when {
+        key == KEY_DEL -> typed.dropLast(1)
+        key.length == 1 && key[0] in '0'..'9' && typed.length < max -> typed + key
+        else -> typed
+    }
+
     // ------------------------------------------------------------------ कॉल के समय
 
     /** फ़ोन की कॉल वाली स्क्रीन (आती कॉल उठाना / बात करना) */
