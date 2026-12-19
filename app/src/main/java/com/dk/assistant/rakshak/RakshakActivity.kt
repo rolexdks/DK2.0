@@ -63,24 +63,41 @@ class RakshakActivity : AppCompatActivity() {
                 setOnClickListener { call(num) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * d).toInt() })
         }
+        // 19 दिसंबर 2026 (मालिक, सुधार 2: "लॉक होकर पूरी काली स्क्रीन, बस सीक्रेट पिन डालने का ऑप्शन"): पिन का खाना अब हमेशा दिखता है
+        // (काली स्क्रीन के बीच, हल्का स्लेटी) - और कुछ नहीं. सही पिन = सायरन, लोकेशन, स्क्रीन सब बंद, फ़ोन इस्तेमाल करो.
+        // संदेश + लौटाने वाली कॉल का बटन पहले जैसे छिपे हैं (3 सेकंड दबाए रखो).
+        val pinBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(0xFF000000.toInt()) }
         val pin = EditText(this).apply {
             hint = "सीक्रेट PIN"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x66FFFFFF); gravity = Gravity.CENTER; textSize = 22f
+            setTextColor(0xFFBDBDBD.toInt()); setHintTextColor(0x55FFFFFF); gravity = Gravity.CENTER; textSize = 22f
+            filters = arrayOf(android.text.InputFilter.LengthFilter(RakshakRules.PIN_MAX))
         }
-        root.addView(pin, LinearLayout.LayoutParams((240 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (18 * d).toInt() })
+        pinBox.addView(pin, LinearLayout.LayoutParams((220 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
         val st = tv("", 14f).also { status = it }
-        root.addView(Button(this).apply {
-            text = "बंद करें (सिर्फ़ मालिक)"
-            setOnClickListener {
-                if (Rakshak.stop(this@RakshakActivity, pin.text.toString())) finish()
-                else { pin.setText(""); st.text = "गलत PIN" }
+        val tryPin = {
+            if (Rakshak.stop(this@RakshakActivity, pin.text.toString())) finish()
+            else { pin.setText(""); st.text = "गलत PIN" }
+        }
+        pin.setOnEditorActionListener { _, _, _ -> tryPin(); true }
+        // काली स्क्रीन रोशनी सबसे कम; पिन के खाने को छुआ = थोड़ी रोशनी (अंक दिखें), 30 सेकंड बाद फिर सबसे कम
+        val dim = Runnable { window.attributes = window.attributes.apply { screenBrightness = 0.01f } }
+        pin.setOnTouchListener { v, e ->
+            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                window.attributes = window.attributes.apply { screenBrightness = 0.35f }
+                v.removeCallbacks(dim); v.postDelayed(dim, ProtectorRules.PANEL_MS)
             }
-        })
-        root.addView(st)
+            false
+        }
+        pinBox.addView(Button(this).apply {
+            text = "खोलें"; textSize = 16f; setTextColor(0xFFBDBDBD.toInt()); setBackgroundColor(0xFF161616.toInt())
+            setOnClickListener { tryPin() }
+        }, LinearLayout.LayoutParams((160 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (12 * d).toInt() })
+        pinBox.addView(st)
         black.addView(root, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
-        val hide = Runnable { root.visibility = android.view.View.GONE; pin.setText(""); st.text = "" }
+        black.addView(pinBox, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        val hide = Runnable { root.visibility = android.view.View.GONE; pinBox.visibility = android.view.View.VISIBLE; pin.setText(""); st.text = "" }
         val reveal = Runnable {
-            root.visibility = android.view.View.VISIBLE
+            root.visibility = android.view.View.VISIBLE; pinBox.visibility = android.view.View.GONE
             black.removeCallbacks(hide); black.postDelayed(hide, ProtectorRules.PANEL_MS)
         }
         black.setOnTouchListener { _, e ->
@@ -132,10 +149,11 @@ class RakshakActivity : AppCompatActivity() {
         @Volatile private var current: WeakReference<RakshakActivity>? = null
 
         @Suppress("DEPRECATION")
-        fun show(c: Context) {
+        fun show(c: Context, overCall: Boolean = false) {
             // WhatsApp भेजते समय (फ़ोन खोलना → भेजना → लॉक) यह स्क्रीन ऊपर न आए - काम बीच में न रुके; भेजते ही फिर आती है
             if (!Rakshak.active || Rakshak.sending) return
-            if (Rakshak.inCall(c)) return          // लौटाने वाली कॉल चल रही - कॉल की स्क्रीन ऊपर रहे
+            // कॉल चल रही - कॉल की स्क्रीन ऊपर रहे; पर कॉल की स्क्रीन से हटे ([overCall], [Rakshak.guardCall]) = फिर काली स्क्रीन
+            if (!overCall && Rakshak.inCall(c)) return
             val pm = c.getSystemService(android.os.PowerManager::class.java)
             try {
                 if (pm != null && !pm.isInteractive)

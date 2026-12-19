@@ -1,0 +1,78 @@
+package com.dk.assistant
+
+import com.dk.assistant.rakshak.ProtectorRules
+import com.dk.assistant.rakshak.ProtectorRules.Cmd
+import com.dk.assistant.rakshak.RakshakRules
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * 19 दिसंबर 2026 (मालिक, सुधार 2): किसी भी अनजान नंबर से कोड = उसी नंबर पर SMS + WhatsApp; लॉक + काली स्क्रीन पर बस पिन का
+ * खाना; कॉल सिर्फ़ उठाना/बात, कॉल की स्क्रीन से हटे = फिर काली; HELP भेजने वाले नंबर से पिन बिना "STOP DK" = बंद.
+ */
+class ProtectorBothPinCallDec19Test {
+    private fun src(p: String): String =
+        listOf("src/main/java/com/dk/assistant/$p", "app/src/main/java/com/dk/assistant/$p").map { File(it) }.first { it.exists() }.readText()
+
+    @Test fun stopWithoutPin_onlyFromHelpSender() {
+        val none = ProtectorRules.parse("STOP DK")
+        assertEquals(Cmd.None, none)
+        assertEquals(Cmd.Stop(""), ProtectorRules.stopFromHelper(none, "STOP DK", ProtectorRules.DEFAULT_STOP, true))
+        assertEquals(Cmd.Stop(""), ProtectorRules.stopFromHelper(none, " stop-dk! ", ProtectorRules.DEFAULT_STOP, true))
+        // दूसरा नंबर (HELP नहीं भेजा) = कुछ नहीं
+        assertEquals(Cmd.None, ProtectorRules.stopFromHelper(none, "STOP DK", ProtectorRules.DEFAULT_STOP, false))
+        // आम बातचीत नहीं गिनती
+        assertEquals(Cmd.None, ProtectorRules.stopFromHelper(none, "stop dk kaise karte hai", ProtectorRules.DEFAULT_STOP, true))
+        // पिन वाला STOP पहले जैसा, हर नंबर से
+        assertEquals(Cmd.Stop("1234"), ProtectorRules.stopFromHelper(ProtectorRules.parse("STOP DK 1234"), "STOP DK 1234", ProtectorRules.DEFAULT_STOP, false))
+        assertTrue(ProtectorRules.helperStop(Cmd.Stop("")))
+        assertFalse(ProtectorRules.helperStop(Cmd.Stop("1234")) || ProtectorRules.helperStop(Cmd.Help("")))
+    }
+
+    @Test fun anyUnknownSender_alwaysGetsReply() {
+        val trusted = listOf("9000000001", "9000000002", "9000000003", "9000000004", "9000000005")
+        var l = ProtectorRules.withTrusted(ProtectorRules.withSender(emptyList(), "9876500000", trusted), trusted, "")
+        // नया अनजान नंबर - 5 भरोसेमंद नंबर होने पर भी जुड़ता है (पहले सूची भरी = कोई जवाब नहीं)
+        l = ProtectorRules.withSender(l, "+91 98111 22222", trusted)
+        assertTrue(l.any { RakshakRules.same(it, "9811122222") })
+        assertTrue(trusted.all { t -> l.any { RakshakRules.same(it, t) } })
+        // वही नंबर दोबारा = दोहराव नहीं
+        assertEquals(l.size, ProtectorRules.withSender(l, "09811122222", trusted).size)
+        // अनजान भेजने वालों की सीमा अब भी (बिल / spam)
+        var m = emptyList<String>()
+        (1..RakshakRules.MAX_SENDERS + 3).forEach { m = ProtectorRules.withSender(m, "98765000%02d".format(it), trusted) }
+        assertEquals(RakshakRules.MAX_SENDERS, m.size)
+        // अपना सिम नंबर भरोसेमंद में हो तो नहीं जुड़ता
+        assertFalse(ProtectorRules.withTrusted(emptyList(), listOf("9000000001"), "+919000000001").isNotEmpty())
+    }
+
+    @Test fun callOnlyAnswerAndTalk_thenBlackAgain() {
+        val own = "com.dk.assistant"
+        assertFalse(ProtectorRules.coverDuringCall(1, "com.android.launcher3", own))         // घंटी = उठाने दो
+        assertFalse(ProtectorRules.coverDuringCall(2, "com.google.android.dialer", own))
+        assertFalse(ProtectorRules.coverDuringCall(2, "com.samsung.android.incallui", own))
+        assertFalse(ProtectorRules.coverDuringCall(2, "com.android.incallui", own))
+        assertFalse(ProtectorRules.coverDuringCall(2, own, own))
+        assertTrue(ProtectorRules.coverDuringCall(2, "com.android.launcher3", own))          // कॉल से हटकर होम = काली
+        assertTrue(ProtectorRules.coverDuringCall(2, "com.whatsapp", own))
+        assertTrue(ProtectorRules.coverDuringCall(2, "com.android.systemui", own))
+        assertTrue(ProtectorRules.callEnded(true, false))
+        assertFalse(ProtectorRules.callEnded(false, false) || ProtectorRules.callEnded(true, true))
+    }
+
+    @Test fun wiredIn() {
+        val r = src("rakshak/Rakshak.kt")
+        assertTrue(r.contains("ProtectorRules.stopFromHelper(it, body, stopWord(app), isHelper(app, from))"))
+        assertTrue(r.contains("ProtectorRules.helperStop(cmd)") && r.contains("addHelper(app, from)"))
+        assertTrue(r.contains("ProtectorRules.withSender(senders(app), from, trusted(app))"))
+        assertTrue(r.contains("contactNumber(app, title)"))
+        assertTrue(r.contains("guardCall(c)") && r.contains("ProtectorRules.callEnded(wasInCall, false)"))
+        assertTrue(r.contains("RakshakActivity.show(c, overCall = true)") && r.contains("RakshakActivity.show(svc, overCall = true)"))
+        val a = src("rakshak/RakshakActivity.kt")
+        assertTrue(a.contains("black.addView(pinBox"))                                     // पिन का खाना हमेशा दिखे
+        assertTrue(a.contains("if (!overCall && Rakshak.inCall(c)) return"))
+    }
+}
