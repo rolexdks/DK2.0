@@ -119,6 +119,14 @@ object RakshakRules {
     }
 
     /** इसी नंबर को अभी फिर लोकेशन भेजें? (पहले कभी नहीं भेजी / [SAME_SENDER_GAP_MS] से पहले नहीं) */
+    /**
+     * 19 दिसंबर 2026: सायरन रोकने वाली "कॉल चल रही"? फ़ोन की असली कॉल / घंटी (MODE_IN_CALL=2, MODE_RINGTONE=1,
+     * MODE_CALL_SCREENING=4) = हाँ. MODE_IN_COMMUNICATION (3) = सिर्फ़ तब जब स्क्रीन से लौटाने वाली कॉल का बटन हाल में दबा
+     * ([sinceTapMs] < 15 मिनट) - वरना DK लाइव का कॉल-mode / Bluetooth अटका हो तो सायरन कभी नहीं बजता था.
+     */
+    fun callMode(mode: Int, sinceTapMs: Long): Boolean = mode == 2 || mode == 1 || mode == 4 || (mode == 3 && sinceTapMs in 0 until CALL_TAP_MS)
+    const val CALL_TAP_MS = 15 * 60_000L
+
     fun replyNow(lastSentAt: Long, now: Long): Boolean = lastSentAt <= 0L || now - lastSentAt >= SAME_SENDER_GAP_MS
 
     /** अगला अपडेट कब ([intervalMin] मिनट) */

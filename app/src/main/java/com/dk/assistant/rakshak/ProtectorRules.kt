@@ -70,6 +70,20 @@ object ProtectorRules {
         return Cmd.None
     }
 
+    /**
+     * 19 दिसंबर 2026 (मालिक: "HELP / HELP DK लिखता हूँ तो न लोकेशन आती है न फ़ोन बजता है"): जड़ - [parse] सिर्फ़ "कोड + पिन"
+     * मानता था, अकेला कोड = [Cmd.None] = चुप. अब मालिक चाहे ([allowed], Settings में, शुरू में चालू) तो पूरा मैसेज सिर्फ़ गुप्त कोड
+     * (DK में लिखा ट्रिगर, जैसे "HELP DK") = Help("") - पिन बिना. लंबी बातचीत में आया कोड नहीं गिनता; रोकना हमेशा पिन से.
+     */
+    fun codeOnly(cmd: Cmd, body: String, trigger: String, allowed: Boolean): Cmd {
+        if (cmd !is Cmd.None || !allowed || body.isBlank() || body.trim().length > MAX_LEN) return cmd
+        val t = compact(trigger)
+        return if (t.length >= 2 && compact(body) == t) Cmd.Help("") else cmd
+    }
+
+    /** पिन जाँचना है? (सिर्फ़ कोड वाला HELP = नहीं; STOP हमेशा) */
+    fun pinNeeded(cmd: Cmd): Boolean = !(cmd is Cmd.Help && cmd.pin.isEmpty())
+
     /** Settings में दिखाने के लिए (पिन कभी नहीं छपता) */
     fun example(trigger: String): String = "$trigger <पिन>"
 
@@ -171,6 +185,10 @@ object ProtectorRules {
         return "यह फ़ोन आपका नहीं है। जिसका फ़ोन है उसे लौटा दीजिए। " +
             (if (num.isNotEmpty()) "कृपया $num पर कॉल कीजिए और यह फ़ोन लौटा दीजिए, धन्यवाद।" else "कृपया यह फ़ोन लौटा दीजिए, धन्यवाद।")
     }
+
+    /** काली स्क्रीन: इतनी देर दबाए रखो = पिन का खाना; खुला खाना इतनी देर बाद फिर काला */
+    const val HOLD_MS = 3_000L
+    const val PANEL_MS = 30_000L
 
     /** स्क्रीन पर बड़ा संदेश */
     fun screen(owner: String, trusted: List<String>): String {

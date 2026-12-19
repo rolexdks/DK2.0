@@ -20,7 +20,7 @@ internal fun SettingsActivity.secRakshak() {
     lateinit var state: TextView
     fun refresh() {
         val miss = Rakshak.missing(this)
-        val ex = ProtectorRules.example(Rakshak.trigger(this))
+        val ex = if (Rakshak.codeOnly(this)) Rakshak.trigger(this) else ProtectorRules.example(Rakshak.trigger(this))
         state.text = UiLang.s(when {
             Rakshak.active -> "🚨 अभी चल रहा है — सायरन + लोकेशन (\"${ProtectorRules.example(Rakshak.stopWord(this))}\" या ऐप में पिन से बंद)"
             Rakshak.on(this) && miss.isEmpty() -> "✓ चालू — किसी भी फ़ोन से \"$ex\" SMS / WhatsApp / मैसेंजर पर भेजते ही काम करेगा"
@@ -51,6 +51,13 @@ internal fun SettingsActivity.secRakshak() {
             "पिन सही = DK ताज़ा लोकेशन (Google Maps link, कितनी पुरानी है वह भी) भेजने वाले को और भरोसेमंद नंबरों को भेजेगा — जिस ऐप से कोड आया पहले उसी में, फिर SMS; " +
             "फ़ोन साइलेंट हो तब भी पूरी आवाज़ में सायरन, और बीच-बीच में बोलेगा \"यह फ़ोन आपका नहीं है… कृपया <भरोसेमंद नंबर> पर कॉल कीजिए\"। " +
             "पिन ग़लत / न हो = कुछ नहीं, कोई जवाब नहीं। बंद: \"${ProtectorRules.example(Rakshak.stopWord(this))}\" भेजो या फ़ोन पर पिन डालो।")
+
+        // 19 दिसंबर 2026 (मालिक: "HELP DK लिखता हूँ तो कुछ नहीं होता"): सिर्फ़ गुप्त कोड से भी चले (पिन बिना) - शुरू में चालू
+        val co = switch(box, "सिर्फ़ गुप्त कोड से भी चले (पिन के बिना)", Rakshak.codeOnly(this))
+        co.setOnCheckedChangeListener { _, v -> Rakshak.setCodeOnly(this, v); refresh() }
+        hint(box, "चालू = किसी भी नंबर से सिर्फ़ \"${Rakshak.trigger(this)}\" (DK में लिखा गुप्त कोड) भेजते ही लोकेशन + सायरन। " +
+            "कोड कोई ऐसा रखें जो दूसरे न जानें (नीचे बदल सकते हैं)। बंद करना हमेशा \"${ProtectorRules.example(Rakshak.stopWord(this))}\" या फ़ोन पर पिन से। " +
+            "चलते समय फ़ोन लॉक होकर स्क्रीन पूरी काली रहती है — पिन का खाना 3 सेकंड स्क्रीन दबाए रखने पर।")
 
         label(box, "भरोसेमंद नंबर (लोकेशन इन्हें भी जाएगी; फ़ोन लौटाने के लिए इन्हीं पर कॉल) — कॉमा से अलग, ज़्यादा से ज़्यादा ${ProtectorRules.MAX_TRUSTED}")
         val tr = field(box, "भरोसेमंद नंबर", Rakshak.trusted(this).joinToString(", "), "98xxxxxx01, 97xxxxxx02")
