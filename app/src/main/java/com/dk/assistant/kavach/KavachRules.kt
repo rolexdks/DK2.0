@@ -1,0 +1,178 @@
+package com.dk.assistant.kavach
+
+/**
+ * 19 दिसंबर 2026 (मालिक): **DK कवच** - दो पहरे, Android import नहीं -> JVM test ([com.dk.assistant.KavachDec19Test]).
+ *
+ *  1. **DK ऊर्जा कवच** - Chrome / कोई भी ब्राउज़र / YouTube / कोई ऐप: गंदी (अश्लील) चीज़ लिखना शुरू करते ही या ऐसी साइट खुलते ही
+ *     वह ऐप बंद (होम) + चेतावनी "मैं आपको यह नहीं करने दूँगा - आपकी ऊर्जा बहुत कीमती है".
+ *  2. **DK ऐप किला** - कोई भी ऐप इंस्टॉल / अनइंस्टॉल नहीं (DK AI ख़ुद भी नहीं); अनइंस्टॉल / इंस्टॉल का खाना आते ही बंद + होम + चेतावनी.
+ *
+ * दोनों बंद करने के लिए **कवच कोड** (4-8 अंक). कोड एक बार डालो = DK के अंदर ताले में; देखना हो तो फ़ोन का फ़िंगरप्रिंट / फ़ेस /
+ * स्क्रीन लॉक ([KavachActivity]). DK खुला हो या बंद - DK की Accessibility सेवा चलती रहे तब तक दोनों पहरे चलते हैं.
+ */
+object KavachRules {
+    const val NAME = "DK कवच"
+    const val URJA = "DK ऊर्जा कवच"
+    const val KILA = "DK ऐप किला"
+    const val CODE_MIN = 4
+    const val CODE_MAX = 8
+
+    const val URJA_WARN = "रुकिए। मैं आपको यह नहीं करने दूँगा। आपकी ऊर्जा बहुत कीमती है — इसे बर्बाद नहीं होने दूँगा।"
+    const val KILA_WARN = "माफ़ कीजिए — मेरी इजाज़त के बिना आप कोई ऐप इंस्टॉल या अनइंस्टॉल नहीं कर सकते।"
+    const val SELF_WARN = "माफ़ कीजिए — कवच कोड के बिना DK को बंद, अनइंस्टॉल या उसकी सेटिंग नहीं बदली जा सकती।"
+
+    /** कवच कोड: सिर्फ़ अंक, 4-8 */
+    fun codeOk(c: String) = c.length in CODE_MIN..CODE_MAX && c.all { it in '0'..'9' }
+
+    // ------------------------------------------------------------------ ऊर्जा कवच: गंदा शब्द / साइट
+    /**
+     * कहीं भी (बीच में भी) मिले = गंदा. ये टुकड़े किसी आम शब्द में नहीं आते. लिखावट पहले [squash] होती है (छोटे अक्षर, बिना
+     * स्पेस / चिह्न, 0->o 1->i 3->e 4->a 5->s @->a $->s), इसलिए "P O R N", "p0rn", "x-videos" भी पकड़े जाते हैं.
+     */
+    private val ANYWHERE = listOf(
+        "porn", "xvideo", "xnxx", "xhamster", "redtube", "youporn", "brazzers", "onlyfans", "hentai", "xxx", "chaturbate",
+        "stripchat", "spankbang", "eporner", "pornhub", "rule34", "bangbros", "fapello", "javhd", "nhentai", "hotbhabhi",
+        "sexvideo", "sexyvideo", "sexmovie", "sexstory", "sexchat", "sexcam", "bluefilm", "blufilm", "bluefilam", "desimms",
+        "mmsvideo", "bfvideo", "bfmovie", "bfpicture", "nudevideo", "nudephoto", "nakedgirl", "chudai", "xxvideo",
+        "antarvasna", "kamukta", "savitabhabhi", "indiansex", "desisex", "hotsexy", "adultvideo", "adultmovie", "camgirl",
+        // देवनागरी
+        "पोर्न", "सेक्स", "चुदाई", "चोदा", "चोदन", "ब्लूफिल्म", "ब्लूफ़िल्म", "नंगीफोटो", "नंगीवीडियो", "अश्लील", "बीएफवीडियो",
+    )
+
+    /** पूरा शब्द (या उसकी शुरुआत) यही हो = गंदा. ये छोटे हैं, इसलिए बीच में नहीं ढूँढते ("essex", "chutney" बचें) */
+    private val WORDS = setOf(
+        "sex", "sexy", "nude", "nudes", "naked", "boobs", "boob", "pussy", "fuck", "fucking", "milf", "chut", "lund", "randi",
+        "nangi", "nanga", "horny", "erotic", "nsfw", "18+", "नंगी", "नंगा", "चूत", "लंड", "रंडी", "सेक्सी",
+    )
+    /** इन दो शब्दों का जोड़ा = गंदा (अकेले नहीं: "bf" = boyfriend, "hot" = गर्म) */
+    private val PAIRS = listOf(
+        "bf" to "video", "bf" to "film", "bf" to "movie", "blue" to "film", "blue" to "picture", "hot" to "video", "hot" to "bhabhi",
+        "desi" to "mms", "mms" to "video", "adult" to "video", "adult" to "movie", "adult" to "site", "18+" to "video",
+        "bhabhi" to "video", "aunty" to "video", "hot" to "aunty", "hot" to "girl", "xx" to "video", "hot" to "scene",
+        "बीएफ" to "वीडियो", "ब्लू" to "फिल्म", "ब्लू" to "फ़िल्म", "हॉट" to "वीडियो", "गंदी" to "फिल्म", "गंदी" to "वीडियो", "गंदा" to "वीडियो",
+    )
+    /**
+     * मालिक: "एक-दो अक्षर लिखते ही". पूरे शब्द से पहले ही - लिखते-लिखते आख़िरी शब्द इनमें से किसी की शुरुआत बन जाए (कम से कम
+     * इतने अक्षर कि आम शब्द न रुके: "por" = portal / "pornh" नहीं; "xvi" / "xnx" / "xxx" किसी आम शब्द में नहीं).
+     */
+    private val EARLY = mapOf(
+        "xvideos" to 4, "xnxx" to 3, "xxx" to 3, "xhamster" to 4, "pornhub" to 4, "porn" to 4, "brazzers" to 5, "onlyfans" to 6,
+        "hentai" to 5, "redtube" to 6, "youporn" to 6, "spankbang" to 6, "chudai" to 5, "pornhd" to 4,
+        "पोर्न" to 4, "चुदा" to 3, "चुदाई" to 3,
+    )
+
+    private val LEET = mapOf('0' to 'o', '1' to 'i', '3' to 'e', '4' to 'a', '5' to 's', '@' to 'a', '$' to 's', '!' to 'i')
+
+    /** अक्षर / अंक / देवनागरी की मात्रा-हलंत (Mn / Mc) / "+" रहें, बाकी (स्पेस, चिह्न, नुक़्ता-रहित कुछ नहीं) हटें */
+    private fun keep(c: Char): Boolean {
+        if (c.isLetterOrDigit() || c == '+') return true
+        val t = Character.getType(c)
+        return t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt()
+    }
+
+    /** छोटे अक्षर + leet (0->o 1->i 3->e 4->a 5->s @->a $->s) + बिना स्पेस / चिह्न: "P O R N", "p0rn", "x-videos" एक जैसे */
+    fun squash(t: String): String = buildString {
+        for (ch in t.lowercase()) { val c = LEET[ch] ?: ch; if (keep(c)) append(c) }
+    }
+
+    /** शब्दों में (स्पेस / चिह्न पर तोड़कर). अंक "18" वैसे ही ("18+" एक शब्द), बाकी leet बदले */
+    fun words(t: String): List<String> = t.lowercase().split(SPLIT)
+        .map { w -> buildString { for (ch in w) { val c = if (ch == '1' || ch == '8') ch else LEET[ch] ?: ch; if (keep(c)) append(c) } } }
+        .filter { it.isNotEmpty() }
+
+    private val SPLIT = Regex("[\\s,.;:/\\\\|_\\-?&=#\"'()\\[\\]{}<>]+")
+    private val ANY_SQ by lazy { ANYWHERE.map { squash(it) } }
+
+    /**
+     * यह लिखावट (सर्च खाना / URL / पन्ने का नाम) गंदी है?
+     * @param typing true = अभी लिखा जा रहा खाना -> [EARLY] (आख़िरी अधूरा शब्द भी) लागू
+     */
+    fun dirty(text: String?, typing: Boolean = false): Boolean {
+        if (text.isNullOrBlank()) return false
+        val all = squash(text)
+        if (all.isEmpty()) return false
+        if (ANY_SQ.any { all.contains(it) }) return true
+        val ws = words(text)
+        if (ws.any { it in WORDS }) return true
+        for (i in 0 until ws.size - 1) if (PAIRS.any { (a, b) -> ws[i] == a && ws[i + 1].startsWith(b) }) return true
+        if (typing) {
+            val last = ws.lastOrNull() ?: return false
+            if (EARLY.any { (w, n) -> last.length >= n && w.startsWith(last) }) return true
+        }
+        return false
+    }
+
+    /** ब्राउज़र के पता खाने (url bar) की view-id - इनकी लिखावट = खुली साइट */
+    val URL_BAR_IDS = listOf(
+        "com.android.chrome:id/url_bar", "com.chrome.beta:id/url_bar", "com.chrome.dev:id/url_bar", "com.chrome.canary:id/url_bar",
+        "com.brave.browser:id/url_bar", "com.microsoft.emmx:id/url_bar", "com.kiwibrowser.browser:id/url_bar",
+        "com.vivaldi.browser:id/url_bar", "com.opera.browser:id/url_field", "com.opera.mini.native:id/url_field",
+        "org.mozilla.firefox:id/mozac_browser_toolbar_url_view", "org.mozilla.focus:id/display_url",
+        "com.sec.android.app.sbrowser:id/location_bar_edit_text", "com.mi.globalbrowser:id/url",
+        "com.UCMobile.intl:id/titlebar_url", "com.duckduckgo.mobile.android:id/omnibarTextInput",
+    )
+
+    /** ये ब्राउज़र (पन्ना बदलने पर "लिखावट बदली" event भी देखते हैं) */
+    fun browser(pkg: String?): Boolean = pkg != null && (URL_BAR_IDS.any { it.startsWith("$pkg:") } ||
+        pkg.contains("browser") || pkg.contains("chrome") || pkg.contains("firefox"))
+
+    // ------------------------------------------------------------------ ऐप किला: इंस्टॉल / अनइंस्टॉल
+    /** Android का इंस्टॉल / अनइंस्टॉल वाला खाना इन्हीं ऐप का होता है */
+    val INSTALLERS = setOf(
+        "com.android.packageinstaller", "com.google.android.packageinstaller", "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller", "com.oplus.appdetail", "com.coloros.packageinstaller", "com.vivo.packageinstaller",
+    )
+    /** ऐप स्टोर: यहाँ "Install" / "Uninstall" बटन दबाना = रोक ("Update" / "Open" चलते रहें) */
+    val STORES = setOf(
+        "com.android.vending", "com.sec.android.app.samsungapps", "com.xiaomi.mipicks", "com.xiaomi.market", "com.heytap.market",
+        "com.oppo.market", "com.vivo.appstore", "com.huawei.appmarket", "com.amazon.venezia",
+    )
+    /** सेटिंग्स / ऐप की जानकारी वाले ऐप */
+    val SETTINGS = setOf("com.android.settings", "com.miui.securitycenter", "com.samsung.android.lool", "com.coloros.safecenter", "com.oplus.safecenter")
+
+    private val INSTALL_WORDS = setOf("install", "इंस्टॉल", "इंस्टॉल करें", "इंस्टाल", "इंस्टॉल करे")
+    private val UNINSTALL_WORDS = setOf("uninstall", "अनइंस्टॉल", "अनइंस्टॉल करें", "अनइंस्टाल", "uninstall app", "uninstall updates")
+
+    /** दबाया गया बटन इंस्टॉल / अनइंस्टॉल का है? (पूरा बटन-नाम मिले - "Installed" / "Uninstall updates?" जैसी पंक्ति नहीं) */
+    fun installButton(label: String?): Boolean {
+        val l = label?.trim()?.lowercase()?.trimEnd('.', '…') ?: return false
+        return l in INSTALL_WORDS || l in UNINSTALL_WORDS
+    }
+
+    /** स्टोर / सेटिंग्स / इंस्टॉलर में दबाया = रोकें? */
+    fun blockClick(pkg: String?, label: String?): Boolean =
+        pkg != null && (pkg in STORES || pkg in SETTINGS || pkg in INSTALLERS || pkg.endsWith("launcher") || pkg.contains(".launcher")) && installButton(label)
+
+    /**
+     * इंस्टॉलर का खाना खुला. DK का अपना अपडेट (DK AI का नाम + "update"/"अपडेट") चलने दें - वरना DK कभी नया नहीं होगा.
+     * @return true = रोकें
+     */
+    fun blockInstaller(pkg: String?, texts: List<String>, dkLabel: String): Boolean {
+        if (pkg == null || pkg !in INSTALLERS) return false
+        val low = texts.map { it.lowercase() }
+        val dk = low.any { it.trim() == dkLabel.lowercase() }
+        val update = low.any { it.contains("update") || it.contains("अपडेट") }
+        val uninstall = low.any { t -> t.contains("uninstall") || t.contains("अनइंस्टॉल") || t.contains("delete") }
+        return !(dk && update && !uninstall)
+    }
+
+    /** सेटिंग्स में DK का ही पन्ना है और उसमें बंद / अनइंस्टॉल / डेटा मिटाने / Accessibility बंद करने का रास्ता है */
+    private val DANGER = listOf(
+        "force stop", "फ़ोर्स स्टॉप", "फोर्स स्टॉप", "बलपूर्वक रोकें", "ज़बरदस्ती रोकें", "uninstall", "अनइंस्टॉल", "clear storage", "clear data",
+        "डेटा साफ़", "डेटा साफ", "स्टोरेज साफ़", "deactivate", "निष्क्रिय", "disable", "बंद करें", "अक्षम",
+    )
+    fun dkDanger(texts: List<String>, dkLabel: String): Boolean {
+        val l = dkLabel.lowercase()
+        val low = texts.map { it.trim().lowercase() }
+        val onDk = low.any { it == l } || low.any { it == "use $l" || it.startsWith("stop $l") || it.startsWith("turn off $l") || it == "$l shortcut" || it.startsWith("$l का उपयोग") }
+        if (!onDk) return false
+        if (low.any { it == "शॉर्टकट" || it == "shortcut" } && low.any { it == l }) return true
+        if (low.any { it == "use $l" || it.startsWith("stop $l") || it.startsWith("turn off $l") || it == "$l shortcut" || it.startsWith("$l का उपयोग") }) return true
+        return low.any { t -> DANGER.any { t == it || t.startsWith("$it ") || t.startsWith("$it?") } }
+    }
+
+    /** एक ही ऐप पर बार-बार event - इतनी देर में दोबारा कार्रवाई नहीं */
+    const val ACT_GAP_MS = 1_500L
+    /** ब्राउज़र के "लिखावट बदली" events की जाँच इतनी देर में एक बार (बैटरी) */
+    const val SCAN_GAP_MS = 700L
+}

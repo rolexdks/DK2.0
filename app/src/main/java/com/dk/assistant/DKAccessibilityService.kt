@@ -100,6 +100,7 @@ class DKAccessibilityService : AccessibilityService() {
         try { Guard.resume(this) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // नवंबर 2026: गार्ड मोड चालू था तो फिर से पहरा
         try { Guard.sentinel(this) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // 22 नवंबर 2026: हमेशा वाला गलत-PIN पहरा
         try { AppLock.start(this) } catch (e: Exception) { Quiet.note(e) }   // 21 नवंबर 2026: DK ऐप लॉक
+        try { com.dk.assistant.kavach.Kavach.refreshEvents(this) } catch (e: Exception) { Quiet.note(e) }   // 19 दिसंबर 2026: DK कवच
         // power बटन वाला "Yes Boss" पहले से बना लो (Live चालू हो तो नहीं - तब Live बंद होने पर)
         com.dk.assistant.voice.LiveAckMaker.ensureAsync(this, "DK शुरू", 15_000L)   // आवाज़ से फ़ोन लॉक / अनलॉक के नाम-वाक्य
         // v3.39: Bluetooth माइक अब BtAudio से (सिर्फ़ headset जुड़ा हो तब, सुनते/बात करते समय). पहले (PR #48) यहाँ
@@ -196,8 +197,11 @@ class DKAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // 16 दिसंबर 2026: दूसरे ऐप में माइक बटन = वेक वर्ड का माइक पहले ही खाली ([MicShare])
         if (event != null) try { com.dk.assistant.wake.MicShare.onEvent(this, event) } catch (e: Exception) { Quiet.note(e) }
+        // 19 दिसंबर 2026 (मालिक): DK कवच - गंदी सर्च / साइट (ऊर्जा कवच) + इंस्टॉल / अनइंस्टॉल (ऐप किला); DK खुला हो या बंद
+        if (event != null) try { com.dk.assistant.kavach.Kavach.onEvent(this, event) } catch (e: Exception) { DKLog.d("कवच: ${e.message}") }
         // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
         if (event != null && try { UiPulse.onEvent(event.eventType) } catch (_: Exception) { false }) return
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && com.dk.assistant.kavach.Kavach.contentOnly()) return
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)
         if (event != null) try { PayGuard.onEvent(this, event) } catch (e: Exception) { DKLog.d("PayGuard: ${e.message}") }
         if (event != null) try { Guard.onEvent(this, event) } catch (e: Exception) { DKLog.d("गार्ड: ${e.message}") }   // नवंबर 2026: लॉक में पावर मेनू / PIN खाना
