@@ -66,6 +66,7 @@ object Rakshak {
     private const val K_TEMPLATE = "rk_template"
     private const val K_STRIKES = "rk_strikes"
     private const val K_SETUP = "rk_setup_asked"
+    private const val K_CODE_ONLY = "rk_code_only"
 
     fun on(c: Context) = Prefs.bool(c, K_ON, false)
     fun setOn(c: Context, v: Boolean) {
@@ -99,6 +100,10 @@ object Rakshak {
     fun template(c: Context) = Prefs.str(c, K_TEMPLATE, "").takeIf { ProtectorRules.templateOk(it) } ?: ProtectorRules.DEFAULT_TEMPLATE
     fun setTemplate(c: Context, t: String) = Prefs.edit(c) { putString(K_TEMPLATE, if (ProtectorRules.templateOk(t)) t.trim() else "") }
     /** सेटअप की इजाज़तें एक बार माँगी जा चुकीं (बार-बार पॉपअप नहीं) */
+    /** 19 दिसंबर 2026: सिर्फ़ गुप्त कोड (पिन बिना) से भी HELP चले - शुरू में चालू ([ProtectorRules.codeOnly]) */
+    fun codeOnly(c: Context) = Prefs.bool(c, K_CODE_ONLY, true)
+    fun setCodeOnly(c: Context, v: Boolean) = Prefs.edit(c) { putBoolean(K_CODE_ONLY, v) }
+
     fun setupAsked(c: Context) = Prefs.bool(c, K_SETUP, false)
     fun markSetupAsked(c: Context) = Prefs.edit(c) { putBoolean(K_SETUP, true) }
 
@@ -155,7 +160,7 @@ object Rakshak {
     fun onSms(c: Context, from: String, body: String): Boolean {
         val app = c.applicationContext
         if (!on(app) || !pinSet(app)) return false
-        val cmd = ProtectorRules.parse(body, trigger(app), stopWord(app))
+        val cmd = ProtectorRules.parse(body, trigger(app), stopWord(app)).let { ProtectorRules.codeOnly(it, body, trigger(app), codeOnly(app)) }
         if (cmd is ProtectorRules.Cmd.None) return false
         if (!RakshakRules.replyable(from)) { note(app, "कोड आया पर नंबर जवाब लायक नहीं (${ProtectorRules.mask(from)})"); return true }
         handle(app, cmd, from, ProtectorRules.Via.SMS)
@@ -175,7 +180,7 @@ object Rakshak {
         val msgs = extras.getParcelableArray(android.app.Notification.EXTRA_MESSAGES)
         val last = msgs?.lastOrNull()?.let { (it as? android.os.Bundle)?.getCharSequence("text")?.toString() }
         val text = last ?: extras.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString().orEmpty()
-        val cmd = ProtectorRules.parse(text, trigger(app), stopWord(app))
+        val cmd = ProtectorRules.parse(text, trigger(app), stopWord(app)).let { ProtectorRules.codeOnly(it, text, trigger(app), codeOnly(app)) }
         if (cmd is ProtectorRules.Cmd.None) return false
         // ऐप वही notification बार-बार ताज़ा करता है (हमारा जवाब जुड़ने पर भी) - एक ही कोड मैसेज पर एक ही बार
         val at = (msgs?.lastOrNull() as? android.os.Bundle)?.getLong("time", 0L) ?: 0L
@@ -201,7 +206,7 @@ object Rakshak {
         if (ProtectorRules.blocked(st, now)) { DKLog.d("${ProtectorRules.NAME}: रोका हुआ भेजने वाला ($who) - अनदेखा"); return }
         if (RakshakRules.same(from, sim(app))) { note(app, "अपने ही नंबर से कोड - अनदेखा"); return }
         val pin = when (cmd) { is ProtectorRules.Cmd.Help -> cmd.pin; is ProtectorRules.Cmd.Stop -> cmd.pin; else -> return }
-        if (!pinOk(app, pin)) {
+        if (ProtectorRules.pinNeeded(cmd) && !pinOk(app, pin)) {
             val (ns, nowBlocked) = ProtectorRules.wrong(st, now)
             setStrikes(app, sk, ns)
             note(app, "ग़लत कोड • ${ProtectorRules.viaLabel(via)} • $who" + if (nowBlocked) " • ${ProtectorRules.MAX_WRONG} बार - 1 घंटा अनदेखा" else "")
@@ -260,7 +265,7 @@ object Rakshak {
     /** [RakshakActivity] से: PIN सही = सब बंद. @return सही था? */
     fun stop(c: Context, pin: String): Boolean {
         val app = c.applicationContext
-        if (!pinOk(app, pin)) { note(app, "गलत PIN डाला गया"); return false }
+        if (ProtectorRules.pinNeeded(cmd) && !pinOk(app, pin)) { note(app, "गलत PIN डाला गया"); return false }
         stopNow(app)
         return true
     }
@@ -425,6 +430,11 @@ object Rakshak {
             ContextCompat.registerReceiver(c, r, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
             st.screenOff = r
         } catch (e: Exception) { Quiet.note(e) }
+        // 19 दिसंबर 2026 (जड़ #2 - "फ़ोन नहीं बजता"): पहले MODE_IN_COMMUNICATION (DK लाइव का कॉल-mode स्पीकर / Bluetooth / कोई
+        // इंटरनेट-कॉल ऐप अटका) को "कॉल चल रही" मानकर सायरन हमेशा चुप रहता था. अब वह असली कॉल नहीं ([RakshakRules.callMode]) -
+        // और अटका कॉल-mode हटाकर सायरन पूरी आवाज़ में
+        try { if (am.mode == AudioManager.MODE_IN_COMMUNICATION && !inCall(c)) am.mode = AudioManager.MODE_NORMAL } catch (e: Exception) { Quiet.note(e) }
+        lockScreen(c)
         RakshakActivity.show(c)
         try {
             val v = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java)?.defaultVibrator else (c.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
@@ -463,8 +473,23 @@ object Rakshak {
     /** कॉल चल रही है? (बजती / बात) */
     fun inCall(c: Context): Boolean = try {
         val m = (c.getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode
-        m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_RINGTONE
+        RakshakRules.callMode(m, System.currentTimeMillis() - callTapAt)
     } catch (_: Exception) { false }
+
+    /** स्क्रीन से लौटाने वाली कॉल का बटन कब दबा (तभी WhatsApp/इंटरनेट वाली कॉल को "कॉल चल रही" मानें) */
+    @Volatile private var callTapAt = 0L
+    fun callTapped() { callTapAt = System.currentTimeMillis() }
+
+    /** 19 दिसंबर 2026: सायरन शुरू होते ही फ़ोन लॉक (Accessibility से) - फिर ऊपर काली स्क्रीन; WhatsApp भेजते समय नहीं */
+    private fun lockScreen(c: Context) {
+        if (sending || Build.VERSION.SDK_INT < 28) return
+        try {
+            val km = c.getSystemService(android.app.KeyguardManager::class.java)
+            if (km?.isKeyguardLocked == true) return
+            DKAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+            note(c, "फ़ोन लॉक किया")
+        } catch (e: Exception) { Quiet.note(e) }
+    }
 
     private suspend fun say(st: State, clip: ByteArray?, line: String) {
         if (clip != null && clip.size > 1000) {

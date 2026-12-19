@@ -85,6 +85,8 @@ class RakshakService : Service() {
             if (alarm) {
                 val full = PendingIntent.getActivity(c, NOTIF_ID, Intent(c, RakshakActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                // 19 दिसंबर 2026: लॉक स्क्रीन पर कुछ न दिखे (काली स्क्रीन) - notification का text छिपा
+                b.setVisibility(Notification.VISIBILITY_SECRET)
                 b.setContentTitle("⚠ यह फ़ोन आपका नहीं है").setContentText(ProtectorRules.screen(com.dk.assistant.Prefs.userName(c), Rakshak.trusted(c)))
                     .setCategory(Notification.CATEGORY_ALARM).setFullScreenIntent(full, true).setContentIntent(full)
             } else {

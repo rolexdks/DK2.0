@@ -18,7 +18,8 @@ import com.dk.assistant.Quiet
 import java.lang.ref.WeakReference
 
 /**
- * 18 दिसंबर 2026: [Rakshak] की स्क्रीन - लॉक स्क्रीन के ऊपर लाल चेतावनी "यह फ़ोन आपका नहीं है" + सीक्रेट PIN का खाना.
+ * 18 दिसंबर 2026: [Rakshak] की स्क्रीन - लॉक स्क्रीन के ऊपर. 19 दिसंबर 2026: पूरी काली (कुछ नहीं दिखता); 3 सेकंड दबाए रखने पर
+ * सीक्रेट PIN का खाना + लौटाने वाली कॉल.
  * back / volume / छूने से बंद नहीं; volume बटन यहीं रुक जाते हैं (आवाज़ कम नहीं). सिर्फ़ सही PIN = बंद.
  */
 class RakshakActivity : AppCompatActivity() {
@@ -26,6 +27,7 @@ class RakshakActivity : AppCompatActivity() {
     private var status: TextView? = null
 
     @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Rakshak.active) { finish(); return }
@@ -33,31 +35,37 @@ class RakshakActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         else window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_FULLSCREEN)
+        // 19 दिसंबर 2026 (मालिक: "लॉक के बाद बस काली स्क्रीन - कुछ न दिखे, लॉक खोलने का ऑप्शन न आए, बस बजता रहे"):
+        // पूरी स्क्रीन काली (लॉक स्क्रीन के ऊपर, ऊपर-नीचे की पट्टियाँ छिपी, रोशनी सबसे कम). मालिक के लिए छिपा रास्ता: स्क्रीन को
+        // 3 सेकंड दबाए रखो = पिन का खाना + लौटाने वाली कॉल 30 सेकंड के लिए; फिर काली. या किसी फ़ोन से "STOP DK <पिन>".
+        window.attributes = window.attributes.apply { screenBrightness = 0.01f }
+        window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
         val d = resources.displayMetrics.density
         val owner = Prefs.userName(this).trim()
+        val black = android.widget.FrameLayout(this).apply { setBackgroundColor(0xFF000000.toInt()) }
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(0xFFB00020.toInt())
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(0xFF000000.toInt())
             setPadding((24 * d).toInt(), (24 * d).toInt(), (24 * d).toInt(), (24 * d).toInt())
+            visibility = android.view.View.GONE
         }
         fun tv(t: String, sz: Float, bold: Boolean = false) = TextView(this).apply {
-            text = t; textSize = sz; setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.CENTER
+            text = t; textSize = sz; setTextColor(0xFF9E9E9E.toInt()); gravity = Gravity.CENTER
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
         }
         val trusted = Rakshak.trusted(this)
-        root.addView(tv("⚠ यह फ़ोन आपका नहीं है", 30f, true))
-        root.addView(tv(ProtectorRules.screen(owner, trusted), 21f))
-        root.addView(tv("This phone is not yours. Please return it to its owner" + (trusted.firstOrNull()?.let { " - call $it" } ?: "") + ". Thank you.", 14f))
+        root.addView(tv(ProtectorRules.screen(owner, trusted), 18f))
         // 18 दिसंबर 2026 (DK प्रोटेक्टर): लौटाने के लिए भरोसेमंद नंबर पर कॉल का बटन (लॉक स्क्रीन पर भी - कॉल की स्क्रीन लॉक के ऊपर आती है)
         trusted.firstOrNull()?.let { num ->
             root.addView(Button(this).apply {
-                text = "📞 $num पर कॉल करें"; textSize = 20f
+                text = "📞 $num पर कॉल करें"; textSize = 18f
                 setOnClickListener { call(num) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * d).toInt() })
         }
         val pin = EditText(this).apply {
             hint = "सीक्रेट PIN"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x99FFFFFF.toInt()); gravity = Gravity.CENTER; textSize = 22f
+            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x66FFFFFF); gravity = Gravity.CENTER; textSize = 22f
         }
         root.addView(pin, LinearLayout.LayoutParams((240 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (18 * d).toInt() })
         val st = tv("", 14f).also { status = it }
@@ -69,13 +77,27 @@ class RakshakActivity : AppCompatActivity() {
             }
         })
         root.addView(st)
-        setContentView(root)
+        black.addView(root, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+        val hide = Runnable { root.visibility = android.view.View.GONE; pin.setText(""); st.text = "" }
+        val reveal = Runnable {
+            root.visibility = android.view.View.VISIBLE
+            black.removeCallbacks(hide); black.postDelayed(hide, ProtectorRules.PANEL_MS)
+        }
+        black.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> if (root.visibility != android.view.View.VISIBLE) black.postDelayed(reveal, ProtectorRules.HOLD_MS)
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> black.removeCallbacks(reveal)
+            }
+            true
+        }
+        setContentView(black)
     }
 
     /** भरोसेमंद नंबर पर कॉल: CALL_PHONE हो तो सीधे (कॉल की स्क्रीन लॉक के ऊपर), नहीं तो डायलर में नंबर भरा */
     private fun call(num: String) {
         val uri = android.net.Uri.parse("tel:" + num.filter { it.isDigit() || it == '+' })
         val direct = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        Rakshak.callTapped()
         try { startActivity(Intent(if (direct) Intent.ACTION_CALL else Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         catch (e: Exception) { Quiet.note(e); try { startActivity(Intent(Intent.ACTION_DIAL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e2: Exception) { Quiet.note(e2) } }
         Rakshak.note(this, "स्क्रीन से लौटाने वाली कॉल का बटन दबा")
