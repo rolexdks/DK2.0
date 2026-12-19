@@ -34,8 +34,8 @@ class RakshakWaLockedDec18Test {
     @Test fun waOpen_whenSmsFailsOrFirst() {
         // पहली बार: SMS गया हो तब भी WhatsApp (मालिक: "WhatsApp पर लोकेशन चले जाना चाहिए")
         assertTrue(RakshakRules.waOpen(0, true, false, true, true, true, true))
-        // अपडेट: SMS गया = फ़ोन बार-बार नहीं खुलता; नहीं गया / पता नहीं = WhatsApp
-        assertFalse(RakshakRules.waOpen(2, true, false, true, true, true, true))
+        // अपडेट: 19 दिसंबर 2026 (मालिक ने बदला) - हर अपडेट SMS + WhatsApp दोनों; SMS गया हो तब भी WhatsApp
+        assertTrue(RakshakRules.waOpen(2, true, false, true, true, true, true))
         assertTrue(RakshakRules.waOpen(2, false, false, true, true, true, true))
         assertTrue(RakshakRules.waOpen(2, null, false, true, true, true, true))
         // notification से जा चुका / इंटरनेट नहीं / नंबर नहीं = नहीं

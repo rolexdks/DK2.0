@@ -63,6 +63,12 @@ class ProtectorBothPinCallDec19Test {
         assertFalse(ProtectorRules.callEnded(false, false) || ProtectorRules.callEnded(true, true))
     }
 
+    @Test fun everyUpdate_smsAndWhatsApp() {
+        listOf(1, 2, 5).forEach { n -> listOf(true, false, null).forEach { sms -> assertTrue(RakshakRules.waOpen(n, sms, false, true, true, true, true)) } }
+        assertFalse(RakshakRules.waOpen(3, true, true, true, true, true, true))       // notification से जा चुका = दोबारा नहीं
+        assertFalse(RakshakRules.waOpen(3, true, false, false, true, true, true))     // इंटरनेट नहीं
+    }
+
     @Test fun wiredIn() {
         val r = src("rakshak/Rakshak.kt")
         assertTrue(r.contains("ProtectorRules.stopFromHelper(it, body, stopWord(app), isHelper(app, from))"))
