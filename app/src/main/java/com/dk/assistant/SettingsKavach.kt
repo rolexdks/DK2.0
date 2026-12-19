@@ -31,7 +31,7 @@ internal fun SettingsActivity.secKavach() {
     card("कवच कोड", "दोनों कवच बंद करने का गुप्त कोड — एक बार रखें, फिर DK के अंदर ताले में") { box ->
         val st = status(box)
         fun refresh() {
-            st.text = UiLang.s(if (Kavach.hasCode(this)) "✓ कोड रखा है — ताले में (देखने के लिए फ़ोन का फ़िंगरप्रिंट / फ़ेस / लॉक)" else "✗ अभी कोई कोड नहीं — पहले कोड रखें, फिर कवच चालू होंगे")
+            st.text = UiLang.s(if (Kavach.hasCode(this)) "✓ कोड रखा है — ताले में (देखने के लिए फ़ोन का फ़िंगरप्रिंट / फ़ेस / लॉक)" else "✗ अभी कोई कोड नहीं — दोनों कवच चालू हैं; इन्हें बंद करने के लिए पहले कोड रखें")
         }
         refresh()
         row(box, button(if (Kavach.hasCode(this)) "कोड बदलें" else "कोड रखें") { kavachNewCode { refresh(); recreate() } },
@@ -80,7 +80,6 @@ private fun SettingsActivity.kavachSwitchCard(name: String, sub: String, on: Boo
             if (quiet) return@setOnCheckedChangeListener
             if (v) {
                 when {
-                    !Kavach.hasCode(this) -> { set(s as SwitchCompat, false); toast("पहले ऊपर \"कवच कोड\" रखें") }
                     !a11yOk() -> {
                         set(s as SwitchCompat, false); toast("पहले DK की Accessibility चालू करें — उसी से कवच चलता है")
                         try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (e: Exception) { Quiet.note(e) }
@@ -90,6 +89,7 @@ private fun SettingsActivity.kavachSwitchCard(name: String, sub: String, on: Boo
             } else {
                 val sc = s as SwitchCompat
                 set(sc, true)            // कोड सही होने तक चालू ही
+                if (!Kavach.hasCode(this)) { toast("बंद करने के लिए पहले ऊपर \"कवच कोड\" रखें"); return@setOnCheckedChangeListener }
                 kavachAskCode("$name बंद करने के लिए कवच कोड") { code -> if (Kavach.off(this, name, code)) { set(sc, false); true } else false }
             }
         }

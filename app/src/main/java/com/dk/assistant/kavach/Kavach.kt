@@ -40,8 +40,9 @@ object Kavach {
     private const val K_FAILS = "kavach_fails"
     private const val K_FAIL_AT = "kavach_fail_at"
 
-    fun urja(c: Context) = Prefs.bool(c, K_URJA, false)
-    fun kila(c: Context) = Prefs.bool(c, K_KILA, false)
+    /** बाय डिफ़ॉल्ट चालू (मालिक की माँग) - बंद सिर्फ़ कवच कोड से */
+    fun urja(c: Context) = Prefs.bool(c, K_URJA, true)
+    fun kila(c: Context) = Prefs.bool(c, K_KILA, true)
     fun hasCode(c: Context) = Prefs.str(c, K_HASH, "").isNotBlank()
 
     /** पहली बार कोड रखना (या पुराना कोड सही डालकर बदलना) */
@@ -70,9 +71,8 @@ object Kavach {
         return ok
     }
 
-    /** चालू करना: कोड पहले से होना चाहिए. @return null = हुआ, वरना कारण */
+    /** चालू करना (कोड न हो तब भी - बाय डिफ़ॉल्ट चालू ही है). @return null = हुआ, वरना कारण */
     fun on(c: Context, which: String): String? {
-        if (!hasCode(c)) return "पहले कवच कोड रखें"
         Prefs.edit(c) { putBoolean(if (which == KavachRules.URJA) K_URJA else K_KILA, true) }
         if (which == KavachRules.KILA) owner(c, true)
         refreshEvents(DKAccessibilityService.instance)
@@ -82,7 +82,7 @@ object Kavach {
 
     /** बंद करना - सिर्फ़ सही कवच कोड से */
     fun off(c: Context, which: String, code: String): Boolean {
-        if (!check(c, code)) return false
+        if (!hasCode(c) || !check(c, code)) return false
         Prefs.edit(c) { putBoolean(if (which == KavachRules.URJA) K_URJA else K_KILA, false) }
         if (which == KavachRules.KILA) owner(c, false)
         refreshEvents(DKAccessibilityService.instance)
