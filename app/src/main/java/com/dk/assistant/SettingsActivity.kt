@@ -139,6 +139,7 @@ class SettingsActivity : AppCompatActivity() {
             "applock" -> { title.text = "ऐप लॉक"; secAppLock() }
             "rakshak" -> { title.text = "DK रक्षक (Find My DK)"; secRakshak() }   // 18 दिसंबर 2026 (मालिक): HELP SMS → लोकेशन + सायरन
             "ironlock" -> { title.text = "DK आयरन लॉक"; secIronLock() }   // 6 दिसंबर 2026 (मालिक): तय समय तक फ़ोन लॉक
+            "kavach" -> { title.text = "DK कवच"; secKavach() }   // 19 दिसंबर 2026 (मालिक): ऊर्जा कवच + ऐप किला
             "face" -> { title.text = "चेहरा पहचान"; secFace() }
             "perms" -> { title.text = "परमिशन"; secPerms() }
             "update" -> { title.text = "अपडेट"; secUpdate(); secBetaCheck() }
@@ -220,6 +221,7 @@ class SettingsActivity : AppCompatActivity() {
         if (cat == "cat_dk") menuRow("keyboard", "DK Typewriter Keyboard", (if (com.dk.assistant.typewriter.TwKeyboardService.enabled(this)) "✓ चालू" else "✗ बंद") + " • पुराने टाइपराइटर जैसा कीबोर्ड • खट-खट आवाज़ • 👻 भूत-टाइपिंग • Resize")
         // 6 दिसंबर 2026 (मालिक): DK आयरन लॉक - सुरक्षा के अंदर
         if (cat == "cat_security") menuRow("rakshak", "DK रक्षक (Find My DK)", (if (com.dk.assistant.rakshak.Rakshak.on(this)) "✓ चालू" else "✗ बंद") + " • DK प्रोटेक्टर • \"HELP DK <पिन>\" → लोकेशन SMS/WhatsApp/मैसेंजर • सायरन")
+        if (cat == "cat_security") menuRow("kavach", "DK कवच", (if (com.dk.assistant.kavach.Kavach.urja(this) || com.dk.assistant.kavach.Kavach.kila(this)) "✓ चालू" else "✗ बंद") + " • ऊर्जा कवच (गंदी सर्च / साइट रोक) • ऐप किला (इंस्टॉल / अनइंस्टॉल रोक) • कवच कोड")
         if (cat == "cat_security") menuRow("ironlock", "DK आयरन लॉक", (if (com.dk.assistant.ironlock.IronLock.active(this)) "✓ चालू" else "✗ बंद") + " • टाइमर के बाद तय समय तक फ़ोन लॉक • सिर्फ़ कॉल • इमरजेंसी • सीक्रेट पिन")
     }
 

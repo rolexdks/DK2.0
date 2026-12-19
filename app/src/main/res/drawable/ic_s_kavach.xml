@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 19 दिसंबर 2026: Settings आइकन - DK कवच (ढाल के अंदर ताला; Material "shield" आकार, Apache 2.0) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFD4B06A" android:pathData="M 12,1 L 3,5 l 0,6 c 0,5.55 3.84,10.74 9,12 c 5.16,-1.26 9,-6.45 9,-12 L 21,5 l -9,-4 z" />
+    <path android:fillColor="#FF1C1C22" android:pathData="M 9,11 l 0,-1.5 a 3,3 0 0 1 6,0 l 0,1.5 l 1,0 l 0,6 l -8,0 l 0,-6 z M 10.5,11 l 3,0 l 0,-1.5 a 1.5,1.5 0 0 0 -3,0 z" />
+</vector>

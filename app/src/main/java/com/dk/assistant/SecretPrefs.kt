@@ -37,6 +37,8 @@ object SecretNames {
         "watchman_log_v1",
         // 17 नवंबर 2026: DK बैकएंड की Firebase पहचान (login token) - ताले में
         "be_id_token", "be_refresh_token",
+        // 19 दिसंबर 2026: DK कवच का कोड (फ़ोन का लॉक पास होने पर ही दिखता है)
+        "kavach_code_v1",
     )
     private val SCOPE_KEY = Regex("^(live|coder|pc)_key_.+")
 
