@@ -150,6 +150,9 @@ object DkSettings {
             listOf("वेबसाइट एजेंट", "website agent", "web agent", "वेब एजेंट"), store = STORE_FLAGS),
         Item("shop_agent", "शॉपिंग एजेंट", "brain", FeatureFlags.SHOP_AGENT, false,
             listOf("शॉपिंग एजेंट", "shopping agent", "shop agent", "ग्रोसरी एजेंट"), store = STORE_FLAGS),
+        // 19 दिसंबर 2026 (मालिक): डीके कॉलर आईडी (शुरू में बंद)
+        Item("call_screen", "डीके कॉलर आईडी", "access", FeatureFlags.CALL_SCREEN, false,
+            listOf("डीके कॉलर आईडी", "कॉलर आईडी", "caller id", "dk caller id", "कॉल स्क्रीनिंग", "call screening", "डीके कॉलिंग असिस्टेंट"), store = STORE_FLAGS),
         Item("voice_guardian", "वॉइस गार्डियन (आवाज़-पहचान)", "voice", FeatureFlags.VOICE_GUARDIAN, false,
             listOf("वॉइस गार्डियन", "वाइस गार्डियन", "voice guardian", "आवाज़ पहचान", "आवाज पहचान"), store = STORE_FLAGS),
         Item("vg_owner", "सिर्फ़ Boss की आवाज़", "voice", FeatureFlags.VG_OWNER_ONLY, false,

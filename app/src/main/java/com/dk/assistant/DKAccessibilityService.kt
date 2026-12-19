@@ -1032,6 +1032,8 @@ class DKAccessibilityService : AccessibilityService() {
                 }
                 // 24 नवंबर 2026: घंटी के समय फ़ोन का कान (CallEar) माइक पर है - यहाँ दूसरा माइक नहीं (आवाज़ बँटे नहीं)
                 if (callEar.running) { ear.release(); listener.release(); delay(150); continue }
+                // 19 दिसंबर 2026: डीके कॉलर आईडी कॉल पर बात कर रहा है - माइक उसका (कॉलर की आवाज़)
+                if (com.dk.assistant.callscreen.CallScreen.active) { ear.release(); listener.release(); delay(300); continue }
                 val liveBefore = DKState.live
                 oldEar(liveBefore)                   // Live चालू + पुराना कान = DK सुन रहा है (LISTENING)
                 val heard = hear(wakeGate = !liveBefore && !callRinging())
