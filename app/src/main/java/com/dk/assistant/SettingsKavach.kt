@@ -52,7 +52,7 @@ internal fun SettingsActivity.secKavach() {
         hint(box, "अनइंस्टॉल / इंस्टॉल का खाना खुलते ही या Play Store / Settings / होम स्क्रीन में \"Install\" / \"Uninstall\" दबाते ही: खाना बंद, होम, " +
             "और चेतावनी \"${KavachRules.KILA_WARN}\"। DK की ऐप-जानकारी (Force stop / डेटा मिटाना) और DK की Accessibility बंद करने वाला पन्ना भी नहीं खुलता। " +
             "ऐप अपडेट चलते रहते हैं, DK AI का अपना अपडेट भी।")
-        val admin = try { (getSystemService(DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(IronAdmin.cn(this)) } catch (_: Exception) { false }
+        val admin = try { (getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(IronAdmin.cn(this)) } catch (_: Exception) { false }
         hint(box, when {
             IronAdmin.isOwner(this) -> "✓ सबसे मज़बूत: DK डिवाइस ओनर है — Android ख़ुद इंस्टॉल / अनइंस्टॉल / Safe Mode रोकता है। (तब DK का अपडेट भी किला बंद करके)"
             admin -> "✓ DK डिवाइस एडमिन है — DK अनइंस्टॉल करने से पहले एडमिन हटाना पड़ेगा, और वह पन्ना कवच नहीं खुलने देगा।"
