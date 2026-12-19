@@ -89,6 +89,9 @@ object WaAutoChat {
     private val notifKey = HashMap<String, String>()
     private val chatHist = HashMap<String, List<Pair<String, String>>>()
 
+    /** 19 दिसंबर 2026: सिर्फ़ "अपने-आप बात" (खुद जवाब देने वाला) चालू? - [com.dk.assistant.autoreply.AutoReplyCore.otherBusy] */
+    fun sessionActive(): Boolean = session?.let { System.currentTimeMillis() <= it.until } == true
+
     fun chatActive(): Boolean = chat?.let { System.currentTimeMillis() <= it.until } == true
 
     /** चालू करो; chats = WhatsApp सूची (स्क्रीन / notification से पढ़ी) */
@@ -264,7 +267,11 @@ object WaAutoChat {
         val h = history(extras.getParcelableArray(Notification.EXTRA_MESSAGES))
         if (h.isEmpty()) return
         val isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
-        chat?.let { if (canReply) onChat(c, it, key, title, h, isGroup); return }
+        // 19 दिसंबर 2026: चैटिंग मोड बॉस से DK लाइव में पूछता है - Live बंद = यहाँ कुछ नहीं, ऑटो रिप्लाई जवाब देता है (दो जवाब नहीं)
+        chat?.let {
+            if (canReply && DKState.live) { onChat(c, it, key, title, h, isGroup) }
+            return
+        }
         val s = session ?: return
         val last = h.last()
         val lastMine = last.first.isEmpty()

@@ -56,6 +56,21 @@ class DKNotifListener : NotificationListenerService() {
         }
 
         /**
+         * 19 दिसंबर 2026 (ऑटो रिप्लाई): इस ऐप की इस बातचीत ([chat] = [com.dk.assistant.autoreply.AutoReplyCore.chatName]) का फ़ोन पर
+         * अभी पड़ा, "जवाब दें" वाला notification - पुराना key बेकार हो गया हो तो इससे भेजो. नहीं = null.
+         */
+        fun replyKeyFor(pkg: String, chat: String): String? {
+            val l = instance ?: return null
+            return try {
+                l.activeNotifications?.lastOrNull { sbn ->
+                    val ex = sbn.notification?.extras
+                    val t = (ex?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: ex?.getCharSequence(Notification.EXTRA_TITLE))?.toString().orEmpty()
+                    sbn.packageName == pkg && replyActions.containsKey(sbn.key) && com.dk.assistant.autoreply.AutoReplyCore.chatName(t) == chat
+                }?.key
+            } catch (e: Exception) { Quiet.note(e); null }
+        }
+
+        /**
          * v3.51: फ़ोन पर अभी पड़े सारे notification ताज़ा पढ़ो (memory खाली/पुरानी हो तो भी सही जवाब).
          * true = पढ़ने वाला जुड़ा है और पढ़ लिया; false = Android ने अलग कर रखा है (फिर से जोड़ने को कहा).
          */
@@ -179,7 +194,8 @@ class DKNotifListener : NotificationListenerService() {
             // अलग try में - पहले वे बीच में गड़बड़ करते तो पूरा take() छूटता और चमक कभी नहीं आती
             if (push && isNew) try { com.dk.assistant.fx.EdgeGlowPulse.notification(this) } catch (e: Exception) { Quiet.note(e) }
             // नवंबर 2026: WhatsApp पर "अपने-आप बात" चालू हो तो उसी बातचीत का जवाब (बंद = कुछ नहीं होता)
-            if (push) com.dk.assistant.agent.android.WaAutoChat.onPosted(this, sbn.key, sbn.packageName, title.trim(), ex, r != null)
+            // 19 दिसंबर 2026: अपनी अलग try में - WhatsApp वाले मोड में गड़बड़ हो तो नीचे वाला ऑटो रिप्लाई न छूटे
+            if (push) try { com.dk.assistant.agent.android.WaAutoChat.onPosted(this, sbn.key, sbn.packageName, title.trim(), ex, r != null) } catch (e: Exception) { Quiet.note(e) }
             // नवंबर 2026 (मालिक): सेटिंग → ऑटो रिप्लाई - जिस मैसेज ऐप का स्विच चालू, उसका जवाब मालिक के ढंग में (बंद = कुछ नहीं)
             if (push) com.dk.assistant.autoreply.AutoReply.onPosted(this, sbn.key, sbn.packageName, title.trim(), ex, r != null)
             if (DKState.live) DKLog.d("🔔 notification: [$app] ${title.take(30)}" + if (r != null) " (reply हो सकता है)" else "")

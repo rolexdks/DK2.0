@@ -122,7 +122,8 @@ object SmartReply {
     }
 
     /** AI को पहले समझने और फिर जवाब देने का ढाँचा */
-    const val UNDERSTAND = "\n\nFirst understand the chat: what exactly did they say or ask in their new message(s), what was already discussed, " +
+    const val UNDERSTAND = "\n\nFirst understand the chat: what exactly did they say or ask in their new message(s) (especially the newest one), " +
+        "what kind of answer they expect, what was already discussed, " +
         "and how the owner usually talks with them. Then answer in this exact format (two lines, nothing else):\n" +
         "INTENT: <one short line, in English, what they mean/want, and their mood: casual / joking / romantic / friendly / respectful / EMERGENCY>\n" +
         "REPLY: <the single message to send, or ${AutoReplyCore.NO_REPLY}>\n" +
@@ -143,12 +144,45 @@ object SmartReply {
         "(no 'How can I help you', 'Sure!', 'I understand your concern', no over-polite formal lines, no long paragraphs). " +
         "Short, natural, casual chat text with the owner's own words and habits."
 
+    /**
+     * 19 दिसंबर 2026 (मालिक: "उधर से क्या पूछ रहा है उसी हिसाब से जवाब - कुछ भी नहीं. 'क्या कर रहे हो' = 'कुछ नहीं, बस फ़ोन चला रहा हूँ',
+     * 'खाना खाया' = 'हाँ खा लिया' - जैसे आम इंसान बात करता है")
+     */
+    const val EVERYDAY = "ANSWER THE ACTUAL QUESTION: the reply must directly answer exactly what their newest message asks or says - " +
+        "someone reading only their message and your reply must see that it fits. Never send a random, generic or unrelated line. " +
+        "Everyday personal questions get a normal, simple human answer like a real person would give (you may assume ordinary everyday things): " +
+        "'kya kar rahe ho?' -> 'Kuch nahi yaar, bas phone chala raha hoon. Tum batao?'; 'khana khaya?' -> 'Haan kha liya, tumne khaya?'; " +
+        "'kaise ho?' -> 'Main badhiya, tum kaise ho?'; 'so gaye kya?' -> 'Nahi abhi jag raha hoon'; 'kya bana hai aaj?' -> answer simply; " +
+        "'hi / hello' -> 'Haan bolo' style greeting back. If they ask a yes/no question, start with the yes/no answer. " +
+        "If they tell you something (news, a plan, a feeling), react to THAT exact thing naturally. Do not answer an older message instead of the newest one."
+
+    /** pure: AI बिल्कुल न चले तो रोज़ की आम बात का सादा जवाब (उनकी भाषा में). पहचान न हो = null */
+    fun everyday(text: String, l: Lang): String? {
+        val t = " " + text.lowercase().replace(Regex("[?!.,]+"), " ").replace(Regex("\\s+"), " ").trim() + " "
+        val dev = l == Lang.HINDI_DEVANAGARI
+        val en = l == Lang.ENGLISH
+        fun has(vararg w: String) = w.any { t.contains(it) }
+        return when {
+            has("kya kar rahe", "kya kr rhe", "kya kar rhe", "kya kr rahe", "kya karte ho abhi", "kya chal raha", "क्या कर रहे", "क्या कर रहा", "what are you doing", "wyd", "what's up", "whats up", "sup ") ->
+                if (dev) "कुछ ख़ास नहीं, बस फ़ोन चला रहा हूँ। तुम बताओ?" else if (en) "Nothing much, just on my phone. You?" else "Kuch nahi yaar, bas phone chala raha hoon. Tum batao?"
+            has("khana khaya", "khana kha liya", "khaana khaya", "khana hua", "khana ho gaya", "kuch khaya", "खाना खाया", "खाना खा लिया", "खाना हुआ", "had lunch", "had dinner", "have you eaten", "had food") ->
+                if (dev) "हाँ, खा लिया। तुमने खाया?" else if (en) "Yes, I've eaten. Did you?" else "Haan kha liya. Tumne khaya?"
+            has("kaise ho", "kaisa hai bhai", "kaise hain aap", "kese ho", "kaisi ho", "kya haal", "कैसे हो", "कैसा है", "क्या हाल", "how are you", "how r u", "how are u") ->
+                if (dev) "मैं बढ़िया हूँ, तुम कैसे हो?" else if (en) "I'm good, how are you?" else "Main badhiya hoon, tum kaise ho?"
+            has("so gaye", "so gya", "so gaya", "soye ho", "sone gaye", "सो गए", "सो गया", "are you sleeping", "you asleep") ->
+                if (dev) "नहीं, अभी जाग रहा हूँ।" else if (en) "No, I'm still awake." else "Nahi, abhi jag raha hoon."
+            has(" hi ", " hii ", " hello ", " helo ", " hey ", " namaste ", " namaskar ", " नमस्ते ", " हेलो ", " हाय ") ->
+                if (dev) "हाँ, बोलो।" else if (en) "Hey, tell me." else "Haan, bolo."
+            else -> null
+        }
+    }
+
     /** pure: सिस्टम नियम में जोड़ने वाला हिस्सा - भाषा + इस व्यक्ति से मालिक का ढंग */
     fun rules(theirTexts: List<String>, ownerWithThem: List<String>): String {
-        val b = StringBuilder(langRule(lang(theirTexts))).append("\n").append(HUMAN)
+        val b = StringBuilder(langRule(lang(theirTexts))).append("\n").append(HUMAN).append("\n").append(EVERYDAY)
         val tone = toneOf(ownerWithThem)
         if (tone.isNotEmpty()) b.append("\n").append(tone)
-        if (ownerWithThem.isNotEmpty()) b.append("\nReal messages the owner sent to THIS person (copy this way of talking; follow the language rule above):\n")
+        if (ownerWithThem.isNotEmpty()) b.append("\nReal messages the owner sent to THIS person (copy this way of talking - style only, never resend one of these as the reply; follow the language rule above):\n")
             .append(ownerWithThem.joinToString("\n") { "- " + it.take(160) })
         return b.toString()
     }

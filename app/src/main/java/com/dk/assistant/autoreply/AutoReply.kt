@@ -30,6 +30,7 @@ object AutoReply {
     private const val K_ON = "on"
     private const val K_STYLE = "style"
     private const val K_SEEN = "seen_apps"
+    private const val K_STATUS = "last_status"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gen = HashMap<String, Int>()
@@ -152,7 +153,9 @@ object AutoReply {
             AutoReplyCore.pendingSkip(pending, answered(c, k))?.let { return }
             val last = pending.last()
             val isGroup = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
-            val busy = pkg.startsWith("com.whatsapp") && WaAutoChat.active()
+            // 19 दिसंबर 2026: चैटिंग मोड Live में बॉस से पूछता है - Live बंद = वह कुछ नहीं करता, यहाँ से जवाब ([AutoReplyCore.otherBusy])
+            val busy = pkg.startsWith("com.whatsapp") && WaAutoChat.active() &&
+                AutoReplyCore.otherBusy(WaAutoChat.sessionActive(), WaAutoChat.chatActive(), com.dk.assistant.DKState.live)
             val st = synchronized(chats) { chats[k]?.copy(lastAnswered = "") }     // वही मैसेज = ऊपर pendingSkip (समय + text) से
             val now = System.currentTimeMillis()
             val app = AutoReplyCore.known(pkg)?.name ?: try { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { pkg }
@@ -169,7 +172,10 @@ object AutoReply {
             when (val d = d0) {
                 is AutoReplyCore.Decision.Skip -> {
                     // अभी-अभी जवाब दिया था और उन्होंने फिर लिखा = छोड़ना नहीं, थोड़ा रुककर सब का एक ही जवाब
-                    if (d.why != "too soon" || st == null) return
+                    if (d.why != "too soon" || st == null) {
+                        if (d.why != "app off" && d.why != "group") { status(c, "$app: ${title.take(24)} - जवाब नहीं (${d.why})") }
+                        return
+                    }
                     wait += (AutoReplyCore.GAP_MS - (now - st.lastAt)).coerceAtLeast(0L)
                 }
                 AutoReplyCore.Decision.AskOwner -> {
@@ -185,7 +191,8 @@ object AutoReply {
             scope.launch {
                 delay(wait)          // और मैसेज आ रहे हों तो रुककर एक ही जवाब
                 if (synchronized(gen) { gen[k] } != my || !on(c) || !appOn(c, pkg)) return@launch
-                lock(k).withLock {
+                // 19 दिसंबर 2026 (जड़ #4): फ़ोन सो रहा हो (स्क्रीन बंद) तो CPU बीच में रुककर AI/भेजना अटकता था - काम के दौरान जगाए रखो
+                awake(c) { lock(k).withLock {
                     // सबसे नया हाल दोबारा देखो: बीच में जवाब जा चुका हो (या DK का अपना जवाब आया हो) तो कुछ नहीं
                     val snap = synchronized(latest) { latest[k] } ?: return@withLock
                     val now2 = AutoReplyCore.markMine(snap.msgs, snap.self, sentList())
@@ -198,32 +205,71 @@ object AutoReply {
                     val full = AutoReplyCore.markMine(SmartReply.merge(history(c, k), now2), snap.self, sentList())
                     saveHistory(c, k, full)
                     val sys = AutoReplyCore.system(app, style(c)) + "\n" + SmartReply.rules(fresh.map { it.text }, SmartReply.ownerWith(full, sentList()))
-                    val said = SmartReply.reply(BrainManager(c).quickText(sys,
-                        AutoReplyCore.promptAll(snap.title, full, fresh, SmartReply.PROMPT_MAX) + SmartReply.UNDERSTAND))
+                    // 19 दिसंबर 2026 (जड़ #2): पहले AI फेल (key/नेट/सर्वर) = null = "ज़रूरत नहीं" मानकर मैसेज हमेशा के लिए छोड़ दिया जाता था.
+                    // अब: पूरी चेन (अपनी key → Live की key → DK सर्वर) दो बार; फिर भी कुछ नहीं = उनकी भाषा में छोटा सादा जवाब ([AutoReplyCore.fallbackText])
+                    val prompt = AutoReplyCore.promptAll(snap.title, full, fresh, SmartReply.PROMPT_MAX) + SmartReply.UNDERSTAND
+                    var raw: String? = null
+                    for (t in 1..AutoReplyCore.AI_TRIES) {
+                        raw = try { BrainManager(c).quickText(sys, prompt) } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                        } catch (e: Exception) { DKLog.d("ऑटो रिप्लाई ($app): AI गलती - ${e.message?.take(80)}"); null }
+                        // मालिक के ढंग वाले नमूने जैसा का तैसा उठा लिया = बात से मेल नहीं; एक बार फिर
+                        val r0 = SmartReply.reply(raw).orEmpty()
+                        if (t < AutoReplyCore.AI_TRIES && AutoReplyCore.copiedSample(r0, style(c) + SmartReply.ownerWith(full, sentList()))) {
+                            DKLog.d("ऑटो रिप्लाई ($app): AI ने पुराना मैसेज दोहराया - फिर से"); raw = null; continue
+                        }
+                        if (!AutoReplyCore.aiFailed(raw)) break
+                        if (t < AutoReplyCore.AI_TRIES) delay(AutoReplyCore.RETRY_MS)
+                    }
+                    val aiDown = AutoReplyCore.aiFailed(raw)
+                    val said = if (aiDown) null else SmartReply.reply(raw)
                     // AI ने समझा कि सच्ची इमरजेंसी है (शब्दों से नहीं पकड़ी गई थी) = माफ़ी वाला जवाब
                     if (Emergency.marked(said)) { emergencyReply(c, k, app); return@withLock }
-                    val text = AutoReplyCore.clean(said)
+                    val text = if (aiDown) {
+                        val nowF = System.currentTimeMillis()
+                        if (!AutoReplyCore.fallbackOk(synchronized(fallbackAt) { fallbackAt[k] } ?: 0L, nowF)) {
+                            // अभी-अभी सादा जवाब गया था - रटा जवाब दोबारा नहीं; मैसेज बिना-जवाब रहे, अगले notification पर AI फिर
+                            status(c, "$app: ${snap.title.take(24)} - AI नहीं चला (नेट/key/सर्वर), अगले मैसेज पर फिर कोशिश"); return@withLock
+                        }
+                        synchronized(fallbackAt) { fallbackAt[k] = nowF }
+                        DKLog.d("ऑटो रिप्लाई ($app): AI नहीं चला - छोटा सादा जवाब")
+                        AutoReplyCore.fallbackText(SmartReply.lang(fresh.map { it.text }), fresh.last().text)
+                    } else AutoReplyCore.clean(said)
                     if (text == null || AutoReplyCore.unsafe(text)) {
                         setAnswered(c, k, AutoReplyCore.fp(pend.last()))      // "ok/👍" जैसा - इस पर फिर कोशिश नहीं
-                        DKLog.d("ऑटो रिप्लाई ($app): जवाब नहीं भेजा (ज़रूरत नहीं / बना नहीं / निजी जानकारी)"); return@withLock
+                        status(c, "$app: ${snap.title.take(24)} - जवाब की ज़रूरत नहीं लगी")
+                        DKLog.d("ऑटो रिप्लाई ($app): जवाब नहीं भेजा (ज़रूरत नहीं / निजी जानकारी)"); return@withLock
                     }
                     if (synchronized(gen) { gen[k] } != my) return@withLock       // बीच में नया मैसेज - अगला काम सब का एक जवाब देगा
                     // वही text अभी-अभी भेजा था? (AI ने दोहराया) - दोबारा नहीं
                     if (now2.lastOrNull { it.mine }?.text?.trim()?.equals(text.trim(), true) == true) { setAnswered(c, k, AutoReplyCore.fp(pend.last())); return@withLock }
                     synchronized(dkSent) { dkSent.addLast(text.trim()); while (dkSent.size > 60) dkSent.removeFirst() }
                     setAnswered(c, k, AutoReplyCore.fp(pend.last()))              // भेजने से पहले - notification तुरंत फिर आए तब भी दूसरा नहीं
-                    val key = snap.key                                             // इस बातचीत का सबसे नया notification
-                    val err = DKNotifListener.reply(c, key, text)
+                    // 19 दिसंबर 2026 (जड़ #3): मालिक ने फ़ोन से चैट खोली / कुछ भेजा = WhatsApp पुराना notification हटाकर नया बनाता है,
+                    // पुराने का "जवाब दें" बेकार ("notification पुराना हो गया") - पहले वहीं रुक जाता था. अब थोड़ा रुककर इस बातचीत का
+                    // सबसे नया notification ([latest], फ़ोन पर पड़े notification ताज़ा पढ़कर) और फिर भेजो
+                    var err: String? = null
+                    for (t in 1..AutoReplyCore.SEND_TRIES) {
+                        val key = if (t == 1) snap.key
+                            else DKNotifListener.replyKeyFor(pkg, AutoReplyCore.chatName(snap.title)) ?: synchronized(latest) { latest[k]?.key } ?: snap.key
+                        err = DKNotifListener.reply(c, key, text)
+                        if (!AutoReplyCore.retrySend(err, t)) break
+                        DKLog.d("ऑटो रिप्लाई ($app): भेजना नहीं हुआ ($err) - नए notification से फिर")
+                        delay(AutoReplyCore.RETRY_MS)
+                        DKNotifListener.refresh(c)
+                    }
                     if (err == null) {
                         synchronized(chats) { AutoReplyCore.sent(chats.getOrPut(k) { AutoReplyCore.ChatState() }, pend.last().text, System.currentTimeMillis()) }
                         saveHistory(c, k, SmartReply.merge(history(c, k), listOf(AutoReplyCore.In("", text, System.currentTimeMillis(), true))))
+                        status(c, "$app: ${snap.title.take(24)} को जवाब भेजा")
                         DKLog.d("ऑटो रिप्लाई ($app): ${snap.title.take(24)} को एक जवाब भेजा")
                         tell(AutoReplyCore.sentNote(app, snap.title, fresh.joinToString(" / ") { it.text }, text))
                     } else {
                         setAnswered(c, k, ans)                                     // नहीं गया - अगली बार फिर कोशिश हो सके
+                        synchronized(dkSent) { dkSent.remove(text.trim()) }
+                        status(c, "$app: ${snap.title.take(24)} - जवाब नहीं गया ($err)")
                         DKLog.d("ऑटो रिप्लाई ($app): जवाब नहीं गया - $err")
                     }
-                }
+                } }
             }
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
@@ -267,6 +313,25 @@ object AutoReply {
             setAnswered(c, k, "")
             DKLog.d("ऑटो रिप्लाई ($app): इमरजेंसी जवाब नहीं गया - $err")
         }
+    }
+
+    /** इमरजेंसी में न जाने वाले सादा जवाब का समय (हर बातचीत) */
+    private val fallbackAt = HashMap<String, Long>()
+
+    /** सेटिंग में दिखे: आख़िरी बार ऑटो रिप्लाई ने क्या किया / क्यों नहीं भेजा (Live बंद हो तब भी पता चले) */
+    fun lastStatus(c: Context): String = sp(c).getString(K_STATUS, "").orEmpty()
+    private fun status(c: Context, what: String) {
+        val t = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
+        sp(c).edit().putString(K_STATUS, "$t  $what").apply()
+    }
+
+    /** काम चलने तक CPU जागा रहे (ज़्यादा से ज़्यादा 90 सेकंड) */
+    private suspend fun awake(c: Context, block: suspend () -> Unit) {
+        val wl = try {
+            (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "DK:autoReply").apply { setReferenceCounted(false); acquire(90_000L) }
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
+        try { block() } finally { try { if (wl?.isHeld == true) wl.release() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) } }
     }
 
     private fun tell(note: String) {
