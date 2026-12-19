@@ -90,4 +90,12 @@ class KavachDec19Test {
         assertTrue(src("SettingsActivity.kt").contains("\"kavach\" -> { title.text = \"DK कवच\"; secKavach() }"))
         assertEquals("DK कवच", SettingsSearch.SECTIONS["kavach"])
     }
+
+    @Test fun oneToggleOnByDefaultCode1234() {
+        val kv = src("kavach/Kavach.kt")
+        assertTrue(kv.contains("fun enabled(c: Context) = Prefs.bool(c, K_ON, true)"))   // बाय डिफ़ॉल्ट चालू
+        assertTrue(kv.contains("fun urja(c: Context) = enabled(c)") && kv.contains("fun kila(c: Context) = enabled(c)"))   // एक टॉगल = दोनों
+        assertEquals("1234", com.dk.assistant.kavach.Kavach.DEFAULT_CODE)
+        assertTrue(src("SettingsKavach.kt").contains("Kavach.DEFAULT_CODE") && src("SettingsKavach.kt").contains("\"कोड बदलें\""))
+    }
 }

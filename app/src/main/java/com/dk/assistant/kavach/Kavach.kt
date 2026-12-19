@@ -33,30 +33,33 @@ import com.dk.assistant.ironlock.IronAdmin
  * बंद करना सिर्फ़ कवच कोड से ([off]); कोड ताले में ([SecretNames] - "kavach_code_v1") + उसका hash.
  */
 object Kavach {
-    private const val K_URJA = "kavach_urja_on"
-    private const val K_KILA = "kavach_kila_on"
+    private const val K_ON = "kavach_on"          // एक ही टॉगल = ऊर्जा कवच + ऐप किला दोनों
     private const val K_HASH = "kavach_code_hash"
-    const val K_CODE = "kavach_code_v1"          // SecretPrefs में ताले वाला नाम - असली कोड (सिर्फ़ फ़ोन के लॉक के बाद दिखे)
+    const val K_CODE = "kavach_code_v1"          // SecretPrefs में ताले वाला नाम - बदला हुआ कोड (सिर्फ़ फ़ोन के लॉक के बाद दिखे)
     private const val K_FAILS = "kavach_fails"
     private const val K_FAIL_AT = "kavach_fail_at"
 
-    /** बाय डिफ़ॉल्ट चालू (मालिक की माँग) - बंद सिर्फ़ कवच कोड से */
-    fun urja(c: Context) = Prefs.bool(c, K_URJA, true)
-    fun kila(c: Context) = Prefs.bool(c, K_KILA, true)
-    fun hasCode(c: Context) = Prefs.str(c, K_HASH, "").isNotBlank()
+    /** मालिक: कोड न बदला हो तो यही (Settings में खुला दिखता है) */
+    const val DEFAULT_CODE = "1234"
 
-    /** पहली बार कोड रखना (या पुराना कोड सही डालकर बदलना) */
+    /** एक ही टॉगल - बाय डिफ़ॉल्ट चालू; बंद सिर्फ़ कवच कोड से */
+    fun enabled(c: Context) = Prefs.bool(c, K_ON, true)
+    fun urja(c: Context) = enabled(c)
+    fun kila(c: Context) = enabled(c)
+    fun isDefaultCode(c: Context) = Prefs.str(c, K_HASH, "").isBlank()
+
+    /** कोड बदलना: पुराना (डिफ़ॉल्ट 1234 या बदला हुआ) सही चाहिए */
     fun setCode(c: Context, code: String, old: String? = null): String? {
         if (!KavachRules.codeOk(code)) return "कोड ${KavachRules.CODE_MIN}-${KavachRules.CODE_MAX} अंक का हो"
         if (AppLockRules.weakPin(code)) return "बहुत आसान कोड (1111 / 1234) - दूसरा रखें"
-        if (hasCode(c) && (old == null || !check(c, old))) return "पुराना कोड ग़लत"
+        if (old == null || !check(c, old)) return "पुराना कोड ग़लत"
         val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         Prefs.edit(c) { putString(K_HASH, AppLockRules.seal(code, salt)); putString(K_CODE, code); putLong(K_FAILS, 0L) }
         return null
     }
 
-    /** कोड देखने के लिए (फ़ोन का फ़िंगरप्रिंट / फ़ेस / लॉक पास होने के बाद ही बुलाएँ) */
-    fun codeAfterPhoneLock(c: Context): String = Prefs.str(c, K_CODE, "")
+    /** कोड देखने के लिए (बदला हुआ कोड: फ़ोन का फ़िंगरप्रिंट / फ़ेस / लॉक पास होने के बाद ही बुलाएँ) */
+    fun codeAfterPhoneLock(c: Context): String = if (isDefaultCode(c)) DEFAULT_CODE else Prefs.str(c, K_CODE, "")
 
     /** ग़लत कोशिशों के बाद रुकना बाकी (ms) */
     fun waitLeft(c: Context, now: Long = System.currentTimeMillis()): Long {
@@ -66,27 +69,27 @@ object Kavach {
 
     fun check(c: Context, code: String): Boolean {
         if (waitLeft(c) > 0) return false
-        val ok = AppLockRules.check(code, Prefs.str(c, K_HASH, ""))
+        val ok = if (isDefaultCode(c)) code == DEFAULT_CODE else AppLockRules.check(code, Prefs.str(c, K_HASH, ""))
         Prefs.edit(c) { if (ok) putLong(K_FAILS, 0L) else { putLong(K_FAILS, Prefs.long(c, K_FAILS, 0L) + 1); putLong(K_FAIL_AT, System.currentTimeMillis()) } }
         return ok
     }
 
-    /** चालू करना (कोड न हो तब भी - बाय डिफ़ॉल्ट चालू ही है). @return null = हुआ, वरना कारण */
-    fun on(c: Context, which: String): String? {
-        Prefs.edit(c) { putBoolean(if (which == KavachRules.URJA) K_URJA else K_KILA, true) }
-        if (which == KavachRules.KILA) owner(c, true)
+    /** चालू करना (दोनों एक साथ). @return null = हुआ */
+    fun on(c: Context): String? {
+        Prefs.edit(c) { putBoolean(K_ON, true) }
+        owner(c, true)
         refreshEvents(DKAccessibilityService.instance)
-        DKLog.d("कवच: $which चालू")
+        DKLog.d("कवच: चालू (ऊर्जा कवच + ऐप किला)")
         return null
     }
 
-    /** बंद करना - सिर्फ़ सही कवच कोड से */
-    fun off(c: Context, which: String, code: String): Boolean {
-        if (!hasCode(c) || !check(c, code)) return false
-        Prefs.edit(c) { putBoolean(if (which == KavachRules.URJA) K_URJA else K_KILA, false) }
-        if (which == KavachRules.KILA) owner(c, false)
+    /** बंद करना (दोनों एक साथ) - सिर्फ़ सही कवच कोड से */
+    fun off(c: Context, code: String): Boolean {
+        if (!check(c, code)) return false
+        Prefs.edit(c) { putBoolean(K_ON, false) }
+        owner(c, false)
         refreshEvents(DKAccessibilityService.instance)
-        DKLog.d("कवच: $which बंद (सही कोड)")
+        DKLog.d("कवच: बंद (सही कोड)")
         return true
     }
 
