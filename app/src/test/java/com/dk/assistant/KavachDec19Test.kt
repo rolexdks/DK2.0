@@ -98,4 +98,19 @@ class KavachDec19Test {
         assertEquals("1234", com.dk.assistant.kavach.Kavach.DEFAULT_CODE)
         assertTrue(src("SettingsKavach.kt").contains("Kavach.DEFAULT_CODE") && src("SettingsKavach.kt").contains("\"कोड बदलें\""))
     }
+
+    @Test fun viralMmsAndMoreWordsBlocked() {
+        for (t in listOf("priya viral mms", "mms leak video", "M.M.S video", "एमएमएस वायरल", "college girl mms", "https://site.com/viral-mms-123",
+            "call girl nashik", "ullu web series", "suhagrat video", "undress ai", "kand video", "leaked video", "नंगा वीडियो", "xxnx", "missav", "कॉल गर्ल")) {
+            assertTrue(t, KavachRules.dirty(t)); assertTrue(t, KavachRules.dirtyPage(t))
+        }
+        for (t in listOf("mms settings jio", "send mms", "jerome powell", "menu video", "screenshot video", "plan b for exam", "girls video song",
+            "Private video", "escort car", "twitter video download", "night video camera", "x ray video")) {
+            assertFalse(t, KavachRules.dirty(t)); assertFalse(t, KavachRules.dirtyPage(t))
+        }
+        assertFalse(KavachRules.dirtyPage("sex ratio india news"))                    // पन्ने की ख़बर नहीं रुकती
+        assertTrue(KavachRules.browser("com.google.android.googlequicksearchbox") && KavachRules.browser("mark.via.gp"))
+        assertTrue("org.telegram.messenger" in KavachRules.VIDEO_APPS)
+        assertTrue(src("kavach/Kavach.kt").contains("KavachRules.dirtyPage(it)"))
+    }
 }

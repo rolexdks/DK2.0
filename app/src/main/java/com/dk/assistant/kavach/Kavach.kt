@@ -114,6 +114,7 @@ object Kavach {
     // ------------------------------------------------------------------ Accessibility events
     @Volatile private var addedTypes = 0
     private var lastScan = 0L
+    private var lastPage = 0L
     private var lastAct = 0L
 
     /** ऊर्जा कवच को "लिखावट बदली" (सर्च खाना) + "स्क्रीन बदली" (ब्राउज़र का पता) events चाहिए - सिर्फ़ चालू हो तब (बैटरी) */
@@ -155,7 +156,8 @@ object Kavach {
                 if (KavachRules.dirty(t, typing = true)) block(svc, pkg, KavachRules.URJA, KavachRules.URJA_WARN, clear = e.source)
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                if (!KavachRules.browser(pkg)) return
+                val br = KavachRules.browser(pkg)
+                if (!br && pkg !in KavachRules.VIDEO_APPS) return
                 val now = SystemClock.elapsedRealtime()
                 if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < KavachRules.SCAN_GAP_MS) return
                 lastScan = now
@@ -167,7 +169,13 @@ object Kavach {
                 }
                 e.text?.forEach { it?.toString()?.let(seen::add) }
                 if (seen.isEmpty()) try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.text?.toString()?.let(seen::add) } catch (ex: Exception) { Quiet.note(ex) }
-                if (seen.any { KavachRules.dirty(it) }) block(svc, pkg, KavachRules.URJA, KavachRules.URJA_WARN)
+                if (br && seen.any { KavachRules.dirty(it) }) { block(svc, pkg, KavachRules.URJA, KavachRules.URJA_WARN); return }
+                // मालिक: किसी भी साइट / ऐप पर डाला "वायरल MMS" वीडियो भी न चले -> खुले पन्ने का नाम / वीडियो-शीर्षक / कैप्शन भी देखो
+                if (now - lastPage < KavachRules.PAGE_GAP_MS && type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+                lastPage = now
+                val page = ArrayList<String>()
+                try { collect(root, page, 0) } catch (ex: Exception) { Quiet.note(ex) }
+                if (seen.any { KavachRules.dirtyPage(it) } || page.any { KavachRules.dirtyPage(it) }) block(svc, pkg, KavachRules.URJA, KavachRules.URJA_WARN)
             }
         }
     }
