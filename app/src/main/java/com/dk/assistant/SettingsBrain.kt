@@ -127,6 +127,7 @@ internal fun SettingsActivity.secBrainMenu() {
     hybridAgentCard()   // 19 दिसंबर 2026: हाइब्रिड एजेंट (UI tree + Vision + cursor)
     webAgentCard()      // 19 दिसंबर 2026: वेबसाइट एजेंट (ताले वाला लॉग-इन + DOM + Vision)
     shopAgentCard()     // 19 दिसंबर 2026: शॉपिंग / ग्रोसरी / फूड एजेंट
+    agentLessonsCard()  // 19 दिसंबर 2026: एजेंट की सीख (Self-Reflection, फ़ोन पर ही)
     // 14 नवंबर 2026 (मालिक): ऊपर वाला "हर काम का मॉडल — खुद चुनें" हटा (अब हर हिस्से - DK लाइव / चैट / कोडिंग / कंप्यूटर -
     // के अंदर उसका अपना). वेबसाइट बिल्डर की अलग key वाली पंक्ति हटी - वेबसाइट कोडिंग एजेंट की API से बनती है.
     // "एक key से सब" चालू = नीचे के अलग-अलग key वाले हिस्से दिखते ही नहीं (एक बार में एक ही तरीका दिखे)
@@ -664,6 +665,29 @@ internal fun SettingsActivity.shopAgentCard() {
         hint(box, "ऐप में खोजकर साइज़ / ब्रांड / वेज / दाम के फ़िल्टर लगाता है, फिर सबसे ऊपर वाले नतीजे का नाम, दाम और तस्वीर बताकर पूछता है: \"क्या यह सही है, कार्ट में जोड़ूँ?\"")
         hint(box, "हाँ कहने पर ही Add to Cart, फिर स्क्रीन देखकर पक्का करके बताता है। चेकआउट, ऑर्डर और भुगतान कभी खुद नहीं।")
         hint(box, "तस्वीर पढ़ने के लिए Android 11+ और \"स्क्रीन देखना\" चालू चाहिए (नहीं तो सिर्फ़ स्क्रीन के शब्दों से)। Gemini key चाहिए; बंद = पुराना तरीका।")
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक: Self-Reflection): एजेंट की सीख - देखना / मिटाना (फ़ोन पर ही) */
+internal fun SettingsActivity.agentLessonsCard() {
+    card("एजेंट की सीख (फ़ोन पर)", "हाइब्रिड / वेबसाइट / शॉपिंग एजेंट हर काम के बाद लिखता है कि क्या अच्छा रहा और कहाँ दिक्कत आई; अगली बार वही तरीका पहले") { box ->
+        hint(box, "काम से पहले आपकी प्रोफ़ाइल (याद रखी बातें) और उस ऐप / वेबसाइट की पिछली सीख पढ़ता है; बात में विरोधाभास हो (जैसे प्रोफ़ाइल में शाकाहारी और माँगा नॉन-वेज) तो पहले पूछता है।")
+        hint(box, "बार-बार बटन ढाँचे में न मिलें तो उस ऐप में सीधे स्क्रीन की तस्वीर से; शॉपिंग में लगातार 2 बार एक ही ऐप चुना तो अगली बार बिना पूछे वही। इनकॉग्निटो या निजी याद बंद = न पढ़ता, न लिखता।")
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refresh() {
+            list.removeAllViews()
+            val all = com.dk.assistant.agent.learn.AgentLessons.all(this)
+            if (all.isEmpty()) hint(list, "अभी कोई सीख नहीं।")
+            all.sortedByDescending { it.at }.take(8).forEach { hint(list, com.dk.assistant.agent.learn.LessonCore.hindi(it)) }
+            if (all.size > 8) hint(list, "… कुल ${all.size} सीख")
+        }
+        box.addView(list)
+        row(box, button("सारी सीख मिटाएँ") {
+            com.dk.assistant.agent.learn.AgentLessons.clear(this)
+            Toast.makeText(this, "एजेंट की सीख मिटा दी", Toast.LENGTH_SHORT).show()
+            refresh()
+        })
+        refresh()
     }
 }
 

@@ -54,6 +54,10 @@ class WebAgent(
     private var loggedIn = false
     private var loginAsked = false
 
+    // 19 दिसंबर 2026 (Self-Reflection): इस साइट की पिछली सीख + इस बार का नतीजा
+    private var done = false
+    private var usedVision = false
+
     private fun log(kind: String, t: String) {
         DKLog.d("वेब एजेंट • $kind: $t")
         try { ActionLog.add(c, "वेब $kind", com.dk.assistant.agent.core.AppAgent.mask(t)) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
@@ -110,6 +114,11 @@ class WebAgent(
         val saved = vault.hosts()
         val start = WebCore.startUrl(goal, { h -> vault.find(h)?.url }, saved) { Uri.encode(it) }
         log("शुरू", "$goal -> ${start.take(120)}")
+        done = false; usedVision = false
+        val host = WebCore.host(start).orEmpty()
+        val past = com.dk.assistant.agent.learn.AgentLessons.block(c, com.dk.assistant.agent.learn.LessonCore.Kind.WEB, host, goal)
+        if (past.isNotBlank()) log("सीख", "पिछले अनुभव से: $host")
+        val goalP = goal + past
         try {
             status(WebCore.SAY_START)
             val w = main { ComputerBrowser.agentView(c, bridge) }
@@ -140,7 +149,7 @@ class WebAgent(
                 // ---- 2) DOM: पेज के बटन / खाने -> AI का एक कदम
                 val snap = js(w, ComputerBrowser.SNAPSHOT_JS)
                 val page = ComputerBrowser.format(snap, 0, 6000)
-                val raw = ai(WebCore.domPrompt(goal, page, history, login != null, loggedIn), null)
+                val raw = ai(WebCore.domPrompt(goalP, page, history, login != null, loggedIn), null)
                 if (raw == null && firstReply) { log("AI नहीं", "पुराना रास्ता"); return false }
                 firstReply = false
                 var s = WebCore.parse(raw)
@@ -154,12 +163,13 @@ class WebAgent(
                 // ---- 3) DOM में नहीं = Vision (पेज की तस्वीर, 0..1000)
                 if (s.act == WebCore.Act.NEED_VISION) {
                     status(WebCore.SAY_VISION)
-                    s = vision(w, goal, s.text) ?: run { status(HybridCore.SAY_NOT_FOUND); finish(w, true); return true }
+                    s = vision(w, goalP, s.text) ?: run { status(HybridCore.SAY_NOT_FOUND); finish(w, true); return true }
                     how = "vision"
                 }
                 val st: WebCore.Step = s
                 when (st.act) {
                     WebCore.Act.DONE -> {
+                        done = true
                         status(st.statusHindi.ifBlank { WebCore.SAY_DONE }); finish(w, false); return true
                     }
                     WebCore.Act.TAKEOVER -> { status(st.statusHindi.ifBlank { WebCore.SAY_PAY }); finish(w, true); return true }
@@ -205,6 +215,14 @@ class WebAgent(
             log("गलती", e.javaClass.simpleName + ": " + e.message.orEmpty().take(80))
             status(HybridCore.SAY_NOT_FOUND)
             return true
+        } finally {
+            // चरण 4: Self-Reflection (फ़ोन पर ही; लॉग-इन का पासवर्ड history में कभी नहीं)
+            if (history.isNotEmpty()) {
+                try {
+                    com.dk.assistant.agent.learn.AgentLessons.reflect(c, com.dk.assistant.agent.learn.LessonCore.Kind.WEB, host, goal, done, history.toList(),
+                        if (done) "" else lastSaid, usedVision)
+                } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+            }
         }
     }
 
@@ -255,6 +273,7 @@ class WebAgent(
         val wait = shots.waitMs(System.currentTimeMillis())
         if (wait > 0) delay(wait)
         val jpeg = main { ComputerBrowser.agentShot(w) } ?: return null
+        usedVision = true
         shots.taken(System.currentTimeMillis())
         val s = WebCore.parse(ai(WebCore.visionPrompt(goal, history, lookFor), jpeg)) ?: return null
         if (s.act == WebCore.Act.CLICK || s.act == WebCore.Act.TYPE) return s.takeIf { it.hasPoint }?.copy(n = -1)

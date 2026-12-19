@@ -33,9 +33,10 @@ import kotlin.coroutines.coroutineContext
  */
 class HybridAgent(
     private val svc: DKAccessibilityService,
-    private val say: suspend (String) -> Unit,
     /** 19 दिसंबर 2026 (शॉपिंग एजेंट): इस नाम वाले बटन (जैसे "Add to cart") को खुद मत दबाओ - वहीं रुककर true. null = पहले जैसा */
     private val stopAt: Regex? = null,
+    // (say आख़िर में ही - पुराना `HybridAgent(svc) { ... }` वैसा ही चले)
+    private val say: suspend (String) -> Unit,
 ) {
     companion object {
         const val FLAG = FeatureFlags.HYBRID_AGENT
@@ -54,6 +55,12 @@ class HybridAgent(
     /** आख़िरी run: AI ने DONE कहा (काम सच में पूरा) या [stopAt] वाले बटन तक पहुँचा */
     var lastDone = false
         private set
+
+    // 19 दिसंबर 2026 (Self-Reflection): इस ऐप की पिछली सीख (पहली स्क्रीन पर पढ़ी) + इस बार की
+    private var past: String? = null
+    private var visionFirst = false
+    private var appPkg = ""
+    private var usedVision = false
 
     private fun log(kind: String, t: String) {
         DKLog.d("हाइब्रिड • $kind: $t")
@@ -88,6 +95,7 @@ class HybridAgent(
         if (com.dk.assistant.tools.ToolAgent.keys(svc).isEmpty()) return false
         log("शुरू", goal)
         lastDone = false
+        past = null; visionFirst = false; appPkg = ""; usedVision = false
         val (sw, sh) = screen.screenSize()
         var firstReply = true
         try {
@@ -100,13 +108,21 @@ class HybridAgent(
                 val tree = screen.readTree()
                 // पैसे / PIN / OTP वाली स्क्रीन = मालिक को सौंपो
                 if (HybridCore.paymentScreen(tree.nodes)) { log("रुका", "भुगतान / PIN स्क्रीन"); status(HybridCore.SAY_PAY); return true }
+                // चरण 1 + 5: इस ऐप की पिछली सीख (सफल तरीका पहले; बार-बार Vision लगा = सीधे Vision)
+                if (past == null && tree.pkg.isNotBlank() && tree.pkg != svc.packageName) {
+                    appPkg = tree.pkg
+                    past = com.dk.assistant.agent.learn.AgentLessons.block(svc, com.dk.assistant.agent.learn.LessonCore.Kind.APP, appPkg, goal)
+                    visionFirst = com.dk.assistant.agent.learn.AgentLessons.visionFirst(svc, com.dk.assistant.agent.learn.LessonCore.Kind.APP, appPkg)
+                    if (past.orEmpty().isNotBlank()) log("सीख", "पिछले अनुभव से: $appPkg")
+                }
+                val goalP = goal + past.orEmpty()
 
                 // ---- Step 1: UI tree पहले (तेज़)
                 var action: HybridCore.Action? = null
                 var how = "tree"
                 var lookFor: String? = null
-                if (HybridCore.treeUsable(tree.nodes)) {
-                    val p = HybridCore.treePrompt(goal, tree.pkg, HybridCore.treeJson(tree.nodes), history, sw, sh)
+                if (HybridCore.treeUsable(tree.nodes) && !(visionFirst && step == 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Prefs.screenshot(svc))) {
+                    val p = HybridCore.treePrompt(goalP, tree.pkg, HybridCore.treeJson(tree.nodes), history, sw, sh)
                     val raw = ask(p, null)
                     if (raw == null && firstReply) { log("AI नहीं", "पुराना एजेंट चलेगा"); return false }
                     firstReply = false
@@ -125,11 +141,12 @@ class HybridAgent(
                     if (!Prefs.screenshot(svc)) { status(HybridCore.SAY_SHOT_OFF); return true }
                     patience()
                     how = "vision"
+                    usedVision = true
                     when (val shot = screen.screenshot()) {
                         is HybridScreen.Shot.Secure -> { log("रुका", "FLAG_SECURE / काली स्क्रीन"); status(HybridCore.SAY_SECURE); return true }
                         is HybridScreen.Shot.Ok -> {
                             val text = tree.nodes.mapNotNull { n -> (n.text.ifBlank { n.desc }).takeIf { it.isNotBlank() && !n.password } }.take(60).joinToString(" | ")
-                            val raw = ask(HybridCore.visionPrompt(goal, history, lookFor, text), shot.jpegB64)
+                            val raw = ask(HybridCore.visionPrompt(goalP, history, lookFor, text), shot.jpegB64)
                             if (raw == null && firstReply) { log("AI नहीं", "पुराना एजेंट चलेगा"); return false }
                             firstReply = false
                             // ज़रूरी: 0..1000 -> असली pixels
@@ -195,6 +212,13 @@ class HybridAgent(
             return true
         } finally {
             cursor.hide()
+            // चरण 4: Self-Reflection - क्या चला, कहाँ अटका (फ़ोन पर ही)
+            if (appPkg.isNotBlank() && history.isNotEmpty()) {
+                try {
+                    com.dk.assistant.agent.learn.AgentLessons.reflect(svc, com.dk.assistant.agent.learn.LessonCore.Kind.APP, appPkg, goal, lastDone, history.toList(),
+                        if (lastDone) "" else lastSaid, usedVision)
+                } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+            }
         }
     }
 

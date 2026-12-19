@@ -413,7 +413,8 @@ class AgentRunner(
         if (note.isNotBlank() || !com.dk.assistant.agent.web.WebAgent.enabled(svc) || !com.dk.assistant.agent.web.WebAgent.wants(svc, goal)) return false
         DKState.set(Mode.WORKING)
         trace("वेबसाइट एजेंट", goal)
-        return com.dk.assistant.agent.web.WebAgent(svc, say = { t -> say(t) }, ask = { q -> askYesNo(q) }).run(goal)
+        val g = clarified(goal) ?: return true
+        return com.dk.assistant.agent.web.WebAgent(svc, say = { t -> say(t) }, ask = { q -> askYesNo(q) }).run(g)
     }
 
     /** true = शॉपिंग एजेंट ने काम संभाला ([com.dk.assistant.agent.shop.ShopAgent]) */
@@ -421,7 +422,20 @@ class AgentRunner(
         if (note.isNotBlank() || !com.dk.assistant.agent.shop.ShopAgent.enabled(svc) || !com.dk.assistant.agent.shop.ShopAgent.wants(goal)) return false
         DKState.set(Mode.WORKING)
         trace("शॉपिंग एजेंट", goal)
-        return com.dk.assistant.agent.shop.ShopAgent(svc, say = { t -> say(t) }, hear = { q -> askAnswer(q) }).run(goal)
+        val g = clarified(goal) ?: return true
+        return com.dk.assistant.agent.shop.ShopAgent(svc, say = { t -> say(t) }, hear = { q -> askAnswer(q) }).run(g)
+    }
+
+    /**
+     * 19 दिसंबर 2026 (मालिक: चरण 1 + 2): फ़ोन पर रखी प्रोफ़ाइल (Memory) पढ़कर - बात में विरोधाभास / अस्पष्टता हो तो
+     * काम से पहले आवाज़ में पूछो ([com.dk.assistant.agent.learn.LessonCore.clarify]). सब साफ़ = वही बात;
+     * null = रुको (सवाल / वजह बोल दी)
+     */
+    private suspend fun clarified(goal: String): String? {
+        val doubt = com.dk.assistant.agent.learn.LessonCore.clarify(goal, com.dk.assistant.agent.learn.AgentLessons.profile(svc)) ?: return goal
+        trace("स्पष्टीकरण", doubt.doubt.name)
+        val ans = askAnswer(doubt.question) ?: run { say("साफ़ लिखकर फिर से भेजिए, या माइक से बोलकर जवाब दीजिए।"); return null }
+        return com.dk.assistant.agent.learn.LessonCore.resolve(goal, doubt, ans) ?: run { say(com.dk.assistant.agent.learn.LessonCore.SAY_UNCLEAR); null }
     }
 
     /** सवाल बोलकर जवाब सुनो; लिखकर दिया काम (सुनने का रास्ता नहीं) = null */
@@ -817,7 +831,9 @@ class AgentRunner(
         if (!chatMode && autoS == null && com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc) &&
             com.dk.assistant.agent.hybrid.IntentRouter.classify(goal) == com.dk.assistant.agent.hybrid.IntentRouter.Kind.APP_AUTOMATION) {
             DKState.set(Mode.WORKING)
-            val hybridDone = com.dk.assistant.agent.hybrid.HybridAgent(svc) { t -> DKState.reply(t); if (!silent) speaker.speak(t) }.run(goal)
+            // 19 दिसंबर 2026 (मालिक: चरण 2): प्रोफ़ाइल / बात में विरोधाभास = पहले पूछो
+            val hg = clarified(goal) ?: return
+            val hybridDone = com.dk.assistant.agent.hybrid.HybridAgent(svc) { t -> DKState.reply(t); if (!silent) speaker.speak(t) }.run(hg)
             if (hybridDone) return
         }
         if (!chatMode && autoS == null && com.dk.assistant.tools.ToolAgent.enabled(svc)) {

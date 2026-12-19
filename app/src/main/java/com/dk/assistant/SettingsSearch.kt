@@ -141,6 +141,8 @@ object SettingsSearch {
             "website agent web login लॉग-इन पासवर्ड keystore वेबसाइट"),
         E("brain", "शॉपिंग एजेंट (ग्रोसरी / फूड / शॉपिंग)", "Blinkit / Zepto / Swiggy / Zomato / Amazon / Flipkart • खोज + फ़िल्टर • नतीजा बताकर पूछता है • हाँ पर ही कार्ट",
             "shopping agent grocery food cart कार्ट ऑर्डर blinkit zepto swiggy zomato"),
+        E("brain", "एजेंट की सीख (फ़ोन पर)", "हर काम के बाद क्या अच्छा रहा / कहाँ दिक्कत • अगली बार वही तरीका पहले • प्रोफ़ाइल से विरोधाभास पर पूछना • मिटाएँ",
+            "agent lessons learning self reflection सीख याद memory"),
         E("brain", "एक key से सब (ऑल-राउंडर)", "सिर्फ़ एक Gemini key — DK लाइव में बात, चैट, सुनना-लिखना, Google खोज और फ़ोन के काम। कोडिंग एजेंट, स्टोरी मोड, DK कंप्यूटर, वेबसाइट के लिए इसे बंद करके अलग-अलग keys डालें"),
         E("persona", "रोमांटिक (18+)", "DK का स्वभाव में: सहमति के बाद प्यार भरी, सभ्य बात; रुको / बंद करो = तुरंत बंद", "romantic 18+ adult रोमांटिक गर्लफ्रेंड"),
         E("voice", "आवाज़ें (फ़ोन पर बनने वाली नई आवाज़)", "महिला आवाज़ें 1-5 • डाउनलोड • टेस्ट वाक्य", "offline ऑफ़लाइन नई आवाज़ voices tts"),

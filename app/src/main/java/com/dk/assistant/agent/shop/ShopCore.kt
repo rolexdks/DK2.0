@@ -259,6 +259,8 @@ object ShopCore {
 
     fun addedLine(name: String): String = "हो गया, $name कार्ट में जोड़ दिया है। ऑर्डर और भुगतान आप खुद देखकर करें।"
 
+    fun preferredLine(app: App): String = "पिछली बार की तरह ${app.name} में खोज रहा हूँ।"
+
     fun missingLine(app: App): String = "${app.name} आपके फ़ोन में नहीं है।"
 
     fun noAppLine(cat: Category): String = "आपके फ़ोन में ${cat.hindi} का कोई ऐप नहीं मिला। पहले Play Store से ऐप इंस्टॉल कर लीजिए।"
