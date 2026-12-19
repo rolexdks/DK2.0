@@ -368,6 +368,12 @@ object AppLauncher {
     fun browserSearch(ctx: Context, q: String, browser: String = "chrome"): String {
         val query = q.trim()
         if (query.isEmpty()) return "ERROR: kya search karna hai"
+        // 19 दिसंबर 2026 (मालिक: MASTER PROMPT, मॉड्यूल 2): खास ब्राउज़र नहीं बोला = कोई package तय नहीं, Android का default browser / chooser
+        if (browser == "default") {
+            val r = com.dk.assistant.agent.hybrid.UniversalWeb.launchUniversalWebSearch(ctx, query)
+            if (r.startsWith("SEARCHED:")) lastPkg = com.dk.assistant.agent.hybrid.UniversalWeb.defaultBrowserPkg(ctx)
+            return r
+        }
         val url = urlOf(query) ?: ("https://www.google.com/search?q=" + Uri.encode(query))
         val pm = ctx.packageManager
         val pkgs = (BROWSER_PKGS[browser].orEmpty() + BROWSER_PKGS.values.flatten()).distinct()

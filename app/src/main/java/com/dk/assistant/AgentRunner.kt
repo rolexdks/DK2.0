@@ -224,6 +224,16 @@ class AgentRunner(
             sayQuick(LocalRouter.userText(r2) ?: if (r2.startsWith("ERROR")) "कॉल नहीं हो पाई।" else "ठीक है।")
             return true
         }
+        // 19 दिसंबर 2026 (मालिक: MASTER PROMPT, मॉड्यूल 2): "AutoDraft AI kholo" - ऐसा ऐप फ़ोन में नहीं = default browser में वेब पर खोलो
+        if (type == "open_app" && com.dk.assistant.agent.hybrid.UniversalWeb.fallbackForMissingApp(r, q.action.optString("name"))) {
+            val name = q.action.optString("name").trim()
+            val w = com.dk.assistant.agent.hybrid.UniversalWeb.launchUniversalWebSearch(svc, name)
+            DKLog.d("ऐप नहीं मिला -> वेब: ${w.take(80)}")
+            val m = if (w.startsWith("SEARCHED:")) "$name नाम का ऐप फ़ोन में नहीं है, इसलिए ब्राउज़र में खोल दिया।" else LocalRouter.userText(w) ?: w.substringAfter(':').trim()
+            if (w.startsWith("SEARCHED:")) DKState.reply(m) else DKState.replyFailed(m)
+            if (!silent) speaker.speakQuick(m)
+            return true
+        }
         // v3.33: फ़ोन ने खुद जाँचा हुआ सच्चा नतीजा (ऐप नहीं है / डायलर खुला / वीडियो खुला पर चलना पक्का नहीं ...) - AI को नहीं
         LocalRouter.userText(r)?.let { m ->
             if (LiveFast.ok(type, r) || LocalRouter.final(r)) {
@@ -398,6 +408,26 @@ class AgentRunner(
     /** v3.33: आवाज़ पहचान (STT) पूरी होने का समय - "सुनना पूरा -> काम" की देरी लॉग में */
     @Volatile var heardAt = 0L
 
+    /** परतों वाली कतार अभी चल रही है (उसके काम दोबारा नहीं बाँटे जाते) */
+    @Volatile private var inLayered = false
+
+    /** true = कई काम परतों के क्रम में एक-एक करके कर दिए ([com.dk.assistant.agent.hybrid.LayeredTasks]) */
+    private suspend fun runLayered(goal: String, note: String): Boolean {
+        if (inLayered || note.isNotBlank() || !com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc)) return false
+        val plan = com.dk.assistant.agent.hybrid.LayeredTasks.plan(goal) ?: return false
+        DKLog.d("परतें: " + plan.joinToString(" > ") { "L${TaskQueue.layer(it)}:${it.domain}" })
+        trace("परतों वाली कतार", plan.joinToString(" | ") { it.text.take(40) })
+        say(com.dk.assistant.agent.hybrid.LayeredTasks.startLine(plan.size))
+        inLayered = true
+        try {
+            for ((i, item) in plan.withIndex()) {
+                DKState.hint(TaskQueue.stepLine(i + 1, plan.size, item))
+                execute(item.text)
+            }
+        } finally { inLayered = false }
+        return true
+    }
+
     private suspend fun execute(goal0: String, note0: String = "") {
         var goal = goal0
         var note = note0
@@ -421,6 +451,10 @@ class AgentRunner(
             say(com.dk.assistant.insights.InsightsAgent.start(svc, req, if (silent) null else { t -> sp.speak(t) }))
             return
         }
+        // 19 दिसंबर 2026 (मालिक: Task Decomposition + Strict Layered Sorting): हाइब्रिड एजेंट चालू और एक साँस में कई काम =
+        // अलग-अलग काम बनाओ, परतों में लगाओ (1 सिस्टम -> 2 पीछे वाला ऐप-काम -> 3 सामने वाला ऐप -> 4 गाना / वीडियो आख़िर में),
+        // फिर एक-एक करके - पिछला पूरा होते ही अगला. बंद = पहले जैसा ही (कुछ नहीं बदलता)
+        if (runLayered(goal, note)) return
         // नवंबर 2026 (मालिक: "DK समझे कि बात काम है, सवाल है या जवाब; 'WhatsApp पर मैसेज भेजो' पर पूछे किसे और क्या भेजूँ"):
         // पहले समझो. काम है और ज़रूरी चीज़ छूटी (किसे / क्या / कब / कौन-सा ऐप / क्या सर्च / कहाँ) = सिर्फ़ वही पूछो, जवाब भरो,
         // सब मिल गया = पूरा साफ़ हुक्म आगे (पुराना रास्ता). पूरा बोला ("धीरज कुमार को हेलो मैसेज भेजो") = कोई सवाल नहीं, सीधे काम.
@@ -734,6 +768,14 @@ class AgentRunner(
         }
         // 15 नवंबर 2026 (मालिक, हिस्सा 1): "टूल एजेंट" चालू हो तो लंबा फ़ोन-काम Gemini function calling + Retry Loop से.
         // सीधे commands ऊपर LocalRouter में ही हो चुके. यह न चल पाए (key / नेटवर्क) = false -> नीचे पुराना loop वैसा ही.
+        // 19 दिसंबर 2026 (मालिक: MASTER PROMPT): हाइब्रिड एजेंट (UI tree पहले, फिर screenshot; तैरता cursor; 10 कदम) - Settings में चालू हो
+        // और बात ऐप के अंदर का काम हो (IntentRouter). key नहीं / AI न चले = false -> नीचे टूल एजेंट / पुराना loop वैसा ही.
+        if (!chatMode && autoS == null && com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc) &&
+            com.dk.assistant.agent.hybrid.IntentRouter.classify(goal) == com.dk.assistant.agent.hybrid.IntentRouter.Kind.APP_AUTOMATION) {
+            DKState.set(Mode.WORKING)
+            val hybridDone = com.dk.assistant.agent.hybrid.HybridAgent(svc) { t -> DKState.reply(t); if (!silent) speaker.speak(t) }.run(goal)
+            if (hybridDone) return
+        }
         if (!chatMode && autoS == null && com.dk.assistant.tools.ToolAgent.enabled(svc)) {
             DKState.set(Mode.WORKING)
             val handled = com.dk.assistant.tools.ToolAgent(svc, { say(it) }) { q ->

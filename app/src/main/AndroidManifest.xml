@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 19 दिसंबर 2026: हाइब्रिड एजेंट का तैरता cursor (accessibility overlay न मिले तो) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- टेम्पलेट कमांड: "सुबह 7 बजे का अलार्म लगाओ" / "10 मिनट का टाइमर" (घड़ी ऐप में, normal permission) -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />

@@ -124,6 +124,7 @@ internal fun SettingsActivity.secBrainMenu() {
     customProviderSection()   // 12 दिसंबर 2026 (मालिक): Kilo Code जैसी "कस्टम प्रोवाइडर" स्क्रीन (कई मॉडल, हेडर, ड्राफ़्ट कभी नहीं मिटता)
     toolAgentCard()   // 15 नवंबर 2026 (हिस्सा 1): दोनों तरीकों (एक key / अलग keys) में दिखे
     masterAgentCard()   // 24 नवंबर 2026: DK मास्टर एजेंट
+    hybridAgentCard()   // 19 दिसंबर 2026: हाइब्रिड एजेंट (UI tree + Vision + cursor)
     // 14 नवंबर 2026 (मालिक): ऊपर वाला "हर काम का मॉडल — खुद चुनें" हटा (अब हर हिस्से - DK लाइव / चैट / कोडिंग / कंप्यूटर -
     // के अंदर उसका अपना). वेबसाइट बिल्डर की अलग key वाली पंक्ति हटी - वेबसाइट कोडिंग एजेंट की API से बनती है.
     // "एक key से सब" चालू = नीचे के अलग-अलग key वाले हिस्से दिखते ही नहीं (एक बार में एक ही तरीका दिखे)
@@ -638,6 +639,18 @@ internal fun SettingsActivity.toolAgentCard() {
             "ज़्यादा से ज़्यादा ${com.dk.assistant.tools.ToolPolicy.MAX_TRIES} बार, फिर साफ़ बोलकर बताती है कि कहाँ अटकी। कॉल / मैसेज / SMS एक ही बार (दोबारा नहीं जाते)।")
         hint(box, "सीधे काम (ऐप खोलो, कॉल करो, टॉर्च, आवाज़ …) पहले की तरह फ़ोन पर ही, बिना AI। बंद = पुराना एजेंट, कोई बदलाव नहीं। Gemini key चाहिए।")
         hint(box, "Tools: " + com.dk.assistant.tools.ToolRegistry.PHONE_TOOLS.joinToString(", ") { com.dk.assistant.tools.ToolPolicy.hindi(it.name) })
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक: MASTER PROMPT): हाइब्रिड एजेंट - चालू/बंद (शुरू में बंद) */
+internal fun SettingsActivity.hybridAgentCard() {
+    card("हाइब्रिड एजेंट (UI tree + Vision)", "ऐप के अंदर कई कदम का काम (\"Flipkart खोलो, shoes सर्च करो और कार्ट में डालो\"), एक काम में ${com.dk.assistant.agent.hybrid.HybridCore.MAX_STEPS} कदम तक") { box ->
+        flagSwitch(box, "हाइब्रिड एजेंट चालू", com.dk.assistant.plus.FeatureFlags.HYBRID_AGENT)
+        hint(box, "हर कदम: पहले स्क्रीन का ढाँचा (UI tree) पढ़कर बटन; ढाँचा खाली हो या बटन उसमें न मिले (WebView / शॉपिंग ऐप) तो screenshot देखकर उसकी जगह। " +
+            "Screenshot के लिए Android 11+ और \"स्क्रीन देखना\" चालू होना चाहिए।")
+        hint(box, "काम चलते समय स्क्रीन पर एक छोटा माउस-तीर दिखता है जो हर टैप से पहले बटन तक जाता है; आपके छूने को नहीं रोकता और काम खत्म होते ही छिप जाता है।")
+        hint(box, "भुगतान, UPI PIN, OTP, पासवर्ड या अंतिम Pay / Place order पर कभी खुद नहीं - रुककर आपको सौंपता है। सुरक्षित (काली) स्क्रीन पर भी रुकता है।")
+        hint(box, "सीधे काम (ऐप खोलो, कॉल, टॉर्च …) पहले की तरह फ़ोन पर ही। बंद = पुराना एजेंट, कोई बदलाव नहीं। Gemini key चाहिए।")
     }
 }
 
