@@ -69,6 +69,9 @@ object Rakshak {
     private const val K_CODE_ONLY = "rk_code_only"
     /** 19 दिसंबर 2026: जिन्होंने सही HELP भेजा (इन्हीं से पिन बिना "STOP DK" चलता है) */
     private const val K_HELPERS = "rk_helpers"
+    /** 19 दिसंबर 2026: पिन कितने अंक का (खाने उतने; पिन ख़ुद नहीं) + काली स्क्रीन पर ग़लत पिन की रोक */
+    private const val K_PIN_LEN = "rk_pin_len"
+    private const val K_SCREEN_LOCK = "rk_screen_lock"
 
     fun on(c: Context) = Prefs.bool(c, K_ON, false)
     fun setOn(c: Context, v: Boolean) {
@@ -81,10 +84,29 @@ object Rakshak {
     fun setPin(c: Context, pin: String): Boolean {
         if (!RakshakRules.pinOk(pin)) return false
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        Prefs.edit(c) { putString(K_PIN, AppLockRules.seal(pin, salt)) }
+        Prefs.edit(c) { putString(K_PIN, AppLockRules.seal(pin, salt)); putString(K_PIN_LEN, pin.length.toString()) }
         return true
     }
     fun pinOk(c: Context, pin: String) = AppLockRules.check(pin, Prefs.str(c, K_PIN, ""))
+    /** पिन कितने अंक का (0 = पता नहीं - पुराना पिन; सही पिन एक बार डले तो याद) */
+    fun pinLen(c: Context): Int = Prefs.str(c, K_PIN_LEN, "").toIntOrNull() ?: 0
+    fun learnPinLen(c: Context, n: Int) { if (n in RakshakRules.PIN_MIN..RakshakRules.PIN_MAX && pinLen(c) != n) Prefs.edit(c) { putString(K_PIN_LEN, n.toString()) } }
+
+    fun screenLock(c: Context): ProtectorRules.ScreenLock = try {
+        val p = Prefs.str(c, K_SCREEN_LOCK, "").split(',')
+        if (p.size != 3) ProtectorRules.ScreenLock() else ProtectorRules.ScreenLock(p[0].toInt(), p[1].toInt(), p[2].toLong())
+    } catch (_: Exception) { ProtectorRules.ScreenLock() }
+    private fun setScreenLock(c: Context, s: ProtectorRules.ScreenLock) = Prefs.edit(c) { putString(K_SCREEN_LOCK, "${s.wrong},${s.round},${s.until}") }
+    /** काली स्क्रीन पर ग़लत पिन. @return नई हालत (रोका गया तो [ProtectorRules.ScreenLock.until] आगे) */
+    @Synchronized fun screenWrong(c: Context): ProtectorRules.ScreenLock {
+        val now = System.currentTimeMillis()
+        val old = screenLock(c)
+        val s = ProtectorRules.screenWrong(old, now)
+        setScreenLock(c, s)
+        note(c, "काली स्क्रीन पर ग़लत PIN" + if (ProtectorRules.screenLocked(s, now) && !ProtectorRules.screenLocked(old, now))
+            " • ${ProtectorRules.SCREEN_MAX_WRONG} बार - ${ProtectorRules.screenLockMs(s.round) / 60_000} मिनट पिन का खाना बंद" else "")
+        return s
+    }
     fun interval(c: Context) = RakshakRules.interval(Prefs.str(c, K_INTERVAL, RakshakRules.DEFAULT_INTERVAL.toString()).toIntOrNull() ?: 0)
     fun setInterval(c: Context, m: Int) = Prefs.edit(c) { putString(K_INTERVAL, RakshakRules.interval(m).toString()) }
     fun code(c: Context) = Prefs.str(c, K_CODE, "").trim()
@@ -324,7 +346,7 @@ object Rakshak {
         val l = senders(app)
         active = false
         alarmJob?.cancel(); trackJob?.cancel(); alarmJob = null; trackJob = null
-        Prefs.edit(app) { putBoolean(K_ACTIVE, false); putString(K_SENDERS, "[]"); putString(K_HELPERS, "[]") }
+        Prefs.edit(app) { putBoolean(K_ACTIVE, false); putString(K_SENDERS, "[]"); putString(K_HELPERS, "[]"); putString(K_SCREEN_LOCK, "") }
         synchronized(lastSent) { lastSent.clear() }
         RakshakWa.clear(app)
         note(app, "सही PIN - रक्षक बंद")

@@ -69,6 +69,36 @@ class ProtectorBothPinCallDec19Test {
         assertFalse(RakshakRules.waOpen(3, true, false, false, true, true, true))     // इंटरनेट नहीं
     }
 
+    @Test fun premiumPinBox_threeWrongThenTenThenTwentyMinutes() {
+        var s = ProtectorRules.ScreenLock()
+        val t0 = 1_000_000L
+        s = ProtectorRules.screenWrong(s, t0); s = ProtectorRules.screenWrong(s, t0)
+        assertFalse(ProtectorRules.screenLocked(s, t0)); assertEquals(2, s.wrong)
+        s = ProtectorRules.screenWrong(s, t0)                                             // तीसरी बार = 10 मिनट
+        assertTrue(ProtectorRules.screenLocked(s, t0 + 9 * 60_000L))
+        assertFalse(ProtectorRules.screenLocked(s, t0 + 10 * 60_000L))
+        assertEquals("10:00", ProtectorRules.screenLeft(s, t0))
+        assertEquals(s, ProtectorRules.screenWrong(s, t0 + 1_000L))                        // रोक के बीच गिनती नहीं बढ़ती
+        val t1 = t0 + 11 * 60_000L
+        repeat(3) { s = ProtectorRules.screenWrong(s, t1) }                                 // फिर 3 बार = 20 मिनट
+        assertTrue(ProtectorRules.screenLocked(s, t1 + 19 * 60_000L))
+        assertFalse(ProtectorRules.screenLocked(s, t1 + 20 * 60_000L))
+        // खाने: पिन की लंबाई जितने, पता नहीं = 4
+        assertEquals(4, ProtectorRules.cells(0)); assertEquals(6, ProtectorRules.cells(6)); assertEquals(4, ProtectorRules.cells(4))
+        assertTrue(ProtectorRules.judgeNow(4, 4)); assertFalse(ProtectorRules.judgeNow(3, 4))
+        assertFalse(ProtectorRules.judgeNow(4, 0)); assertTrue(ProtectorRules.judgeNow(RakshakRules.PIN_MAX, 0))
+    }
+
+    @Test fun premiumPinBox_wired() {
+        val a = src("rakshak/RakshakActivity.kt")
+        assertTrue(a.contains("\"सीक्रेट पिन\"") && a.contains("ProtectorRules.cells(pinLen)"))
+        assertTrue(a.contains("Rakshak.screenWrong(this@RakshakActivity)") && a.contains("ProtectorRules.screenLocked(lk, now)"))
+        // खोलें का बटन शुरू में छिपा, सही पिन पर ही दिखे
+        assertTrue(a.contains("open.visibility = android.view.View.VISIBLE") && a.contains("if (ok) {"))
+        val r = src("rakshak/Rakshak.kt")
+        assertTrue(r.contains("putString(K_PIN_LEN, pin.length.toString())") && r.contains("putString(K_SCREEN_LOCK, \"\")"))
+    }
+
     @Test fun wiredIn() {
         val r = src("rakshak/Rakshak.kt")
         assertTrue(r.contains("ProtectorRules.stopFromHelper(it, body, stopWord(app), isHelper(app, from))"))

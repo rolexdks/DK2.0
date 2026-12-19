@@ -63,39 +63,137 @@ class RakshakActivity : AppCompatActivity() {
                 setOnClickListener { call(num) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * d).toInt() })
         }
-        // 19 दिसंबर 2026 (मालिक, सुधार 2: "लॉक होकर पूरी काली स्क्रीन, बस सीक्रेट पिन डालने का ऑप्शन"): पिन का खाना अब हमेशा दिखता है
-        // (काली स्क्रीन के बीच, हल्का स्लेटी) - और कुछ नहीं. सही पिन = सायरन, लोकेशन, स्क्रीन सब बंद, फ़ोन इस्तेमाल करो.
-        // संदेश + लौटाने वाली कॉल का बटन पहले जैसे छिपे हैं (3 सेकंड दबाए रखो).
-        val pinBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(0xFF000000.toInt()) }
+        // 19 दिसंबर 2026 (मालिक, सुधार 2: "लॉक होकर पूरी काली स्क्रीन, बस सीक्रेट पिन डालने का ऑप्शन"): पिन का खाना हमेशा दिखता है -
+        // और कुछ नहीं. सुधार 3 ("छोटा प्रीमियम खाना, ऊपर सीक्रेट पिन, चार खाने; सही पिन हो तभी खोलें का बटन; 3 बार ग़लत = 10 / 20
+        // मिनट पिन का खाना ही नहीं"). संदेश + लौटाने वाली कॉल का बटन पहले जैसे छिपे हैं (3 सेकंड दबाए रखो).
+        fun dp(v: Int) = (v * d).toInt()
+        fun round(fill: Int, stroke: Int, r: Int) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(fill); cornerRadius = r * d; setStroke(maxOf(1, dp(1)), stroke)
+        }
+        val gold = 0xFFD4B06A.toInt()
+        val pinBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF1C1C22.toInt(), 0xFF0D0D10.toInt())).apply { cornerRadius = 24 * d; setStroke(maxOf(1, dp(1)), 0xFF2E2E38.toInt()) }
+            setPadding(dp(22), dp(20), dp(22), dp(18))
+            elevation = 12 * d
+        }
+        val title = TextView(this).apply {
+            text = "सीक्रेट पिन"; textSize = 15f; setTextColor(gold); gravity = Gravity.CENTER; letterSpacing = 0.08f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        pinBox.addView(title)
+        val pinLen = Rakshak.pinLen(this)
+        val n = ProtectorRules.cells(pinLen)
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        val cells = (0 until n).map {
+            TextView(this).apply {
+                gravity = Gravity.CENTER; textSize = 24f; setTextColor(gold)
+                background = round(0xFF121216.toInt(), 0xFF3A3A46.toInt(), 12)
+            }.also { cell -> row.addView(cell, LinearLayout.LayoutParams(dp(46), dp(54)).apply { setMargins(dp(5), 0, dp(5), 0) }) }
+        }
+        pinBox.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
+        // असली अंक इस छिपे खाने में (कीबोर्ड यहीं लिखता है); ऊपर के खानों में सिर्फ़ बिंदु
         val pin = EditText(this).apply {
-            hint = "सीक्रेट PIN"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
-            setTextColor(0xFFBDBDBD.toInt()); setHintTextColor(0x55FFFFFF); gravity = Gravity.CENTER; textSize = 22f
-            filters = arrayOf(android.text.InputFilter.LengthFilter(RakshakRules.PIN_MAX))
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(if (pinLen in RakshakRules.PIN_MIN..RakshakRules.PIN_MAX) pinLen else RakshakRules.PIN_MAX))
+            alpha = 0f; isCursorVisible = false; background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         }
-        pinBox.addView(pin, LinearLayout.LayoutParams((220 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
-        val st = tv("", 14f).also { status = it }
-        val tryPin = {
-            if (Rakshak.stop(this@RakshakActivity, pin.text.toString())) finish()
-            else { pin.setText(""); st.text = "गलत PIN" }
+        pinBox.addView(pin, LinearLayout.LayoutParams(dp(1), dp(1)))
+        val st = tv("", 13f).also { status = it }
+        val open = TextView(this).apply {
+            text = "खोलें"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(0xFF15120A.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xFFE2C27F.toInt(), 0xFFB08A45.toInt())).apply { cornerRadius = 14 * d }
+            visibility = android.view.View.GONE
+            setOnClickListener { if (Rakshak.stop(this@RakshakActivity, pin.text.toString())) finish() }
         }
-        pin.setOnEditorActionListener { _, _, _ -> tryPin(); true }
-        // काली स्क्रीन रोशनी सबसे कम; पिन के खाने को छुआ = थोड़ी रोशनी (अंक दिखें), 30 सेकंड बाद फिर सबसे कम
-        val dim = Runnable { window.attributes = window.attributes.apply { screenBrightness = 0.01f } }
-        pin.setOnTouchListener { v, e ->
-            if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-                window.attributes = window.attributes.apply { screenBrightness = 0.35f }
-                v.removeCallbacks(dim); v.postDelayed(dim, ProtectorRules.PANEL_MS)
-            }
-            false
-        }
-        pinBox.addView(Button(this).apply {
-            text = "खोलें"; textSize = 16f; setTextColor(0xFFBDBDBD.toInt()); setBackgroundColor(0xFF161616.toInt())
-            setOnClickListener { tryPin() }
-        }, LinearLayout.LayoutParams((160 * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (12 * d).toInt() })
+        pinBox.addView(open, LinearLayout.LayoutParams(dp(200), dp(46)).apply { topMargin = dp(16) })
         pinBox.addView(st)
+        val ui = android.os.Handler(mainLooper)
+        fun draw() {
+            val t = pin.text?.length ?: 0
+            cells.forEachIndexed { k, cell ->
+                cell.text = if (k < t) "•" else ""
+                cell.background = round(0xFF121216.toInt(), if (k < t || (k == t && pin.hasFocus())) gold else 0xFF3A3A46.toInt(), 12)
+            }
+        }
+        // 3 बार ग़लत = पिन के खाने छिपें, सिर्फ़ "इतने मिनट बाद" (गिनती हर सेकंड); समय पूरा = खाने फिर
+        val tick = object : Runnable {
+            override fun run() {
+                val now = System.currentTimeMillis()
+                val lk = Rakshak.screenLock(this@RakshakActivity)
+                if (ProtectorRules.screenLocked(lk, now)) {
+                    row.visibility = android.view.View.GONE; open.visibility = android.view.View.GONE; pin.isEnabled = false
+                    st.setTextColor(0xFF8A8A94.toInt()); st.text = "बहुत बार ग़लत PIN\n" + ProtectorRules.screenLeft(lk, now) + " बाद फिर कोशिश करें"
+                    ui.postDelayed(this, 1_000)
+                } else if (!pin.isEnabled) {
+                    row.visibility = android.view.View.VISIBLE; pin.isEnabled = true; st.text = ""; draw()
+                }
+            }
+        }
+        // काली स्क्रीन रोशनी सबसे कम; खाना छुआ = थोड़ी रोशनी, 30 सेकंड बाद फिर सबसे कम
+        val dim = Runnable { window.attributes = window.attributes.apply { screenBrightness = 0.01f } }
+        fun touched() {
+            window.attributes = window.attributes.apply { screenBrightness = 0.35f }
+            pinBox.removeCallbacks(dim); pinBox.postDelayed(dim, ProtectorRules.PANEL_MS)
+        }
+        pinBox.setOnClickListener {
+            touched()
+            if (!pin.isEnabled) return@setOnClickListener
+            pin.requestFocus()
+            (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)?.showSoftInput(pin, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            draw()
+        }
+        val wrong = {
+            val lk = Rakshak.screenWrong(this@RakshakActivity)
+            pin.setText("")
+            st.setTextColor(0xFFE57373.toInt())
+            st.text = if (ProtectorRules.screenLocked(lk, System.currentTimeMillis())) "" else "गलत PIN • ${ProtectorRules.SCREEN_MAX_WRONG - lk.wrong} कोशिश बाकी"
+            row.animate().translationX(dp(10).toFloat()).setDuration(50).withEndAction {
+                row.animate().translationX(-dp(10).toFloat()).setDuration(70).withEndAction { row.animate().translationX(0f).setDuration(50) }
+            }
+            ui.removeCallbacks(tick); tick.run()
+        }
+        // सही पिन (पूरे अंक) = तभी "खोलें" का बटन; ग़लत = बटन नहीं, गिनती. जाँच (PBKDF2) पीछे के thread पर - टाइपिंग न अटके
+        pin.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(x: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val typed = e?.toString().orEmpty()
+                open.visibility = android.view.View.GONE
+                if (typed.isNotEmpty()) st.text = ""
+                draw()
+                if (typed.length < RakshakRules.PIN_MIN) return
+                Thread {
+                    val ok = Rakshak.pinOk(this@RakshakActivity, typed)
+                    runOnUiThread {
+                        if (pin.text?.toString() != typed) return@runOnUiThread
+                        if (ok) {
+                            Rakshak.learnPinLen(this@RakshakActivity, typed.length)
+                            open.visibility = android.view.View.VISIBLE
+                            st.setTextColor(gold); st.text = "PIN सही"
+                        } else if (ProtectorRules.judgeNow(typed.length, pinLen)) wrong()
+                    }
+                }.start()
+            }
+        })
+        pin.setOnEditorActionListener { _, _, _ ->
+            val typed = pin.text?.toString().orEmpty()
+            if (open.visibility == android.view.View.VISIBLE) open.performClick()
+            else if (typed.length >= RakshakRules.PIN_MIN) Thread {
+                val ok = Rakshak.pinOk(this@RakshakActivity, typed)
+                runOnUiThread { if (!ok && pin.text?.toString() == typed) wrong() }
+            }.start()
+            true
+        }
+        pin.setOnFocusChangeListener { _, _ -> draw() }
+        draw(); tick.run()
         black.addView(root, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
         black.addView(pinBox, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
-        val hide = Runnable { root.visibility = android.view.View.GONE; pinBox.visibility = android.view.View.VISIBLE; pin.setText(""); st.text = "" }
+        val hide = Runnable { root.visibility = android.view.View.GONE; pinBox.visibility = android.view.View.VISIBLE; pin.setText(""); tick.run() }
         val reveal = Runnable {
             root.visibility = android.view.View.VISIBLE; pinBox.visibility = android.view.View.GONE
             black.removeCallbacks(hide); black.postDelayed(hide, ProtectorRules.PANEL_MS)
