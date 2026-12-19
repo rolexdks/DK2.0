@@ -81,6 +81,98 @@ object ProtectorRules {
         return if (t.length >= 2 && compact(body) == t) Cmd.Help("") else cmd
     }
 
+    /**
+     * 19 दिसंबर 2026 (मालिक, सुधार 2): "पिन याद न हो तो - जिस नंबर से HELP DK भेजा था, उसी नंबर से सिर्फ़ STOP DK = बंद".
+     * जड़ - [parse] STOP को सिर्फ़ पिन के साथ मानता था, अकेला "STOP DK" = [Cmd.None] = चुप. अब: [fromHelper] (इसी भेजने वाले
+     * ने सही HELP भेजा था) और पूरा मैसेज सिर्फ़ रोकने का शब्द = Stop(""). कोई और नंबर = पहले जैसा (बिना पिन कुछ नहीं).
+     */
+    fun stopFromHelper(cmd: Cmd, body: String, stop: String, fromHelper: Boolean): Cmd {
+        if (cmd !is Cmd.None || !fromHelper || body.isBlank() || body.trim().length > MAX_LEN) return cmd
+        val s = compact(stop)
+        return if (s.length >= 2 && compact(body) == s) Cmd.Stop("") else cmd
+    }
+
+    /** पिन बिना STOP (सिर्फ़ HELP भेजने वाले नंबर से) */
+    fun helperStop(cmd: Cmd): Boolean = cmd is Cmd.Stop && cmd.pin.isEmpty()
+
+    /**
+     * 19 दिसंबर 2026 (मालिक: "कोई भी अनजान नंबर से कोड भेजे, उसी नंबर पर जाना चाहिए"): जड़ - भेजने वालों की सूची में भरोसेमंद
+     * नंबर भी गिने जाते थे ([RakshakRules.MAX_SENDERS] = 5). 4-5 भरोसेमंद नंबर हों तो नए अनजान नंबर की जगह ही नहीं बचती थी =
+     * उसे कोई जवाब नहीं. अब सीमा सिर्फ़ अनजान भेजने वालों पर; भरोसेमंद नंबर अलग.
+     */
+    fun withSender(list: List<String>, from: String, trusted: List<String>): List<String> {
+        if (from.isBlank() || list.any { RakshakRules.sameId(it, from) }) return list
+        val strangers = list.count { s -> trusted.none { RakshakRules.sameId(it, s) } }
+        return if (strangers >= RakshakRules.MAX_SENDERS) list else list + from.trim()
+    }
+
+    fun withTrusted(list: List<String>, trusted: List<String>, own: String): List<String> {
+        var l = list
+        trusted.forEach { t -> if (!RakshakRules.same(t, own) && l.none { RakshakRules.sameId(it, t) }) l = l + t }
+        return l
+    }
+
+    // ------------------------------------------------------------------ काली स्क्रीन का पिन-खाना
+
+    /**
+     * 19 दिसंबर 2026 (मालिक: "छोटा प्रीमियम खाना - सीक्रेट पिन, चार खाने; सही पिन पर ही खुलें का बटन; 3 बार ग़लत = 10 / 20 मिनट
+     * पिन का खाना ही नहीं"). [wrong] = इस दौर की ग़लत कोशिशें, [round] = कितनी बार रोका जा चुका, [until] = कब तक रोका.
+     */
+    data class ScreenLock(val wrong: Int = 0, val round: Int = 0, val until: Long = 0L)
+
+    const val SCREEN_MAX_WRONG = 3
+    const val SCREEN_LOCK_1_MS = 10 * 60_000L
+    const val SCREEN_LOCK_2_MS = 20 * 60_000L
+
+    /** पहली रोक 10 मिनट, उसके बाद हर रोक 20 मिनट */
+    fun screenLockMs(round: Int): Long = if (round <= 1) SCREEN_LOCK_1_MS else SCREEN_LOCK_2_MS
+
+    fun screenLocked(s: ScreenLock, now: Long): Boolean = s.until > now
+
+    /** ग़लत पिन: [SCREEN_MAX_WRONG] बार = रोक (पिन का खाना छिपे) */
+    fun screenWrong(s: ScreenLock, now: Long): ScreenLock {
+        if (screenLocked(s, now)) return s
+        val n = s.wrong + 1
+        if (n < SCREEN_MAX_WRONG) return s.copy(wrong = n)
+        val r = s.round + 1
+        return ScreenLock(0, r, now + screenLockMs(r))
+    }
+
+    /** "09:59" - रोक कितनी बची */
+    fun screenLeft(s: ScreenLock, now: Long): String {
+        val sec = ((s.until - now).coerceAtLeast(0L) + 999L) / 1000L
+        return String.format(java.util.Locale.US, "%02d:%02d", sec / 60, sec % 60)
+    }
+
+    /** कितने खाने: पिन की लंबाई पता हो तो उतने, नहीं तो 4 */
+    fun cells(pinLen: Int): Int = if (pinLen in RakshakRules.PIN_MIN..RakshakRules.PIN_MAX) pinLen else 4
+
+    /** इतने अंक हो गए - अब ग़लत गिनो? लंबाई पता = पूरे खाने भरे; पता नहीं = सबसे लंबा पिन भर गया */
+    fun judgeNow(typed: Int, pinLen: Int): Boolean =
+        if (pinLen in RakshakRules.PIN_MIN..RakshakRules.PIN_MAX) typed >= pinLen else typed >= RakshakRules.PIN_MAX
+
+    // ------------------------------------------------------------------ कॉल के समय
+
+    /** फ़ोन की कॉल वाली स्क्रीन (आती कॉल उठाना / बात करना) */
+    fun isCallUi(pkg: String): Boolean {
+        val p = pkg.lowercase()
+        return p.contains("incallui") || p.contains("dialer") || p.contains("telecom") || p == "com.android.phone" ||
+            p.contains("incall") || p.contains("callui")
+    }
+
+    /**
+     * 19 दिसंबर 2026 (मालिक: "कॉल आए तो सिर्फ़ उठा सके, बात कर सके; कॉल की स्क्रीन से हटते ही फिर लॉक + काली स्क्रीन"):
+     * कॉल चलते हुए अभी काली स्क्रीन ऊपर लानी है? घंटी बज रही (mode 1) = नहीं (उठाने दो). कॉल की स्क्रीन / DK खुद / पता नहीं = नहीं.
+     * बाकी कोई भी ऐप / होम / लॉक स्क्रीन = हाँ (कॉल चलती रहती है, बस फ़ोन इस्तेमाल नहीं हो सकता).
+     */
+    fun coverDuringCall(mode: Int, fg: String, own: String): Boolean {
+        if (mode == 1 || fg.isBlank() || fg == own) return false
+        return !isCallUi(fg)
+    }
+
+    /** कॉल अभी ख़त्म हुई = तुरंत फिर लॉक + काली स्क्रीन (सायरन के अगले दौर का इंतज़ार नहीं) */
+    fun callEnded(wasInCall: Boolean, inCall: Boolean): Boolean = wasInCall && !inCall
+
     /** पिन जाँचना है? (सिर्फ़ कोड वाला HELP = नहीं; STOP हमेशा) */
     fun pinNeeded(cmd: Cmd): Boolean = !(cmd is Cmd.Help && cmd.pin.isEmpty())
 

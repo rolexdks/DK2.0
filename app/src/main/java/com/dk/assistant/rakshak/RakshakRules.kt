@@ -179,9 +179,13 @@ object RakshakRules {
      * - पहली बार (n=0) हमेशा; बाद के अपडेट सिर्फ़ तब जब SMS नहीं गया (रिचार्ज नहीं / नेटवर्क नहीं) - हर 2-5 मिनट फ़ोन न खुले
      * [smsOk] null = पता नहीं चला (समय पर जवाब नहीं) = न गया मानो
      */
+    // 19 दिसंबर 2026 (मालिक: "हर लोकेशन अपडेट भी SMS और WhatsApp दोनों पर भेजो"): पहले अपडेट (n > 0) पर WhatsApp ऐप सिर्फ़ तब
+    // खुलता था जब SMS न जाए. अब हर बार - SMS गया हो तब भी (notification से जा चुका हो तो ऐप खोलना नहीं). [n] / [smsOk] अब फ़ैसला
+    // नहीं बदलते, पुराने बुलाने वालों के लिए बने हैं.
+    @Suppress("UNUSED_PARAMETER")
     fun waOpen(n: Int, smsOk: Boolean?, notifReplied: Boolean, netOn: Boolean, a11yOn: Boolean, waInstalled: Boolean, hasNumber: Boolean): Boolean {
         if (notifReplied || !hasNumber || !whatsapp(netOn, a11yOn, waInstalled)) return false
-        return n == 0 || smsOk != true
+        return true
     }
 
     /** फ़ोन लॉक है तो क्या करें: खुला = सीधे; ताला नहीं (swipe) या PIN सेव = खुद खोलो, भेजो, फिर लॉक; PIN सेव नहीं = मालिक/कोई खोले तब भेजो */
