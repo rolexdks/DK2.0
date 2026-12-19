@@ -68,7 +68,8 @@ object AutoReplyCore {
     /** एक ही बातचीत में दो जवाबों के बीच कम से कम इतना (लगातार मशीन जैसे जवाब नहीं) */
     const val GAP_MS = 6_000L
     /** एक बातचीत में एक घंटे में ज़्यादा से ज़्यादा जवाब (कभी अंतहीन बात नहीं) */
-    const val MAX_PER_HOUR = 20
+    // 19 दिसंबर 2026 (मालिक: "बात चलते-चलते रुक जाता है"): 20 पर तेज़ चलती असली बातचीत बीच में रुक जाती थी. अब 60 - अंतहीन बात से बचाव बाकी
+    const val MAX_PER_HOUR = 60
     /** कई मैसेज जल्दी-जल्दी आएँ तो रुककर एक ही जवाब */
     const val SETTLE_MS = 3_500L
 
@@ -103,6 +104,38 @@ object AutoReplyCore {
     }
 
     fun key(pkg: String, title: String) = pkg + "|" + title.trim().lowercase()
+
+    // ---------- 19 दिसंबर 2026 (मालिक: "कभी-कभी जवाब नहीं जाता, रुक जाता है - DK लाइव चालू हो या न हो, जवाब जाता रहे") ----------
+
+    /** AI से जवाब बनाने की कोशिशें (अपनी key → Live की key → DK सर्वर, हर बार पूरी चेन) */
+    const val AI_TRIES = 2
+    /** notification से भेजने की कोशिशें - हर बार उस बातचीत का सबसे नया notification */
+    const val SEND_TRIES = 3
+    const val RETRY_MS = 2_500L
+    /** AI बिल्कुल न चले तो छोटा सादा जवाब - एक बातचीत में आधे घंटे में एक ही बार (हर मैसेज पर वही रटा जवाब नहीं) */
+    const val FALLBACK_GAP_MS = 30 * 60_000L
+
+    /**
+     * WhatsApp के दूसरे मोड को कब छोड़ें: "अपने-आप बात" (session) खुद जवाब देता है = वही सँभाले. चैटिंग मोड बॉस से DK लाइव में
+     * पूछता है - Live बंद हो तो कोई पूछने वाला नहीं, मैसेज बिना जवाब पड़ा रहता था (जड़ #1). अब Live बंद = ऑटो रिप्लाई जवाब दे.
+     */
+    fun otherBusy(sessionOn: Boolean, chatModeOn: Boolean, live: Boolean): Boolean = sessionOn || (chatModeOn && live)
+
+    /** AI से कुछ आया ही नहीं (key/नेट/सर्वर फेल) - यह "जवाब की ज़रूरत नहीं" (NO_REPLY) से अलग है; इस पर मैसेज छोड़ना नहीं (जड़ #2) */
+    fun aiFailed(raw: String?): Boolean = raw.isNullOrBlank()
+
+    fun fallbackOk(lastFallbackAt: Long, now: Long): Boolean = lastFallbackAt <= 0L || now - lastFallbackAt >= FALLBACK_GAP_MS
+
+    /** AI न चले तो सामने वाले की भाषा/लिपि में छोटा, सच्चा जवाब (कोई वादा/तथ्य नहीं, "बिज़ी" बहाना नहीं) */
+    fun fallbackText(lang: SmartReply.Lang): String = when (lang) {
+        SmartReply.Lang.HINDI_DEVANAGARI -> "हाँ, देखता हूँ, थोड़ी देर में बताता हूँ।"
+        SmartReply.Lang.ENGLISH, SmartReply.Lang.OTHER_LATIN -> "Got it, let me check and get back to you shortly."
+        SmartReply.Lang.URDU -> "جی، دیکھتا ہوں، تھوڑی دیر میں بتاتا ہوں۔"
+        else -> "Haan, dekhta hoon, thodi der mein batata hoon."
+    }
+
+    /** भेजना फेल: फिर कोशिश करें? notification हट गया / reply नहीं = नए notification का इंतज़ार करके फिर (जड़ #3) */
+    fun retrySend(err: String?, attempt: Int): Boolean = err != null && attempt < SEND_TRIES
 
     // ---------- 13 नवंबर 2026 (मालिक): "कभी-कभी डबल मैसेज करता है" - सामने से एक मैसेज = एक ही जवाब, समझदारी से ----------
 
