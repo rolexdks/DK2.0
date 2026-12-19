@@ -124,6 +124,10 @@ internal fun SettingsActivity.secBrainMenu() {
     customProviderSection()   // 12 दिसंबर 2026 (मालिक): Kilo Code जैसी "कस्टम प्रोवाइडर" स्क्रीन (कई मॉडल, हेडर, ड्राफ़्ट कभी नहीं मिटता)
     toolAgentCard()   // 15 नवंबर 2026 (हिस्सा 1): दोनों तरीकों (एक key / अलग keys) में दिखे
     masterAgentCard()   // 24 नवंबर 2026: DK मास्टर एजेंट
+    hybridAgentCard()   // 19 दिसंबर 2026: हाइब्रिड एजेंट (UI tree + Vision + cursor)
+    webAgentCard()      // 19 दिसंबर 2026: वेबसाइट एजेंट (ताले वाला लॉग-इन + DOM + Vision)
+    shopAgentCard()     // 19 दिसंबर 2026: शॉपिंग / ग्रोसरी / फूड एजेंट
+    agentLessonsCard()  // 19 दिसंबर 2026: एजेंट की सीख (Self-Reflection, फ़ोन पर ही)
     // 14 नवंबर 2026 (मालिक): ऊपर वाला "हर काम का मॉडल — खुद चुनें" हटा (अब हर हिस्से - DK लाइव / चैट / कोडिंग / कंप्यूटर -
     // के अंदर उसका अपना). वेबसाइट बिल्डर की अलग key वाली पंक्ति हटी - वेबसाइट कोडिंग एजेंट की API से बनती है.
     // "एक key से सब" चालू = नीचे के अलग-अलग key वाले हिस्से दिखते ही नहीं (एक बार में एक ही तरीका दिखे)
@@ -638,6 +642,95 @@ internal fun SettingsActivity.toolAgentCard() {
             "ज़्यादा से ज़्यादा ${com.dk.assistant.tools.ToolPolicy.MAX_TRIES} बार, फिर साफ़ बोलकर बताती है कि कहाँ अटकी। कॉल / मैसेज / SMS एक ही बार (दोबारा नहीं जाते)।")
         hint(box, "सीधे काम (ऐप खोलो, कॉल करो, टॉर्च, आवाज़ …) पहले की तरह फ़ोन पर ही, बिना AI। बंद = पुराना एजेंट, कोई बदलाव नहीं। Gemini key चाहिए।")
         hint(box, "Tools: " + com.dk.assistant.tools.ToolRegistry.PHONE_TOOLS.joinToString(", ") { com.dk.assistant.tools.ToolPolicy.hindi(it.name) })
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक: MASTER PROMPT): हाइब्रिड एजेंट - चालू/बंद (शुरू में बंद) */
+internal fun SettingsActivity.hybridAgentCard() {
+    card("हाइब्रिड एजेंट (UI tree + Vision)", "ऐप के अंदर कई कदम का काम (\"Flipkart खोलो, shoes सर्च करो और कार्ट में डालो\"), एक काम में ${com.dk.assistant.agent.hybrid.HybridCore.MAX_STEPS} कदम तक") { box ->
+        flagSwitch(box, "हाइब्रिड एजेंट चालू", com.dk.assistant.plus.FeatureFlags.HYBRID_AGENT)
+        hint(box, "हर कदम: पहले स्क्रीन का ढाँचा (UI tree) पढ़कर बटन; ढाँचा खाली हो या बटन उसमें न मिले (WebView / शॉपिंग ऐप) तो screenshot देखकर उसकी जगह। " +
+            "Screenshot के लिए Android 11+ और \"स्क्रीन देखना\" चालू होना चाहिए।")
+        hint(box, "काम चलते समय स्क्रीन पर एक छोटा माउस-तीर दिखता है जो हर टैप से पहले बटन तक जाता है; आपके छूने को नहीं रोकता और काम खत्म होते ही छिप जाता है।")
+        hint(box, "भुगतान, UPI PIN, OTP, पासवर्ड या अंतिम Pay / Place order पर कभी खुद नहीं - रुककर आपको सौंपता है। सुरक्षित (काली) स्क्रीन पर भी रुकता है।")
+        hint(box, "सीधे काम (ऐप खोलो, कॉल, टॉर्च …) पहले की तरह फ़ोन पर ही। बंद = पुराना एजेंट, कोई बदलाव नहीं। Gemini key चाहिए।")
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक): शॉपिंग / ग्रोसरी / फूड एजेंट - चालू/बंद (शुरू में बंद) */
+internal fun SettingsActivity.shopAgentCard() {
+    card("शॉपिंग एजेंट (ग्रोसरी / फूड / शॉपिंग)", "बोलिए: \"Zepto से एक किलो चीनी मँगाओ\", \"9 नंबर के Nike के जूते चाहिए\", \"वेज पिज़्ज़ा ऑर्डर करो\"") { box ->
+        flagSwitch(box, "शॉपिंग एजेंट चालू", com.dk.assistant.plus.FeatureFlags.SHOP_AGENT)
+        hint(box, "बात से श्रेणी पहचानता है (शॉपिंग / ग्रोसरी / फूड डिलीवरी), फ़ोन के ऐप देखता है; एक से ज़्यादा हों (जैसे Blinkit और Zepto) तो आवाज़ में पूछता है।")
+        hint(box, "ऐप में खोजकर साइज़ / ब्रांड / वेज / दाम के फ़िल्टर लगाता है, फिर सबसे ऊपर वाले नतीजे का नाम, दाम और तस्वीर बताकर पूछता है: \"क्या यह सही है, कार्ट में जोड़ूँ?\"")
+        hint(box, "हाँ कहने पर ही Add to Cart, फिर स्क्रीन देखकर पक्का करके बताता है। चेकआउट, ऑर्डर और भुगतान कभी खुद नहीं।")
+        hint(box, "तस्वीर पढ़ने के लिए Android 11+ और \"स्क्रीन देखना\" चालू चाहिए (नहीं तो सिर्फ़ स्क्रीन के शब्दों से)। Gemini key चाहिए; बंद = पुराना तरीका।")
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक: Self-Reflection): एजेंट की सीख - देखना / मिटाना (फ़ोन पर ही) */
+internal fun SettingsActivity.agentLessonsCard() {
+    card("एजेंट की सीख (फ़ोन पर)", "हाइब्रिड / वेबसाइट / शॉपिंग एजेंट हर काम के बाद लिखता है कि क्या अच्छा रहा और कहाँ दिक्कत आई; अगली बार वही तरीका पहले") { box ->
+        hint(box, "काम से पहले आपकी प्रोफ़ाइल (याद रखी बातें) और उस ऐप / वेबसाइट की पिछली सीख पढ़ता है; बात में विरोधाभास हो (जैसे प्रोफ़ाइल में शाकाहारी और माँगा नॉन-वेज) तो पहले पूछता है।")
+        hint(box, "बार-बार बटन ढाँचे में न मिलें तो उस ऐप में सीधे स्क्रीन की तस्वीर से; शॉपिंग में लगातार 2 बार एक ही ऐप चुना तो अगली बार बिना पूछे वही। इनकॉग्निटो या निजी याद बंद = न पढ़ता, न लिखता।")
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refresh() {
+            list.removeAllViews()
+            val all = com.dk.assistant.agent.learn.AgentLessons.all(this)
+            if (all.isEmpty()) hint(list, "अभी कोई सीख नहीं।")
+            all.sortedByDescending { it.at }.take(8).forEach { hint(list, com.dk.assistant.agent.learn.LessonCore.hindi(it)) }
+            if (all.size > 8) hint(list, "… कुल ${all.size} सीख")
+        }
+        box.addView(list)
+        row(box, button("सारी सीख मिटाएँ") {
+            com.dk.assistant.agent.learn.AgentLessons.clear(this)
+            Toast.makeText(this, "एजेंट की सीख मिटा दी", Toast.LENGTH_SHORT).show()
+            refresh()
+        })
+        refresh()
+    }
+}
+
+/** 19 दिसंबर 2026 (मालिक): वेबसाइट एजेंट - चालू/बंद + वेबसाइट लॉग-इन (AndroidKeyStore के ताले में) */
+internal fun SettingsActivity.webAgentCard() {
+    card("वेबसाइट एजेंट (लॉग-इन + DOM + Vision)", "वेबसाइट के अंदर का काम (\"AutoDraft AI वेबसाइट पर लॉग-इन करके नया ड्राफ्ट बनाओ\"), ${com.dk.assistant.agent.web.WebCore.MAX_STEPS} कदम तक") { box ->
+        flagSwitch(box, "वेबसाइट एजेंट चालू", com.dk.assistant.plus.FeatureFlags.WEB_AGENT)
+        hint(box, "हर कदम: पहले पेज के कोड (DOM) से बटन / खाने; न मिले तो पेज की तस्वीर देखकर। हर क्रिया के बाद पेज लोड और URL बदलने का इंतज़ार, हर कदम पर हिंदी में आवाज़।")
+        hint(box, "भुगतान, OTP, CAPTCHA, कार्ड पर कभी खुद नहीं - पेज आपको दिखाकर रुकता है। खरीद / सबमिट / भेजने वाले बटन से पहले पूछता है।")
+        val vault = com.dk.assistant.agent.web.WebVault(this)
+        fun input(h: String, pass: Boolean) = EditText(this).apply {
+            hint = h; isSingleLine = true; textSize = 15f
+            background = com.dk.assistant.ui.Clay.inset(this@webAgentCard, 18f, 3f)
+            setTextColor(com.dk.assistant.ui.ClayTheme.t.text); setHintTextColor(com.dk.assistant.ui.ClayTheme.t.hint)
+            val pd = (12 * dp).toInt(); setPadding(pd + 4, pd, pd, pd)
+            inputType = if (pass) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            box.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * dp).toInt() })
+        }
+        label(box, "नया लॉग-इन जोड़ें (फ़ोन के ताले में, AI को कभी नहीं दिखता)")
+        val site = input("वेबसाइट, जैसे autodraft.ai या https://app.site.com/login", false)
+        val user = input("username / email / मोबाइल", false)
+        val pass = input("password", true)
+        val always = switch(box, "हर बार पूछे बिना इस्तेमाल करें", false)
+        always.setOnCheckedChangeListener(null)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun refresh() {
+            list.removeAllViews()
+            val hs = vault.hosts()
+            if (hs.isEmpty()) hint(list, "अभी कोई लॉग-इन सेव नहीं।")
+            hs.forEach { h ->
+                row(list, TextView(this).apply { text = h; textSize = 14f; setTextColor(com.dk.assistant.ui.ClayTheme.t.text); gravity = Gravity.CENTER_VERTICAL },
+                    button("हटाएँ") { vault.remove(h); refresh() })
+            }
+        }
+        row(box, button("ताले में सेव करें") {
+            val ok = vault.save(site.text.toString(), user.text.toString(), pass.text.toString(), always.isChecked)
+            Toast.makeText(this, if (ok) "सेव हो गया (ताले में)" else "सेव नहीं हुआ - वेबसाइट का सही पता और password डालें", Toast.LENGTH_LONG).show()
+            if (ok) { site.setText(""); user.setText(""); pass.setText(""); always.isChecked = false; refresh() }
+        })
+        label(box, "सेव किए लॉग-इन")
+        box.addView(list)
+        refresh()
     }
 }
 

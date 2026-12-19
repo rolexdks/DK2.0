@@ -454,6 +454,35 @@ object TaskQueue {
         }
     }
 
+    /**
+     * 19 दिसंबर 2026 (मालिक: Strict Layered Sorting): हर काम की परत -
+     *  1 = तुरंत सिस्टम (बैटरी, अलार्म, टाइमर, सेटिंग्स, टॉर्च...) - कोई ऐप नहीं
+     *  2 = पीछे चलने वाला ऐप-काम (WhatsApp / SMS / ईमेल भेजना, Maps नेविगेशन)
+     *  3 = सामने रहने वाला ऐप-काम (ऐप में खोज / कार्ट / देखना / कॉल / सिर्फ़ खोलना)
+     *  4 = गाना / वीडियो (YouTube) - हमेशा आख़िर में, क्योंकि यह स्क्रीन + आवाज़ ले लेता है
+     * [tier] का क्रम इसी के हिसाब से; मालिक ने खुद "सबसे पहले / आख़िर में" कहा तो वही ([tier] -1 / 9). pure
+     */
+    fun layer(item: Item): Int {
+        val t = tier(item)
+        return when {
+            t == 0 -> 1
+            t == 1 -> 2
+            t == 2 && background(item) -> 2
+            t == 5 -> 4
+            t == -1 || t == 9 -> when {
+                item.domain in QUICK -> 1
+                item.domain == "maps" || background(item) -> 2
+                item.domain == "youtube" && !(YT_COUNT.containsMatchIn(item.text) && !YT_PLAY.containsMatchIn(item.text)) -> 4
+                else -> 3
+            }
+            else -> 3
+        }
+    }
+
+    /** भेजकर पीछे छोड़ देने वाला काम (WhatsApp / SMS / ईमेल भेजना) - परत 2 */
+    private fun background(item: Item): Boolean =
+        item.kind == Kind.WHATSAPP_SEND || ((item.domain == "sms" || item.domain == "email" || item.domain == "message") && SEND.containsMatchIn(item.text))
+
     /** सिर्फ़ ऐप / कैमरा खोलना (कुछ देखना, भेजना, मिटाना नहीं) - खुला रहना ही काम है */
     fun openOnly(item: Item): Boolean {
         if (item.domain == "camera") return true
@@ -473,7 +502,9 @@ object TaskQueue {
         val chains = mutableListOf<MutableList<Item>>()
         for (it in items) if (chains.isNotEmpty() && FOLLOW.containsMatchIn(it.text.trim())) chains.last() += it else chains += mutableListOf(it)
         fun chainTier(c: List<Item>): Int = c.map { tier(it) }.let { ts -> ts.firstOrNull { it == -1 || it == 9 } ?: ts.first() }
-        return chains.withIndex().sortedWith(compareBy({ chainTier(it.value) }, { it.index })).flatMap { it.value }
+        // 19 दिसंबर 2026 (परतें): एक ही tier में परत 2 (WhatsApp / SMS भेजना) सामने वाले ऐप-काम से पहले
+        fun chainLayer(c: List<Item>): Int = layer(c.first())
+        return chains.withIndex().sortedWith(compareBy({ chainTier(it.value) }, { chainLayer(it.value) }, { it.index })).flatMap { it.value }
     }
 
     /** काम ख़त्म होने पर होम पर लौटें? - देखने / बताने वाला स्क्रीन का काम हाँ; सिर्फ़ "X खोलो", गाना, नेविगेशन, कॉल, कैमरा नहीं */

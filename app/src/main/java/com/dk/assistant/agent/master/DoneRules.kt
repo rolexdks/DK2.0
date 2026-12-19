@@ -73,7 +73,7 @@ object DoneRules {
 
     private fun appLabelOf(type: String, a: JSONObject): String = when (type) {
         "youtube_search", "youtube_play" -> "YouTube"
-        "browser_search" -> a.optString("browser", "chrome").ifBlank { "chrome" }.replaceFirstChar { it.uppercase() }
+        "browser_search" -> a.optString("browser", "chrome").ifBlank { "chrome" }.let { if (it == "default") "browser" else it }.replaceFirstChar { it.uppercase() }
         "call_contact" -> "फ़ोन"
         else -> a.optString("app").ifBlank { a.optString("name") }
     }

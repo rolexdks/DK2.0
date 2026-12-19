@@ -114,6 +114,12 @@ object FeatureFlags {
     const val CONTENT_WRITING = "plus_content_writing"
     /** 24 नवंबर 2026 (मालिक: Universal AI Action Agent): केंद्रीय DK मास्टर - प्लान दिखाना, जोखिम पर रुकना, हर काम का लॉग */
     const val MASTER_AGENT = "plus_master_agent"
+    /** 19 दिसंबर 2026 (मालिक: MASTER PROMPT): हाइब्रिड एजेंट - UI tree पहले, फिर screenshot (Vision), तैरता cursor, 10 कदम */
+    const val HYBRID_AGENT = "plus_hybrid_agent"
+    /** 19 दिसंबर 2026 (मालिक): वेबसाइट एजेंट - ताले वाला लॉग-इन, DOM / JavaScript, Vision, URL पर नज़र, 10 कदम */
+    const val WEB_AGENT = "plus_web_agent"
+    /** 19 दिसंबर 2026 (मालिक): शॉपिंग / ग्रोसरी / फूड एजेंट - ऐप चुनना, खोज + फ़िल्टर, Vision से नतीजा, "हाँ" पर ही कार्ट */
+    const val SHOP_AGENT = "plus_shop_agent"
 
     val ALL: List<Flag> = listOf(
         Flag(AUTO_SAVE_MEMORIES, "बातों से याददाश्त अपने-आप सेव", "बातचीत में मिली नई बात DK खुद याद रखे", Section.MEMORY),
@@ -175,6 +181,9 @@ object FeatureFlags {
         Flag(IMAGE_GEN, "बोलकर तस्वीर बनाना", "\"एक शेर की तस्वीर बनाओ\" - DK सर्वर का Cloudflare FLUX (चैट, DK लाइव, DK कंप्यूटर)", Section.CREATE),
         Flag(TOOL_AGENT, "टूल एजेंट (Retry Loop)", "लंबे फ़ोन-काम: Gemini खुद tool चुने (15 कदम तक), हर कदम जाँचकर 3 बार तक दोबारा", Section.BEHAVIOR),
         Flag(CONTENT_WRITING, "DK कंटेंट राइटिंग", "कहानी (पहले जैसी) + फैक्ट्स / स्क्रिप्ट / कैप्शन / सुधार / फ़ोटो से - एक ही जगह", Section.CREATE),
+        Flag(HYBRID_AGENT, "हाइब्रिड एजेंट (UI tree + Vision)", "ऐप के अंदर का काम: पहले स्क्रीन का ढाँचा, बटन न मिले तो screenshot देखकर; तैरता cursor, 10 कदम तक", Section.BEHAVIOR),
+        Flag(WEB_AGENT, "वेबसाइट एजेंट (लॉग-इन + DOM + Vision)", "वेबसाइट के अंदर का काम: सेव किए खाते से लॉग-इन, पेज के कोड से बटन, न मिले तो तस्वीर देखकर; 10 कदम तक", Section.BEHAVIOR),
+        Flag(SHOP_AGENT, "शॉपिंग एजेंट (ग्रोसरी / फूड / शॉपिंग)", "बोलो क्या मँगाना है: सही ऐप चुनकर खोज + फ़िल्टर, सबसे ऊपर वाला नतीजा बताकर पूछता है, हाँ पर ही कार्ट में; भुगतान कभी नहीं", Section.BEHAVIOR),
         Flag(MASTER_AGENT, "DK मास्टर एजेंट", "बड़े काम पर पहले प्लान दिखाए, पैसे / पासवर्ड / OTP पर रुककर पूछे, हर काम का लॉग", Section.BEHAVIOR),
         Flag(YT_CHANNEL, "बोलकर YouTube चैनल जाँच", "\"मेरे चैनल का हाल बताओ\" - subscribers, views, नए वीडियो, comments", Section.CREATE),
     )
@@ -195,6 +204,8 @@ object FeatureFlags {
         TOOL_AGENT,
         // 24 नवंबर 2026: DK मास्टर एजेंट (केंद्रीय दिमाग)
         MASTER_AGENT,
+        // 19 दिसंबर 2026: हाइब्रिड एजेंट (UI tree + Vision + cursor)
+        HYBRID_AGENT, WEB_AGENT, SHOP_AGENT,
         // 15 नवंबर 2026: वॉइस गार्डियन (हिस्सा 2)
         VOICE_GUARDIAN, VG_OWNER_ONLY, VG_AWAY,
         // 16 नवंबर 2026: वॉइस गार्डियन - 15 सैंपल

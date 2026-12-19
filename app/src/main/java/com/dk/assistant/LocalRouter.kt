@@ -265,7 +265,9 @@ object LocalRouter {
         hasAny(t, listOf("opera", "ओपेरा")) -> "opera"
         hasAny(t, listOf("edge browser")) -> "edge"
         hasAny(t, listOf("samsung internet")) -> "samsung"
-        else -> "chrome"
+        // 19 दिसंबर 2026 (मालिक: MASTER PROMPT, मॉड्यूल 2): "ब्राउज़र / गूगल / वेब पर" (कोई खास ब्राउज़र नहीं) = यूज़र का default browser
+        hasAny(t, listOf("क्रोम", "chrome")) -> "chrome"
+        else -> "default"
     }
 
     /**
