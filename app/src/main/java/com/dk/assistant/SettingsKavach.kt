@@ -137,15 +137,20 @@ private fun SettingsActivity.kavachNewCode(done: () -> Unit) {
 /** कोड देखना = पहले फ़ोन का फ़िंगरप्रिंट / फ़ेस / स्क्रीन लॉक (Android का अपना खाना) */
 private fun SettingsActivity.kavachShowCode() {
     if (!Guard.secure(this)) { toast("फ़ोन में स्क्रीन लॉक (PIN / फ़िंगरप्रिंट) नहीं है — पहले फ़ोन का लॉक लगाएँ"); return }
-    if (Build.VERSION.SDK_INT < 29) { toast("इस Android पर कोड देखना नहीं चलता (Android 10 या नया चाहिए)"); return }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) { toast("इस Android पर कोड देखना नहीं चलता (Android 10 या नया चाहिए)"); return }
+    kavachBio()
+}
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+private fun SettingsActivity.kavachBio() {
     try {
         val b = BiometricPrompt.Builder(this).setTitle(UiLang.s("कवच कोड देखें")).setSubtitle(UiLang.s("फ़ोन का फ़िंगरप्रिंट / फ़ेस / स्क्रीन लॉक"))
         if (Build.VERSION.SDK_INT >= 30) b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         else { @Suppress("DEPRECATION") b.setDeviceCredentialAllowed(true) }
         b.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult?) {
-                val code = Kavach.codeAfterPhoneLock(this@kavachShowCode)
-                val dlg = AlertDialog.Builder(this@kavachShowCode).setTitle(UiLang.s("कवच कोड"))
+                val code = Kavach.codeAfterPhoneLock(this@kavachBio)
+                val dlg = AlertDialog.Builder(this@kavachBio).setTitle(UiLang.s("कवच कोड"))
                     .setMessage(if (code.isBlank()) UiLang.s("कोड पढ़ा नहीं जा सका — नया कोड रखें") else code)
                     .setPositiveButton(UiLang.s("ठीक है"), null).create()
                 dlg.show()
