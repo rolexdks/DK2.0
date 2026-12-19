@@ -103,7 +103,9 @@ class HybridAgentTest {
         assertTrue(r.contains("if (runLayered(goal, note)) return"))
         assertTrue(r.contains("const val MAX_STEPS = 20"))
         val m = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first { it.exists() }.readText()
-        assertTrue(m.contains("android.permission.SYSTEM_ALERT_WINDOW"))
+        // DK का नियम (IronLock / Rakshak / ReelWeek tests): SYSTEM_ALERT_WINDOW नहीं - cursor Accessibility overlay से
+        assertFalse(m.contains("android.permission.SYSTEM_ALERT_WINDOW"))
+        assertTrue(src("agent/hybrid/AgentCursor.kt").contains("TYPE_ACCESSIBILITY_OVERLAY"))
         assertTrue(m.contains("android.permission.BIND_ACCESSIBILITY_SERVICE"))
     }
 }

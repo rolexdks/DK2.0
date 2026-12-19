@@ -143,6 +143,13 @@ object DkSettings {
         // 24 नवंबर 2026 (मालिक: Universal AI Action Agent)
         Item("master_agent", "DK मास्टर एजेंट", "brain", FeatureFlags.MASTER_AGENT, false,
             listOf("मास्टर एजेंट", "master agent", "डीके मास्टर", "एक्शन एजेंट"), store = STORE_FLAGS),
+        // 19 दिसंबर 2026 (मालिक): हाइब्रिड / वेबसाइट / शॉपिंग एजेंट (शुरू में बंद)
+        Item("hybrid_agent", "हाइब्रिड एजेंट", "brain", FeatureFlags.HYBRID_AGENT, false,
+            listOf("हाइब्रिड एजेंट", "hybrid agent", "हाईब्रिड एजेंट"), store = STORE_FLAGS),
+        Item("web_agent", "वेबसाइट एजेंट", "brain", FeatureFlags.WEB_AGENT, false,
+            listOf("वेबसाइट एजेंट", "website agent", "web agent", "वेब एजेंट"), store = STORE_FLAGS),
+        Item("shop_agent", "शॉपिंग एजेंट", "brain", FeatureFlags.SHOP_AGENT, false,
+            listOf("शॉपिंग एजेंट", "shopping agent", "shop agent", "ग्रोसरी एजेंट"), store = STORE_FLAGS),
         Item("voice_guardian", "वॉइस गार्डियन (आवाज़-पहचान)", "voice", FeatureFlags.VOICE_GUARDIAN, false,
             listOf("वॉइस गार्डियन", "वाइस गार्डियन", "voice guardian", "आवाज़ पहचान", "आवाज पहचान"), store = STORE_FLAGS),
         Item("vg_owner", "सिर्फ़ Boss की आवाज़", "voice", FeatureFlags.VG_OWNER_ONLY, false,
