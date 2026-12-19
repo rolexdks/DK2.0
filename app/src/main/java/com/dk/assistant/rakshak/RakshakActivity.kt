@@ -156,6 +156,7 @@ class RakshakActivity : AppCompatActivity() {
                 row.animate().translationX(-dp(10).toFloat()).setDuration(70).withEndAction { row.animate().translationX(0f).setDuration(50) }
             }
             ui.removeCallbacks(tick); tick.run()
+            ui.postDelayed({ Rakshak.lockNow(this@RakshakActivity) }, 1_200)       // एक बार ग़लत = फिर लॉक
         }
         // सही पिन (पूरे अंक) = तभी "खोलें" का बटन; ग़लत = बटन नहीं, गिनती. जाँच (PBKDF2) पीछे के thread पर - टाइपिंग न अटके
         pin.addTextChangedListener(object : android.text.TextWatcher {
@@ -252,6 +253,9 @@ class RakshakActivity : AppCompatActivity() {
             if (!Rakshak.active || Rakshak.sending) return
             // कॉल चल रही - कॉल की स्क्रीन ऊपर रहे; पर कॉल की स्क्रीन से हटे ([overCall], [Rakshak.guardCall]) = फिर काली स्क्रीन
             if (!overCall && Rakshak.inCall(c)) return
+            // 19 दिसंबर 2026: DK Accessibility चालू = पूरी स्क्रीन वाली परत ([RakshakOverlay]) - होम / बैक / रीसेंट / notification से
+            // नहीं हटती, लॉक स्क्रीन के ऊपर भी; स्क्रीन बंद हो तो ज़बरदस्ती नहीं जलाती (पावर से खोलो = यही परत). बंद हो = यह Activity
+            if (RakshakOverlay.show(c)) { closeAll(); return }
             val pm = c.getSystemService(android.os.PowerManager::class.java)
             try {
                 if (pm != null && !pm.isInteractive)

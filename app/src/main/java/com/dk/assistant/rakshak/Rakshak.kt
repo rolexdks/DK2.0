@@ -155,6 +155,13 @@ object Rakshak {
         private set
     /** [RakshakWa] अभी फ़ोन खोलकर WhatsApp भेज रहा है = रक्षक की स्क्रीन / पावर-मेनू जाँच चुप (काम बीच में न रुके) */
     @Volatile var sending = false
+        set(v) { field = v; RakshakOverlay.passThrough(v) }      // भेजते समय काली परत रहे, पर छूना आर-पार
+    /**
+     * 19 दिसंबर 2026 (मालिक: "हमेशा नहीं बजेगा - बैटरी"): सायरन + आवाज़ + कंपन इस समय तक ([ProtectorRules.RING_MS] = 5 मिनट,
+     * हर सही HELP पर फिर से). उसके बाद चुप - पर फ़ोन लॉक, काली परत और हर N मिनट की लोकेशन पिन / STOP तक जारी.
+     */
+    @Volatile private var ringUntil = 0L
+    private var callAt = 0L
     /** WhatsApp से HELP भेजने वाले का आख़िरी notification (उसी के अंदर से जवाब - लॉक पर भी, ऐप खोले बिना) */
     private val waKeys = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val waPkg = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -309,6 +316,7 @@ object Rakshak {
         val list = ProtectorRules.withTrusted(ProtectorRules.withSender(senders(app), from, trusted(app)), trusted(app), sim(app))
         setSenders(app, list)
         Prefs.edit(app) { putBoolean(K_ACTIVE, true) }
+        ringUntil = ProtectorRules.ringUntil(System.currentTimeMillis())     // हर सही HELP = फिर 5 मिनट बजे
         RakshakService.start(app)
         // जिस माध्यम से कोड आया, पहले उसी में (इसी भेजने वाले को), फिर भरोसेमंद नंबरों को
         if (list.any { RakshakRules.sameId(it, from) }) scope.launch {
@@ -345,6 +353,8 @@ object Rakshak {
     private fun stopNow(app: Context) {
         val l = senders(app)
         active = false
+        ringUntil = 0L
+        RakshakOverlay.close()
         alarmJob?.cancel(); trackJob?.cancel(); alarmJob = null; trackJob = null
         Prefs.edit(app) { putBoolean(K_ACTIVE, false); putString(K_SENDERS, "[]"); putString(K_HELPERS, "[]"); putString(K_SCREEN_LOCK, "") }
         synchronized(lastSent) { lastSent.clear() }
@@ -505,16 +515,13 @@ object Rakshak {
         // इंटरनेट-कॉल ऐप अटका) को "कॉल चल रही" मानकर सायरन हमेशा चुप रहता था. अब वह असली कॉल नहीं ([RakshakRules.callMode]) -
         // और अटका कॉल-mode हटाकर सायरन पूरी आवाज़ में
         try { if (am.mode == AudioManager.MODE_IN_COMMUNICATION && !inCall(c)) am.mode = AudioManager.MODE_NORMAL } catch (e: Exception) { Quiet.note(e) }
-        lockScreen(c)
+        // 19 दिसंबर 2026: पहले काली परत ऊपर, फिर फ़ोन लॉक (स्क्रीन बंद) - पावर से खोलो तो फ़ोन का लॉक / वॉलपेपर नहीं, यही परत
         RakshakActivity.show(c)
-        try {
-            val v = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java)?.defaultVibrator else (c.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
-            v?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 900, 300), 0), ALARM); st.vib = v
-        } catch (e: Exception) { Quiet.note(e) }
-        // आवाज़ कम की = तुरंत फिर पूरी (PIN डले बिना कम नहीं)
+        scope.launch { delay(3_000); if (active) lockScreen(c) }
+        // आवाज़ कम की = तुरंत फिर पूरी (PIN डले बिना कम नहीं) - सिर्फ़ बजने के 5 मिनट में
         val volJob = scope.launch {
             while (isActive) {
-                try { if (am.getStreamVolume(AudioManager.STREAM_ALARM) < maxVol) am.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0) } catch (e: Exception) { Quiet.note(e) }
+                if (ProtectorRules.ringing(System.currentTimeMillis(), ringUntil)) try { if (am.getStreamVolume(AudioManager.STREAM_ALARM) < maxVol) am.setStreamVolume(AudioManager.STREAM_ALARM, maxVol, 0) } catch (e: Exception) { Quiet.note(e) }
                 delay(RakshakRules.VOLUME_CHECK_MS)
             }
         }
@@ -529,14 +536,21 @@ object Rakshak {
         val clip = try { com.dk.assistant.voice.HeyDk.clipPcm(c, line) } catch (_: Exception) { null }
         if (clip == null) st.tts = phoneTts(c)
         var wasInCall = false
+        var loud = false
         try {
             while (active) {
                 // फ़ोन लौटाने वाली कॉल चल रही है (स्क्रीन के बटन से / किसी ने कॉल किया) = सायरन थमे, बात हो सके; कॉल ख़त्म = फिर
                 // 19 दिसंबर 2026 (मालिक): कॉल आए = सिर्फ़ उठाना + बात; कॉल की स्क्रीन से हटे (होम / कोई ऐप) = तुरंत काली स्क्रीन
                 // (कॉल चलती रहती है); कॉल ख़त्म = तुरंत फिर लॉक + काली स्क्रीन + सिर्फ़ पिन का खाना
                 if (inCall(c)) {
-                    if (!wasInCall) { wasInCall = true; if (callMode(c) == AudioManager.MODE_RINGTONE) RakshakActivity.closeAll() }
-                    guardCall(c)
+                    if (!wasInCall) {
+                        wasInCall = true; callAt = System.currentTimeMillis()
+                        RakshakOverlay.hideForCall()                  // काली परत हटे - कॉल उठाओ / बात करो
+                        if (callMode(c) == AudioManager.MODE_RINGTONE) RakshakActivity.closeAll()
+                        if (loud) { loud = false; quiet(st) }
+                    }
+                    if (System.currentTimeMillis() - callAt > 3_000) guardCall(c)   // कॉल की स्क्रीन आने का समय
+
                     delay(700); continue
                 }
                 if (ProtectorRules.callEnded(wasInCall, false)) {
@@ -545,6 +559,13 @@ object Rakshak {
                     lockScreen(c)
                     RakshakActivity.show(c)
                 }
+                // 5 मिनट बज लिया = चुप (बैटरी); लॉक + परत + लोकेशन जारी. फिर HELP आए = [ringUntil] आगे = फिर बजे
+                if (!ProtectorRules.ringing(System.currentTimeMillis(), ringUntil)) {
+                    if (loud) { loud = false; quiet(st); note(c, "5 मिनट बजा - अब चुप (फ़ोन लॉक, लोकेशन जारी)") }
+                    if (RakshakOverlay.ready()) RakshakActivity.show(c)      // परत बनी रहे (स्क्रीन ज़बरदस्ती नहीं जलती)
+                    delay(2_000); continue
+                }
+                if (!loud) { loud = true; buzz(c, st) }
                 try { st.track?.let { it.reloadStaticData(); it.play() } } catch (e: Exception) { Quiet.note(e) }
                 delay(RakshakRules.SIREN_MS)
                 try { st.track?.pause() } catch (e: Exception) { Quiet.note(e) }
@@ -561,6 +582,26 @@ object Rakshak {
         if (!active || sending) return
         val fg = DKAccessibilityService.instance?.currentPackage().orEmpty()
         if (ProtectorRules.coverDuringCall(callMode(c), fg, c.packageName)) RakshakActivity.show(c, overCall = true)
+    }
+
+    private fun buzz(c: Context, st: State) {
+        try {
+            val v = if (Build.VERSION.SDK_INT >= 31) c.getSystemService(VibratorManager::class.java)?.defaultVibrator else (c.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)
+            v?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 900, 300), 0), ALARM); st.vib = v
+        } catch (e: Exception) { Quiet.note(e) }
+    }
+
+    private fun quiet(st: State) {
+        try { st.track?.pause() } catch (e: Exception) { Quiet.note(e) }
+        try { st.tts?.stop() } catch (e: Exception) { Quiet.note(e) }
+        try { st.vib?.cancel() } catch (e: Exception) { Quiet.note(e) }
+    }
+
+    /** 19 दिसंबर 2026: ग़लत पिन = फ़ोन तुरंत लॉक (स्क्रीन बंद), पहले से लॉक हो तब भी; WhatsApp भेजते समय नहीं */
+    fun lockNow(c: Context) {
+        if (sending || Build.VERSION.SDK_INT < 28) return
+        try { DKAccessibilityService.instance?.performGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN) } catch (e: Exception) { Quiet.note(e) }
+        note(c, "ग़लत PIN - फ़ोन फिर लॉक")
     }
 
     /** कॉल चल रही है? (बजती / बात) */
