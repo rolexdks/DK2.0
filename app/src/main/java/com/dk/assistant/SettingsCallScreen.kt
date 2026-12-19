@@ -66,8 +66,8 @@ private fun SettingsActivity.callScreenPermsAndRoute(box: LinearLayout) {
         else {
             // पहले "फिर कभी न पूछें" चुना हो तो Android डिब्बा नहीं दिखाता - तब ऐप की सेटिंग खोलो
             val blocked = need.all { p -> !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(this, p) } &&
-                getSharedPreferences("dk_call_screen", MODE_PRIVATE).getBoolean("perm_asked", false)
-            getSharedPreferences("dk_call_screen", MODE_PRIVATE).edit().putBoolean("perm_asked", true).apply()
+                getSharedPreferences("dk_call_screen", android.content.Context.MODE_PRIVATE).getBoolean("perm_asked", false)
+            getSharedPreferences("dk_call_screen", android.content.Context.MODE_PRIVATE).edit().putBoolean("perm_asked", true).apply()
             if (blocked) openAppDetails() else androidx.core.app.ActivityCompat.requestPermissions(this, need.toTypedArray(), 12)
         }
     }, button("ऐप सेटिंग खोलें") { openAppDetails() })

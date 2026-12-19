@@ -166,11 +166,19 @@ object CallTapMain {
         try {
             while (running) {
                 val n = rec.read(frame, 0, frame.size)
-                if (n <= 0) { if (n < 0) { System.err.println("ERR read " + n); break }; continue }
+                if (n < 0) {
+                    System.err.println("ERR read " + n)
+                    break
+                }
+                if (n == 0) continue
                 out.write(frame, 0, n); out.flush()
                 var p = 0
                 var i = 0
-                while (i + 1 < n) { val v = kotlin.math.abs(((frame[i].toInt() and 0xff) or (frame[i + 1].toInt() shl 8)).toShort().toInt()); if (v > p) p = v; i += 2 }
+                while (i + 1 < n) {
+                    val v = kotlin.math.abs(((frame[i].toInt() and 0xff) or (frame[i + 1].toInt() shl 8)).toShort().toInt())
+                    p = maxOf(p, v)
+                    i += 2
+                }
                 if (p > peak) peak = p
                 if (p > 800) voiced++
                 val now = System.currentTimeMillis()
