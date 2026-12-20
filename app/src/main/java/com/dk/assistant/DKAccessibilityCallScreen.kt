@@ -2,6 +2,8 @@ package com.dk.assistant
 
 import com.dk.assistant.callscreen.CallScreen
 import com.dk.assistant.callscreen.CallScreenCore
+import com.dk.assistant.callscreen.CallTap
+import com.dk.assistant.callscreen.CallTapCore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -22,6 +24,16 @@ internal fun DKAccessibilityService.screenOnRing(): Boolean {
     if (!calls.known || !calls.simRinging) return false          // फ़ोन की हालत पता नहीं / ऐप वाली कॉल = पहले जैसा
     // कॉन्टैक्ट पढ़ने की इजाज़त नहीं = कौन सेव है पता नहीं - तब हर कॉल को अनजान मानकर उठाना गलत; खुद से कुछ नहीं (आवाज़-कमांड चलती है)
     if (!CallScreen.canTell(this)) { DKLog.d("कॉलर आईडी: कॉन्टैक्ट की इजाज़त नहीं - अपने-आप नहीं उठाऊँगा"); return false }
+    // 20 दिसंबर 2026 (मालिक: "उठाकर चुप, 20 सेकंड में कट"): DK कॉलर से सच में बात कर सके तभी उठाओ - नहीं तो कॉल
+    // पहले जैसी (पुराना एलान), और मालिक को कारण. (पहले: उठाता, कॉलर तक आवाज़ नहीं जाती, कुछ न सुनकर कॉल काट देता)
+    if (!CallTap.canScreen(this)) {
+        val r = CallTap.ready(this)
+        DKLog.d("कॉलर आईडी: DK कॉल में सीधे नहीं बोल सकता ($r) - नहीं उठाऊँगा")
+        CallScreen.notify(this, "डीके कॉलर आईडी ने कॉल नहीं उठाई", CallTapCore.hint(r))
+        return false
+    }
+    if (CallTap.ready(this) == CallTapCore.Ready.READY)   // उठाते ही ग्रीटिंग तुरंत (आवाज़ पहले से बनी)
+        scope.launch { try { CallTap.warm(speaker, listOf(CallScreenCore.greeting(Prefs.userName(this@screenOnRing)))) } catch (e: Exception) { Quiet.note(e) } }
     val number = calls.simNumber
     val saved = CallScreen.saved(this, number)
     val wait = CallScreenCore.pickDelayMs(saved, CallScreen.ringSec(this))
@@ -40,6 +52,13 @@ internal fun DKAccessibilityService.screenOnRing(): Boolean {
 /** "डीके, कॉल उठाकर बात करो" - घंटी बज रही हो तो तुरंत */
 internal fun DKAccessibilityService.startScreening(from: String) {
     if (CallScreen.active || !calls.ringing) return
+    if (!CallTap.canScreen(this)) {
+        val r = CallTap.ready(this)
+        DKLog.d("कॉलर आईडी: मालिक ने कहा, पर DK कॉल में सीधे नहीं बोल सकता ($r)")
+        CallScreen.notify(this, "DK कॉल पर बात नहीं कर सकता", CallTapCore.hint(r))
+        scope.launch { try { speaker.speakQuick("सर, मैं अभी कॉल में सीधे नहीं बोल सकता। कारण सूचना में लिखा है।") } catch (e: Exception) { Quiet.note(e) } }
+        return
+    }
     CallScreen.cancelTimer()
     hushForCall()
     callPending = false
@@ -70,6 +89,10 @@ private suspend fun DKAccessibilityService.hearCaller(e: Ear, ms: Long): String?
 /** कॉल उठाओ, ग्रीटिंग, सुनो, तय करो: जोड़ो या संदेश लेकर कॉल ख़त्म */
 internal suspend fun DKAccessibilityService.screenCall(why: String) {
     if (CallScreen.active) return
+    // 20 दिसंबर 2026: सीधा रास्ता (Shizuku) तैयार = DK की आवाज़ सीधे कॉल में, फ़ोन का स्पीकर चुप (DKAccessibilityCallDirect.kt).
+    // नीचे का पुराना स्पीकर वाला तरीका सिर्फ़ तब, जब मालिक ने Settings में उसे खुद चुना हो.
+    if (CallTap.ready(this) == CallTapCore.Ready.READY) { screenCallDirect(why); return }
+    if (!CallTap.speakerMode(this)) return
     CallScreen.active = true
     CallScreen.cancelTimer()
     val owner = Prefs.userName(this)
