@@ -60,7 +60,7 @@ REPLACE>>>
 CHECK"""
 
     private fun team(ai: TeamAi, f: TeamFiles, git: TeamGit?, ev: (Agent, String) -> Unit = { _, _ -> }) =
-        SevenTeam(ai, f, git, ev = ev).apply { solo = true }
+        SevenTeam(ai, f, git, ev = ev)
 
     // ------------------------------------------------------------------ जवाब पढ़ना
 
@@ -196,10 +196,6 @@ CHECK"""
         assertEquals(false, out.testOk)
         assertTrue(out.report, out.report.contains("किस API key से जोड़ूँ?"))
         assertTrue(git.log.none { it.startsWith("push:") })
-    }
-
-    @Test fun oldSevenTeam_unchanged_whenSoloOff() {
-        assertFalse(SevenTeam(FakeAi(), files(), null) { _, _ -> }.solo)
     }
 
     // ------------------------------------------------------------------ तुरंत शुरू + "आगे करो" की branch

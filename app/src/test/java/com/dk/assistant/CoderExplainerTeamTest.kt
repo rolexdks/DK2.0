@@ -76,7 +76,5 @@ class CoderExplainerTeamTest {
         val p = QuoteCheck.problem(fake, { it }, text)
         assertNotNull(p); assertTrue(p!!.startsWith("QUOTE NOT FOUND")); assertTrue(p.contains("3| fun add"))
         assertNull("quote नहीं = पुराना व्यवहार", QuoteCheck.problem(JSONObject().put("where", "src/Calc.kt:3"), { it }, text))
-        assertTrue(SevenDebug.EXTRA.contains("\"quote\""))
-        assertEquals(3, SevenDebug.VERIFY_ROUNDS)
     }
 }

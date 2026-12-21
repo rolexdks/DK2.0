@@ -112,20 +112,10 @@ class SevenTeam(
      * गलतियाँ, CI ने क्या पकड़ा) उसे पता नहीं होती थी. अब हर AI कॉल में मैनेजर की यह कॉपी जाती है ([teamBrief]).
      */
     val memory = TeamMemory()
-    private var briefCache = ""
-    private var briefVer = -1
-    /** नवंबर 2026 (तेज़): आख़िरी AI सारांश कब बना + पूरे काम का समय-हिसाब ([CoderSpeed]) */
-    private var briefAt = 0L
     val clock = CoderSpeed.Clock()
 
-    /**
-     * v5.2 (मालिक: "प्लानर पहले जड़/कारण ढूँढकर लिखे, कारण पता होने के बाद ही कोडर"): बग के काम में शुरू की जड़-खोज
-     * प्लानर की ज़िम्मेदारी है - वह डिबगर वाली जाँच (वही prompt, वही पक्की लाइन-जाँच) से जड़ ढूँढता है.
-     * स्क्रीन पर उस समय नाम "प्लानर" दिखे, इसके लिए: [shownAs].
-     */
-    @Volatile private var rootByPlanner = false
     /** यह ज़िम्मेदारी अभी स्क्रीन पर किस सदस्य के नाम से दिखे (7 + समझाने वाला) */
-    fun shownAs(a: Agent): Seven.Member = if (rootByPlanner && a == Agent.DEBUGGER) Seven.Member.PLANNER else a.member
+    fun shownAs(a: Agent): Seven.Member = a.member
     /** हर राउंड की जड़ (रुकना पड़े तो user को "क्या-क्या आज़माया") */
     private val tried = mutableListOf<String>()
     /** CI (Kotlin compiler) ने जो नाम "Unresolved reference" बताए + वे किस repo-class पर थे - अगले fix में वही/नया गढ़ा नाम पक्का रुके */
@@ -177,8 +167,6 @@ class SevenTeam(
     var media: List<CoderMedia> = emptyList()
     /** फ़ोटो/वीडियो में क्या दिखा - लिखा हुआ, हर एजेंट को */
     private var mediaNotes = ""
-    /** अभी चल रहा पूरा प्लान (कोडर को पूरी तस्वीर) */
-    private var curPlan: Seven.Plan? = null
     /** 📒 काम-कॉपी: क्या पढ़ा (फ़ाइल में क्या है), क्या हुआ, क्या बाकी - PR के विवरण में; अगले राउंड बार-बार वही कोड नहीं पढ़ते */
     val note = WorkNote()
     private var noteSaved = ""
@@ -213,14 +201,6 @@ class SevenTeam(
         return note.forPrompt(cur)
     }
 
-    /** AI के अंतिम JSON के "notes":{"path":"…"} काम-कॉपी में */
-    private fun takeNotes(o: org.json.JSONObject?) {
-        val n = o?.optJSONObject("notes") ?: return
-        note.about(n.keys().asSequence().associateWith { n.optString(it) })
-    }
-
-    private fun stepText(s: Seven.Step) = "${s.file} — ${s.action}: ${s.change.take(120)}"
-
     // ---- पढ़ने की क्षमता: मॉडल जितना पढ़ सकता है उसी हिसाब से (पहले हर मॉडल पर एक जैसी छोटी सीमा थी)
     private val big get() = CoderEco.budget(ai.budget, eco).coerceAtLeast(CoderContext.MIN_BUDGET)
     /** एक फ़ाइल इतनी तक पूरी (बड़े मॉडल पर पूरी बड़ी फ़ाइल) */
@@ -232,7 +212,6 @@ class SevenTeam(
      */
     private val lean get() = CoderSpeed.lean(big)
     private val readBudget get() = maxOf(READ_BUDGET, lean * 6 / 10)
-    private val debugBudget get() = maxOf(SevenDebug.DEBUG_READ_BUDGET, lean / 2)
     private val listMax get() = maxOf(LIST_MAX, 2_000)
     private val mapChars get() = maxOf(24_000, lean / 8)
     /** पुराने पढ़े नतीजे कितने बड़े तक वैसे ही रहें */
@@ -242,19 +221,19 @@ class SevenTeam(
 
     /** हर एजेंट की AI कॉल: टीम के नियम (सावधानी, पूरा पढ़ना, पूरा समझाकर आगे देना) + फ़ोटो/वीडियो का विवरण; देखने वाले एजेंटों को असली फ़ोटो भी */
     /** 13 नवंबर 2026 (मालिक: "सिंगल एजेंट फ़ोटो / वीडियो देखकर काम करे और समझाए"): सिंगल कोडर और समझाने वाला भी असली फ़ोटो / frame देखें */
-    private fun seesMedia(a: Agent) = a in SEES_MEDIA || (solo && a == Agent.CODER) || a == Agent.EXPLAINER
+    private fun seesMedia(a: Agent) = a in SEES_MEDIA || a == Agent.CODER || a == Agent.EXPLAINER
 
     private suspend fun aiAsk(a: Agent, system: String, msgs: List<Pair<String, String>>): String {
         val tb = teamBrief()
-        val rules = if (a == Agent.CODER && solo) "" else if (a == Agent.CODER) Seven.Prompts.RULES_CODER else Seven.Prompts.RULES
+        val rules = if (a == Agent.CODER) "" else Seven.Prompts.RULES
         val mediaPart = if (mediaNotes.isNotBlank()) "\n\nUSER'S PHOTOS / VIDEO - what the prompt engineer saw in them (the user attached them to this task):\n$mediaNotes" else ""
         val briefPart = if (tb.isNotBlank()) "\n\n" + TeamMemory.HEADER + tb else ""
-        val base = system + if (eco && a == Agent.CODER && solo) CoderEco.SYSTEM_NOTE else ""
+        val base = system + if (eco && a == Agent.CODER) CoderEco.SYSTEM_NOTE else ""
         // 8 दिसंबर 2026 (किफ़ायती मोड, cache के लायक): सिस्टम हर कॉल में एक जैसा; बदलने वाला TEAM BRIEF सिस्टम में नहीं, आख़िरी संदेश के साथ
         val sys = base + "\n\n" + rules + mediaPart + if (eco) "" else briefPart
         val send = if (eco && briefPart.isNotEmpty()) withBrief(msgs, briefPart) else msgs
         // 8 दिसंबर 2026 (किफ़ायती मोड): कोडर की कुल AI कॉल की सीमा - पहुँचते ही रुककर बताता है कहाँ तक हुआ
-        if (eco && a == Agent.CODER && solo && callLog.rows.count { it.agent == shownAs(Agent.CODER).hi } >= CoderEco.MAX_CALLS) throw CallCap()
+        if (eco && a == Agent.CODER && callLog.rows.count { it.agent == shownAs(Agent.CODER).hi } >= CoderEco.MAX_CALLS) throw CallCap()
         // 8 दिसंबर 2026 (मालिक: "असली गिनती"): हर हिस्से का साइज़
         val parts = ArrayList<Pair<String, Int>>()
         parts.add("सिस्टम" to base.length); parts.add("नियम" to rules.length); parts.add("फ़ोटो विवरण" to mediaPart.length); parts.add("TEAM BRIEF" to briefPart.length)
@@ -288,37 +267,19 @@ class SevenTeam(
      * मैनेजर की कॉपी हर एजेंट के लिए: छोटी हो तो पूरी; बड़ी हो तो मैनेजर (AI) एक बार छोटा सारांश लिखता है (याददाश्त बदले तभी
      * दोबारा), AI न लिख पाए तो पक्का छोटा रूप. user के अपने शब्द कभी गायब नहीं.
      */
-    private suspend fun teamBrief(): String {
+    private fun teamBrief(): String {
         if (memory.isEmpty) return ""
         val max = TeamMemory.maxFor(big)
         val full = memory.full()
         if (full.length <= max) return full
-        // छोटे मॉडल (कम पढ़ने वाले) पर अलग AI कॉल नहीं - पक्का छोटा रूप ही (एक request बचती है)
-        if (big < SUMMARY_AI_MIN) return memory.short(max)
-        val v = memory.version()
-        if (v == briefVer && briefCache.isNotBlank()) return briefCache
-        // नवंबर 2026 (तेज़): याद हर थोड़ी देर में बदलती है - हर बार नया AI सारांश = हर कदम पर एक फ़ालतू कॉल. 10 मिनट में एक बार, बीच में पक्का छोटा रूप
-        // 2 दिसंबर 2026 (मालिक नियम 4: "पूरा इतिहास नहीं, छोटा सार"): सोलो एजेंट = सार कोड से ही बनता है, सार के लिए अलग AI कॉल नहीं
-        if (solo) { clock.briefSkipped(); return memory.short(max) }
-        if (fast && !CoderSpeed.briefByAi(briefCache.isBlank(), briefAt, System.currentTimeMillis())) { clock.briefSkipped(); return memory.short(max) }
-        briefAt = System.currentTimeMillis()
-        val sum = try { ai.ask(Agent.MANAGER, "You keep the team's memory and brief every member.", listOf("user" to memory.summaryAsk(max))) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-        briefCache = memory.accept(sum, max); briefVer = v
-        return briefCache
+        // 2 दिसंबर 2026 (मालिक नियम 4: "पूरा इतिहास नहीं, छोटा सार"): सार कोड से ही बनता है, सार के लिए अलग AI कॉल नहीं
+        clock.briefSkipped(); return memory.short(max)
     }
 
     companion object {
         const val FILE_CHARS = 40_000          // एक फ़ाइल इससे बड़ी = anchor के आस-पास का हिस्सा
-        const val READ_BUDGET = 150_000        // प्लानर/डिबगर एक बार में इतना पढ़ें
+        const val READ_BUDGET = 150_000        // एक बार में इतना पढ़ें
         const val LIST_MAX = 800
-        const val CODER_LOOKUPS = 8            // कोडर लिखने से पहले इतनी बार ढूँढ/पढ़ सकता है (कोशिश नहीं गिनी). नवंबर 2026: 3 -> 8 (मालिक: "जब चाहे पूरी फ़ाइल और जुड़ी फ़ाइल पढ़ सके")
-        /** एक बार में कोडर/रिव्यूअर इतनी फ़ाइलें पूरी पढ़ सकते हैं */
-        const val READS_PER_LOOKUP = 8
-        /** रिव्यूअर फ़ैसले से पहले इतनी बार दूसरी फ़ाइलें माँग सकता है */
-        const val REVIEW_READS = 3
-        /** मैनेजर (AI) से सारांश तभी लिखवाओ जब मॉडल इतना पढ़ सके (Gemini) - नहीं तो बिना AI का छोटा रूप */
-        const val SUMMARY_AI_MIN = 200_000
         /** v3.6: प्रॉम्प्ट इंजीनियर का नक्शा (प्लानर/डिबगर को पूरा वाला ही) */
         const val PROMPT_MAP_CHARS = 30_000
         /** v5.1: समझाने वाले के खोज/पढ़ने के चक्कर */
@@ -327,11 +288,6 @@ class SevenTeam(
         const val NO_CI = "NO_CI"
         /** audit K3: ड्राई-रन का जवाब नहीं मिला - टेस्ट हुआ ही नहीं (पहले इसे "पास" मान लिया जाता था) */
         const val DRY_RUN_MISSING = "syntax जाँच पास, पर टेस्टर (AI ड्राई-रन) का जवाब 2 बार माँगने पर भी नहीं मिला — code बदला गया है लेकिन जाँचा नहीं गया। \"आगे करो\" से दोबारा जाँच करवाएँ या खुद चलाकर देखें।"
-        /** पुराना: QA कितनी बार काम वापस भेज सकता था. अब AGENTS.md नियम 15 (FixLoop.TEAM_SAME_LIMIT / TEAM_CAP) - नाम पुराने code/रिपोर्ट के लिए */
-        const val QA_ROUNDS = 2
-        /** 11-एजेंट डिबगर: कुल राउंड, और आख़िरी कितने राउंड में खोज/पढ़ाई बंद (सिर्फ़ फ़ैसला) */
-        const val DEBUG_ROUNDS = 14
-        const val FORCE_ROUNDS = 3
         /** ये एजेंट user की फ़ोटो/वीडियो खुद देखते हैं (बाकी को लिखा विवरण) */
         val SEES_MEDIA = setOf(Agent.PROMPT, Agent.PLANNER, Agent.DEBUGGER, Agent.QA)
         /** run() में मैनेजर ने कहा: यह रिपो/PR का सवाल है - जाँचकर्ता जवाब दे */
@@ -604,7 +560,7 @@ class SevenTeam(
         }
         note.task = task.take(WorkNote.TASK_MAX)
         // "आगे करो": जो हो चुका वह याद - दोबारा नहीं
-        val r = resumeFrom?.takeIf { it.phase > TeamProgress.NONE || it.leftSteps > 0 }
+        val r = resumeFrom?.takeIf { it.phase > TeamProgress.NONE }
         if (r != null) {
             prog = r
             changes.putAll(r.changes); backup = r.backup; qaOk = r.qaOk
@@ -634,13 +590,8 @@ class SevenTeam(
 
         // 3. प्लान (बग: पहले डिबगर)
         var rootCause = r?.rootCause.orEmpty()
-        // "आगे करो": बीच में रुका प्लान - बाकी कदम ही
-        if (r != null && r.leftSteps > 0) {
-            if (!execute(Seven.Plan(r.steps, emptyList()), emptySet(), r.stepsDone)) return finish(false, lastBlock)
-            save { it.copy(phase = maxOf(it.phase, TeamProgress.CODED), steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
-        }
         val coded = prog.phase >= TeamProgress.CODED
-        if (!coded && solo) {
+        if (!coded) {
             // एक-दिमाग: पूरा काम एक ही एजेंट (खोज → पढ़ना → सारे बदलाव → जाँच), हाथ-बदली नहीं
             ev(Agent.CODER, "एक ही एजेंट पूरा काम करेगा: पहले कोड खोजकर पढ़ेगा, फिर सारे बदलाव, फिर खुद जाँच\n" + Solo.phasesText(git != null))
             // 2 दिसंबर 2026 (मालिक नियम 3): एक संदेश में कई काम = पहले पूरी सूची, हर काम की हालत स्क्रीन + सर्वर (काम की लाइन) पर
@@ -656,63 +607,7 @@ class SevenTeam(
                 catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { "" })
             if (!soloWork(order)) return finish(false, lastBlock)
             if (!takeAdded()) return finish(false, lastBlock)
-            save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
-        } else if (!coded) {
-        val plan = if (bug) {
-            ev(Agent.PLANNER, "पहले बग की जड़ ढूँढ रहा हूँ (कोड अभी नहीं बदलेगा)…")
-            rootByPlanner = true
-            val d = try { debug("USER BUG REPORT:\n$task" + if (spec.isNotBlank()) "\nSPEC (approved by the user): $spec" else "", repeat = false) }
-                finally { rootByPlanner = false }
-            if (d == null && !full) return finish(false, "डिबगर बग की जड़ नहीं ढूँढ पाया — थोड़ी और जानकारी दें (कब होता है, क्या एरर दिखता है)")
-            if (d == null) {
-                // मैनेजर: डिबगर अटका - रुककर user से पूछने की जगह दूसरा रास्ता: प्लानर डिबगर की पढ़ी फ़ाइलों से खुद जगह ढूँढकर सुधार बनाए
-                val readByDebugger = debugSeen?.paths().orEmpty().toList()
-                ev(Agent.MANAGER, "जड़ की एक पक्की लाइन नहीं मिली — रणनीति बदल रहा हूँ: प्लानर खुद खोजकर/पढ़कर जगह और कारण ढूँढेगा" +
-                    if (readByDebugger.isNotEmpty()) " (अब तक पढ़ी फ़ाइलें: ${readByDebugger.joinToString()})" else "")
-                bugs.add(Seven.Bug("जड़ की एक पक्की लाइन नहीं मिली", "-", "डिबगर ने ${readByDebugger.size} फ़ाइलें पढ़ीं, पर एक पक्की लाइन तय नहीं कर पाया", "प्लानर ने खोजकर सुधार बनाया"))
-                makePlan("FIX THIS USER PROBLEM (the debugger could not pin one exact line - the needed code may be MISSING, not broken).\n" +
-                    "USER PROBLEM: $task\n" + (if (spec.isNotBlank()) "SPEC: $spec\n" else "") +
-                    "Search and read to find where the behaviour is (or must be) implemented, then plan the smallest complete change.\n" +
-                    "ROOT CAUSE FIRST: in every step's \"why\" write the root cause you found (what is wrong or missing, and where).", readByDebugger)
-            } else {
-                rootCause = d.second
-                memory.found("Root cause found: ${d.second.take(250)}")
-                ev(Agent.PLANNER, "जड़ (कारण) लिखी: ${d.second.take(300)}\nअब इसी कारण पर सुधार का प्लान — कोडर इसके बाद")
-                makePlan((if (d.first.missing) "ADD THE MISSING CODE for this user problem (it is not implemented anywhere yet) - smallest complete change, wired to the place given.\n"
-                    else "MINIMAL FIX for this bug.\n") + "ROOT CAUSE: ${d.second}\nFIX: ${d.third}", d.first.files)
-            }
-        } else makePlan(task + if (brief.isNotBlank()) "\n(Manager brief: $brief)" else "", emptyList())
-        plan ?: return finish(false, "प्लानर प्लान नहीं बना पाया: $lastBlock")
-        // v5.2: कोडर से पहले प्लानर का लिखा कारण/ज़रूरत (बग = जड़; फ़ीचर = क्या और क्यों)
-        val planWhy = plan.steps.map { it.why.trim() }.filter { it.isNotBlank() }.distinct()
-        if (!bug || rootCause.isBlank()) ev(Agent.PLANNER, (if (bug) "जड़ (कारण) लिखी: " else "कारण/ज़रूरत लिखी: ") +
-            (planWhy.take(3).joinToString(" • ").ifBlank { (spec.ifBlank { brief }).ifBlank { task }.take(300) }).take(400) + "\nअब कोडर शुरू करेगा")
-        save { it.copy(rootCause = rootCause) }
-        note.plan(plan.steps.map { stepText(it) })
-        note.state("प्लान बना: ${plan.steps.size} कदम — कोड बदल रहा है", "कदम पूरे करके build/tests")
-        pushNote()
-        if (!execute(plan, emptySet())) return finish(false, lastBlock)
-        // नवंबर 2026 (बड़ा प्रोजेक्ट मोड): काम 10 कदम से बड़ा = प्लानर ने बाकी काम "more" में लिखा -> अगला चरण, उसी branch/PR में
-        var left = plan.more
-        var phaseNo = 1
-        while (left.isNotBlank() && phaseNo < Seven.MAX_PHASES) {
-            phaseNo++
-            ev(Agent.MANAGER, "बड़ा काम — चरण ${phaseNo - 1} पूरा. अब चरण $phaseNo (बाकी: ${left.take(200)})")
-            note.state("चरण ${phaseNo - 1} पूरा — चरण $phaseNo का प्लान", "बाकी चरण, फिर build/tests")
-            pushNote()
-            val next = makePlan("CONTINUE THE SAME TASK - PHASE $phaseNo.\nORIGINAL TASK: $task\n" +
-                (if (brief.isNotBlank()) "BRIEF: $brief\n" else "") +
-                "ALREADY DONE IN EARLIER PHASES (do not redo): " + changes.entries.joinToString("; ") { "${it.key}: ${it.value.take(100)}" } +
-                "\nLEFT FOR THIS PHASE: $left", changes.keys.toList())
-                ?: return finish(false, "चरण $phaseNo का प्लान नहीं बना: $lastBlock")
-            if (!execute(next, emptySet())) return finish(false, lastBlock)
-            left = next.more
-        }
-        if (!takeAdded()) return finish(false, lastBlock)
-        if (left.isNotBlank()) ev(Agent.MANAGER, "⚠ ${Seven.MAX_PHASES} चरणों के बाद भी कुछ बाकी — QA जाँचेगा, बाकी काम रिपोर्ट में: ${left.take(200)}")
-        save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
-        // 3b. परफॉरमेंस: बदले code में UI जाम / leak / बेवजह का काम
-        if (full) perf()
+            save { it.copy(phase = TeamProgress.CODED, failLog = "", failUrl = "") }
         }
 
         // 4. टेस्टर ⇄ डिबगर चक्र
@@ -750,19 +645,10 @@ class SevenTeam(
                             miss.joinToString("; ").take(300) + stuckNote(miss.joinToString("; ")))
                         if (FixLoop.capped(qaRounds)) return finish(false, "टेस्टर (QA जाँच) के ${FixLoop.TEAM_CAP} सुधार-राउंड के बाद भी कमी बाकी: " +
                             miss.joinToString("; ").take(300) + stuckNote(miss.joinToString("; ")))
-                        if (solo) {
-                            ev(Agent.MANAGER, "टेस्टर (QA जाँच) ने कमी बताई — वही कोडर पूरा करेगा (राउंड $qaRounds)")
-                            if (!soloWork("QA CHECK: THE TASK IS NOT COMPLETE OR WRONG. Missing:\n" + miss.joinToString("\n") { "- $it" } +
-                                    (if (qaFix.isNotBlank()) "\nQA suggested: $qaFix" else "") + "\nFix all of it, CHECK, then DONE.", Solo.FIX_TURNS)) return finish(false, lastBlock)
-                            save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
-                            continue
-                        }
-                        ev(Agent.MANAGER, "टेस्टर (QA जाँच) ने कमी बताई — प्लानर से सुधार करवा रहा हूँ (राउंड $qaRounds)")
-                        val fix = makePlan("QA FOUND THE TASK INCOMPLETE OR WRONG.\nMISSING:\n" + miss.joinToString("\n") { "- $it" } +
-                            (if (qaFix.isNotBlank()) "\nQA SUGGESTED FIX: $qaFix" else ""), files.staged().keys.toList())
-                            ?: return finish(false, "QA की बताई कमी का प्लान नहीं बना: $lastBlock")
-                        if (!execute(fix, emptySet())) return finish(false, lastBlock)
-                        save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
+                        ev(Agent.MANAGER, "टेस्टर (QA जाँच) ने कमी बताई — वही कोडर पूरा करेगा (राउंड $qaRounds)")
+                        if (!soloWork("QA CHECK: THE TASK IS NOT COMPLETE OR WRONG. Missing:\n" + miss.joinToString("\n") { "- $it" } +
+                                (if (qaFix.isNotBlank()) "\nQA suggested: $qaFix" else "") + "\nFix all of it, CHECK, then DONE.", Solo.FIX_TURNS)) return finish(false, lastBlock)
+                        save { it.copy(phase = TeamProgress.CODED, failLog = "", failUrl = "") }
                         continue
                     }
                     qaOk = true
@@ -817,36 +703,17 @@ class SevenTeam(
             // 12 दिसंबर 2026 (मालिक: "अलग-अलग नीति बनाकर ठीक ही कर दे"): हर fix-राउंड की अलग नीति ([FixPolicy])
             val policy = FixPolicy.note(sigs.size, repeat)
             ev(Agent.MANAGER, FixPolicy.hi(sigs.size, repeat))
-            val triedNote = policy + if (repeat && tried.isNotEmpty()) "THE SAME PLACE FAILED AGAIN. These root causes / fixes were ALREADY TRIED and did NOT work - find a DIFFERENT real cause (re-read the exact current file lines, check the real names/types/resources):\n" +
-                tried.takeLast(4).joinToString("\n") { "- $it" } + "\n\n" else ""
             // नवंबर 2026 (तेज़): "Unresolved reference" किसी R.<type>.x का है जो रिपो में है ही नहीं = पक्की जड़ + मौजूद नाम (AI अंदाज़ा नहीं)
             val resNote = resourceNote(t.log)
             if (resNote.isNotBlank()) ev(Agent.DEBUGGER, resNote.take(600))
-            if (solo) {
-                // एक-दिमाग: गलती उसी कोडर को, उसी बातचीत में - उसे पता है उसने क्या बदला और क्या पहले आज़माया
-                soloFixes++
-                tried.add("सुधार $soloFixes: " + (errs.ifBlank { FixLoop.signature(t.log) }).lines().first().take(150))
-                ev(Agent.CODER, "✗ जाँच fail — वही कोडर असली गलती पढ़कर जड़ से ठीक कर रहा है (राउंड $soloFixes)")
-                val extra = policy + (if (resNote.isNotBlank()) resNote + "\n" else "") + if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") else ""
-                if (!soloWork(Solo.failOrder(soloFixes, errs, lean(t.log), t.url, extra, tried.dropLast(1), repeat), Solo.FIX_TURNS))
-                    return finish(false, lastBlock)
-                save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
-                continue
-            }
-            val d = debug("TEST/BUILD FAILED.\n" + triedNote + (if (resNote.isNotBlank()) resNote + "\n\n" else "") + (if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") + "\n\n" else "") +
-                (if (errs.isNotBlank()) "EXACT ERROR LINES FROM THE LOG:\n$errs\n\n" else "") + "FULL LOG (important part):\n${lean(t.log)}", repeat)
-                ?: fallbackDiag(t.log)
-                ?: return finish(false, "डिबगर टेस्ट फ़ेल होने की जड़ नहीं ढूँढ पाया (log में फ़ाइल:लाइन वाला कोई एरर भी नहीं मिला)")
-            rootCause = d.second
-            tried.add("जड़ मानी: " + d.second.take(160))
-            memory.found("Build/test failed; root cause taken: ${d.second.take(250)} | fix: ${d.third.take(120)}")
-            save { it.copy(rootCause = rootCause) }
-            note.did("जड़ मिली: " + d.second.take(160))
-            val fix = makePlan("MINIMAL FIX for the failed test/build.\nROOT CAUSE: ${d.second}\nFIX: ${d.third}", d.first.files)
-                ?: return finish(false, "प्लानर सुधार का प्लान नहीं बना पाया: $lastBlock")
-            if (!execute(fix, if (repeat) fix.steps.map { it.file }.toSet() else emptySet())) return finish(false, lastBlock)
-            // सुधार लागू - पुराना फ़ेल log अब बेकार (अगली बार नई जाँच)
-            save { it.copy(phase = TeamProgress.CODED, steps = emptyList(), stepsDone = 0, failLog = "", failUrl = "") }
+            // एक-दिमाग: गलती उसी कोडर को, उसी बातचीत में - उसे पता है उसने क्या बदला और क्या पहले आज़माया
+            soloFixes++
+            tried.add("सुधार $soloFixes: " + (errs.ifBlank { FixLoop.signature(t.log) }).lines().first().take(150))
+            ev(Agent.CODER, "✗ जाँच fail — वही कोडर असली गलती पढ़कर जड़ से ठीक कर रहा है (राउंड $soloFixes)")
+            val extra = policy + (if (resNote.isNotBlank()) resNote + "\n" else "") + if (restored.isNotEmpty()) CodeGuard.damageNote(restored, "main") else ""
+            if (!soloWork(Solo.failOrder(soloFixes, errs, lean(t.log), t.url, extra, tried.dropLast(1), repeat), Solo.FIX_TURNS))
+                return finish(false, lastBlock)
+            save { it.copy(phase = TeamProgress.CODED, failLog = "", failUrl = "") }
         }
 
         // 5. गिट: PR तैयार (merge नहीं)
@@ -859,11 +726,10 @@ class SevenTeam(
     var inbox: FollowUp.Inbox? = null
 
     /**
-     * नवंबर 2026 (मालिक: "एक ही एजेंट सब काम कर लेगा... पूरा फिनिश करके ही दे"): true = प्लानर → कोडर → रिव्यूअर → डिबगर
-     * की हाथ-बदली की जगह एक ही एजेंट ([Solo]) पूरी बातचीत याद रखकर खोजता, पढ़ता, बदलता, जाँचता है. पक्की जाँचें, टेस्टर
-     * (CI), QA, गिट (branch/PR) और रिपोर्ट वही रहते हैं. false = पुराना 7 एजेंट क्रम जैसा का तैसा.
+     * नवंबर 2026 (मालिक: "एक ही एजेंट सब काम कर लेगा... पूरा फिनिश करके ही दे"): एक ही एजेंट ([Solo]) पूरी बातचीत याद रखकर
+     * खोजता, पढ़ता, बदलता, जाँचता है. पक्की जाँचें, CI, QA, गिट (branch/PR) और रिपोर्ट code से.
+     * 21 दिसंबर 2026 (मालिक: "7 एजेंट वाला पुराना कोड हटा दो"): प्लानर → कोडर → रिव्यूअर → डिबगर वाला पुराना क्रम हटाया - अब सिर्फ़ यही.
      */
-    var solo = false
     /** एक-दिमाग वाले कोडर की पूरी बातचीत - हर राउंड (पहला काम, CI fail, QA कमी, नई बात) इसी में जुड़ता है */
     private val soloMsgs = mutableListOf<Pair<String, String>>()
     private var soloFixes = 0
@@ -1185,7 +1051,7 @@ class SevenTeam(
         return out
     }
 
-    /** जोड़ी गई बातें उठाकर उनका छोटा प्लान + कोड. false = कोड बदलना fail */
+    /** जोड़ी गई बातें उसी एजेंट को (उसी बातचीत में). false = कोड बदलना fail */
     private suspend fun takeAdded(): Boolean {
         val add = inbox?.drain().orEmpty()
         if (add.isEmpty()) return true
@@ -1195,236 +1061,8 @@ class SevenTeam(
         task = task + "\n\n" + FollowUp.forAi(add)
         qaOk = false
         ev(Agent.MANAGER, "📩 आपकी नई बात मिली — इसी काम में जोड़ रहा हूँ:\n" + add.joinToString("\n") { "• $it" })
-        if (solo) return soloWork("THE USER ADDED THIS TO THE SAME TASK while you were working - do it too, keep everything already done:\n" +
+        return soloWork("THE USER ADDED THIS TO THE SAME TASK while you were working - do it too, keep everything already done:\n" +
             add.joinToString("\n") { "- $it" } + "\nThen CHECK and DONE.", Solo.FIX_TURNS)
-        val p = makePlan("USER ADDED TO THE SAME TASK WHILE THE TEAM WAS WORKING - do ONLY this addition now, keep everything already done:\n" +
-            add.joinToString("\n") { "- $it" } + "\nORIGINAL TASK: $task\nALREADY CHANGED: " + changes.keys.joinToString(), changes.keys.toList())
-        if (p == null) { ev(Agent.MANAGER, "⚠ नई बात का प्लान नहीं बना ($lastBlock) — रिपोर्ट में लिखा"); return true }
-        return execute(p, emptySet())
-    }
-
-    // ------------------------------------------------------------------ प्लानर
-    private suspend fun makePlan(what: String, hint: List<String>): Seven.Plan? {
-        for (tryNo in 0..1) {
-            val p = planOnce(what + if (tryNo == 1) "\nMANAGER: the previous planning failed ($lastBlock). Make the SMALLEST possible plan (1-3 steps)." else "", hint)
-            if (p != null) return p
-            if (tryNo == 0) ev(Agent.MANAGER, "प्लानर अटका — रणनीति बदलकर छोटा प्लान माँग रहा हूँ")
-        }
-        return null
-    }
-
-    private suspend fun planOnce(what: String, hint: List<String>): Seven.Plan? {
-        ev(Agent.PLANNER, "फ़ाइलें देखकर प्लान बना रहा हूँ…")
-        val list = files.list()
-        val msgs = mutableListOf("user" to ("TASK:\n$what\n" +
-            (if (acceptance.isNotEmpty()) "ACCEPTANCE:\n" + acceptance.joinToString("\n") { "- $it" } + "\n" else "") +
-            (if (hint.isNotEmpty()) "DEBUGGER SAYS THESE FILES: ${hint.joinToString()}\n" else "") +
-            (if (changes.isNotEmpty()) "ALREADY CHANGED IN THIS TASK: ${changes.keys.joinToString()}\n" else "") +
-            (if (full && notTouch.isNotEmpty()) "DO NOT CHANGE (user's existing features): " + notTouch.joinToString("; ") + "\n" else "") +
-            (if (full && area.isNotEmpty()) "PROMPT ENGINEER - LIKELY AREA (verify by reading):\n" + area.joinToString("\n") { "- $it" } + "\n" else "") +
-            notePrompt() +
-            (if (full) "REPO MAP (file: classes / functions / ids):\n" + map(ws()) + "\n" else "") +
-            "FILE LIST (${list.size}):\n" + list.take(listMax).joinToString("\n") + if (list.isEmpty()) "(empty - create new files)" else ""))
-        var usesFixed = false
-        var whereFixed = 0
-        val last = if (full) 8 else 3
-        val sys = Seven.Prompts.PLANNER + (if (full) "\n" + SevenDebug.PLANNER_EXTRA else "") + WorkNote.PROMPT_RULE + webRule()
-        val seen = SevenDebug.Seen()
-        for (round in 0..last) {
-            if (full) compactOld(msgs)
-            val reply = aiAsk(Agent.PLANNER, sys, msgs)
-            val webPlan = if (round < last) webLookup(Agent.PLANNER, reply) else null
-            if (webPlan != null) {
-                msgs.add("model" to reply); msgs.add("user" to webPlan + "\nNow search/READ the repository files or reply with the JSON plan.")
-                continue
-            }
-            val terms = SevenPlus.RepoSearch.terms(reply)
-            if (terms != null && round < last) {
-                ev(Agent.PLANNER, "रिपो में खोज रहा हूँ (कहाँ लिखना है): " + terms.joinToString())
-                msgs.add("model" to reply); msgs.add("user" to SevenPlus.RepoSearch.search(ws(), terms) + "\nNow READ the right files ({\"read\":[…]}) or reply with the JSON plan.")
-                continue
-            }
-            val reads = Seven.planReads(reply)
-            if (reads != null && round < last) {
-                ev(Agent.PLANNER, (if (full) "फ़ाइलें / हिस्से पढ़ रहा हूँ: " else "पूरी फ़ाइलें पढ़ रहा हूँ: ") + reads.joinToString())
-                msgs.add("model" to reply); msgs.add("user" to (if (full) readParts(reads, seen) else readFiles(reads)) + "\nNow reply with the JSON plan, or read more files.")
-                continue
-            }
-            val plan = Seven.parsePlan(reply)
-            // प्लानर ने जो नाम (uses) बताए - उनकी फ़ाइल खोलकर पक्का: सच में हैं?
-            if (plan != null && round < last && !usesFixed) {
-                val bad = badUses(plan)
-                if (bad.isNotEmpty()) {
-                    usesFixed = true
-                    ev(Agent.PLANNER, "प्लान के ये नाम फ़ाइल में नहीं मिले — फ़ाइल पढ़कर प्लान ठीक कर रहा हूँ:\n" + bad.joinToString("\n") { "• $it" })
-                    msgs.add("model" to reply)
-                    msgs.add("user" to "These \"uses\" entries are WRONG (the name is not in that file):\n" + bad.joinToString("\n") { "- $it" } +
-                        "\nRead the right files ({\"read\":[…]}) and send the corrected JSON plan with only names that really exist.")
-                    continue
-                }
-            }
-            // जगह-जाँच (11-एजेंट): हर कदम की anchor फ़ाइल में सच में है? नई फ़ाइल पहले से तो नहीं?
-            if (full && plan != null && round < last && whereFixed < 3) {
-                val m = readMap(plan.steps.map { it.file }.distinct())
-                val bad = SevenPlus.Where.problems(plan) { m[it] }.ifEmpty { SevenDebug.anchorsSeen(plan, { m[it] }, seen, fileChars) }
-                if (bad.isNotEmpty()) {
-                    whereFixed++
-                    ev(Agent.PLANNER, "प्लान की जगह गलत निकली — खोजकर/पढ़कर सही जगह ढूँढ रहा हूँ:\n" + bad.joinToString("\n") { "• $it" })
-                    msgs.add("model" to reply)
-                    msgs.add("user" to "WHERE CHECK FAILED (the plan points to the wrong place):\n" + bad.joinToString("\n") { "- $it" } +
-                        "\nUse {\"search\":[…]} and {\"read\":[…]} to find the exact place, then send the corrected JSON plan. The anchor must be copied from the file.")
-                    continue
-                }
-            }
-            if (plan != null) {
-                takeNotes(Seven.json(reply))
-                ev(Agent.PLANNER, "प्लान: ${plan.steps.size} कदम\n" + plan.steps.mapIndexed { i, s -> "${i + 1}. ${s.file} — ${s.action}: ${s.change.take(120)}" +
-                    if (s.why.isNotBlank()) "\n   ↳ यहाँ क्यों: ${s.why.take(140)}" else "" }.joinToString("\n") +
-                    if (plan.risks.isNotEmpty()) "\n⚠ पुराने फ़ीचर का ख़तरा:\n" + plan.risks.joinToString("\n") { "• $it" } else "")
-                return plan
-            }
-            msgs.add("model" to reply); msgs.add("user" to "Reply ONLY the JSON plan: {\"steps\":[{\"file\":…,\"action\":…,\"change\":…,\"anchor\":…}],\"risks\":[…]}")
-        }
-        lastBlock = "प्लानर का जवाब JSON प्लान नहीं था"
-        return null
-    }
-
-    /**
-     * 11-एजेंट डिबगर: पूरे रिपो में खोज + रिपो का नक्शा + प्रॉम्प्ट इंजीनियर की जगहें + इस काम का diff,
-     * फ़ाइलें लाइन नंबर के साथ (बड़ी फ़ाइल का कोई भी हिस्सा), और जड़ की पक्की जाँच (पढ़ी फ़ाइल / सही लाइन).
-     */
-    private suspend fun debugFull(problem: String, repeat: Boolean): Triple<Diag, String, String>? {
-        ev(Agent.DEBUGGER, if (repeat) "पिछला सुधार असली जड़ नहीं था — दूसरी वजह ढूँढ रहा हूँ…" else "असली जड़ ढूँढ रहा हूँ — पहले रिपो में खोजूँगा, फिर कोड पढ़कर पक्का करूँगा…")
-        val list = files.list()
-        val w = ws()
-        val staged = files.staged()
-        val foot = try { files.footprint() } catch (_: Exception) { "" }
-        val msgs = mutableListOf("user" to ("TASK: $task\n$problem\n" +
-            (if (foot.isNotBlank()) foot + "\n" else "") +
-            (if (repeat) "NOTE FROM MANAGER: the SAME error came back after the previous fix. That fix did NOT address the real cause. Look for a different cause.\n" else "") +
-            (if (area.isNotEmpty()) "PROMPT ENGINEER - LIKELY AREA (verify by searching/reading):\n" + area.joinToString("\n") { "- $it" } + "\n" else "") +
-            (if (notTouch.isNotEmpty()) "DO NOT CHANGE (user's existing features): " + notTouch.joinToString("; ") + "\n" else "") +
-            (if (staged.isNotEmpty()) "DIFF OF THIS TASK (- removed, + added):\n" + diffText(staged, maxOf(60_000, big / 4)) + "\n" else "") +
-            notePrompt() +
-            "REPO MAP (file: classes / functions / ids):\n" + map(w) + "\n" +
-            "FILE LIST (${list.size}):\n" + list.take(listMax).joinToString("\n")))
-        val sys = Seven.Prompts.DEBUGGER + "\n" + SevenDebug.EXTRA + WorkNote.PROMPT_RULE + webRule()
-        val seen = SevenDebug.Seen()
-        debugSeen = seen
-        val keys = (w.keys + list).toSet()
-        val resolve: (String) -> String? = { SevenDebug.resolve(it, keys) }
-        // v3.89: log में जिन फ़ाइल:लाइन पर एरर है, वहीं का कोड (लाइन नंबर के साथ) पहले से पहले संदेश में - जो कभी छोटा नहीं होता.
-        // पहले डिबगर ख़ुद ढूँढता था और कई बार ग़लत फ़ाइल पकड़ लेता था (PR #105: एरर test फ़ाइल में, इलाज main फ़ाइल का)
-        val sites = BuildLog.sites(problem)
-        if (sites.isNotEmpty()) {
-            val pre = errorContext(sites, seen, keys)
-            if (pre.isNotBlank()) {
-                msgs[0] = "user" to (msgs[0].second + "\n\nCODE AT THE ERROR LOCATIONS FROM THE LOG (already read for you, line numbers shown - start HERE):\n" + pre)
-                ev(Agent.DEBUGGER, "एरर वाली जगहों का कोड पहले ही पढ़ लिया: " + sites.mapNotNull { resolve(it.path) }.distinct().take(5).joinToString())
-            }
-        }
-        var coverAsked = false
-        var rejected = 0
-        var nudged = 0
-        val last = DEBUG_ROUNDS - 1
-        for (round in 0..last) {
-            val left = last - round
-            compactOld(msgs)
-            val reply = aiAsk(Agent.DEBUGGER, sys, msgs)
-            val webRoot = if (left > FORCE_ROUNDS) webLookup(Agent.DEBUGGER, reply) else null
-            if (webRoot != null) {
-                msgs.add("model" to reply); msgs.add("user" to webRoot + "\nNow search/READ the repository or reply with the root cause JSON." + SevenDebug.roundsLeft(left))
-                continue
-            }
-            val terms = SevenPlus.RepoSearch.terms(reply)
-            val reads = Seven.planReads(reply)
-            if ((terms != null || reads != null) && left <= FORCE_ROUNDS) {
-                // खोज/पढ़ाई का हिस्सा ख़त्म: अब जो पढ़ा उसी से फ़ैसला (वरना अंतहीन खोज और आख़िर में कुछ नहीं)
-                ev(Agent.MANAGER, "डिबगर बहुत देर से खोज रहा है — अब जो पढ़ा उसी से जड़ बताने को कह रहा हूँ")
-                msgs.add("model" to reply)
-                msgs.add("user" to "NO MORE SEARCH / READ - the reading budget is used. Decide NOW from what you have read. If the needed behaviour is not implemented anywhere, that IS the root cause (\"kind\":\"missing\"). Reply ONLY the final root cause JSON." + SevenDebug.roundsLeft(left))
-                continue
-            }
-            if (terms != null) {
-                ev(Agent.DEBUGGER, "रिपो में खोज रहा हूँ: " + terms.joinToString())
-                msgs.add("model" to reply); msgs.add("user" to SevenPlus.RepoSearch.search(ws(), terms) + "\nNow READ the right files/parts ({\"read\":[…]}) or search more." + SevenDebug.roundsLeft(left))
-                continue
-            }
-            if (reads != null) {
-                ev(Agent.DEBUGGER, "पढ़ रहा हूँ (लाइन नंबर के साथ): " + reads.joinToString())
-                msgs.add("model" to reply); msgs.add("user" to readNumbered(reads, seen, keys) + "\nReply with the root cause JSON, or search/read more." + SevenDebug.roundsLeft(left))
-                continue
-            }
-            val o = Seven.json(reply)
-            val root = o?.optString("root_cause").orEmpty().trim()
-            if (o != null && root.length >= 8) {
-                val probs = SevenDebug.verify(o, seen, resolve) { p -> w[p]?.lines()?.size }.toMutableList()
-                // v3.89: एरर वाली फ़ाइल को इलाज छूता ही नहीं? एक बार टोको
-                if (!coverAsked) ErrorCover.miss(o, sites, resolve)?.let { probs.add(it); coverAsked = true }
-                // v5.1: बताई लाइन का "quote" असली फ़ाइल से मिलाओ
-                if (probs.isEmpty()) QuoteCheck.problem(o, resolve) { p -> w[p] }?.let { probs.add(it) }
-                if (probs.isNotEmpty() && rejected < SevenDebug.VERIFY_ROUNDS && left > FORCE_ROUNDS) {
-                    rejected++
-                    ev(Agent.DEBUGGER, "बताई जड़ पक्की नहीं — कोड पढ़कर दोबारा जाँच रहा हूँ:\n" + probs.joinToString("\n") { "• ${it.take(200)}" })
-                    msgs.add("model" to reply)
-                    msgs.add("user" to "ROOT CAUSE NOT VERIFIED (checked against the real files):\n" + probs.joinToString("\n") { "- $it" } +
-                        "\nSearch/read what is needed, then reply with the corrected root cause JSON." + SevenDebug.roundsLeft(left))
-                    continue
-                }
-                val missing = o.optString("kind").trim().equals("missing", true)
-                val where = o.optString("where").trim().let { wh -> SevenDebug.location(wh)?.let { (p, l) -> resolve(p)?.let { rp -> if (l != null) "$rp:$l" else rp } } ?: wh }
-                val fix = o.optString("fix").trim()
-                if (probs.isNotEmpty()) ev(Agent.DEBUGGER, "⚠ जड़ पूरी तरह पक्की नहीं हो पाई (${probs.first().take(150)}) — फिर भी आगे बढ़ रहा हूँ, टेस्ट से पता चलेगा")
-                bugs.add(Seven.Bug(o.optString("bug").trim().ifBlank { root.take(150) }, where, root, fix.ifBlank { "-" }))
-                takeNotes(o)
-                ev(Agent.DEBUGGER, (if (missing) "जड़ मिली (यह काम कोड में कहीं लिखा ही नहीं है): " else "जड़ मिली: ") + "${where.ifBlank { "-" }}\n$root\nसुधार: ${fix.take(200)}")
-                val fl = Seven.strings(o.optJSONArray("files")).map { resolve(it) ?: it }
-                return Triple(Diag(fl, missing), root, fix)
-            }
-            if (nudged >= 3) break
-            nudged++
-            msgs.add("model" to reply); msgs.add("user" to "ROOT CAUSE REQUIRED. Reply ONLY JSON {\"kind\":\"bug|missing\",\"root_cause\":\"file:line - what and why\",\"bug\":…,\"where\":\"file:line\",\"fix\":…,\"files\":[…]}" +
-                (if (left > FORCE_ROUNDS) " or {\"search\":[…]} or {\"read\":[…]}." else ".") + SevenDebug.roundsLeft(left))
-        }
-        return null
-    }
-
-    /** डिबगर ने जो फ़ाइलें पढ़ीं (डिबगर अटके तो प्लानर को यही दी जाती हैं) */
-    private var debugSeen: SevenDebug.Seen? = null
-
-    /** प्लानर के लिए (11-एजेंट): बिना लाइन नंबर (anchor सीधे कॉपी हो), "path:START-END" वाले हिस्से भी, बड़ी फ़ाइल के साथ रूपरेखा; जो दिखा वह seen में */
-    private suspend fun readParts(entries: List<String>, seen: SevenDebug.Seen): String {
-        var budget = readBudget
-        val out = mutableListOf<String>()
-        val keys = files.list()
-        for (e in entries) {
-            val r0 = SevenDebug.parseRead(e)
-            val r = SevenDebug.resolve(r0.path, keys)?.let { r0.copy(path = it) } ?: r0
-            val c = try { files.read(r.path) } catch (_: Exception) { null }
-            val b = SevenDebug.block(r, c, budget, fileChars, numbers = false)
-            budget -= b.chars
-            seen.add(b.path, b.from, b.to)
-            if (b.chars > 0) note.read(b.path, c, b.from, b.to)
-            out.add(b.text)
-        }
-        return out.joinToString("\n\n")
-    }
-
-    /** डिबगर के लिए: लाइन नंबर के साथ, "path:START-END" वाले हिस्से भी; जो दिखा वह seen में */
-    private suspend fun readNumbered(entries: List<String>, seen: SevenDebug.Seen, keys: Collection<String>): String {
-        var budget = debugBudget
-        val out = mutableListOf<String>()
-        for (e in entries) {
-            val r0 = SevenDebug.parseRead(e)
-            val r = SevenDebug.resolve(r0.path, keys)?.let { r0.copy(path = it) } ?: r0
-            val c = try { files.read(r.path) } catch (_: Exception) { null }
-            val b = SevenDebug.block(r, c, budget, fileChars)
-            budget -= b.chars
-            seen.add(b.path, b.from, b.to)
-            if (b.chars > 0) note.read(b.path, c, b.from, b.to)
-            out.add(b.text)
-        }
-        return out.joinToString("\n\n")
     }
 
     /**
@@ -1459,292 +1097,6 @@ class SevenTeam(
     // ------------------------------------------------------------------ डिबगर
     /** @param missing डिबगर: यह काम कोड में कहीं लिखा ही नहीं (टूटी लाइन नहीं, गायब हिस्सा) */
     data class Diag(val files: List<String>, val missing: Boolean = false)
-
-    /** v3.89: एरर-जगहों का कोड, लाइन नंबर के साथ (छोटी फ़ाइल पूरी, बड़ी में ±25 लाइन), ज़्यादा से ज़्यादा 5 फ़ाइल */
-    private suspend fun errorContext(sites: List<BuildLog.Site>, seen: SevenDebug.Seen, keys: Collection<String>): String {
-        val byFile = LinkedHashMap<String, MutableList<Int>>()
-        for (st in sites) { val p = SevenDebug.resolve(st.path, keys) ?: continue; byFile.getOrPut(p) { mutableListOf() }.add(st.line) }
-        val entries = mutableListOf<String>()
-        for ((p, ls) in byFile.entries.take(5)) {
-            val total = try { files.read(p)?.lines()?.size } catch (_: Exception) { null } ?: continue
-            if (total <= 220) entries.add(p) else BuildLog.windows(ls, total, 25).take(4).forEach { r -> entries.add("$p:${r.first}-${r.last}") }
-        }
-        if (entries.isEmpty()) return ""
-        return readNumbered(entries, seen, keys)
-    }
-
-    /**
-     * v3.89: डिबगर हार जाए तब भी काम न रुके - log की फ़ाइल:लाइन + compiler का संदेश ही जड़ मानकर सुधार.
-     * (पहले यहाँ "जड़ नहीं ढूँढ पाया" कहकर पूरा काम रुक जाता था.) log में जगह ही न हो तो null.
-     */
-    private suspend fun fallbackDiag(log: String): Triple<Diag, String, String>? {
-        val sites = BuildLog.sites(log).take(8)
-        if (sites.isEmpty()) return null
-        val keys = files.list()
-        val fl = sites.mapNotNull { SevenDebug.resolve(it.path, keys) }.distinct()
-        if (fl.isEmpty()) return null
-        val root = sites.joinToString("\n") { "${SevenDebug.resolve(it.path, keys) ?: it.path}:${it.line} - ${it.msg}" }
-        ev(Agent.MANAGER, "डिबगर पक्की जड़ नहीं बता पाया — log में बताई जगहों से सीधा सुधार करवा रहा हूँ:\n" + root.take(500))
-        return Triple(Diag(fl), root, "Fix exactly these build/test errors at these lines (read each file around the line, keep everything else unchanged).")
-    }
-
-    /** @return (फ़ाइलें, root cause, fix) */
-    private suspend fun debug(problem: String, repeat: Boolean): Triple<Diag, String, String>? {
-        if (full) return debugFull(problem, repeat)
-        ev(Agent.DEBUGGER, if (repeat) "पिछला सुधार असली जड़ नहीं था — दूसरी वजह ढूँढ रहा हूँ…" else "असली जड़ ढूँढ रहा हूँ…")
-        val list = files.list()
-        val msgs = mutableListOf("user" to ("TASK: $task\n$problem\n" +
-            (if (repeat) "NOTE FROM MANAGER: the SAME error came back after the previous fix. That fix did NOT address the real cause. Look for a different cause.\n" else "") +
-            (if (changes.isNotEmpty()) "FILES CHANGED IN THIS TASK: ${changes.keys.joinToString()}\n" else "") +
-            notePrompt() +
-            "FILE LIST (${list.size}):\n" + list.take(listMax).joinToString("\n")))
-        var warned = false
-        for (round in 0..4) {
-            val reply = aiAsk(Agent.DEBUGGER, Seven.Prompts.DEBUGGER + WorkNote.PROMPT_RULE + webRule(), msgs)
-            val webBug = if (round < 4) webLookup(Agent.DEBUGGER, reply) else null
-            if (webBug != null) {
-                msgs.add("model" to reply); msgs.add("user" to webBug + "\nRead the files ({\"read\":[…]}) or reply with the root cause JSON.")
-                continue
-            }
-            val terms = if (full) SevenPlus.RepoSearch.terms(reply) else null
-            if (terms != null && round < 4) {
-                ev(Agent.DEBUGGER, "रिपो में खोज रहा हूँ: " + terms.joinToString())
-                msgs.add("model" to reply); msgs.add("user" to SevenPlus.RepoSearch.search(ws(), terms) + "\nRead the files ({\"read\":[…]}) or reply with the root cause JSON.")
-                continue
-            }
-            val reads = Seven.planReads(reply)
-            if (reads != null && round < 4) {
-                ev(Agent.DEBUGGER, "पढ़ रहा हूँ: " + reads.joinToString())
-                msgs.add("model" to reply); msgs.add("user" to readFiles(reads) + "\nReply with the root cause JSON, or read more files.")
-                continue
-            }
-            val o = Seven.json(reply)
-            val root = o?.optString("root_cause").orEmpty().trim()
-            if (o != null && root.length >= 8) {
-                val where = o.optString("where").trim()
-                val fix = o.optString("fix").trim()
-                bugs.add(Seven.Bug(o.optString("bug").trim().ifBlank { root.take(150) }, where, root, fix.ifBlank { "-" }))
-                takeNotes(o)
-                ev(Agent.DEBUGGER, "जड़ मिली: ${where.ifBlank { "-" }}\n$root\nसुधार: ${fix.take(200)}")
-                return Triple(Diag(Seven.strings(o.optJSONArray("files"))), root, fix)
-            }
-            if (warned && round >= 3) break
-            warned = true
-            msgs.add("model" to reply); msgs.add("user" to "ROOT CAUSE REQUIRED. Reply ONLY JSON {\"root_cause\":\"file:line - what and why\",\"bug\":…,\"where\":…,\"fix\":…,\"files\":[…]} or {\"read\":[…]}.")
-        }
-        return null
-    }
-
-    // ------------------------------------------------------------------ कोडर ⇄ रिव्यूअर, कदम-दर-कदम
-    /** @param done "आगे करो": इतने कदम पहले ही हो चुके - वे छोड़ो */
-    private suspend fun execute(plan: Seven.Plan, rewrite: Set<String>, done: Int = 0): Boolean {
-        curPlan = plan
-        memory.plan = plan.steps.map { stepText(it) }; memory.stepsDone = done
-        save { it.copy(steps = plan.steps, stepsDone = done) }
-        plan.steps.forEachIndexed { i, s ->
-            if (i < done) return@forEachIndexed
-            ev(Agent.CODER, "कदम ${i + 1}/${plan.steps.size}: ${s.file} — ${s.change.take(140)}")
-            if (step(s, s.file in rewrite)) { memory.stepsDone = i + 1; save { it.copy(stepsDone = i + 1) }; note.did(stepText(s)); pushNote(); return@forEachIndexed }
-            // मैनेजर: अटके कदम पर दूसरा रास्ता - प्लानर से इसी हिस्से का नया प्लान
-            ev(Agent.MANAGER, "कदम ${i + 1} अटका (${lastBlock.take(160)}) — रोककर दूसरा रास्ता: प्लानर से इस हिस्से का नया प्लान")
-            val alt = planOnce("ONLY THIS PART of the task: ${s.change}\nFILE: ${s.file}\nThe previous attempt failed: $lastBlock\n" +
-                "Plan a DIFFERENT approach (e.g. smaller steps, different location, or rewriting a small file).", listOf(s.file))
-                ?: return false
-            for ((j, a) in alt.steps.withIndex()) {
-                ev(Agent.CODER, "नया रास्ता ${j + 1}/${alt.steps.size}: ${a.file} — ${a.change.take(140)}")
-                if (!step(a, forceRewrite = false)) {
-                    lastBlock = "कदम \"${s.change.take(100)}\" दो तरीक़ों से भी लागू नहीं हुआ: $lastBlock"
-                    return false
-                }
-            }
-            memory.stepsDone = i + 1; memory.found("Step ${i + 1} (${s.file}) failed first (${lastBlock.take(150)}) - done by a different approach")
-            save { it.copy(stepsDone = i + 1) }
-            note.did(stepText(s) + " (दूसरे रास्ते से)"); pushNote()
-        }
-        return true
-    }
-
-    private suspend fun step(s: Seven.Step, forceRewrite: Boolean): Boolean {
-        val cur = files.read(s.file)
-        if (s.action == "edit" && cur == null) { lastBlock = "${s.file} मौजूद नहीं"; return false }
-        // audit K2: सुरक्षित फ़ाइल (workflows, AGENTS.md, gradle/signing) - यूज़र ने साफ़ न माँगी हो तो code से रोक (सिर्फ़ prompt पर भरोसा नहीं)
-        if (!SafePr.askedFor(task, s.file) && SafePr.isProtected(s.file)) {
-            lastBlock = "${s.file} सुरक्षित फ़ाइल है (AGENTS.md: छेड़ना मना) — काम में यह फ़ाइल साफ़ नहीं माँगी गई, इसलिए बदलाव रोका"
-            ev(Agent.REVIEWER, "✗ " + lastBlock)
-            return false
-        }
-        // नवंबर 2026 (dk_theme_bg.webp टूटी): तस्वीर/font जैसी binary फ़ाइल text से नहीं लिखी जाती - यह कदम छोड़ो
-        if (s.action != "delete" && BinaryGuard.isBinary(s.file)) {
-            ev(Agent.REVIEWER, "✗ " + BinaryGuard.refusal(s.file) + " — यह कदम छोड़ा")
-            return true
-        }
-        if (s.action == "delete") return deleteStep(s, cur)
-        val errors = mutableListOf<String>()
-        var misses = 0
-        var strat = if (forceRewrite && cur != null && cur.length <= Seven.REWRITE_MAX_CHARS) Seven.Strategy.REWRITE else Seven.Strategy.FIND
-        if (strat == Seven.Strategy.REWRITE) ev(Agent.MANAGER, "रणनीति: ${s.file} पूरी पढ़कर पूरी दोबारा लिखवा रहा हूँ" + if (backup.isNotBlank()) " (backup: $backup)" else " (पुरानी फ़ाइल याद रखी है)")
-        val defs = definitions(s)
-        var msgs = mutableListOf("user" to coderBrief(s, cur, strat, defs))
-        // AGENTS.md नियम 15: वही गलती 3 बार लगातार या 8 कोशिशें = रुककर मैनेजर दूसरा रास्ता लेता है
-        var attempt = 0
-        var lookups = 0
-        while (!FixLoop.stuck(errors) && !FixLoop.capped(attempt)) {
-            attempt++
-            val sys = Seven.Prompts.CODER + (if (strat == Seven.Strategy.REWRITE) "\n\n" + Seven.Prompts.CODER_REWRITE else "") + webRule()
-            val reply = aiAsk(Agent.CODER, sys, msgs)
-            // 6 दिसंबर 2026 (मालिक): इंटरनेट खोज भी lookup - कोशिश नहीं गिनी (एक काम में कुल MAX_PER_TASK)
-            val webCode = if (lookups < CODER_LOOKUPS) webLookup(Agent.CODER, reply) else null
-            if (webCode != null) {
-                lookups++; attempt--
-                msgs.add("model" to reply)
-                msgs.add("user" to webCode + "\nNow write the change in the exact format (FILE: + <<<FIND/<<<REPLACE or <<<FILE).")
-                continue
-            }
-            // नवंबर 2026 (मालिक: "कोडिंग एजेंट मेरे जैसा"): कोडर को नाम पक्का न हो तो खुद रिपो में ढूँढे/पढ़े (3 बार तक, कोशिश नहीं गिनी)
-            // - जैसे Perplexity लिखने से पहले rg/read करता है. पहले वह अंदाज़े से नाम बना देता था (onPlus, isImage... feature/dk-1110-0955)
-            if (lookups < CODER_LOOKUPS && Seven.isLookup(reply)) {
-                lookups++; attempt--
-                val terms = SevenPlus.RepoSearch.terms(reply)
-                val found = if (terms != null) SevenPlus.RepoSearch.search(ws(), terms)
-                    else Seven.planReads(reply)?.let { readFiles(it.take(READS_PER_LOOKUP)) }.orEmpty()
-                ev(Agent.CODER, "लिखने से पहले रिपो में देख रहा हूँ: " + (terms ?: Seven.planReads(reply).orEmpty()).joinToString(", ").take(120))
-                msgs.add("model" to reply)
-                msgs.add("user" to found.ifBlank { "(nothing found)" } + "\nNow write the change in the exact format (FILE: + <<<FIND/<<<REPLACE or <<<FILE)." +
-                    if (lookups >= CODER_LOOKUPS) " No more lookups." else "")
-                continue
-            }
-            val edit = Seven.parseEdit(reply, s.file)
-            val chk = Seven.check(edit, s, cur, allowRewrite = strat == Seven.Strategy.REWRITE || cur == null)
-            var problems = chk.problems
-            var forCoder = ""
-            // रिव्यूअर की पक्की नाम-जाँच: नया code जो function/class/variable बुलाता है, वह सच में है?
-            val miss = if (chk.ok && chk.content != null) names(s.file, cur, chk.content) else emptyList()
-            val sure = miss.filter { it.sure }
-            if (sure.isNotEmpty()) {
-                problems = sure.map { "नाम मौजूद नहीं: " + it.hindi() }
-                forCoder = "\nNAME CHECK FAILED (these names do not exist - read the definitions and use the real names):\n" + sure.joinToString("\n") { "- " + it.english() }
-            } else if (chk.ok) {
-                // रिव्यूअर (AI): पुराना फ़ीचर / compile / कदम पूरा? (+ जो नाम पक्के नहीं, उनका सबूत)
-                // नवंबर 2026 (तेज़): छोटा साफ़ बदलाव जो सारी पक्की जाँच पास कर चुका = अलग AI रिव्यू कॉल नहीं ([CoderSpeed.quickPass])
-                val quick = fast && CoderSpeed.quickPass(edit.pairs, edit.full != null, cur != null, miss.size,
-                    CodeGuard.flips(cur, chk.content).size, CodeGuard.droppedGuards(cur, chk.content).size, attempt)
-                if (quick) { clock.reviewSkipped(); ev(Agent.REVIEWER, "छोटा साफ़ बदलाव — पक्की जाँच (FIND एक जगह, syntax, नाम, शर्तें) पास, अलग AI रिव्यू नहीं (तेज़)") }
-                val r = if (quick) emptyList() else review(s, cur, edit, chk.content, miss)
-                if (r.isEmpty()) {
-                    files.stage(s.file, chk.content)
-                    changes[s.file] = (changes[s.file]?.let { "$it; " } ?: "") + s.change.take(160)
-                    ev(Agent.REVIEWER, "✓ ${s.file}: जाँच पास — बदलाव लागू")
-                    return true
-                }
-                problems = r
-            }
-            if (chk.findMiss) misses++
-            errors.add(problems.joinToString(" | "))
-            ev(Agent.REVIEWER, "✗ ${s.file}: वापस कोडर को (कोशिश $attempt)\n" + problems.joinToString("\n") { "• ${it.take(200)}" })
-            lastBlock = problems.joinToString("; ").take(300)
-            val next = Seven.strategy(errors, misses, cur?.length ?: 0, cur != null)
-            if (next != strat) {
-                strat = next
-                ev(Agent.MANAGER, "एक ही गलती बार-बार / FIND नहीं बन रहा — तरीका बदला: ${s.file} पूरी पढ़कर पूरी दोबारा लिखवा रहा हूँ" +
-                    if (backup.isNotBlank()) " (backup: $backup)" else "")
-                msgs = mutableListOf("user" to coderBrief(s, cur, strat, defs) + forCoder)
-            } else {
-                msgs.add("model" to reply)
-                msgs.add("user" to "REVIEWER REJECTED (the change was NOT applied):\n" + problems.joinToString("\n") { "- $it" } + forCoder +
-                    (if (chk.findMiss && cur != null) "\nHere is the exact current file again - copy FIND character-for-character:\n" + fileBlock(s, cur) else "") +
-                    "\nSend the corrected change in the same format.")
-            }
-        }
-        lastBlock = (if (FixLoop.stuck(errors)) "हूबहू वही गलती ${FixLoop.TEAM_SAME_LIMIT} बार लगातार: " else "${FixLoop.TEAM_CAP} कोशिशों के बाद भी लागू नहीं: ") + lastBlock
-        return false
-    }
-
-    private suspend fun deleteStep(s: Seven.Step, cur: String?): Boolean {
-        if (cur == null) { lastBlock = "${s.file} मौजूद नहीं"; return false }
-        // v4.4: पक्की जाँच (AI से पहले) - फ़ाइल बाकी रिपो में इस्तेमाल है तो कभी नहीं हटती
-        val gone = files.staged().filterValues { it == null }.keys + s.file
-        CodeGuard.deleteProblem(s.file, cur, ws(), gone)?.let { p ->
-            lastBlock = p; ev(Agent.REVIEWER, "✗ ${s.file} हटाना रोका: यह फ़ाइल अभी भी इस्तेमाल हो रही है\n$p"); return false
-        }
-        val o = askJson(Agent.REVIEWER, "TASK: $task\nSTEP: delete file ${s.file} — ${s.change}\nFILE LIST:\n" + files.list().take(listMax).joinToString("\n") +
-            "\nCould deleting it break an existing feature (is it still used)?")
-        val probs = Seven.strings(o?.optJSONArray("problems"))
-        if (o != null && !o.optBoolean("pass", false) && probs.isNotEmpty()) { lastBlock = probs.joinToString("; "); ev(Agent.REVIEWER, "✗ ${s.file} हटाना रोका: $lastBlock"); return false }
-        files.stage(s.file, null); changes[s.file] = "हटाई: ${s.change.take(120)}"
-        ev(Agent.REVIEWER, "✓ ${s.file} हटाने की जाँच पास")
-        return true
-    }
-
-    private fun fileBlock(s: Seven.Step, cur: String): String {
-        val body = if (cur.length <= fileChars) cur else Seven.window(cur, s.anchor)
-        return "----- BEGIN ${s.file}${if (body.length < cur.length) " (PART around the change)" else ""} -----\n$body\n----- END ${s.file} -----"
-    }
-
-    private fun coderBrief(s: Seven.Step, cur: String?, strat: Seven.Strategy, defs: String = "") = "TASK: $task\nSTEP (${s.action}): ${s.change}\nFILE: ${s.file}\n" +
-        handOff(s) +
-        (if (defs.isNotBlank()) "DEFINITIONS (real, read from the files - use exactly these names/signatures):\n$defs\n" else "") +
-        (if (cur == null) "(new file - send FILE: ${s.file} and <<<FILE … FILE>>>)" else if (strat == Seven.Strategy.REWRITE)
-            "FULL CURRENT FILE (rewrite it completely, keep everything else exactly):\n----- BEGIN ${s.file} -----\n$cur\n----- END ${s.file} -----"
-        else fileBlock(s, cur))
-
-    /** पूरा समझाकर आगे देना: कोडर/रिव्यूअर को मंज़ूर spec, यह कदम क्यों, पूरा प्लान, शर्तें, क्या नहीं छेड़ना */
-    private fun handOff(s: Seven.Step): String = buildString {
-        if (s.why.isNotBlank()) append("WHY THIS STEP (planner): ").append(s.why).append('\n')
-        if (s.anchor.isNotBlank()) append("WHERE (anchor text near the change): ").append(s.anchor).append('\n')
-        if (s.uses.isNotEmpty()) append("USES (from other files): ").append(s.uses.joinToString("; ")).append('\n')
-        if (spec.isNotBlank()) append("SPEC (approved by the user):\n").append(spec).append('\n')
-        else if (brief.isNotBlank()) append("BRIEF: ").append(brief).append('\n')
-        curPlan?.takeIf { it.steps.size > 1 }?.let { p ->
-            append("WHOLE PLAN (for context - you do ONLY the STEP above):\n")
-            p.steps.forEachIndexed { i, x -> append(if (x === s) "-> " else "   ").append(i + 1).append(". ").append(x.file).append(" - ").append(x.change).append('\n') }
-        }
-        if (acceptance.isNotEmpty()) append("ACCEPTANCE (the whole task):\n").append(acceptance.joinToString("\n") { "- $it" }).append('\n')
-        if (notTouch.isNotEmpty()) append("DO NOT CHANGE (user's existing features): ").append(notTouch.joinToString("; ")).append('\n')
-    }
-
-    /** @return समस्याएँ (खाली = पास) */
-    private suspend fun review(s: Seven.Step, cur: String?, e: Seven.Edit, after: String?, unsure: List<SevenSymbols.Miss> = emptyList()): List<String> {
-        val change = when {
-            e.full != null && cur == null -> "NEW FILE ${s.file}:\n" + e.full.take(maxOf(20_000, fileChars))
-            e.full != null -> "FULL REWRITE of ${s.file}. Lines before: ${cur!!.lines().size}, after: ${after?.lines()?.size}.\nREMOVED LINES:\n" +
-                (cur.lines().toSet() - (after ?: "").lines().toSet()).take(400).joinToString("\n") + "\nADDED LINES:\n" +
-                ((after ?: "").lines().toSet() - cur.lines().toSet()).take(600).joinToString("\n")
-            else -> e.pairs.mapIndexed { i, (f, r) -> "--- FIND #${i + 1}\n$f\n+++ REPLACE #${i + 1}\n$r" }.joinToString("\n")
-        }
-        val ctx = if (cur != null && e.full == null) "\nFILE CONTEXT:\n" + (if (cur.length <= fileChars) cur else Seven.window(cur, e.pairs.first().first.lines().first(), 60)) else ""
-        // v4.4: शर्त उल्टी हुई? (जैसे `if (!inSeg)` -> `if (inSeg)`) - रिव्यूअर को अलग से दिखाओ
-        val flips = CodeGuard.flips(cur, after)
-        val dropped = CodeGuard.droppedGuards(cur, after).filter { g -> flips.none { it.contains(g) } }
-        val flipNote = (if (flips.isEmpty()) "" else "\nCONDITION FLIPPED by this change (a bug unless the STEP explicitly asks to invert it - check each):\n" + flips.joinToString("\n") { "- $it" }) +
-            (if (dropped.isEmpty()) "" else "\nSAFETY / CONDITION REMOVED by this change (old check / retry / fallback / catch is gone - reject unless the STEP asks to remove it or the same protection exists in the new code):\n" + dropped.joinToString("\n") { "- $it" })
-        val nameCheck = flipNote + if (unsure.isEmpty()) "" else "\nNAME CHECK (not found in this repository - only valid if it really exists in the external parent class / SDK):\n" +
-            unsure.joinToString("\n") { "- " + it.english() }
-        // नवंबर 2026: रिव्यूअर को भी नए code की जुड़ी classes की असली API + ज़रूरत हो तो खुद दूसरी फ़ाइलें पूरी पढ़े (पहले बस diff देखता था)
-        val api = relatedApi(s.file, after ?: change)
-        val apiNote = if (api.isBlank()) "" else "\nREAL API OF REPO CLASSES USED (read from the files - a constructor arg or member not listed is not declared in that class; only an Android/SDK parent class could add it):\n$api"
-        val msgs = mutableListOf("user" to "TASK: $task\nSTEP: ${s.change}\nFILE: ${s.file}\n" + handOff(s) + "CHANGE:\n$change$ctx$nameCheck$apiNote" +
-            "\n\nIf you must see another file before deciding, reply ONLY {\"read\":[\"path\", ...]} (up to $READS_PER_LOOKUP files, $REVIEW_READS times). Otherwise reply the verdict JSON.")
-        var reads = 0; var bad = 0
-        while (bad < 2) {
-            val reply = aiAsk(Agent.REVIEWER, Seven.Prompts.of(Agent.REVIEWER), msgs)
-            val o = Seven.json(reply)
-            if (o == null) { bad++; msgs.add("model" to reply); msgs.add("user" to "Reply ONLY valid JSON in the required format."); continue }
-            val want = Seven.strings(o.optJSONArray("read"))
-            if (want.isNotEmpty() && !o.has("pass") && reads < REVIEW_READS) {
-                reads++
-                ev(Agent.REVIEWER, "फ़ैसले से पहले पढ़ रहा हूँ: " + want.take(READS_PER_LOOKUP).joinToString(", ").take(140))
-                msgs.add("model" to reply)
-                msgs.add("user" to readFiles(want.take(READS_PER_LOOKUP)) + "\nNow reply the verdict JSON" + if (reads >= REVIEW_READS) " (no more reads)." else ".")
-                continue
-            }
-            if (want.isNotEmpty() && !o.has("pass")) { bad++; msgs.add("model" to reply); msgs.add("user" to "No more reads. Reply ONLY the verdict JSON now."); continue }
-            if (o.optBoolean("pass", false)) return emptyList()
-            return Seven.strings(o.optJSONArray("problems")).ifEmpty { listOf("रिव्यूअर ने बदलाव ठीक नहीं माना (वजह नहीं बताई)") }
-        }
-        // रिव्यूअर का जवाब पढ़ा नहीं जा सका: पक्की (बिना AI) जाँच पास हो चुकी है - वही मान्य
-        ev(Agent.REVIEWER, "AI रिव्यू का जवाब नहीं मिला — पक्की जाँच (FIND/REPLACE + syntax) पास है, उसी पर लागू")
-        return emptyList()
-    }
 
     // ------------------------------------------------------------------ टेस्टर
     private suspend fun test(rootCause: String): TeamTest {
@@ -1837,34 +1189,6 @@ class SevenTeam(
         else TeamTest(false, "DRY-RUN TEST FAILED: " + o.optString("error").ifBlank { "tester found a failing case" })
     }
 
-    // ------------------------------------------------------------------ परफॉरमेंस एजेंट
-    private suspend fun perf() {
-        val staged = files.staged()
-        if (staged.isEmpty()) return
-        ev(Agent.PERF, "बदले code में UI जाम / leak / बेवजह का काम देख रहा हूँ…")
-        val hard = mutableListOf<String>()
-        val olds = HashMap<String, String?>()
-        staged.forEach { (p, c) -> olds[p] = files.original(p); if (c != null) hard.addAll(SevenPlus.Perf.scan(p, olds[p], c)) }
-        // नवंबर 2026 (तेज़): छोटा बदलाव + पक्की perf-जाँच साफ़ = अलग AI कॉल नहीं (QA/build वैसे ही चलते हैं)
-        if (fast && hard.isEmpty() && CoderSpeed.perfQuick(staged.map { (p, c) -> Triple(p, olds[p], c) })) {
-            clock.reviewSkipped(); ev(Agent.PERF, "✓ छोटा बदलाव, पक्की परफॉरमेंस जाँच साफ़ — अलग AI जाँच नहीं (तेज़)"); return
-        }
-        val o = askJson(Agent.PERF, "TASK: $task\nCHANGED CODE (only new/changed lines matter):\n" + diffText(staged, maxOf(30_000, big / 4)))
-        val must = (hard + Seven.strings(o?.optJSONArray("must"))).distinct()
-        perfNotes.addAll(Seven.strings(o?.optJSONArray("should")).take(5))
-        if (must.isEmpty()) { ev(Agent.PERF, "✓ परफॉरमेंस ठीक" + if (perfNotes.isNotEmpty()) " (छोटे सुझाव रिपोर्ट में)" else ""); return }
-        ev(Agent.PERF, "✗ ठीक करना ज़रूरी:\n" + must.joinToString("\n") { "• ${it.take(200)}" })
-        val fix = makePlan("PERFORMANCE FIX - keep the behaviour exactly the same, change only this:\n" + must.joinToString("\n") { "- $it" }, staged.keys.toList())
-        if (fix == null || !execute(fix, emptySet())) {
-            perfNotes.addAll(0, must.map { "(ठीक नहीं हो पाया) $it" })
-            ev(Agent.PERF, "⚠ परफॉरमेंस सुधार लागू नहीं हुआ — रिपोर्ट में लिखा, बाकी काम जारी")
-            return
-        }
-        val left = mutableListOf<String>()
-        files.staged().forEach { (p, c) -> if (c != null) left.addAll(SevenPlus.Perf.scan(p, files.original(p), c)) }
-        if (left.isEmpty()) ev(Agent.PERF, "✓ परफॉरमेंस सुधार लागू") else { perfNotes.addAll(0, left); ev(Agent.PERF, "⚠ कुछ बाकी — रिपोर्ट में") }
-    }
-
     // ------------------------------------------------------------------ QA एजेंट
     /** @return कमियाँ (खाली = काम पूरा और सही) */
     /** 2 दिसंबर 2026: इस बार असली CI (link वाला) पास हुआ - तभी AI QA छोड़ी जा सकती है */
@@ -1876,7 +1200,7 @@ class SevenTeam(
         val hard = mutableListOf<String>()
         staged.forEach { (p, c) -> if (c != null) hard.addAll(SevenPlus.Qa.scan(p, files.original(p), c)) }
         // 2 दिसंबर 2026 (मालिक: "AI कम"): सोलो + CI सच में पास + छोटा बदलाव + पक्की QA जाँच साफ़ = अलग AI QA नहीं
-        if (solo && fast && ciReal && CallSaver.qaQuick(staged.map { (p, c) -> Triple(p, files.original(p), c) }, hard, acceptance)) {
+        if (fast && ciReal && CallSaver.qaQuick(staged.map { (p, c) -> Triple(p, files.original(p), c) }, hard, acceptance)) {
             clock.reviewSkipped(); clock.saved("AI QA (छोटा बदलाव, CI पास)")
             ev(Agent.QA, "✓ छोटा बदलाव, build/tests पास, पक्की QA जाँच साफ़ — अलग AI QA नहीं (तेज़)")
             return emptyList()
@@ -1980,32 +1304,6 @@ class SevenTeam(
                 (if (p.types.isNotEmpty()) " — अब ${p.types.joinToString()} पर कोई भी अनजाना नाम push से पहले ही रुकेगा" else ""))
         } catch (e: Throwable) { warn("CI से सीख", e) }
     }
-
-    private suspend fun readMap(paths: Collection<String>): Map<String, String?> {
-        val m = HashMap<String, String?>()
-        for (p in paths) m[p] = try { files.read(p) } catch (_: Exception) { null }
-        return m
-    }
-
-    private suspend fun badUses(plan: Seven.Plan): List<String> {
-        val uses = plan.steps.flatMap { it.uses }.distinct()
-        if (uses.isEmpty()) return emptyList()
-        val m = readMap(uses.map { it.substringBefore(':').trim() }.distinct())
-        return SevenSymbols.badUses(uses) { m[it] }
-    }
-
-    private suspend fun definitions(s: Seven.Step): String {
-        val m = readMap(s.uses.map { it.substringBefore(':').trim() }.distinct())
-        val used = if (s.uses.isEmpty()) "" else SevenSymbols.signatures(s.uses) { m[it] }
-        val api = relatedApi(s.file, (files.read(s.file).orEmpty()) + "\n" + s.change + "\n" + s.uses.joinToString("\n"))
-        return listOf(used, if (api.isBlank()) "" else "REPO CLASSES THIS FILE / STEP USES (real constructors and public members read from the files - use exactly these; a name not listed is not declared there, only an Android/SDK parent class could add it - if unsure, read the file):\n$api")
-            .filter { it.isNotBlank() }.joinToString("\n")
-    }
-
-    /** नवंबर 2026: इस फ़ाइल का code जिन repo classes को छूता है, उनकी असली API (constructor + public members) */
-    private suspend fun relatedApi(path: String, code: String): String = try {
-        SevenSymbols.apiOf(path, code, workspace(), maxOf(12_000, big / 25))
-    } catch (e: Throwable) { warn("API नक्शा", e); "" }
 
     /**
      * नवंबर 2026 (PR #252): layout या ui_en.tsv बदला हो तो UiTextTest वाली जाँच push से पहले यहीं (बिना CI, सेकंडों में).
@@ -2114,7 +1412,7 @@ class SevenTeam(
             if (testOk == true && git != null) rep += "\n\n🚀 डिप्लॉयमेंट (गिट/रिलीज़): \"हाँ, merge करो\" / \"Merge करें\" कहने पर ही — PR दोबारा जाँच → merge → APK build → " +
                 "release में APK सच में है, यह पक्का करके version बताऊँगा। आपकी हाँ के बिना कुछ merge या release नहीं होगा।"
         }
-        if (solo && soloSummary.isNotBlank()) rep += "\n\n🧠 कोडर ने क्या किया:\n" + soloSummary.take(1_200)
+        if (soloSummary.isNotBlank()) rep += "\n\n🧠 कोडर ने क्या किया:\n" + soloSummary.take(1_200)
         if (testOk != true && problem.isNotBlank()) rep += "\n\n• रुकने की वजह: $problem" +
             if (mode == Seven.Mode.GITHUB) "\n• main अछूता है${if (backup.isNotBlank()) ", backup: $backup" else ""}। आगे क्या करूँ, बताइए।" else ""
         // यूज़र को सिर्फ़ छोटी रिपोर्ट: हुआ/नहीं, API चली/नहीं, वजह, हल. पूरी रिपोर्ट (ऊपर) डिबग लॉग के लिए
@@ -2132,7 +1430,7 @@ class SevenTeam(
         rep += "\n\n" + shown
         val brief = MergeBrief.text(short, task, changes.entries.map { it.key to it.value }, deep.orEmpty(), told.substringAfter('\n', told),
             testOk, pr.substringBefore(" ("), git != null, if (testOk == true) passNote else "", backup,
-            coder = if (solo) soloSummary else "", shots = if (changes.isEmpty()) "" else Shots.reportNote(changes.keys, git != null))
+            coder = soloSummary, shots = if (changes.isEmpty()) "" else Shots.reportNote(changes.keys, git != null))
         // 8 दिसंबर 2026 (मालिक: "हर काम के अंत में तालिका ... चैट में दिखे और काम-कॉपी में भी"; किफ़ायती मोड)
         if (eco && callLog.calls > 0) {
             val tbl = callLog.table()

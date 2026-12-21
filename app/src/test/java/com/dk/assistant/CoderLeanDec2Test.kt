@@ -110,7 +110,7 @@ class CoderLeanDec2Test {
         val src = java.io.File("src/main/java/com/dk/assistant/SevenTeam.kt").readText()
         assertTrue(src.contains("Solo.failOrder(soloFixes, errs, lean(t.log)"))
         assertFalse(src.contains("t.log.take(maxOf(20_000, big / 6))"))
-        assertTrue(src.contains("if (solo) { clock.briefSkipped(); return memory.short(max) }"))
+        assertTrue(src.contains("clock.briefSkipped(); return memory.short(max)"))
         assertTrue(src.contains("AnswerCache.get(askKey)"))
         assertTrue(src.contains("TaskSplit.forAi(taskList)"))
     }

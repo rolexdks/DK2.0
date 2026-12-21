@@ -9,7 +9,6 @@ import org.junit.Test
 
 class SevenCoreTest {
     private val src = "fun a() {\n    println(1)\n}\n\nfun b() {\n    println(1)\n}\n"
-    private val step = Seven.Step("A.kt", "edit", "change a")
 
     // ---- मोड
     @Test fun mode_decisions() {
@@ -31,81 +30,12 @@ class SevenCoreTest {
         assertEquals(Seven.Kind.FEATURE, Seven.kindOf(null, "नया बटन जोड़ो"))
     }
 
-    // ---- FIND/REPLACE पढ़ना
-    @Test fun parse_findReplace() {
-        val e = Seven.parseEdit("FILE: A.kt\n<<<FIND\n    println(1)\n}\n\nfun b() {\nFIND>>>\n<<<REPLACE\n    println(2)\n}\n\nfun b() {\nREPLACE>>>", "A.kt")
-        assertTrue(e.errors.isEmpty())
-        assertEquals(1, e.pairs.size)
-        assertEquals("    println(1)\n}\n\nfun b() {", e.pairs[0].first)
-    }
-
-    @Test fun parse_replaceWithoutFind_isError() {
-        val e = Seven.parseEdit("<<<REPLACE\nx\nREPLACE>>>", "A.kt")
-        assertTrue(e.errors.any { it.contains("REPLACE बिना FIND") })
-    }
-
-    @Test fun parse_findWithoutReplace_unclosed_empty() {
-        assertTrue(Seven.parseEdit("<<<FIND\nx\nFIND>>>", "A.kt").errors.any { it.contains("REPLACE नहीं आया") })
-        assertTrue(Seven.parseEdit("<<<FIND\nx\n", "A.kt").errors.any { it.contains("बंद नहीं") })
-        assertTrue(Seven.parseEdit("मैंने बदल दिया", "A.kt").errors.isNotEmpty())
-    }
-
-    @Test fun parse_fullFile_delete_emptyReplace() {
-        val f = Seven.parseEdit("FILE: n.js\n<<<FILE\nconsole.log(1)\nFILE>>>", "n.js")
-        assertEquals("console.log(1)", f.full)
-        assertTrue(Seven.parseEdit("DELETE: old.kt", "old.kt").delete)
-        val r = Seven.parseEdit("<<<FIND\nfun a() {}\nFIND>>>\n<<<REPLACE\nREPLACE>>>", "A.kt")
-        assertEquals("", r.pairs[0].second)
-    }
-
-    // ---- रिव्यूअर की पक्की जाँच
-    @Test fun check_findMustMatchExactlyOnce() {
-        val notFound = Seven.check(Seven.parseEdit("<<<FIND\nfun c() {\nFIND>>>\n<<<REPLACE\nx\nREPLACE>>>", "A.kt"), step, src, false)
-        assertFalse(notFound.ok); assertTrue(notFound.findMiss)
-        val twice = Seven.check(Seven.parseEdit("<<<FIND\n    println(1)\nFIND>>>\n<<<REPLACE\n    println(2)\nREPLACE>>>", "A.kt"), step, src, false)
-        assertFalse(twice.ok); assertTrue(twice.problems[0].contains("2 जगह"))
-        val spaces = Seven.check(Seven.parseEdit("<<<FIND\nfun a() {\n  println(1)\nFIND>>>\n<<<REPLACE\nfun a() {\n  println(3)\nREPLACE>>>", "A.kt"), step, src, false)
-        assertFalse(spaces.ok); assertTrue(spaces.problems[0].contains("line 1"))   // पहली लाइन मिली पर spaces अलग
-        val ok = Seven.check(Seven.parseEdit("<<<FIND\nfun a() {\n    println(1)\nFIND>>>\n<<<REPLACE\nfun a() {\n    println(3)\nREPLACE>>>", "A.kt"), step, src, false)
-        assertTrue(ok.ok); assertTrue(ok.content!!.contains("println(3)")); assertTrue(ok.content!!.contains("fun b()"))
-    }
-
-    @Test fun check_syntaxAndRules() {
-        val brokenBrace = Seven.check(Seven.parseEdit("<<<FIND\nfun a() {\nFIND>>>\n<<<REPLACE\nfun a() {{\nREPLACE>>>", "A.kt"), step, src, false)
-        assertFalse(brokenBrace.ok); assertTrue(brokenBrace.problems[0].contains("syntax"))
-        val wrongFile = Seven.check(Seven.parseEdit("FILE: B.kt\n<<<FIND\nfun a() {\nFIND>>>\n<<<REPLACE\nfun z() {\nREPLACE>>>", "A.kt"), step, src, false)
-        assertFalse(wrongFile.ok)
-        // मौजूदा फ़ाइल को पूरी दोबारा लिखना सिर्फ़ मैनेजर के कहने पर
-        val full = Seven.parseEdit("FILE: A.kt\n<<<FILE\n$src\nfun c() {}\nFILE>>>", "A.kt")
-        assertFalse(Seven.check(full, step, src, allowRewrite = false).ok)
-        assertTrue(Seven.check(full, step, src, allowRewrite = true).ok)
-        // rewrite में आधी फ़ाइल गायब = रोको
-        val cut = Seven.parseEdit("FILE: A.kt\n<<<FILE\nfun a() {}\nFILE>>>", "A.kt")
-        assertFalse(Seven.check(cut, step, src + src + src, allowRewrite = true).ok)
-        // नई फ़ाइल: <<<FILE ज़रूरी, FIND नहीं
-        assertFalse(Seven.check(Seven.parseEdit("FILE: N.kt\n<<<FIND\nx\nFIND>>>\n<<<REPLACE\ny\nREPLACE>>>", "N.kt"), Seven.Step("N.kt", "create", "new"), null, false).ok)
-        val tooMany = (1..4).joinToString("\n") { "<<<FIND\nfun a() {\nFIND>>>\n<<<REPLACE\nfun a() {\nREPLACE>>>" }
-        assertFalse(Seven.check(Seven.parseEdit(tooMany, "A.kt"), step, src, false).ok)
-    }
-
-    @Test fun strategy_switchesOnRepeatedFindMissOrSameError() {
-        assertEquals(Seven.Strategy.FIND, Seven.strategy(listOf("x"), 1, 500, true))
-        assertEquals(Seven.Strategy.REWRITE, Seven.strategy(listOf("x", "y"), 2, 500, true))
-        assertEquals(Seven.Strategy.REWRITE, Seven.strategy(listOf("same", "same"), 0, 500, true))
-        assertEquals(Seven.Strategy.FIND, Seven.strategy(listOf("same", "same"), 2, Seven.REWRITE_MAX_CHARS + 1, true))  // बहुत बड़ी फ़ाइल
-        assertEquals(Seven.Strategy.FIND, Seven.strategy(listOf("same", "same"), 2, 0, false))
-    }
-
     // ---- JSON / प्लान
     @Test fun json_andPlan() {
         assertEquals("bug", Seven.json("ठीक है ```json\n{\"kind\":\"bug\",\"x\":\"a } b\"}\n```")!!.optString("kind"))
         assertNull(Seven.json("कुछ नहीं"))
-        val p = Seven.parsePlan("""{"steps":[{"file":"./a/B.kt","action":"EDIT","change":"x"},{"file":"","change":"y"}],"risks":["r"]}""")!!
-        assertEquals(1, p.steps.size); assertEquals("a/B.kt", p.steps[0].file); assertEquals("edit", p.steps[0].action)
         assertEquals(listOf("a.kt", "b.kt"), Seven.planReads("""{"read":["a.kt","b.kt"]}"""))
         assertNull(Seven.planReads("""{"steps":[]}"""))
-        val many = (1..15).joinToString(",") { """{"file":"f$it.kt","change":"c"}""" }
-        assertEquals(Seven.MAX_STEPS, Seven.parsePlan("""{"steps":[$many]}""")!!.steps.size)
     }
 
     // ---- नॉर्मल मोड
@@ -146,10 +76,13 @@ class SevenCoreTest {
     }
 
     @Test fun everyAgentHasOwnShortPrompt() {
-        val all = Seven.Agent.values().map { Seven.Prompts.of(it) }
-        assertEquals(12, all.distinct().size)          // 7 पुराने + प्रॉम्प्ट इंजीनियर, परफॉरमेंस, QA, डिप्लॉयमेंट + v5.1 समझाने वाला (नया एजेंट)
-        Seven.Agent.values().forEach { assertTrue(it.name, Seven.Prompts.of(it).contains("ONLY job")) }
-        assertTrue(Seven.Prompts.CODER.contains("NEVER send REPLACE without FIND"))
+        // 21 दिसंबर 2026: पुराने 7-एजेंट (प्लानर/कोडर/रिव्यूअर/डिबगर/परफॉरमेंस/डिप्लॉय) के prompts हटे - वे नाम अब आम नियम पाते हैं
+        val live = listOf(Seven.Agent.MANAGER, Seven.Agent.TESTER, Seven.Agent.GIT, Seven.Agent.PROMPT, Seven.Agent.QA, Seven.Agent.EXPLAINER)
+        assertEquals(live.size, live.map { Seven.Prompts.of(it) }.distinct().size)
+        live.forEach { assertTrue(it.name, Seven.Prompts.of(it).contains("ONLY job")) }
+        listOf(Seven.Agent.PLANNER, Seven.Agent.CODER, Seven.Agent.REVIEWER, Seven.Agent.DEBUGGER).forEach {
+            assertEquals(it.name, Seven.Prompts.RULES, Seven.Prompts.of(it))
+        }
     }
 
     @Test fun dispatchableWorkflow_onlyPrCheckThatCanRunByHand() {

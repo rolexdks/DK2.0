@@ -91,7 +91,7 @@ object CoderTasks {
             if (json.length > CoderTaskRules.MAX_CK) json = CoderHistory.Logic.ckJson(k.copy(staged = emptyMap()))
             change(c, id) { r ->
                 if (!r.status.open && r.status != CoderTaskRules.St.DONE) null
-                else CoderTaskRules.onCheckpoint(r, k.stage, p?.phase ?: TeamProgress.NONE, p?.steps?.size ?: 0, p?.stepsDone ?: 0,
+                else CoderTaskRules.onCheckpoint(r, k.stage, p?.phase ?: TeamProgress.NONE, 0, 0,
                     k.staged.keys.toList().ifEmpty { p?.changes?.keys?.toList().orEmpty() }, k.branch, k.prNum, k.prUrl, k.last, json, clock(),
                     p?.hindi().orEmpty().takeIf { it != "शुरुआत से" }.orEmpty())
             }

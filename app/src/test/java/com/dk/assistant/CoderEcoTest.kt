@@ -151,7 +151,7 @@ class CoderEcoTest {
         val ai = SoloCoderTest.FakeAi(Agent.MANAGER to managerFeature,
             Agent.CODER to "READ: src/Calc.kt", Agent.CODER to "READ: src/Calc.kt", Agent.CODER to addSub, Agent.CODER to "DONE: Add sub\nsub जोड़ा", Agent.TESTER to """{"pass":true,"cases":["sub(5,3)=2"]}""")
         val evs = mutableListOf<String>()
-        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, s -> evs.add(s) }).apply { solo = true; eco = true }
+        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, s -> evs.add(s) }).apply { eco = true }
         val out = t.run("Calc.kt में sub() जोड़ो")
         assertTrue(out.files["src/Calc.kt"]!!.contains("fun sub("))
         val coderCalls = ai.calls.withIndex().filter { it.value == Agent.CODER }.map { it.index }
@@ -166,7 +166,7 @@ class CoderEcoTest {
         val ai = SoloCoderTest.FakeAi(Agent.MANAGER to managerFeature,
             Agent.CODER to "READ: src/Calc.kt", Agent.CODER to "READ: src/Calc.kt", Agent.CODER to addSub, Agent.CODER to "DONE: Add sub\nsub जोड़ा", Agent.TESTER to """{"pass":true,"cases":["sub(5,3)=2"]}""")
         val evs = mutableListOf<String>()
-        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, s -> evs.add(s) }).apply { solo = true }
+        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, s -> evs.add(s) })
         t.run("Calc.kt में sub() जोड़ो")
         val coderCalls = ai.calls.withIndex().filter { it.value == Agent.CODER }.map { it.index }
         assertFalse(ai.history[coderCalls[2]].last().second.contains("ALREADY READ"))
@@ -176,14 +176,14 @@ class CoderEcoTest {
 
     @Test fun eco_teamBriefNotInSystem() = runBlocking {
         val ai = SoloCoderTest.FakeAi(Agent.MANAGER to managerFeature, Agent.CODER to addSub, Agent.CODER to "DONE: Add sub\nsub जोड़ा", Agent.TESTER to """{"pass":true,"cases":["sub(5,3)=2"]}""")
-        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, _ -> }).apply { solo = true; eco = true }
+        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, _ -> }).apply { eco = true }
         t.run("Calc.kt में sub() जोड़ो")
         assertTrue(ai.systems.none { it.contains(TeamMemory.HEADER.trim().take(20)) })
     }
 
     @Test fun eco_jsonRetrySendsOnlyBadReply() = runBlocking {
         val ai = SoloCoderTest.FakeAi(Agent.MANAGER to "not json at all", Agent.MANAGER to managerFeature, Agent.CODER to addSub, Agent.CODER to "DONE: Add sub\nsub जोड़ा", Agent.TESTER to """{"pass":true,"cases":["sub(5,3)=2"]}""")
-        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, _ -> }).apply { solo = true; eco = true }
+        val t = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), null, ev = { _, _ -> }).apply { eco = true }
         t.run("Calc.kt में sub() जोड़ो")
         val retry = ai.history[1]
         assertEquals(1, retry.size)

@@ -131,7 +131,7 @@ class IslandNotifyTest {
         assertFalse(set.contains("swSeven") || set.contains("swSolo") || set.contains("swTeam"))
         assertTrue(set.contains("सिंगल एजेंट"))
         val t = main("SevenTeam.kt")
-        assertTrue(t.contains("(solo && a == Agent.CODER) || a == Agent.EXPLAINER"))
+        assertTrue(t.contains("a in SEES_MEDIA || a == Agent.CODER || a == Agent.EXPLAINER"))
         assertFalse(main("CodingActivity.kt").contains("AgentIntro.coderCapabilities(seven, github)"))
     }
 }

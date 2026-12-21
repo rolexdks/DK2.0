@@ -90,13 +90,6 @@ class BuildLogTest {
         assertTrue(d.contains("FaceMatchTest.kt:68"))
     }
 
-    @Test fun resolveRunnerAndFileUrlPaths() {
-        assertEquals(keys[0], SevenDebug.resolve("file:///home/runner/work/DK2.0/DK2.0/app/src/test/java/com/dk/assistant/FaceMatchTest.kt", keys))
-        assertEquals(keys[1], SevenDebug.resolve("/some/abs/prefix/app/src/main/java/com/dk/assistant/FaceMatch.kt", keys))
-        assertEquals(keys[1], SevenDebug.resolve("FaceMatch.kt", keys))
-        assertNull(SevenDebug.resolve("Nope.kt", keys))
-    }
-
     @Test fun windowsMerge() {
         assertEquals(listOf(31..106), BuildLog.windows(listOf(61, 68, 76), 400, 30))
         assertEquals(listOf(1..31, 170..230), BuildLog.windows(listOf(200, 1), 230, 30))

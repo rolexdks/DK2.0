@@ -7,7 +7,6 @@ import org.json.JSONObject
  *
  *  - RepoMap      : प्लानर/प्रॉम्प्ट इंजीनियर के लिए पूरे रिपो का नक्शा (हर फ़ाइल में कौन-सी class / function)
  *  - RepoSearch   : पूरे रिपो में खोज ({"search":["नाम", …]}) - अंदाज़े से फ़ाइल चुनने की जगह
- *  - Where        : प्लान का हर कदम सही जगह पर है? (anchor फ़ाइल में सच में है, नई फ़ाइल पहले से तो नहीं)
  *  - Perf         : परफॉरमेंस एजेंट की पक्की (बिना AI) जाँच - सिर्फ़ नई लाइनों में
  *  - Qa           : QA एजेंट की पक्की जाँच - अधूरा / नकली code (TODO, NotImplementedError, नकली progress)
  *  - Understand   : प्रॉम्प्ट इंजीनियर की समझ + user की "हाँ" / "नहीं" / सुधार
@@ -86,34 +85,6 @@ object SevenPlus {
         /** प्लानर/डिबगर/प्रॉम्प्ट इंजीनियर का जवाब {"search":[…]} */
         fun terms(text: String): List<String>? =
             Seven.json(text)?.optJSONArray("search")?.let { Seven.strings(it).take(MAX_TERMS) }?.takeIf { it.isNotEmpty() }
-    }
-
-    // ------------------------------------------------------------------ कदम सही जगह पर?
-    object Where {
-        private fun norm(s: String) = s.replace(Regex("\\s+"), " ").trim()
-
-        /**
-         * @param read फ़ाइल अभी की हालत (null = नहीं है)
-         * @return गलत कदमों की list (खाली = सारे कदम सही जगह)
-         */
-        fun problems(plan: Seven.Plan, read: (String) -> String?): List<String> {
-            val out = mutableListOf<String>()
-            val created = HashSet<String>()
-            for ((i, s) in plan.steps.withIndex()) {
-                val n = i + 1
-                val cur = read(s.file)
-                when (s.action) {
-                    "edit" -> {
-                        if (cur == null && s.file !in created) { out.add("कदम $n: ${s.file} रिपो में नहीं है (edit नहीं हो सकता) — search करके सही path लिखें, या action=create"); continue }
-                        if (cur == null) continue
-                        if (s.anchor.isBlank()) { out.add("कदम $n: ${s.file} के लिए anchor नहीं दिया — बदलाव किस लाइन के पास होगा, फ़ाइल से सटीक text दें"); continue }
-                        if (!norm(cur).contains(norm(s.anchor))) out.add("कदम $n: anchor \"${s.anchor.take(80)}\" ${s.file} में नहीं मिला — यह गलत जगह है, फ़ाइल पढ़कर/search करके असली लाइन दें")
-                    }
-                    "create" -> { if (cur != null) out.add("कदम $n: ${s.file} पहले से मौजूद है — create नहीं, edit करें (पुराना code न मिटे)"); created.add(s.file) }
-                }
-            }
-            return out
-        }
     }
 
     // ------------------------------------------------------------------ परफॉरमेंस (पक्की जाँच)

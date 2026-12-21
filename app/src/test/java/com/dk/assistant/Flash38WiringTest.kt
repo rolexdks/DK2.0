@@ -34,13 +34,4 @@ class Flash38WiringTest {
         assertTrue(src("Prefs.kt").contains("scopeKey(c, ApiScopes.CODER, \"gemini5\")"))
     }
 
-    @Test fun everyAgentGetsManagerBriefAndCanRead() {
-        val t = src("SevenTeam.kt")
-        assertTrue(t.contains("TeamMemory.HEADER + tb"))
-        assertTrue(t.contains("memory.event(a.name, t)"))
-        assertTrue(t.contains("SevenSymbols.apiOf("))
-        assertTrue(t.contains("REVIEW_READS"))
-        assertTrue(SevenTeam.CODER_LOOKUPS >= 8)
-        assertTrue(SevenTeam.READS_PER_LOOKUP >= 8)
-    }
 }

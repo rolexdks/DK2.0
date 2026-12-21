@@ -80,7 +80,7 @@ class CoderStepsReviewTest {
             Agent.CODER to "FILE: src/Calc.kt\n<<<FIND\n    return a + b\n}\nFIND>>>\n<<<REPLACE\n    return a + b\n}\n\nfun sub(a: Int, b: Int) = a - b\nREPLACE>>>\nCHECK",
             Agent.CODER to "DONE: Add sub\nबदली फ़ाइलें: Calc.kt")
         val git = SoloCoderTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1", stage = ""))))
-        val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git) { _, _ -> }.apply { solo = true }.run("sub जोड़ो")
+        val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git) { _, _ -> }.run("sub जोड़ो")
         assertEquals(true, out.testOk)
         val afterCheck = ai.history[2].last().second
         assertTrue(afterCheck, afterCheck.contains("YOUR DIFF") && afterCheck.contains("+ fun sub(a: Int, b: Int) = a - b"))
@@ -94,7 +94,7 @@ class CoderStepsReviewTest {
             Agent.CODER to "DONE: Add sub\nरिव्यू किया, सब ठीक")
         val git = SoloCoderTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1", stage = ""))))
         val f = MemoryFiles(mapOf("src/Calc.kt" to calc))
-        val out = SevenTeam(ai, f, git) { _, _ -> }.apply { solo = true }.run("sub जोड़ो")
+        val out = SevenTeam(ai, f, git) { _, _ -> }.run("sub जोड़ो")
         assertEquals(true, out.testOk)
         assertEquals(listOf(Agent.MANAGER, Agent.CODER, Agent.CODER), ai.calls)
         val review = ai.history[2].last().second

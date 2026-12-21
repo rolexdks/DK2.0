@@ -63,148 +63,11 @@ REPLACE>>>"""
     private val pass = """{"pass":true,"problems":[]}"""
     private val gitMsg = """{"commit":"Add sub()","title":"sub() जोड़ा"}"""
 
-    @Test fun feature_githubMode_fullOrder() = runBlocking {
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-            Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        val git = FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        val f = files()
-        val events = mutableListOf<Agent>()
-        val out = SevenTeam(ai, f, git) { a, _ -> events.add(a) }.run("Calc में sub() फ़ंक्शन जोड़ो")
-        // क्रम: मैनेजर → गिट (backup, branch) → प्लानर → कोडर → रिव्यूअर → टेस्टर/गिट push → गिट PR
-        assertEquals(listOf(Agent.MANAGER, Agent.PLANNER, Agent.PLANNER, Agent.CODER, Agent.REVIEWER, Agent.GIT), ai.calls)
-        assertEquals(listOf("backup", "branch", "push:Add sub()", "ready"), git.log)
-        assertTrue(events.indexOf(Agent.GIT) < events.indexOf(Agent.PLANNER))
-        assertTrue(f.staged()["src/Calc.kt"]!!.contains("fun sub("))
-        assertTrue(f.staged()["src/Calc.kt"]!!.contains("fun add("))          // पुराना फ़ीचर बरकरार
-        assertEquals(true, out.testOk)
-        assertTrue(out.report, out.report.contains("क्या मैं PR को merge कर दूँ?"))
-        assertTrue(out.report.contains("backup/dk-1022-1430"))
-        assertTrue(out.report.contains("src/Calc.kt"))
-        // हर एजेंट का अपना prompt
-        assertTrue(ai.prompts[Agent.CODER]!!.startsWith("You are the CODER"))
-        assertTrue(ai.prompts[Agent.REVIEWER]!!.startsWith("You are the REVIEWER"))
-        assertTrue(ai.prompts[Agent.PLANNER]!!.startsWith("You are the PLANNER"))
-    }
-
-    @Test fun replaceWithoutFind_neverApplied_sentBackToCoder() = runBlocking {
-        val onlyReplace = "FILE: src/Calc.kt\n<<<REPLACE\nfun sub(a: Int, b: Int) = a - b\nREPLACE>>>"
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planOne,
-            Agent.CODER to onlyReplace, Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.TESTER to """{"pass":true,"cases":["sub(5,3)=2"]}""")
-        val f = files()
-        val out = SevenTeam(ai, f, null) { _, _ -> }.run("Calc में sub() जोड़ो")
-        assertEquals(2, ai.calls.count { it == Agent.CODER })
-        assertTrue(ai.lastUser[Agent.CODER]!!.contains("REVIEWER REJECTED"))
-        assertTrue(f.staged()["src/Calc.kt"]!!.contains("fun sub("))
-        assertEquals(true, out.testOk)
-    }
-
-    @Test fun findMissTwice_managerSwitchesToFullRewrite() = runBlocking {
-        val wrongFind = "FILE: src/Calc.kt\n<<<FIND\nfun add(x: Int) {\nFIND>>>\n<<<REPLACE\nfun add(x: Int) { }\nREPLACE>>>"
-        val rewrite = "FILE: src/Calc.kt\n<<<FILE\n" + calc.trimEnd() + "\n\nfun sub(a: Int, b: Int): Int {\n    return a - b\n}\nFILE>>>"
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planOne,
-            Agent.CODER to wrongFind, Agent.CODER to wrongFind, Agent.CODER to rewrite, Agent.REVIEWER to pass,
-            Agent.TESTER to """{"pass":true}""")
-        val events = mutableListOf<String>()
-        val f = files()
-        SevenTeam(ai, f, null) { a, t -> events.add("${a.name}:$t") }.run("Calc में sub() जोड़ो")
-        assertTrue(events.any { it.startsWith("MANAGER:") && it.contains("तरीका बदला") })
-        assertTrue(ai.prompts[Agent.CODER]!!.contains("MANAGER CHANGED STRATEGY"))
-        assertTrue(f.staged()["src/Calc.kt"]!!.contains("fun sub("))
-    }
-
-    @Test fun bug_debuggerFirst_thenMinimalPlan() = runBlocking {
-        val buggy = "fun div(a: Int, b: Int): Int {\n    return a / b\n}\n"
-        val ai = FakeAi(Agent.MANAGER to """{"kind":"bug","brief":"div crashes on 0"}""",
-            Agent.DEBUGGER to """{"read":["src/Div.kt"]}""",
-            Agent.DEBUGGER to """{"root_cause":"src/Div.kt:2 - b=0 पर a / b ArithmeticException देता है","bug":"0 से भाग पर crash","where":"src/Div.kt:2","fix":"return 0 when b == 0","files":["src/Div.kt"]}""",
-            Agent.PLANNER to """{"steps":[{"file":"src/Div.kt","action":"edit","change":"guard b == 0","anchor":"return a / b"}]}""",
-            Agent.CODER to "FILE: src/Div.kt\n<<<FIND\n    return a / b\nFIND>>>\n<<<REPLACE\n    return if (b == 0) 0 else a / b\nREPLACE>>>",
-            Agent.REVIEWER to pass, Agent.TESTER to """{"pass":true}""")
-        val f = MemoryFiles(mapOf("src/Div.kt" to buggy))
-        val out = SevenTeam(ai, f, null) { _, _ -> }.run("div 0 पर crash हो रहा है, ठीक करो")
-        // बग: डिबगर प्लानर से पहले
-        assertTrue(ai.calls.indexOf(Agent.DEBUGGER) < ai.calls.indexOf(Agent.PLANNER))
-        assertTrue(out.report.contains("जड़ कहाँ थी: src/Div.kt:2"))
-        assertTrue(out.report.contains("नॉर्मल मोड"))
-        assertFalse(out.report.contains("merge"))                       // नॉर्मल मोड: PR/merge नहीं
-        assertTrue(f.staged()["src/Div.kt"]!!.contains("if (b == 0)"))
-    }
-
-    @Test fun failedTest_debuggerLoop_thenPass() = runBlocking {
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planOne, Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg,
-            Agent.DEBUGGER to """{"root_cause":"src/Calc.kt:7 - sub returns a + b","where":"src/Calc.kt:7","fix":"use minus","files":["src/Calc.kt"]}""",
-            Agent.PLANNER to """{"steps":[{"file":"src/Calc.kt","action":"edit","change":"fix sub","anchor":"fun sub"}]}""",
-            Agent.CODER to "FILE: src/Calc.kt\n<<<FIND\n    return a - b\nFIND>>>\n<<<REPLACE\n    return a - b // checked\nREPLACE>>>",
-            Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        val git = FakeGit(ArrayDeque(listOf(TeamTest(false, "CalcTest > sub FAILED\njava.lang.AssertionError: expected:<2> but was:<8>"), TeamTest(true, ""))))
-        val out = SevenTeam(ai, files(), git) { _, _ -> }.run("sub() जोड़ो")
-        assertEquals(true, out.testOk)
-        assertEquals(2, git.log.count { it.startsWith("push") })
-        assertTrue(ai.calls.contains(Agent.DEBUGGER))
-        assertTrue(out.report.contains("क्या मैं PR को merge कर दूँ?"))
-    }
-
-    @Test fun ciNeverPasses_noReadyPr_noMergeQuestion() = runBlocking {
-        val dbg = """{"root_cause":"src/Calc.kt:7 - same failure each time","where":"src/Calc.kt:7","fix":"x","files":["src/Calc.kt"]}"""
-        val fixPlan = """{"steps":[{"file":"src/Calc.kt","action":"edit","change":"fix","anchor":"fun sub"}]}"""
-        fun fixEdit(n: Int) = "FILE: src/Calc.kt\n<<<FIND\n    return a - b${if (n == 0) "" else " // $n"}\nFIND>>>\n<<<REPLACE\n    return a - b // ${n + 1}\nREPLACE>>>"
-        val script = mutableListOf(Agent.MANAGER to managerFeature, Agent.PLANNER to planOne, Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        // AGENTS.md नियम 15: हूबहू वही गलती लगातार FixLoop.TEAM_SAME_LIMIT (3) बार = रुको
-        for (n in 0 until FixLoop.TEAM_SAME_LIMIT) script += listOf(Agent.DEBUGGER to dbg, Agent.PLANNER to fixPlan, Agent.CODER to fixEdit(n), Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        val ai = FakeAi(*script.toTypedArray())
-        val same = TeamTest(false, "e: file:///src/Calc.kt:7:5 Unresolved reference: foo")
-        val git = FakeGit(ArrayDeque(List(FixLoop.TEAM_SAME_LIMIT + 2) { same }))
-        val out = SevenTeam(ai, files(), git) { _, _ -> }.run("sub() जोड़ो")
-        assertEquals(false, out.testOk)
-        assertFalse(git.log.contains("ready"))                          // PR review के लिए तैयार नहीं
-        assertFalse(out.report.contains("क्या मैं PR को merge कर दूँ?"))
-        assertTrue(out.report.contains("main अछूता"))
-    }
-
     @Test fun question_answeredWithoutCodeChange() = runBlocking {
         val ai = FakeAi(Agent.MANAGER to """{"kind":"question","answer":"add() दो संख्याएँ जोड़ता है"}""")
         val out = SevenTeam(ai, files(), null) { _, _ -> }.run("add() क्या करता है?")
         assertTrue(out.answerOnly)
         assertEquals("add() दो संख्याएँ जोड़ता है", out.report)
-    }
-
-    @Test fun normalMode_newWebsite_filesWithNames() = runBlocking {
-        val ai = FakeAi(Agent.MANAGER to """{"kind":"feature","brief":"hello page"}""",
-            Agent.PLANNER to """{"steps":[{"file":"index.html","action":"create","change":"hello page"},{"file":"style.css","action":"create","change":"styles"}]}""",
-            Agent.CODER to "FILE: index.html\n<<<FILE\n<!doctype html>\n<h1>नमस्ते</h1>\nFILE>>>", Agent.REVIEWER to pass,
-            Agent.CODER to "FILE: style.css\n<<<FILE\nh1 { color: red; }\nFILE>>>", Agent.REVIEWER to pass,
-            Agent.TESTER to """{"pass":true,"cases":["पेज खुलता है"]}""")
-        val out = SevenTeam(ai, MemoryFiles(emptyMap()), null) { _, _ -> }.run("एक hello वेबसाइट बनाओ")
-        assertEquals(Seven.Mode.NORMAL, out.mode)
-        val text = Seven.formatFiles(out.files)
-        assertTrue(text.contains("📄 index.html"))
-        assertTrue(text.contains("📄 style.css"))
-        assertTrue(text.contains("h1 { color: red; }"))
-    }
-
-    @Test fun badSyntax_rejectedBeforeApply() = runBlocking {
-        val broken = "FILE: src/Calc.kt\n<<<FIND\n    return a + b\n}\nFIND>>>\n<<<REPLACE\n    return a + b\nREPLACE>>>"
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planOne, Agent.CODER to broken, Agent.CODER to goodEdit,
-            Agent.REVIEWER to pass, Agent.TESTER to """{"pass":true}""")
-        val f = files()
-        SevenTeam(ai, f, null) { _, _ -> }.run("sub जोड़ो")
-        assertTrue(Syntax.check("src/Calc.kt", f.staged()["src/Calc.kt"]!!) == null)
-        assertTrue(ai.lastUser[Agent.CODER]!!.contains("syntax"))
-    }
-
-    @Test fun deletingOldTests_failsTester() = runBlocking {
-        val t = "package app\nclass CalcTest {\n    @Test fun a() {}\n    @Test fun b() {}\n}\n"
-        val ai = FakeAi(Agent.MANAGER to managerFeature,
-            Agent.PLANNER to """{"steps":[{"file":"app/src/test/CalcTest.kt","action":"edit","change":"remove test b"}]}""",
-            Agent.CODER to "FILE: app/src/test/CalcTest.kt\n<<<FIND\n    @Test fun b() {}\nFIND>>>\n<<<REPLACE\nREPLACE>>>", Agent.REVIEWER to pass,
-            Agent.DEBUGGER to """{"root_cause":"app/src/test/CalcTest.kt - test removed instead of fixing code","where":"app/src/test/CalcTest.kt","fix":"restore","files":["app/src/test/CalcTest.kt"]}""",
-            Agent.PLANNER to """{"steps":[{"file":"app/src/test/CalcTest.kt","action":"edit","change":"restore test b"}]}""",
-            Agent.CODER to "FILE: app/src/test/CalcTest.kt\n<<<FIND\n    @Test fun a() {}\nFIND>>>\n<<<REPLACE\n    @Test fun a() {}\n    @Test fun b() {}\nREPLACE>>>", Agent.REVIEWER to pass,
-            Agent.TESTER to """{"pass":true}""")
-        val out = SevenTeam(ai, MemoryFiles(mapOf("app/src/test/CalcTest.kt" to t)), null) { _, _ -> }.run("CalcTest साफ़-सुथरा करो")
-        // पहला टेस्ट (पक्की जाँच) test हटने पर फ़ेल → डिबगर → वापस
-        assertTrue(ai.calls.contains(Agent.DEBUGGER))
-        assertNull(out.files["app/src/test/CalcTest.kt"]?.let { if (Regex("@Test").findAll(it).count() < 2) "kam" else null })
     }
 
     // ---------------------------------------------------------------- user का नियम: build पास होने पर ही PR
@@ -223,74 +86,10 @@ REPLACE>>>"""
         override suspend fun openPr(): String { log.add("openPr"); url = "https://github.com/u/r/pull/9"; return url }
     }
 
-    @Test fun prOpenedOnlyAfterBranchBuildPasses_thenPrCheckWatched() = runBlocking {
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-            Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        val git = LaterGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/branch", stage = TeamTest.BRANCH), TeamTest(true, "", "https://ci/pr", stage = TeamTest.PR))))
-        val out = SevenTeam(ai, files(), git) { _, _ -> }.run("Calc में sub() फ़ंक्शन जोड़ो")
-        assertEquals(listOf("backup", "branch", "branch-build:true", "openPr", "pr-check:true", "ready"), git.log)
-        assertEquals(1, ai.calls.count { it == Agent.GIT })          // commit message एक ही बार
-        assertTrue(out.report.contains("✅ काम पूरा हुआ"))
-        assertTrue(out.report.contains("PR: https://github.com/u/r/pull/9"))
-        assertTrue(out.report.contains("चेक की हालत: ✅ पास — https://ci/pr"))
-    }
-
-    @Test fun branchBuildFails_noPr_noDoneInReport() = runBlocking {
-        val dbg = """{"root_cause":"src/Calc.kt:5 - same failure each time","where":"src/Calc.kt:5","fix":"x","files":["src/Calc.kt"]}"""
-        val fixPlan = """{"steps":[{"file":"src/Calc.kt","action":"edit","change":"fix","anchor":"fun sub"}]}"""
-        fun fixEdit(n: Int) = "FILE: src/Calc.kt\n<<<FIND\n    return a - b${if (n == 0) "" else " // $n"}\nFIND>>>\n<<<REPLACE\n    return a - b // ${n + 1}\nREPLACE>>>"
-        val script = mutableListOf(Agent.MANAGER to managerFeature, Agent.PLANNER to planOne, Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        for (n in 0 until FixLoop.TEAM_SAME_LIMIT) script += listOf(Agent.DEBUGGER to dbg, Agent.PLANNER to fixPlan, Agent.CODER to fixEdit(n), Agent.REVIEWER to pass)
-        val ai = FakeAi(*script.toTypedArray())
-        val fail = TeamTest(false, "e: file:///w/src/Calc.kt:5:9 Unresolved reference: speak", "https://ci/b", stage = TeamTest.BRANCH)
-        val git = LaterGit(ArrayDeque(List(FixLoop.TEAM_SAME_LIMIT + 2) { fail }))
-        val events = mutableListOf<String>()
-        val out = SevenTeam(ai, files(), git) { _, t -> events.add(t) }.run("Calc में sub() फ़ंक्शन जोड़ो")
-        assertFalse(git.log.contains("openPr"))
-        assertFalse(out.report.contains("✅ काम पूरा हुआ"))
-        assertTrue(out.report.contains("PR: अभी नहीं बना"))
-        assertTrue(out.report.contains("चेक की हालत: ❌ फ़ेल"))
-        assertFalse(out.report.contains("merge कर दूँ"))
-        // टेस्टर ने log से असली एरर लाइन निकाली
-        assertTrue(events.any { it.contains("असली एरर") && it.contains("Unresolved reference: speak") })
-        assertTrue(ai.lastUser[Agent.DEBUGGER].orEmpty().contains("EXACT ERROR LINES"))
-    }
-
     @Test fun everyAgentPromptHasItsShareOfTheRule() {
-        assertTrue(Seven.Prompts.PLANNER.contains("Never guess a name"))
-        assertTrue(Seven.Prompts.CODER.contains("Never invent or guess a name"))
-        assertTrue(Seven.Prompts.REVIEWER.contains("NAME CHECK"))
         assertTrue(Seven.Prompts.TESTER.contains("a PR is opened only after it passes"))
-        assertTrue(Seven.Prompts.DEBUGGER.contains("EXACT error lines"))
         assertTrue(Seven.Prompts.MANAGER.contains("never call the work \"done\" before"))
         assertTrue(Seven.Prompts.GIT.contains("opens the PR only after the build passes"))
     }
 
-    @Test fun plannerWrongUses_sentBackToReadFiles() = runBlocking {
-        val badPlan = planOne.replace("\"anchor\":\"fun add\"}", "\"anchor\":\"fun add\",\"uses\":[\"src/Calc.kt: multiply\"]}")
-        val goodPlan = planOne.replace("\"anchor\":\"fun add\"}", "\"anchor\":\"fun add\",\"uses\":[\"src/Calc.kt: add\"]}")
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to badPlan, Agent.PLANNER to goodPlan,
-            Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        val git = FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        SevenTeam(ai, files(), git) { _, _ -> }.run("Calc में sub() फ़ंक्शन जोड़ो")
-        assertTrue(ai.lastUser[Agent.CODER].orEmpty().contains("DEFINITIONS"))
-        assertTrue(ai.lastUser[Agent.CODER].orEmpty().contains("fun add(a: Int, b: Int): Int"))
-        assertEquals(3, ai.calls.count { it == Agent.PLANNER })
-    }
-
-    @Test fun coderInventsName_rejectedByNameCheck_neverApplied() = runBlocking {
-        val repo = mapOf("src/Calc.kt" to calc, "src/Speaker.kt" to "package app\nclass Speaker {\n    fun speak(t: String) {}\n}\n",
-            "src/Svc.kt" to "package app\nclass Svc {\n    val speaker = Speaker()\n}\n")
-        val f = object : TeamFiles by MemoryFiles(repo) { override val whole = true }
-        val inv = "FILE: src/Calc.kt\n<<<FIND\nfun add(a: Int, b: Int): Int {\nFIND>>>\n<<<REPLACE\nfun hi(svc: Svc) = svc.speak(\"x\")\n\nfun add(a: Int, b: Int): Int {\nREPLACE>>>"
-        val fixed = inv.replace("svc.speak(", "svc.speaker.speak(")
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-            Agent.CODER to inv, Agent.CODER to fixed, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        val git = FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        val out = SevenTeam(ai, f, git) { _, _ -> }.run("Calc में hi() जोड़ो")
-        assertTrue(ai.lastUser[Agent.CODER].orEmpty().contains("NAME CHECK FAILED"))
-        assertEquals(1, ai.calls.count { it == Agent.REVIEWER })     // गलत नाम वाला AI रिव्यू तक भी नहीं गया
-        assertTrue(out.files["src/Calc.kt"].orEmpty().contains("svc.speaker.speak("))
-        assertFalse(out.files["src/Calc.kt"].orEmpty().contains("svc.speak("))
-    }
 }
