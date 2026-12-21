@@ -104,31 +104,4 @@ class WorkNoteTest {
         override suspend fun loadNote() = prBody
     }
 
-    @Test fun team_readsOldNoteFirst_andSavesProgressToPr() = runBlocking {
-        val calc = "package app\n\nfun add(a: Int, b: Int): Int {\n    return a + b\n}\n"
-        val old = WorkNote("पिछला राउंड").apply {
-            read("src/Calc.kt", calc); about(mapOf("src/Calc.kt" to "add() line 3")); did("पहले वाला कदम")
-        }
-        val git = NoteGit("## क्या बदला\nx\n\n" + old.markdown())
-        val ai = SevenTeamTest.FakeAi(
-            Agent.MANAGER to """{"kind":"feature","brief":"add sub()","acceptance":[]}""",
-            Agent.PLANNER to """{"steps":[{"file":"src/Calc.kt","action":"edit","change":"add sub function","anchor":"fun add"}],"notes":{"src/Calc.kt":"add() line 3, sub() नीचे"}}""",
-            Agent.CODER to "FILE: src/Calc.kt\n<<<FIND\n    return a + b\n}\nFIND>>>\n<<<REPLACE\n    return a + b\n}\n\nfun sub(a: Int, b: Int): Int {\n    return a - b\n}\nREPLACE>>>",
-            Agent.REVIEWER to """{"pass":true,"problems":[]}""",
-            Agent.GIT to """{"commit":"Add sub()","title":"sub()"}""")
-        val events = mutableListOf<String>()
-        val team = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git) { _, t -> events.add(t) }
-        val out = team.run("Calc में sub() जोड़ो")
-        assertEquals(true, out.testOk)
-        // प्लानर ने बिना फ़ाइल पढ़े सीधे प्लान दिया - पुराना नोट उसके सामने था
-        assertEquals(1, ai.calls.count { it == Agent.PLANNER })
-        assertTrue(events.any { it.contains("📒 PR की काम-कॉपी मिली: 1 फ़ाइलों") })
-        assertTrue(git.saved.isNotEmpty())
-        val last = WorkNote.fromBody(git.saved.last())!!
-        assertTrue(last.done.contains("पहले वाला कदम"))
-        assertTrue(last.done.any { it.startsWith("src/Calc.kt — edit") })
-        assertTrue(last.todo.isEmpty())
-        assertEquals("add() line 3, sub() नीचे", last.files["src/Calc.kt"]!!.about)
-        assertTrue(last.status, last.status.contains("काम पूरा"))
-    }
 }

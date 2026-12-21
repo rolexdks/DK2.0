@@ -6,8 +6,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
- * 7-एजेंट सिस्टम को ऐप से जोड़ना (Settings → कोडिंग एजेंट → "7 एजेंट वाला नया सिस्टम").
- * बंद हो तो पुराना कोडिंग एजेंट / टीम जैसी की तैसी चलती है.
+ * कोडिंग एजेंट (एक-दिमाग वाला, [SevenTeam] के अंदर [Solo]) को ऐप से जोड़ना.
+ * 21 दिसंबर 2026: पुराना 7-एजेंट (प्लानर → कोडर → रिव्यूअर → डिबगर) रास्ता हटाया - नाम SevenTeam/SevenRunner बस पुराने हैं.
  *
  * मोड: GitHub token + चुना रिपो = GitHub मोड (backup, नई branch, draft PR + टेस्ट, मंज़ूरी से merge);
  * token नहीं / रिपो नहीं चुना / user ने नॉर्मल चुना = नॉर्मल मोड (गिट बंद, कोड फ़ाइल-नाम के साथ स्क्रीन पर).
@@ -303,7 +303,7 @@ object SevenRunner {
     }
 
     /**
-     * रिपो डॉक्टर: fail हुए check को 7 एजेंट की टीम से ठीक करवाना (user की हाँ रिपो डॉक्टर में मिल चुकी).
+     * रिपो डॉक्टर: fail हुए check को एक-दिमाग वाले कोडिंग एजेंट से ठीक करवाना (user की हाँ रिपो डॉक्टर में मिल चुकी).
      * pr != null = उसी PR की branch पर सुधार (नया PR नहीं); null = main से नई branch + PR.
      * यह पहले से चल रहे काम (CoderSession.launch) के अंदर बुलाया जाता है.
      * @return टीम का नतीजा (testOk = true तभी जब सारे checks पास)
@@ -498,7 +498,7 @@ object SevenRunner {
         "🔎 रिपो जाँच नहीं हो पाई (${e.message?.take(80)}) — खुले PR की जानकारी अभी पक्की नहीं।"
     }
 
-    /** मंज़ूर काम (या समझना) 7 एजेंट की टीम से. [resume] = ऐप बंद होने/रुकने के बाद "वहीं से आगे" */
+    /** मंज़ूर काम (या समझना) एक-दिमाग वाले कोडिंग एजेंट से. [resume] = ऐप बंद होने/रुकने के बाद "वहीं से आगे" */
     private fun launchTeam(c: Context, ai: CoderAi, task: String, approved: SevenPlus.Understanding?, normal: Boolean,
                            allMedia: List<CoderMedia>, resume: CoderHistory.Checkpoint?) {
         // चौकी: मंज़ूर काम शुरू = "run" (ऐप बीच में बंद हो तो अगली बार वहीं से)
@@ -612,8 +612,7 @@ object SevenRunner {
                     }
                     team.media = allMedia
                     team.inbox = CoderSession.inbox
-                    // नवंबर 2026 (मालिक): एक-दिमाग वाला कोडर (default) - एक ही एजेंट पूरा काम, हाथ-बदली नहीं
-                    team.solo = true
+                    // 21 दिसंबर 2026: अब सिर्फ़ एक-दिमाग वाला कोडर - पुराना 7-एजेंट रास्ता कोड से हटाया
                     // 8 दिसंबर 2026 (मालिक: "हर बदलाव एक किफ़ायती मोड switch के पीछे"): Settings → कोडिंग एजेंट → किफ़ायती मोड
                     val eco = Prefs.coderEco(c)
                     CoderEco.on = eco; CoderEco.small = false
@@ -640,7 +639,7 @@ object SevenRunner {
                         // 14 नवंबर 2026 (मालिक: "पहले PR जाँच दिखाता है, फिर छोड़ देता है - पहले मेरी बात समझे, मुझे बताए, मेरी हाँ के बाद काम"):
                         // जड़: (1) एक-दिमाग मोड (default) में SoloStart साफ़ काम पर "हाँ" पूछे बिना शुरू कर देता था,
                         // (2) समझ दिखाने से पहले ही रिपो/PR जाँच का संदेश आता था. अब: पहले सिर्फ़ समझ + बटन/popup, PR जाँच हाँ के बाद.
-                        if (CoderConfirm.autoStart(team.solo, u.needsAnswer, task)) {
+                        if (CoderConfirm.autoStart(true, u.needsAnswer, task)) {
                             // नवंबर 2026 (मालिक: "जो काम दूँ, तुरंत करे"): काम साफ़ है (कोई सवाल नहीं) = "हाँ" का इंतज़ार नहीं.
                             // main फिर भी अछूता: नई branch + PR, और merge सिर्फ़ आपकी हाँ से
                             // 21 दिसंबर 2026 (मालिक: "क्या समझा, कैसे समझा - step by step, आसान भाषा में"): पूरी समझ (क्या चाहिए, क्या बदलेगा, कैसे करेंगे) दिखाकर तुरंत शुरू

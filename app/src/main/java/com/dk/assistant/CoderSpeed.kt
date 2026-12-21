@@ -10,20 +10,11 @@ package com.dk.assistant
  * मैनेजर एक और AI कॉल (सारांश) करता था. push सब चरण पूरे होने के बाद ही - इसलिए GitHub पर कुछ दिखता भी नहीं.
  *
  * इलाज (गुणवत्ता की पक्की जाँचें वैसी ही):
- *  1. [quickPass]: छोटा, साफ़ FIND/REPLACE बदलाव जो बिना-AI वाली सारी पक्की जाँच (FIND एक ही जगह, syntax, नाम सच में मौजूद,
- *     कोई शर्त उल्टी/सुरक्षा हटी नहीं) पास कर चुका = AI रिव्यू की अलग कॉल नहीं. बड़ा/नई फ़ाइल/पूरी फ़ाइल/शक वाला = पहले जैसा AI रिव्यू.
- *     आख़िर में build + सारे tests + QA वैसे ही चलते हैं.
- *  2. [briefByAi]: टीम की याद का AI सारांश ज़्यादा से ज़्यादा हर [BRIEF_AI_EVERY_MS] में एक बार; बीच में बिना-AI वाला ताज़ा छोटा रूप.
- *  3. [Clock]: हर AI कॉल का समय गिनो - धीमी कॉल पर स्क्रीन पर बताओ, आख़िर में "समय कहाँ गया" (अगली बार वजह साफ़).
+ *  - 21 दिसंबर 2026: पुराने रिव्यूअर/सारांश वाले हिस्से (quickPass, briefByAi) 7-एजेंट कोड के साथ हटे - अब एक ही एजेंट.
+ *  - [Clock]: हर AI कॉल का समय गिनो - धीमी कॉल पर स्क्रीन पर बताओ, आख़िर में "समय कहाँ गया" (अगली बार वजह साफ़).
  * Pure Kotlin -> JUnit.
  */
 object CoderSpeed {
-    /** इससे छोटा (बदली लाइनें, FIND+REPLACE दोनों तरफ़ की) = छोटा बदलाव */
-    const val QUICK_LINES = 24
-    /** एक कदम में इतने FIND/REPLACE तक */
-    const val QUICK_PAIRS = 2
-    /** मैनेजर का AI सारांश इतने समय में एक बार से ज़्यादा नहीं */
-    const val BRIEF_AI_EVERY_MS = 10 * 60_000L
     /** इससे लंबी AI कॉल = स्क्रीन पर बताओ */
     const val SLOW_CALL_MS = 60_000L
     /**
@@ -32,20 +23,6 @@ object CoderSpeed {
      */
     const val LEAN_BUDGET = 250_000
     fun lean(budget: Int): Int = minOf(budget, LEAN_BUDGET)
-
-    /**
-     * AI रिव्यू छोड़ा जा सकता है? (सिर्फ़ तब जब बिना-AI वाली जाँच [Seven.check] + नाम-जाँच पहले ही पास हो चुकी हो)
-     * pairs = (FIND, REPLACE); fullFile = पूरी फ़ाइल/नई फ़ाइल; unsureNames = जिन नामों का पक्का सबूत नहीं मिला.
-     */
-    fun quickPass(pairs: List<Pair<String, String>>, fullFile: Boolean, fileExists: Boolean, unsureNames: Int,
-                  flips: Int, droppedGuards: Int, attempt: Int): Boolean {
-        if (fullFile || !fileExists) return false            // नई फ़ाइल / पूरी दोबारा लिखी = AI रिव्यू ज़रूरी
-        if (attempt > 1) return false                        // एक बार वापस आ चुका = अब AI ध्यान से देखे
-        if (unsureNames > 0 || flips > 0 || droppedGuards > 0) return false
-        if (pairs.isEmpty() || pairs.size > QUICK_PAIRS) return false
-        val lines = pairs.sumOf { (f, r) -> changed(f, r) }
-        return lines in 1..QUICK_LINES
-    }
 
     /** FIND -> REPLACE में सच में बदली लाइनें (एक जैसी लाइनें नहीं गिनीं) */
     fun changed(find: String, replace: String): Int {
@@ -70,10 +47,6 @@ object CoderSpeed {
         val lines = rows.sumOf { (_, a, b) -> changed(a!!, b!!) }
         return lines in 1..PERF_QUICK_LINES
     }
-
-    /** AI से नया सारांश बनवाना है? (नहीं = बिना-AI वाला छोटा रूप) */
-    fun briefByAi(cacheBlank: Boolean, lastAiAt: Long, now: Long): Boolean =
-        cacheBlank || lastAiAt <= 0L || now - lastAiAt >= BRIEF_AI_EVERY_MS
 
     /** एक काम का समय-हिसाब (thread-safe नहीं चाहिए: टीम एक के बाद एक चलती है) */
     class Clock(private val now: () -> Long = System::currentTimeMillis) {

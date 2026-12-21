@@ -207,26 +207,6 @@ jobs:
         assertTrue(m.toString(), m.none { it.sure })
     }
 
-    // ---------------------------------------------------------------- बड़ा काम: चरणों में
-    @Test fun parsePlan_moreAndOverflowSteps() {
-        val steps = (1..12).joinToString(",") { "{\"file\":\"a/F$it.kt\",\"action\":\"edit\",\"change\":\"step $it\"}" }
-        val p = Seven.parsePlan("{\"steps\":[$steps],\"more\":\"settings screen बाकी\"}")!!
-        assertEquals(Seven.MAX_STEPS, p.steps.size)
-        assertTrue(p.more, p.more.startsWith("settings screen बाकी"))
-        assertTrue(p.more, p.more.contains("a/F11.kt") && p.more.contains("a/F12.kt"))
-        val small = Seven.parsePlan("{\"steps\":[{\"file\":\"a.kt\",\"change\":\"x\"}]}")!!
-        assertEquals("", small.more)
-    }
-
-    // ---------------------------------------------------------------- कोडर खुद ढूँढे/पढ़े
-    @Test fun coderLookup_detected_onlyWithoutEdit() {
-        assertTrue(Seven.isLookup("{\"search\":[\"onPlus\",\"Composer\"]}"))
-        assertTrue(Seven.isLookup("{\"read\":[\"app/src/main/java/com/dk/assistant/Composer.kt\"]}"))
-        assertFalse(Seven.isLookup("FILE: a.kt\n<<<FIND\nx\nFIND>>>\n<<<REPLACE\ny\nREPLACE>>>"))
-        assertFalse(Seven.isLookup("FILE: a.kt\n<<<FILE\n{\"read\":[\"x\"]}\nFILE>>>"))
-        assertFalse(Seven.isLookup("कुछ नहीं"))
-    }
-
     // ---------------------------------------------------------------- मज़बूत मॉडल का दायरा
     private fun agentOf(m: Seven.Member) = Seven.Agent.values().first { it.member == m }
 

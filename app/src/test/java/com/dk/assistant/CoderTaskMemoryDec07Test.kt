@@ -54,8 +54,7 @@ class CoderTaskMemoryDec07Test {
     @Test fun restart_sameTaskSameStep_fromPhoneDb() {
         val ins = "Settings का बटन दबाने पर crash ठीक करो — पूरा शब्दशः निर्देश"
         val r = CoderTasks.create(c, ins)
-        val team = TeamProgress(phase = TeamProgress.BRANCH, steps = listOf(Seven.Step("A.kt", "edit", "x", "", emptyList(), ""),
-            Seven.Step("B.kt", "edit", "y", "", emptyList(), "")), stepsDone = 1).json()
+        val team = TeamProgress(phase = TeamProgress.BRANCH).json()
         val k = CoderHistory.Checkpoint("t1", ins, u(), "run", branch = "feature/dk-fix-btn", staged = mapOf("A.kt" to "code"), team = team, rec = r.id)
         CoderTasks.onCheckpoint(c, k)
         // ऐप बंद (DB बंद) → फिर खुली
@@ -66,7 +65,6 @@ class CoderTaskMemoryDec07Test {
         assertEquals(ins, back.instruction)
         assertEquals(CoderTaskRules.St.PAUSE, back.status)
         assertEquals(2, back.done)
-        assertTrue(back.step, back.step.contains("प्लान के 2 में से 1"))
         assertEquals("feature/dk-fix-btn", back.branch)
         assertEquals(listOf("A.kt"), back.files)
         assertTrue(back.stopWhy, back.stopWhy.contains("ऐप बंद"))
@@ -74,7 +72,7 @@ class CoderTaskMemoryDec07Test {
         val ck = CoderHistory.Logic.ck(back.ck)!!
         assertEquals(r.id, ck.rec)
         assertEquals("feature/dk-fix-btn", ck.branch)
-        assertEquals(1, TeamProgress.parse(ck.team)!!.stepsDone)
+        assertEquals(TeamProgress.BRANCH, TeamProgress.parse(ck.team)!!.phase)
         val n = R.decide(CoderTaskDb.all(c))
         assertTrue(n is CoderTaskRules.Next.One)
         val sum = R.summary(back)

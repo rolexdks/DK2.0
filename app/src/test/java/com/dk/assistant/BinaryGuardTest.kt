@@ -79,6 +79,6 @@ class BinaryGuardTest {
         assertTrue(sr.contains("if (failedSha.isNotBlank() && a.lastSha == failedSha)"))
         assertTrue(sr.contains("a.restoreBinaries(log)"))
         val st = File("src/main/java/com/dk/assistant/SevenTeam.kt").readText()
-        assertTrue(st.contains("if (s.action != \"delete\" && BinaryGuard.isBinary(s.file))"))
+        assertTrue(st.contains("if (a !is Solo.Act.Delete && BinaryGuard.isBinary(path))"))
     }
 }

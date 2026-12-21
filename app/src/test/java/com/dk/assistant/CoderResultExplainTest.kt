@@ -28,47 +28,6 @@ class CoderResultExplainTest {
         "3) अब यह कैसे चलेगा: sub(5,3) बुलाने पर 2 मिलेगा.\n4) बग कहाँ था: कोई बग नहीं था, यह नया काम था.\n" +
         "5) आप खुद कैसे जाँचें: sub(5,3) चलाकर 2 देखें.\n6) ध्यान रखें: कोई ख़तरा नहीं दिखा."
 
-    @Test fun finishedTask_explainerReadsRealDiffAndExplains() = runBlocking {
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-            Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg, Agent.EXPLAINER to deep)
-        val git = FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        val said = mutableListOf<Pair<Agent, String>>()
-        val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git, aiResult = true) { a, t -> said.add(a to t) }
-            .run("Calc में sub() फ़ंक्शन जोड़ो")
-        assertEquals(Agent.EXPLAINER, ai.calls.last())
-        // समझाने वाले को असली diff, नतीजा और माँग मिली - सिर्फ़ फ़ाइल का नाम नहीं
-        val got = ai.lastUser[Agent.EXPLAINER]!!
-        assertTrue(got, got.contains("+ fun sub(a: Int, b: Int): Int {") && got.contains("RESULT: build/tests PASSED") && got.contains("sub(5,3)=2"))
-        assertTrue(ai.prompts[Agent.EXPLAINER]!!.contains("You NEVER write code"))
-        assertTrue(ai.prompts[Agent.EXPLAINER]!!.contains("अब यह कैसे चलेगा") && ai.prompts[Agent.EXPLAINER]!!.contains("आप खुद कैसे जाँचें"))
-        // मालिक को गहरी समझ + पक्का ढाँचा (असली नतीजा) दोनों
-        assertTrue(out.report, out.report.contains("अब यह कैसे चलेगा: sub(5,3)") && out.report.contains("• क्या हुआ:"))
-        assertTrue(said.any { (a, t) -> a == Agent.EXPLAINER && t.contains("कैसे हुआ, आसान भाषा में") })
-        assertEquals(true, out.testOk)
-    }
-
-    @Test fun explainerFails_orWritesCode_fallsBackToRealTemplate() = runBlocking {
-        for (bad in listOf("```kotlin\nfun sub() = 1\n```  यह रहा code, पूरा समझा दिया गया है ताकि आप देख सकें", """{"read":["x"]}""")) {
-            val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-                Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg, Agent.EXPLAINER to bad)
-            val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), FakeGit(ArrayDeque(listOf(TeamTest(true, "", "u")))), aiResult = true) { _, _ -> }
-                .run("Calc में sub() फ़ंक्शन जोड़ो")
-            assertFalse(out.report, out.report.contains("```kotlin"))
-            assertTrue(out.report.contains("नतीजा आसान भाषा में") && out.report.contains("• क्या हुआ:"))
-        }
-    }
-
-    @Test fun oldConstructor_noExtraAiCall() = runBlocking {
-        val ai = FakeAi(Agent.MANAGER to managerFeature, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-            Agent.CODER to goodEdit, Agent.REVIEWER to pass, Agent.GIT to gitMsg)
-        SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), FakeGit(ArrayDeque(listOf(TeamTest(true, "", "u"))))) { _, _ -> }
-            .run("Calc में sub() फ़ंक्शन जोड़ो")
-        assertFalse(Agent.EXPLAINER in ai.calls)
-        // असली ऐप में यह चालू है
-        val runner = listOf(java.io.File("src/main/java/com/dk/assistant/SevenRunner.kt"), java.io.File("app/src/main/java/com/dk/assistant/SevenRunner.kt")).first { it.exists() }.readText()
-        assertEquals(3, Regex("aiResult = true").findAll(runner).count())
-    }
-
     @Test fun findBugWords_explainerFirst_butFixFlowStays() {
         assertTrue(Seven.wantsExplain("login का बग ढूँढो"))
         assertTrue(Seven.wantsExplain("mic क्यों बंद होता है पता करो"))
@@ -102,7 +61,7 @@ class CoderResultExplainTest {
         assertTrue(CodeGuard.droppedGuards(before, before).isEmpty())
         assertTrue(CodeGuard.droppedGuards(null, after).isEmpty())
         val team = listOf(java.io.File("src/main/java/com/dk/assistant/SevenTeam.kt"), java.io.File("app/src/main/java/com/dk/assistant/SevenTeam.kt")).first { it.exists() }.readText()
-        assertTrue(team.contains("SAFETY / CONDITION REMOVED by this change") && team.contains("!! SAFETY / CONDITION REMOVED"))
+        assertTrue(team.contains("!! SAFETY / CONDITION REMOVED"))
     }
 
     @Test fun geminiThinkingRejected_retriesWithoutThinking() {

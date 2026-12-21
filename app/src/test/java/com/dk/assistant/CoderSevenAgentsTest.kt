@@ -98,52 +98,6 @@ class CoderSevenAgentsTest {
     private val understood = """{"understood":"sub जोड़ना","spec":"add sub(a,b)","acceptance":["sub(5,3)=2"],"not_touch":["add()"],"area":["src/Calc.kt"],"questions":[]}"""
     private val pass = """{"pass":true,"problems":[]}"""
 
-    @Test fun feature_plannerWritesReasonBeforeCoder_andExplainerTellsResult() = runBlocking {
-        val plan = """{"steps":[{"file":"src/Calc.kt","action":"edit","change":"add sub","anchor":"fun add","why":"Calc.kt में sub() नहीं है, वहीं जोड़ना है"}]}"""
-        val edit = "FILE: src/Calc.kt\n<<<FIND\nfun add(a: Int, b: Int): Int {\nFIND>>>\n<<<REPLACE\nfun sub(a: Int, b: Int): Int = a - b\n\nfun add(a: Int, b: Int): Int {\nREPLACE>>>"
-        val ai = FakeAi(Agent.PLANNER to plan, Agent.CODER to edit, Agent.REVIEWER to pass, Agent.PERF to """{"pass":true,"must":[],"should":[]}""",
-            Agent.TESTER to """{"pass":true}""", Agent.QA to """{"pass":true,"checks":["sub ✓"],"missing":[]}""")
-        val f = MemoryFiles(mapOf("src/Calc.kt" to calc))
-        val events = mutableListOf<Pair<Agent, String>>()
-        val pre = SevenPlus.Understanding.parse(Seven.json(understood), Seven.Kind.FEATURE, "", emptyList())
-        val out = SevenTeam(ai, f, null, full = true) { a, t -> events.add(a to t) }.run("Calc में sub जोड़ो", pre)
-        assertEquals(true, out.testOk)
-        val reason = events.indexOfFirst { it.first == Agent.PLANNER && it.second.contains("कारण/ज़रूरत लिखी") && it.second.contains("sub() नहीं है") }
-        val firstCoder = events.indexOfFirst { it.first == Agent.CODER || it.first == Agent.REVIEWER }
-        assertTrue(events.toString(), reason in 0 until firstCoder.let { if (it < 0) Int.MAX_VALUE else it })
-        // काम ख़त्म → मैनेजर समझाने वाले को बुलाता है, वही नतीजा बताता है (कोड नहीं छूता)
-        val last = events.last()
-        assertEquals(Agent.EXPLAINER, last.first)
-        assertTrue(last.second, last.second.contains("• क्या हुआ:") && last.second.contains("src/Calc.kt"))
-        assertTrue(events[events.size - 2].first == Agent.MANAGER)
-        assertFalse(ai.calls.contains(Agent.EXPLAINER))     // नतीजा असली data से, AI नहीं
-        assertTrue(out.report.contains("🎓 समझाने वाला — नतीजा"))
-    }
-
-    @Test fun bug_rootCauseIsFoundByPlanner_beforeCoder() = runBlocking {
-        val buggy = "fun div(a: Int, b: Int): Int {\n    return a / b\n}\n"
-        val root = """{"root_cause":"src/Div.kt:2 - a / b crashes when b is 0","bug":"crash","where":"src/Div.kt:2","fix":"guard b == 0","files":["src/Div.kt"]}"""
-        val ai = FakeAi(Agent.DEBUGGER to """{"read":["src/Div.kt"]}""", Agent.DEBUGGER to root,
-            Agent.PLANNER to """{"steps":[{"file":"src/Div.kt","action":"edit","change":"guard b == 0","anchor":"return a / b"}]}""",
-            Agent.CODER to "FILE: src/Div.kt\n<<<FIND\n    return a / b\nFIND>>>\n<<<REPLACE\n    return if (b == 0) 0 else a / b\nREPLACE>>>",
-            Agent.REVIEWER to pass, Agent.PERF to """{"pass":true,"must":[],"should":[]}""",
-            Agent.TESTER to """{"pass":true}""", Agent.QA to """{"pass":true,"checks":["✓"],"missing":[]}""")
-        val f = MemoryFiles(mapOf("src/Div.kt" to buggy))
-        val shown = mutableListOf<Pair<Member, String>>()
-        lateinit var team: SevenTeam
-        team = SevenTeam(ai, f, null, full = true) { a, t -> shown.add(team.shownAs(a) to t) }
-        val bugU = """{"understood":"0 से भाग पर crash","spec":"div must not crash when b == 0","acceptance":["div(1,0) crash नहीं"],"not_touch":[],"area":["src/Div.kt"],"questions":[]}"""
-        val out = team.run("div 0 पर crash हो रहा है", SevenPlus.Understanding.parse(Seven.json(bugU), Seven.Kind.BUG, "", emptyList()))
-        assertEquals(true, out.testOk)
-        // जड़ ढूँढने का पूरा हिस्सा स्क्रीन पर "प्लानर" के नाम से, कोडर उसके बाद ही
-        val rootLine = shown.indexOfFirst { it.first == Member.PLANNER && it.second.contains("जड़ (कारण) लिखी") && it.second.contains("src/Div.kt:2") }
-        val firstCoder = shown.indexOfFirst { it.first == Member.CODER }
-        assertTrue(shown.toString(), rootLine >= 0 && firstCoder > rootLine)
-        assertTrue(shown.toString(), shown.take(rootLine).none { it.first == Member.DEBUGGER })
-        // जड़-खोज के बाद डिबगर का नाम फिर अपना
-        assertEquals(Member.DEBUGGER, team.shownAs(Agent.DEBUGGER))
-    }
-
     @Test fun texts_sayTeamOf7_notOf11() {
         val files = listOf("CodingActivity.kt", "SettingsActivity.kt", "SevenRunner.kt", "RepoDoctorRunner.kt", "RepoDoctor.kt", "AgentRunner.kt")
         for (n in files) {

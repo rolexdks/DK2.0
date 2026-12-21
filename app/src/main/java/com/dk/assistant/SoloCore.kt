@@ -51,7 +51,7 @@ object Solo {
     private fun cleanPath(p: String) = p.trim().trim('`', '"', '\'').removePrefix("./").removePrefix("/")
 
     /**
-     * AI का जवाब -> कमांड की सूची (क्रम से). FIND/REPLACE/FILE के घेरे [Seven.parseEdit] वाले ही
+     * AI का जवाब -> कमांड की सूची (क्रम से). FIND/REPLACE/FILE के घेरे (पुराने 7-एजेंट कोडर वाले ही)
      * (<<<FIND ... FIND>>>, <<<REPLACE ... REPLACE>>>, <<<FILE ... FILE>>>), ताकि कोड के अंदर कुछ भी हो, घेरा पक्का रहे.
      */
     fun parse(text: String): List<Act> {

@@ -25,7 +25,7 @@ class SoloNoCommandTest {
             Agent.CODER to webAsk, Agent.CODER to webAsk, Agent.CODER to webAsk, Agent.CODER to addSub)
         val git = SoloCoderTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
         val f = MemoryFiles(mapOf("src/Calc.kt" to calc))
-        val out = SevenTeam(ai, f, git, web = web) { _, _ -> }.apply { solo = true }.run("पहले docs पढ़ो, फिर Calc में sub() जोड़ो")
+        val out = SevenTeam(ai, f, git, web = web) { _, _ -> }.run("पहले docs पढ़ो, फिर Calc में sub() जोड़ो")
         assertEquals(true, out.testOk)
         assertEquals(3, asked.size)
         assertTrue(ai.systems[1].contains("WEB SEARCH TOOL"))
@@ -36,7 +36,7 @@ class SoloNoCommandTest {
     @Test fun notOwner_noWebTool_inSoloPrompt() = runBlocking {
         val ai = SoloCoderTest.FakeAi(Agent.MANAGER to manager, Agent.CODER to addSub)
         val git = SoloCoderTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git) { _, _ -> }.apply { solo = true }.run("Calc में sub() जोड़ो")
+        SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git) { _, _ -> }.run("Calc में sub() जोड़ो")
         assertFalse(ai.systems[1].contains("WEB SEARCH TOOL"))
     }
 
@@ -45,7 +45,7 @@ class SoloNoCommandTest {
         // EXPLAINER के लिए कोई जवाब नहीं - बुलाया गया तो FakeAi error देगा
         val ai = SoloCoderTest.FakeAi(Agent.MANAGER to manager, Agent.CODER to plan, Agent.CODER to plan, Agent.CODER to plan)
         val git = SoloCoderTest.FakeGit(ArrayDeque())
-        val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git, aiResult = true) { _, _ -> }.apply { solo = true }.run("इमेज बनाओ")
+        val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git, aiResult = true) { _, _ -> }.run("इमेज बनाओ")
         assertEquals(false, out.testOk)
         assertTrue(out.report.contains("3 बार लगातार काम की कोई कमांड नहीं भेजी"))
         assertFalse(Agent.EXPLAINER in ai.calls)

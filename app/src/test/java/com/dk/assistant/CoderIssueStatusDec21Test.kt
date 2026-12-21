@@ -84,7 +84,7 @@ class CoderIssueStatusDec21Test {
         assertTrue(team.contains("val liveKey = soloLive(a)") && team.contains("finally { CoderLive.leave(liveKey) }"))
         val run = src("SevenRunner.kt")
         assertTrue(run.contains("IssueRef.expand(workTask)") && run.contains("a.fixesIssues = got.second"))
-        assertTrue(run.contains("CoderConfirm.autoStart(team.solo, u.needsAnswer, task)"))
+        assertTrue(run.contains("CoderConfirm.autoStart(true, u.needsAnswer, task)"))
         assertTrue(src("CodingAgent.kt").contains("+ IssueRef.closing(fixesIssues)"))
         assertTrue(src("GitHub.kt").contains("fun issueText(repo: String, number: Int): String?"))
     }

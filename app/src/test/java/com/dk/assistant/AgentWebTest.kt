@@ -49,43 +49,4 @@ class AgentWebTest {
         assertTrue(AgentWeb.limitReached().contains(AgentWeb.LIMIT_HI))
     }
 
-    /** मालिक नहीं (web = null): prompt में खोज का औज़ार नहीं, पहले जैसा क्रम */
-    @Test fun noSearcher_noToolInPrompt() = runBlocking {
-        val ai = SevenTeamTest.FakeAi(Agent.MANAGER to manager, Agent.PLANNER to planRead, Agent.PLANNER to planOne, Agent.CODER to edit, Agent.GIT to gitMsg)
-        val git = SevenTeamTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git, fast = true) { _, _ -> }.run("Calc में sub() जोड़ो")
-        assertEquals(true, out.testOk)
-        assertFalse(ai.prompts[Agent.PLANNER]!!.contains("WEB SEARCH TOOL"))
-        assertFalse(ai.prompts[Agent.CODER]!!.contains("WEB SEARCH TOOL"))
-    }
-
-    /** मालिक: प्लानर खोज माँगे = नतीजा मिले (घेरे में), फिर काम पहले जैसा पूरा */
-    @Test fun ownerSearcher_plannerCanSearch() = runBlocking {
-        val asked = mutableListOf<AgentWeb.Ask>()
-        val web = AgentWeb.Searcher { a -> asked.add(a); AgentWeb.format(a, """{"api":"exa","results":[{"title":"Docs","url":"https://kotlinlang.org","content":"fun sub"}]}""") }
-        val ai = SevenTeamTest.FakeAi(Agent.MANAGER to manager, Agent.PLANNER to webAsk, Agent.PLANNER to planRead, Agent.PLANNER to planOne, Agent.CODER to edit, Agent.GIT to gitMsg)
-        val git = SevenTeamTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        val f = MemoryFiles(mapOf("src/Calc.kt" to calc))
-        val lines = mutableListOf<String>()
-        val out = SevenTeam(ai, f, git, fast = true, web = web) { _, t -> lines.add(t) }.run("Calc में sub() जोड़ो")
-        assertEquals(true, out.testOk)
-        assertEquals(listOf(AgentWeb.Ask("kotlin subtract function", "docs")), asked)
-        assertTrue(ai.prompts[Agent.PLANNER]!!.contains("WEB SEARCH TOOL"))
-        assertTrue(lines.any { it.startsWith("इंटरनेट पर देख रहा हूँ (docs)") })
-        assertTrue(f.staged()["src/Calc.kt"]!!.contains("fun sub("))
-    }
-
-    /** एक काम में 4 से ज़्यादा खोज नहीं */
-    @Test fun maxFourPerTask() = runBlocking {
-        var n = 0
-        val web = AgentWeb.Searcher { a -> n++; AgentWeb.format(a, """{"api":"exa","results":[]}""") }
-        val ai = SevenTeamTest.FakeAi(Agent.MANAGER to manager, Agent.PLANNER to planRead, Agent.PLANNER to planOne,
-            *Array(5) { Agent.CODER to webAsk }, Agent.CODER to edit, Agent.GIT to gitMsg)
-        val git = SevenTeamTest.FakeGit(ArrayDeque(listOf(TeamTest(true, "", "https://ci/1"))))
-        val f = MemoryFiles(mapOf("src/Calc.kt" to calc))
-        val out = SevenTeam(ai, f, git, fast = true, web = web) { _, _ -> }.run("Calc में sub() जोड़ो")
-        assertEquals(AgentWeb.MAX_PER_TASK, n)
-        assertEquals(true, out.testOk)
-        assertTrue(f.staged()["src/Calc.kt"]!!.contains("fun sub("))
-    }
 }

@@ -76,15 +76,11 @@ class CodeGuardTest {
         assertTrue(ca.contains("push रोका"))
         assertTrue(ca.contains("CoderContext.compact(msgs, budget, CoderContext.KEEP_TAIL"))
         val st = src("SevenTeam.kt")
-        assertTrue(st.contains("CodeGuard.deleteProblem(s.file, cur, ws(), gone)"))
+        assertTrue(st.contains("CodeGuard.deleteProblem(path, cur, ws(), gone)"))
         assertTrue(st.contains("files.restoreDamaged(t.log)"))
-        assertTrue(st.contains("files.footprint()"))
-        assertTrue(st.contains("CodeGuard.flips(cur, after)"))
+        assertTrue(st.contains("CodeGuard.flips(before, c)"))
         // (पुरानी टीम वाली pipeline हटी - restoreDamaged अब सिर्फ़ SevenRunner/SevenTeam में, नीचे जाँच)
         assertTrue(src("SevenRunner.kt").contains("override suspend fun restoreDamaged"))
-        assertTrue(SevenDebug.EXTRA.contains("NEVER re-create its pieces one by one"))
-        assertTrue(Seven.Prompts.PLANNER.contains("NEVER plan \"delete\" for a shared file"))
-        assertTrue(Seven.Prompts.REVIEWER.contains("CONDITION FLIPPED"))
     }
 
     @Test fun readMuchMore() {

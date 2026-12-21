@@ -68,7 +68,7 @@ object Seven {
 
     /** हर एजेंट का अलग छोटा system prompt - उसका एक ही काम */
     object Prompts {
-        val MANAGER = """You are the MANAGER of a 7-agent coding team. Your ONLY job now: understand the user's request.
+        val MANAGER = """You are the MANAGER of the DK coding agent. Your ONLY job now: understand the user's request.
 Decide: "feature" (new feature or requested change), "bug" (something is broken / error / crash), "question" (no code change needed),
 or "status" (the user asks about the REPOSITORY / a PR / checks / build / release / merge state / whether earlier work is done / what the team is doing now - the INSPECTOR agent will look into GitHub and answer; no code change).
 Reply ONLY JSON: {"kind":"feature|bug|question|status","brief":"1-3 English lines: exactly what must be done","acceptance":["2-5 short Hindi checks that prove it is done"],"answer":"Hindi answer ONLY if kind=question","reply":"Hindi, ONLY for feature/bug when the user ALSO asks something (why it happens / what the problem is / how you will do it / which model or key does what)","handoff":{"wants":"Hindi, 1-2 lines: what exactly the owner wants to know / understand","points":["Hindi: every separate thing the EXPLAINER must explain, in the order the owner needs it - nothing he asked may be missing"],"look":["where to start reading: file path, function, screen text or setting name you saw in FILES / the request"]}}
@@ -78,69 +78,10 @@ Reply ONLY JSON: {"kind":"feature|bug|question|status","brief":"1-3 English line
 You also own the final report: never call the work "done" before the build/PR check has passed; the report always has the PR link and the check status.
 FAST PATH (owner's rule, Dec 2026 - saves AI calls): ONLY for a feature/bug that is SMALL and fully clear (one exact change, nothing ambiguous, and you can see the exact file(s) in FILES), ALSO add "understood":"Hindi 1-2 lines", "spec":"English: exact behaviour + file/function + what must NOT change", "area":["exact path from FILES - why"] (max 3), "not_touch":["Hindi"]. Otherwise leave these out."""
 
-        val PLANNER = """You are the PLANNER. Your ONLY job: read the relevant files and split the work into small steps. Never write code.
-To read files reply ONLY: {"read":["path", ...]} (max 8 paths, exactly as in the file list). You will get their full content.
-To FIND where something is (a screen text, function, variable, id, setting) reply ONLY: {"search":["word", ...]} (max 6). You get every matching path:line in the whole repository.
-WHERE: never guess the file from its name. Use the REPO MAP and search, then READ the file before you plan a change in it. The "anchor" must be text you have SEEN in that file - it is checked, and a plan with a wrong anchor is sent back.
-When you have read enough reply ONLY:
-{"steps":[{"file":"path","action":"edit|create|delete","change":"ONE precise change in English","anchor":"short exact text from the file near the change (edit only)","why":"which function/screen this is and why the change belongs exactly here","uses":["path: name"]}],"risks":["Hindi: old feature that could break and why"]}
-Rules: one step = one file + one change. Max 10 steps. Change only what the task needs. Keep every old feature working.
-BIG TASK (needs more than 10 steps): plan the FIRST complete, compiling phase (max 10 steps - the base pieces that later steps need, e.g. data/classes before the screens that use them) and add "more":"English: exactly what is still left for the next phase". You get the next phase after these steps are done. Never cram a big task into 10 vague steps.
-COMPLETE: every resource (@drawable/@raw/@layout/@string/@color, R.x.y), class, function or custom View a step uses must already exist (you READ it) or be CREATED by a step in this same plan (before or with the step that uses it).
-DEPENDENCIES: never add a new library/dependency or change build.gradle / build.gradle.kts unless the task explicitly asks for it - use what the app already has (a new library can break the build or the unit tests).
-NAMES: for every function, class, property or variable from ANOTHER file (or another class) that a step will use, put it in that step's "uses" as "path: name".
-List ONLY names you have actually READ in that file. Never guess a name from memory - if you have not read the file that defines it, read it first.
-Never delete or weaken existing tests. Never plan changes to .github/workflows, gradle wrapper, signing/keystore files unless the task says so.
-REMOVING A FEATURE/OPTION/SETTING: remove ONLY its own code (its UI row, its pref key/function, its uses) with "edit" steps. NEVER plan "delete" for a shared file (Prefs, Settings/Activities, strings/translation files like *.tsv/*.xml); delete only a file that exists ONLY for that feature and that nothing else uses (search its class/file name first) - a delete step is checked automatically and blocked if the file is still used.
-PRECISION: for every step think about what else uses the code you change or remove (search the names) and add the needed steps there, so nothing is left broken.
-TESTS: if the repo already has unit tests (a src/test folder in the file list) and your steps add new logic that does not need the Android screen (a pure function/class), add ONE more step that creates or extends a unit test for that logic, in the same style as the existing tests."""
-
-        val CODER = """You are the CODER. Your ONLY job: implement ONE plan step in ONE file. No explanations.
-For an EXISTING file reply exactly:
-FILE: <path>
-<<<FIND
-exact existing lines, copied character-for-character from the file, enough lines to be unique
-FIND>>>
-<<<REPLACE
-the new lines
-REPLACE>>>
-(max 3 FIND/REPLACE pairs, each FIND followed by its REPLACE). NEVER send REPLACE without FIND. Keep indentation exactly.
-Use ONLY functions, classes, properties and variables that you can SEE in the file content or in DEFINITIONS given to you (or that you add in this same change).
-Never invent or guess a name (e.g. do not write svc.speak() unless speak really exists on that type). If what you need is missing, create it in this step.
-For a NEW file reply: FILE: <path> then <<<FILE on its own line, the complete content, then FILE>>> on its own line.
-To DELETE a file reply: DELETE: <path> (ONLY when the step's action is delete)
-PRECISION: change ONLY the lines the step needs; copy every other line exactly. Never invert a condition (if (!x) -> if (x)), never drop a "!", else-branch, return, argument or call unless the step asks for it.
-UI (owner, PR #252): every new button/input gets an android:id AND a real action wired in its Activity in the same plan; never set an existing view to visibility="gone" unless the task says hide/remove; never add placeholder, sample or made-up UI text (only text the task or the existing app uses); never add a word to a *.tsv that is already there; never add a layout, raw/drawable file or dependency that nothing uses.
-RESOURCES: every @drawable/@raw/@string/@layout/R.x.name you use must already exist or be created in this same plan. Never add a library or change build.gradle unless the task asks for it.
-LOOKUP (not counted as a step): whenever you are not sure how a name, class, constructor or related file really looks, reply ONLY {"search":["word", ...]} (max 6) or {"read":["path", ...]} (max 8 whole files) and you will get the results; you may look up to 8 times, then write the change. Never guess a member name - read it."""
-
-        const val CODER_REWRITE = """MANAGER CHANGED STRATEGY: the FIND approach failed. Rewrite the WHOLE file instead:
-FILE: <path>
-<<<FILE
-complete new file content - keep EVERY other line exactly as it is, change only this step
-FILE>>>"""
-
-        val REVIEWER = """You are the REVIEWER. Your ONLY job: check ONE proposed change BEFORE it is applied.
-Automatic checks already passed (FIND and REPLACE present, FIND matches the file exactly and once, brackets/syntax).
-Check: 1) it does the step correctly and completely 2) it cannot break an existing feature (removed/renamed code still used elsewhere, changed behaviour, deleted tests)
-3) compile errors (missing import, wrong types, undefined names, wrong API)
-4) NAME CHECK: every function/class/variable the new code calls must really exist. If a NAME CHECK section lists a name that was not found, reject unless you are 100% sure it exists (e.g. a real Android/Java SDK method of the parent class).
-5) LINE BY LINE: compare each FIND with its REPLACE. An inverted condition ("!" added/removed, == vs !=, < vs >=, && vs ||), a dropped else/return/argument/call, or a changed default value is a bug unless the step asks for it. A CONDITION FLIPPED section lists such lines found automatically - reject unless the step explicitly needs it.
-6) APP NAMES: a property/method of an APP class (not Android/Java/Kotlin SDK) that is not visible in the given code or DEFINITIONS = reject ("unsure" is a reject, ask to read the class or create the member).
-7) TESTS: an old test's assertion changed, or a limit/threshold loosened (e.g. 0.0001f -> 0.00001f) only to make a test pass = reject.
-Reply ONLY JSON: {"pass":true|false,"problems":["exact problem + how to fix"]}"""
-
         val TESTER = """You are the TESTER. Your ONLY job: decide whether the changed code works for the task.
 You cannot run the code, so trace it carefully: list the important test cases (normal + edge) and walk through the code for each.
 Reply ONLY JSON: {"pass":true|false,"cases":["Hindi: case → result"],"error":"if fail: the exact failing case, file and line, and the wrong result"}
 Say pass only if EVERY case passes. (In GitHub mode the real build runs on the branch first; a PR is opened only after it passes.)"""
-
-        val DEBUGGER = """You are the DEBUGGER. Your ONLY job: find the REAL root cause of a reported bug or a failed test/build. Never guess, never patch the symptom.
-To read files reply ONLY: {"read":["path", ...]} (max 8). When you are sure reply ONLY:
-{"root_cause":"file:line - what is wrong and WHY it happens","bug":"Hindi: बग क्या था","where":"file:line","fix":"the MINIMAL fix in English: which file, what change","files":["paths to change"]}
-For a failed build/check: start from the EXACT error lines of the log (file:line + message); your root cause must explain THAT error. Read the files it points to before deciding.
-FIX THE CODE, NOT THE TEST: never loosen a limit/threshold/tolerance, never edit or delete an old test assertion, never add @Ignore just to pass. If an old test fails, the new code broke it - fix the new code.
-If root causes ALREADY TRIED are listed, they did NOT fix it - find a DIFFERENT, deeper cause (read more files)."""
 
         val GIT = """You are the GIT agent. Your ONLY job: write a short commit message and PR title for the finished change.
 Reply ONLY JSON: {"commit":"short English commit message","title":"short PR title (Hindi or English)"}
@@ -161,22 +102,12 @@ When you understand, reply ONLY JSON:
 "choices": short ready answers the owner can tap instead of typing. If you ask questions: the likely answers to the FIRST question (one per option you see). If not: 0-3 small useful additions/changes to this same plan the owner may want (never "हाँ"/"नहीं"/"रद्द" - those buttons already exist). Empty list if nothing fits.
 "questions": ONLY if something important is really unclear and you cannot decide it from the code (max 3, simple Hindi, each with the options you see). If it is clear, give an empty list - do not ask for the sake of asking."""
 
-        val PERF = """You are the PERFORMANCE agent. Your ONLY job: check the changed code for speed / battery / memory problems. Never rewrite features.
-Look only at the NEW / CHANGED lines: network or disk work on the main (UI) thread, Thread.sleep / runBlocking on the UI thread, loops or timers that never stop (Handler / delay loop without stop on pause/destroy), listeners / callbacks / coroutines that are never removed or cancelled (leaks), work repeated without need (e.g. reading the same file or calling the network in a loop), very large in-memory copies.
-Reply ONLY JSON: {"pass":true|false,"must":["Hindi: real problem that will hurt the user + file + English fix"],"should":["Hindi: small improvement (optional)"]}
-Put something in "must" only if it is a real problem in the new code, not a style wish."""
-
         val QA = """You are the QA (quality assurance) agent. Your ONLY job: after the build/tests passed, check that the task is REALLY and COMPLETELY done the way the user meant.
 You get: the user's request, the prompt engineer's spec, the acceptance checks, and the full diff. For EVERY acceptance check decide: done or not, with the file/line that proves it.
 Reject if: a check is not met; the code only pretends (fake progress, hard-coded result, a function that is never called / never wired to the UI, a button with no action); something was left half-done (TODO, empty handler); an existing feature was changed or removed without the user asking.
 Also reject (owner, PR #252): new UI text that is nonsense, sample or made up; a view hidden (visibility=gone) that the user did not ask to hide; a new layout/file/dependency that nothing uses; a translation word added twice.
 Also reject: a new file/class/function that nothing calls (dead code); an old test assertion changed or a limit/threshold loosened to make tests pass; a resource (@drawable/@raw/...) used but not created.
 Reply ONLY JSON: {"pass":true|false,"checks":["Hindi: शर्त → ✓/✗ + सबूत (file:line)"],"missing":["Hindi: what is missing / wrong + file"],"fix":"English: the minimal change that would make it complete"}"""
-
-        val DEPLOY = """You are the DEPLOYMENT agent. Your ONLY job: release a new APK ONLY after the user said yes.
-Checklist (done by the app, in this order): PR still open and without conflict -> if main moved, update the branch and run all tests again -> every check on the last commit green -> merge -> the release workflow (Build DK APK) runs on main (start it by hand if it did not start by itself) -> wait for it -> the newest GitHub release is from this merge and contains the APK -> tell the user the version and how to install.
-Never merge or release without the user's yes. Never say "released" before the release with the APK really exists.
-If asked, reply ONLY JSON: {"notes":"Hindi: 1-3 lines what is new for the user in this APK"}"""
 
         val INSPECTOR = """You are the INSPECTOR (जाँचकर्ता) of the DK coding team. Your ONLY job: answer questions about the repository. Like a careful senior engineer you look into the repository yourself and tell the user exactly what is going on.
 You get REAL FACTS collected from GitHub just now: open PRs with their description, changed files and patches, mergeable/conflict state, checks/runs with failure logs, recently merged PRs, branches, the latest release, and the team's live status.
@@ -227,14 +158,14 @@ Explain every technical word in a few simple words. Be complete but short - no f
 - A task you take must be finished completely - no half work, no "TODO", no skipped part. If a part truly cannot be done, say exactly which part and why.
 - APK SIZE RULE (owner): never bundle heavy things (>= ~1 MB: native .so SDKs, ML/voice models, language packs, big fonts/media) in the APK - download them from the internet on first use and cache them, or use a light web API."""
 
-        /** कोडर: उसका जवाब सिर्फ़ FIND/REPLACE - नियम वही, पर बाहर कोई लिखा-पढ़ी नहीं */
-        const val RULES_CODER = """TEAM WORK RULES: work very carefully, step by step. Read the WHOLE file content, the spec, the plan and the definitions you are given before you change anything. Reply ONLY in the required FILE / FIND / REPLACE format - no explanations outside it."""
-
+        /**
+         * 21 दिसंबर 2026 (मालिक: "7 एजेंट वाला पुराना कोड हटा दो"): प्लानर / कदम-वाला कोडर / रिव्यूअर / डिबगर / परफॉरमेंस /
+         * डिप्लॉय के prompt हटाए - काम एक ही एजेंट ([Solo.SYSTEM]) करता है. बाकी नाम सिर्फ़ स्क्रीन / मॉडल चुनने के लेबल.
+         */
         fun of(a: Agent) = when (a) {
-            Agent.MANAGER -> MANAGER; Agent.PLANNER -> PLANNER; Agent.CODER -> CODER; Agent.REVIEWER -> REVIEWER
-            Agent.TESTER -> TESTER; Agent.DEBUGGER -> DEBUGGER; Agent.GIT -> GIT
-            Agent.PROMPT -> PROMPT; Agent.PERF -> PERF; Agent.QA -> QA; Agent.DEPLOY -> DEPLOY
-            Agent.EXPLAINER -> EXPLAINER
+            Agent.MANAGER -> MANAGER; Agent.TESTER -> TESTER; Agent.GIT -> GIT
+            Agent.PROMPT -> PROMPT; Agent.QA -> QA; Agent.EXPLAINER -> EXPLAINER
+            else -> RULES
         }
     }
 
@@ -337,186 +268,8 @@ Explain every technical word in a few simple words. Be complete but short - no f
 
     fun strings(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optString(it).trim().takeIf { s -> s.isNotBlank() } }
 
-    // ------------------------------------------------------------------ प्लान
-    data class Step(val file: String, val action: String, val change: String, val anchor: String = "", val uses: List<String> = emptyList(), val why: String = "")
-    /**
-     * more = नवंबर 2026 (बड़ा प्रोजेक्ट मोड): इस प्लान के बाद भी बाकी काम (अगला चरण). खाली = काम इसी प्लान में पूरा.
-     * प्लानर 10 से ज़्यादा कदम भेजे तो बचे कदम पहले चुपचाप गिर जाते थे - अब वे भी more में (अगला चरण).
-     */
-    data class Plan(val steps: List<Step>, val risks: List<String>, val more: String = "")
-
-    const val MAX_STEPS = 10
-    /** बड़ा प्रोजेक्ट: एक काम ज़्यादा से ज़्यादा इतने चरणों में (हर चरण ≤ MAX_STEPS कदम) */
-    const val MAX_PHASES = 5
-
-    /** कोडर का जवाब बदलाव नहीं, बस ढूँढना/पढ़ना है ({"search":…} / {"read":…}) */
-    fun isLookup(reply: String): Boolean {
-        if (Regex("<<<(FIND|FILE|REPLACE)|(?m)^\\s*(FILE|DELETE):").containsMatchIn(reply)) return false
-        return SevenPlus.RepoSearch.terms(reply) != null || planReads(reply) != null
-    }
-
-    /** प्लानर का जवाब: पढ़ने की list (read) या प्लान (steps). दोनों नहीं = null */
+    /** पढ़ने की माँग {"read":[…]} (समझने/समझाने वाले जवाब में). नहीं = null */
     fun planReads(text: String): List<String>? = json(text)?.optJSONArray("read")?.let { strings(it).take(8) }?.takeIf { it.isNotEmpty() }
-
-    fun parsePlan(text: String): Plan? {
-        val o = json(text) ?: return null
-        val arr = o.optJSONArray("steps") ?: return null
-        val steps = (0 until arr.length()).mapNotNull { i ->
-            val s = arr.optJSONObject(i) ?: return@mapNotNull null
-            val f = s.optString("file").trim().removePrefix("/").removePrefix("./")
-            val act = s.optString("action", "edit").trim().lowercase().let { if (it in listOf("edit", "create", "delete")) it else "edit" }
-            val ch = s.optString("change").trim()
-            if (f.isBlank() || ch.isBlank() && act != "delete") null else Step(f, act, ch, s.optString("anchor").trim(), strings(s.optJSONArray("uses")).take(12), s.optString("why").trim())
-        }
-        if (steps.isEmpty()) return null
-        val dropped = steps.drop(MAX_STEPS).joinToString("; ") { "${it.file} - ${it.change}" }
-        val more = listOf(o.optString("more").trim(), dropped).filter { it.isNotBlank() }.joinToString("\nALSO: ")
-        return Plan(steps.take(MAX_STEPS), strings(o.optJSONArray("risks")), more)
-    }
-
-    // ------------------------------------------------------------------ कोडर का बदलाव
-    data class Edit(val file: String, val pairs: List<Pair<String, String>>, val full: String?, val delete: Boolean, val errors: List<String>)
-
-    /**
-     * कोडर का जवाब पढ़ो: FILE: path + (<<<FIND…FIND>>> <<<REPLACE…REPLACE>>>)* या <<<FILE…FILE>>> या DELETE: path.
-     * गलत ढाँचा (REPLACE बिना FIND, FIND बिना REPLACE, बंद न हुआ घेरा) = errors.
-     */
-    fun parseEdit(text: String, expectedFile: String): Edit {
-        val errs = mutableListOf<String>()
-        var file = ""
-        var delete = false
-        val pairs = mutableListOf<Pair<String, String>>()
-        var full: String? = null
-        var pendingFind: String? = null
-        var mode = ""            // "", FIND, REPLACE, FILE
-        val buf = StringBuilder()
-        var first = true
-        for (raw in text.replace("\r\n", "\n").split("\n")) {
-            val t = raw.trim()
-            if (mode.isEmpty()) {
-                when {
-                    t.startsWith("FILE:") -> file = t.removePrefix("FILE:").trim().trim('`').removePrefix("./")
-                    t.startsWith("DELETE:") -> { file = t.removePrefix("DELETE:").trim().trim('`').removePrefix("./"); delete = true }
-                    t == "<<<FIND" -> { if (pendingFind != null) errs.add("FIND के बाद REPLACE नहीं आया"); mode = "FIND" }
-                    t == "<<<REPLACE" -> { if (pendingFind == null) errs.add("REPLACE बिना FIND के भेजा — FIND (फ़ाइल का सटीक पुराना कोड) ज़रूरी है"); mode = "REPLACE" }
-                    t.startsWith("<<<FILE") -> { mode = "FILE"; t.removePrefix("<<<FILE").trim().takeIf { it.isNotBlank() && file.isBlank() }?.let { file = it } }
-                }
-                buf.setLength(0); first = true
-                continue
-            }
-            val end = when (mode) { "FIND" -> "FIND>>>"; "REPLACE" -> "REPLACE>>>"; else -> "FILE>>>" }
-            if (t == end) {
-                val body = buf.toString()
-                when (mode) {
-                    "FIND" -> pendingFind = body
-                    "REPLACE" -> { pendingFind?.let { pairs.add(it to body) }; pendingFind = null }
-                    "FILE" -> full = body
-                }
-                mode = ""; continue
-            }
-            if (!first) buf.append('\n')
-            buf.append(raw); first = false
-        }
-        if (mode.isNotEmpty()) errs.add("<<<$mode का घेरा बंद नहीं हुआ ($mode>>> नहीं मिला)")
-        if (pendingFind != null) errs.add("FIND के बाद REPLACE नहीं आया — दोनों हिस्से ज़रूरी हैं")
-        if (file.isBlank()) file = expectedFile
-        if (!delete && pairs.isEmpty() && full == null && errs.isEmpty()) errs.add("कोई बदलाव नहीं मिला — FILE: path और <<<FIND/<<<REPLACE (या <<<FILE) भेजें")
-        return Edit(file, pairs, full, delete, errs)
-    }
-
-    // ------------------------------------------------------------------ रिव्यूअर की अपनी (बिना AI) जाँच
-    data class Check(val ok: Boolean, val content: String?, val problems: List<String>, val findMiss: Boolean = false)
-
-    const val MAX_PAIRS = 3
-
-    /**
-     * लागू होने से पहले की पक्की जाँच. current = फ़ाइल अभी (null = मौजूद नहीं).
-     * allowRewrite = मैनेजर ने "पूरी फ़ाइल दोबारा लिखो" रणनीति दी है.
-     */
-    fun check(e: Edit, step: Step, current: String?, allowRewrite: Boolean): Check {
-        if (e.errors.isNotEmpty()) return Check(false, null, e.errors)
-        if (e.file != step.file) return Check(false, null, listOf("गलत फ़ाइल: कदम ${step.file} का है, बदलाव ${e.file} में भेजा"))
-        if (e.delete) return if (current == null) Check(false, null, listOf("${e.file} मौजूद ही नहीं")) else
-            if (step.action != "delete") Check(false, null, listOf("प्लान में यह फ़ाइल हटाने का कदम नहीं है")) else Check(true, null, emptyList())
-        val full = e.full
-        if (full != null) {
-            if (current != null && !allowRewrite) return Check(false, null, listOf("मौजूदा फ़ाइल के लिए <<<FIND/<<<REPLACE भेजें (पूरी फ़ाइल सिर्फ़ मैनेजर के कहने पर)"))
-            if (full.isBlank()) return Check(false, null, listOf("फ़ाइल खाली है"))
-            if (current != null && full.lines().size < current.lines().size / 2 && step.action != "delete")
-                return Check(false, null, listOf("पूरी फ़ाइल दोबारा लिखने में आधी से ज़्यादा लाइनें गायब (${current.lines().size} → ${full.lines().size}) — पुराना कोड वैसा ही रखें"))
-            return syntaxGate(e.file, current, full)
-        }
-        if (current == null) return Check(false, null, listOf("${e.file} मौजूद नहीं — नई फ़ाइल के लिए <<<FILE … FILE>>> भेजें"))
-        if (e.pairs.size > MAX_PAIRS) return Check(false, null, listOf("एक कदम में ज़्यादा से ज़्यादा $MAX_PAIRS FIND/REPLACE — बाकी अगला कदम"))
-        var work: String = current
-        val probs = mutableListOf<String>()
-        var miss = false
-        e.pairs.forEachIndexed { i, (find, rep) ->
-            val n = i + 1
-            if (find.isBlank()) { probs.add("FIND #$n खाली है"); return@forEachIndexed }
-            if (find == rep) { probs.add("FIND #$n और REPLACE #$n एक जैसे — कोई बदलाव नहीं"); return@forEachIndexed }
-            val count = occurrences(work, find)
-            when {
-                count == 0 -> { miss = true; probs.add("FIND #$n फ़ाइल में हू-ब-हू नहीं मिला" + nearHint(work, find)) }
-                count > 1 -> probs.add("FIND #$n फ़ाइल में $count जगह मिला — ऊपर/नीचे की 1-2 लाइनें और जोड़ें ताकि एक ही जगह मिले")
-                else -> work = work.replaceFirst(find, rep)
-            }
-        }
-        if (probs.isNotEmpty()) return Check(false, null, probs, miss)
-        return syntaxGate(e.file, current, work)
-    }
-
-    private fun syntaxGate(path: String, before: String?, after: String): Check {
-        val err = Syntax.check(path, after) ?: return Check(true, after, emptyList())
-        // पहले से वही गड़बड़ (हमारी जाँच की सीमा) हो तो कोडर को दोष नहीं
-        if (before != null && Syntax.check(path, before) != null) return Check(true, after, emptyList())
-        return Check(false, null, listOf("$path: syntax गलती — $err"))
-    }
-
-    fun occurrences(hay: String, needle: String): Int {
-        if (needle.isEmpty()) return 0
-        var c = 0; var i = hay.indexOf(needle)
-        while (i >= 0) { c++; i = hay.indexOf(needle, i + 1) }
-        return c
-    }
-
-    /** FIND न मिले तो मदद: पहली लाइन फ़ाइल में कहाँ है (spaces/बाकी लाइनें अलग) */
-    private fun nearHint(src: String, find: String): String {
-        val firstLine = find.lines().firstOrNull { it.isNotBlank() }?.trim() ?: return ""
-        val lines = src.lines()
-        val at = lines.indexOfFirst { it.trim() == firstLine }
-        return if (at < 0) " (पहली लाइन भी फ़ाइल में नहीं है — फ़ाइल दोबारा ध्यान से पढ़कर सटीक कॉपी करें)"
-        else " (पहली लाइन line ${at + 1} पर है, पर आगे की लाइनें/spaces अलग हैं — वहीं से हू-ब-हू कॉपी करें)"
-    }
-
-    // ------------------------------------------------------------------ रणनीति (मैनेजर)
-    enum class Strategy { FIND, REWRITE }
-
-    /** एक फ़ाइल इतनी बड़ी हो तो पूरी दोबारा लिखवाना ख़तरनाक (AI बीच में काट देता है) */
-    const val REWRITE_MAX_CHARS = 30_000
-    /** एक कदम पर ज़्यादा से ज़्यादा कोशिशें (कोडर ⇄ रिव्यूअर) */
-    const val STEP_ATTEMPTS = 5
-
-    /**
-     * FIND दो बार न बने, या एक ही गलती लगातार 2 बार आए = वही तरीका दोबारा नहीं: पूरी फ़ाइल पढ़कर पूरी दोबारा लिखो
-     * (backup के साथ). बहुत बड़ी फ़ाइल में rewrite नहीं - FIND ही, पर बड़े हिस्से के साथ.
-     */
-    fun strategy(errors: List<String>, findMisses: Int, fileChars: Int, fileExists: Boolean): Strategy {
-        if (!fileExists || fileChars > REWRITE_MAX_CHARS) return Strategy.FIND
-        val sameTwice = errors.size >= 2 && errors[errors.size - 1] == errors[errors.size - 2]
-        return if (findMisses >= 2 || sameTwice) Strategy.REWRITE else Strategy.FIND
-    }
-
-    /** बड़ी फ़ाइल: anchor के आस-पास का हिस्सा (line नंबर बिना - FIND सीधे कॉपी हो सके) */
-    fun window(src: String, anchor: String, radius: Int = 120): String {
-        val lines = src.lines()
-        // पहले पूरी anchor एक लाइन में; नहीं तो उसकी पहली लाइन (कई लाइन वाली anchor / spaces का फ़र्क)
-        val at = if (anchor.isBlank()) -1 else lines.indexOfFirst { it.contains(anchor.trim()) }.takeIf { it >= 0 }
-            ?: SevenDebug.anchorLine(src, anchor)?.minus(1) ?: -1
-        if (at < 0) return lines.take(radius * 2).joinToString("\n")
-        val a = (at - radius).coerceAtLeast(0); val b = (at + radius).coerceAtMost(lines.size)
-        return lines.subList(a, b).joinToString("\n")
-    }
 
     // ------------------------------------------------------------------ नॉर्मल मोड: user के भेजे कोड से फ़ाइलें
     private val langExt = mapOf("kotlin" to "kt", "kt" to "kt", "java" to "java", "javascript" to "js", "js" to "js", "typescript" to "ts", "ts" to "ts",

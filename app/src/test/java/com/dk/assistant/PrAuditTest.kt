@@ -78,6 +78,6 @@ class PrAuditTest {
     @Test fun teamRunsAuditInStaticCheck() {
         val src = java.io.File("src/main/java/com/dk/assistant/SevenTeam.kt").readText()
         assertTrue(src.contains("stat.addAll(prAudit(staged))"))
-        assertTrue(Seven.Prompts.CODER.contains("visibility=\"gone\"") && Seven.Prompts.QA.contains("made up"))
+        assertTrue(Seven.Prompts.QA.contains("made up"))
     }
 }
