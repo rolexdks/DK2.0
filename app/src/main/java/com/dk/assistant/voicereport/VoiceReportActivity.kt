@@ -38,7 +38,7 @@ class VoiceReportActivity : AppCompatActivity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
         setContentView(ScrollView(this).apply { addView(col) })
         fun label(t: String, bold: Boolean = false, size: Float = 15f) = TextView(this).apply {
-            text = t; textSize = size; if (bold) setTypeface(typeface, Typeface.BOLD); setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
+            text = t; textSize = size; setTypeface(typeface, if (bold) Typeface.BOLD else Typeface.NORMAL); setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
         }.also { col.addView(it) }
 
         val s = VoiceReport.last
