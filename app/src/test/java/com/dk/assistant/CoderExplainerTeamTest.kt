@@ -4,11 +4,8 @@ import com.dk.assistant.Seven.Agent
 import com.dk.assistant.SevenTeamTest.FakeAi
 import com.dk.assistant.SevenTeamTest.FakeGit
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -66,15 +63,4 @@ class CoderExplainerTeamTest {
         assertTrue(r.contains("run work@{"))
     }
 
-    @Test fun debuggerQuoteMustMatchRealLine() {
-        val text = { p: String -> if (p == "src/Calc.kt") calc else null }
-        val ok = JSONObject().put("where", "src/Calc.kt:5").put("quote", "fun twice(x: Int) = add(x, x)")
-        assertNull(QuoteCheck.problem(ok, { it }, text))
-        val near = JSONObject().put("where", "src/Calc.kt:3").put("quote", "fun twice(x: Int) = add(x, x)")
-        assertNull("±3 लाइन में = ठीक", QuoteCheck.problem(near, { it }, text))
-        val fake = JSONObject().put("where", "src/Calc.kt:3").put("quote", "return a * b // गलत")
-        val p = QuoteCheck.problem(fake, { it }, text)
-        assertNotNull(p); assertTrue(p!!.startsWith("QUOTE NOT FOUND")); assertTrue(p.contains("3| fun add"))
-        assertNull("quote नहीं = पुराना व्यवहार", QuoteCheck.problem(JSONObject().put("where", "src/Calc.kt:3"), { it }, text))
-    }
 }

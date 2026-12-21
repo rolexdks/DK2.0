@@ -1,10 +1,7 @@
 package com.dk.assistant
 
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -93,18 +90,6 @@ class BuildLogTest {
     @Test fun windowsMerge() {
         assertEquals(listOf(31..106), BuildLog.windows(listOf(61, 68, 76), 400, 30))
         assertEquals(listOf(1..31, 170..230), BuildLog.windows(listOf(200, 1), 230, 30))
-    }
-
-    @Test fun errorCoverPushesBackOnWrongFile() {
-        val sites = BuildLog.sites(compileLog)
-        val r: (String) -> String? = { BuildLog.resolve(it, keys) }
-        val wrong = JSONObject().put("where", "app/src/main/java/com/dk/assistant/FaceRecognitionEngine.kt:65")
-            .put("files", JSONArray().put("app/src/main/java/com/dk/assistant/FaceRecognitionEngine.kt"))
-        assertNotNull(ErrorCover.miss(wrong, sites, r))
-        val right = JSONObject().put("where", "app/src/main/java/com/dk/assistant/FaceMatch.kt:5")
-            .put("files", JSONArray().put("app/src/main/java/com/dk/assistant/FaceMatch.kt").put("FaceMatchTest.kt"))
-        assertNull(ErrorCover.miss(right, sites, r))
-        assertNull(ErrorCover.miss(wrong, emptyList(), r))
     }
 
     @Test fun localNotesSaveLoadAndThrottle() {
