@@ -255,7 +255,7 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
     val speakerOn = has("स्पीकर", "speaker", "लाउड") ||
         (has("उठा", "uthao", "utha lo") && com.dk.assistant.template.TemplateStore.on(this, "call_answer"))
     val pick = has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "बात करा", "बात करनी", "जोड़ो", "जोड़ दो") ||
-        Regex("(^| )(हाँ|हां|हा|हम्म|yes|yeah|ok|ओके|ठीक है|जी|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ)( |$)").containsMatchIn(l.trim())
+        Regex("(^| )(हाँ|हां|yes|yeah|ok|ओके|ठीक है|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ)( |$)")   // 21 दिसंबर 2026: अकेला "हा / हम्म / जी" (शोर) = कॉल नहीं उठती.containsMatchIn(l.trim())
     // 8 दिसंबर 2026 (मालिक): घंटी चुप सिर्फ़ साफ़ "काटो / कट करो / मत उठाओ" पर - अकेला "ना / नहीं" (शोर) = कुछ नहीं
     val cut = CallReply.clearCut(heard)
     val quiet = has("चुप", "साइलेंट", "silent", "ringtone बंद", "रिंगटोन बंद", "घंटी बंद", "आवाज़ बंद", "आवाज बंद", "आवाज़ कम", "आवाज कम", "धीरे")

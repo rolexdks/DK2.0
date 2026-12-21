@@ -95,7 +95,22 @@ object CallReply {
     fun joinHeard(prev: String, prevAt: Long, part: String, now: Long): String =
         ((if (prevAt > 0L && now - prevAt <= HEARD_GAP_MS) prev else "") + part).takeLast(160)
 
-    private val YES = Regex("(^| )(हाँ|हां|हा|हम्म|yes|yeah|ok|okay|ओके|ठीक है|जी|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ|haan|han)( |$)")
+    // 21 दिसंबर 2026 (मालिक: "जब तक यूज़र न बोले कॉल उठाने को, तब तक मत उठाओ"): अकेला "हा / हम्म / जी / han" घंटी के शोर से भी
+    // बन जाता था और कॉल उठ जाती थी - अब ये हाँ नहीं माने जाते. साफ़ "हाँ / yes / ठीक है / उठा लो" ही.
+    private val YES = Regex("(^| )(हाँ|हां|yes|yeah|ok|okay|ओके|ठीक है|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ|haan)( |$)")
+
+    /**
+     * 21 दिसंबर 2026 (मालिक): घंटी के समय कॉल उठाना सिर्फ़ तब जब यूज़र ने साफ़ उठाने को कहा ("उठा लो / रिसीव करो / pick up / हाँ").
+     * खाली बात, शोर, DK की अपनी गूँज, "मत उठाओ" = नहीं.
+     */
+    fun clearPick(heard: String): Boolean {
+        if (heard.isBlank() || selfEcho(heard)) return false
+        return parse(heard).let { it == ANSWER || it == ANSWER_SPEAKER } &&
+            (YES.containsMatchIn((" " + hindi(heard).trim('.', '।', '!', '?', ',') + " ").trim()) ||
+                hindi(heard).lowercase().let { l -> PICK_WORDS.any { l.contains(it) } })
+    }
+    private val PICK_WORDS = listOf("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "अटेंड", "attend", "बात करा", "बात करनी",
+        "जोड़ो", "जोड़ दो", "utha", "स्पीकर", "speaker", "लाउड", "loud")
     private val NO = Regex("(^| )(नहीं|नही|ना|no|nahi|nahin)( |$)")
 
     /**
@@ -111,7 +126,7 @@ object CallReply {
         // DK की अपनी आवाज़ की गूँज
         if (askEcho(heard)) return null
         val speaker = has("स्पीकर", "speaker", "लाउड", "loud")
-        val pick = has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "बात करा", "बात करनी", "जोड़ो", "जोड़ दो", "utha") ||
+        val pick = has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "बात करा", "बात करनी", "जोड़ो", "जोड़ दो", "utha", "स्पीकर", "speaker", "लाउड", "loud") ||
             YES.containsMatchIn(l.trim())
         val cut = has("काट", "कट ", "कट", "reject", "decline", "मना", "रख दो", "नको उचल", "उचलू नको", "बाद में", "अभी नहीं", "नहीं उठा", "मत उठा",
             "बिज़ी", "busy", "cut", "kaat") || NO.containsMatchIn(l.trim())

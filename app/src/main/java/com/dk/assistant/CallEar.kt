@@ -155,6 +155,13 @@ object CallEarRules {
     fun liveSilenceBlocked(action: String, from: String, ringingOnly: Boolean, heard: String): Boolean =
         from == "Gemini" && ringingOnly && (action == CallReply.REJECT || action == CallReply.SILENCE) && !CallReply.clearCut(heard)
 
+    /**
+     * 21 दिसंबर 2026 (मालिक: "DK बिना पूछे कॉल उठा देता है - जब तक मैं न बोलूँ, मत उठाओ"): घंटी के समय Gemini ने खुद
+     * (यूज़र के साफ़ "उठा लो" के बिना) कॉल उठाना माँगा = रोको. कॉल उठ चुकी हो (बात चल रही) तो रोक नहीं.
+     */
+    fun liveAnswerBlocked(action: String, from: String, ringingOnly: Boolean, heard: String): Boolean =
+        from == "Gemini" && ringingOnly && (action == CallReply.ANSWER || action == CallReply.ANSWER_SPEAKER) && !CallReply.clearPick(heard)
+
     /** अब तक के शब्द -> तुरंत वाला काम (उठाओ / स्पीकर पर / पक्की बात पर काटो), नहीं तो null */
     fun decide(text: String, final: Boolean, dkTalking: Boolean, names: List<String>): String? =
         CallReply.instant(text, final, dkTalking, names)
