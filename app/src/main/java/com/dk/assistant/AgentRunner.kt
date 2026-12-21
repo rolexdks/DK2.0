@@ -1,5 +1,7 @@
 package com.dk.assistant
 
+import com.dk.assistant.worklog.WorkLog as WL
+import com.dk.assistant.worklog.WorkLogCore as WLC
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,8 +66,11 @@ class AgentRunner(
         YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(svc, "yt_link_mode", "text"))   // सिर्फ़ लिंक = पूरा टेक्स्ट (समरी तभी जब कहें)
         val yt = YtBrief.request(command)
         val j = scope.launch {
+            // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): स्क्रीन वाला बड़ा काम = हर कदम + क्यों रुका (बातचीत / छोटा काम दर्ज नहीं होता)
+            val wl = WL.begin(svc, WLC.AGENT, command, if (!speak) "DK Live से" else if (typed) "चैट से" else "आवाज़ से")
             // 7 दिसंबर 2026: स्पीड रिपोर्ट - Live के phone_task से आया (speak=false) = उसी काम में जुड़ो
             try { SpeedReport.track(command, join = !speak) { if (yt != null) ytBrief(yt) else execute(command, note) } } finally {
+                WL.end(WLC.AGENT, wl, cancelled = coroutineContext[Job]?.isCancelled == true)
                 if (job === coroutineContext[Job]) {
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
                     autoS = null; brain.override = null
@@ -153,6 +158,7 @@ class AgentRunner(
     }
 
     private suspend fun say(text: String) {
+        WL.said(WLC.AGENT, text)
         DKState.reply(text)
         if (!silent) speaker.speak(text)
     }
@@ -161,10 +167,12 @@ class AgentRunner(
     /** 4 दिसंबर 2026 (मालिक: "हर कदम का लॉग"): DK लॉग + Settings वाला काम-लॉग (OTP / कार्ड के अंक छिपे) */
     private fun trace(kind: String, text: String) {
         DKLog.d("कदम-लॉग • $kind: $text")
+        WL.note(WLC.AGENT, kind, text)
         com.dk.assistant.agent.master.ActionLog.add(svc, kind, com.dk.assistant.agent.core.AppAgent.mask(text))
     }
 
     private suspend fun sayFailed(text: String) {
+        WL.said(WLC.AGENT, text); WL.fail(WLC.AGENT, text)
         DKState.replyFailed(text)
         if (!silent) speaker.speak(text)
     }
@@ -872,6 +880,7 @@ class AgentRunner(
                     if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
                 }
                 seenScreen = screen.text; seenPkg = screen.packageName
+                WL.screen(WLC.AGENT)
                 val sigNow = com.dk.assistant.agent.core.ProgressGuard.screenSig(screen.packageName, screen.text)
                 guardNote = ""
                 if (lastKey.isNotEmpty()) {
@@ -1131,6 +1140,7 @@ class AgentRunner(
                     val r = svc.perform(a)
                     ran.add(a)
                     // 16 दिसंबर 2026 (Inspector): कदम नंबर + ऐप + समय; लिखा गया text log में नहीं (सिर्फ़ लंबाई)
+                    WL.action(WLC.AGENT, "$step [${seenPkg.ifBlank { "?" }}] " + (if (a.has("text") && svc.hasPasswordField()) "${a.optString("type")} (छिपा - पासवर्ड वाली स्क्रीन)" else com.dk.assistant.agent.core.AppAgent.mask(com.dk.assistant.auto.AutoSafety.describe(a, seenScreen)).take(120)), r)
                     DKLog.d("PC-कदम $step [${seenPkg.ifBlank { "?" }}] ${a.optString("type")}${if (a.has("text")) " (${a.optString("text").length} अक्षर)" else ""} -> ${com.dk.assistant.agent.core.AppAgent.mask(r.take(120))} (${System.currentTimeMillis() - ta}ms)")
                     if (addCard != null) {
                         // सबूत: 1-2 सेकंड बाद उसी कार्ड पर "− 1 +" या कार्ट की गिनती बढ़ी; न दिखे = ADD की जगह पर सीधा टैप (तीसरा तरीका) और फिर देखो
@@ -1226,6 +1236,7 @@ class AgentRunner(
                 val failed = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
                 if (!failed) { say(sayText); return }
                 DKLog.d("सच-जाँच: कदम फेल हुआ - \"${sayText.take(40)}\" नहीं बोला, AI से फिर देखने को कहा")
+                WL.note(WLC.AGENT, "सच-जाँच", "कदम फेल था, इसलिए \"${sayText.take(60)}\" (हो गया) नहीं बोला - AI से फिर कोशिश करवाई", false)
                 done = false
                 results.append("NOTE: an action above FAILED, so the task is NOT done yet. Fix it, or tell the user honestly that it could not be done - never say it is done.\n")
             }

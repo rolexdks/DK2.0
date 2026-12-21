@@ -1,5 +1,7 @@
 package com.dk.assistant
 
+import com.dk.assistant.worklog.WorkLog as WL
+import com.dk.assistant.worklog.WorkLogCore as WLC
 import com.dk.assistant.GeminiLive.Companion.AGENT_WAIT_MS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -114,19 +116,27 @@ internal suspend fun GeminiLive.planItems(src: String, local: List<TaskQueue.Ite
 
 /** कोशिश [attempt] (1 = सीधा, 2 = स्क्रीन टैप, 3 = खोज कर) + जाँच: फ़ोन की असली हालत न दिखे = "हुआ" नहीं */
 internal suspend fun GeminiLive.chainOne(item: TaskQueue.Item, attempt: Int, why: String): String {
+    // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): कतार के हर काम की हर कोशिश + जाँच का नतीजा
+    fun wl(r: String, check: String = ""): String {
+        val o = TaskQueue.outcome(r)
+        WL.note(WLC.QUEUE, "काम ${attempt}/${TaskChain.MAX_TRIES}", "\"${item.text.take(60)}\" (${TaskChain.method(attempt).hi})" +
+            (if (why.isNotBlank()) " • पिछली बार क्यों नहीं: ${why.take(80)}" else "") + (if (check.isNotBlank()) " • जाँच: $check" else "") +
+            " -> ${o.needsUser?.let { "आपसे पूछा: $it" } ?: r.take(140)}", if (o.needsUser != null) null else o.ok)
+        return r
+    }
     val snap = TaskVerify.before(svc)
     val raw = if (attempt <= 1) runQueued(item) else {
         try { svc.perform(JSONObject().put("type", "home")) } catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
         delay(700)
         agentQueued(item.text, (TaskChain.retryNote(item, attempt, why) + DoneTasks.contextFor(svc)).trim(), TaskQueue.queueWaitMs(item.text))
     }
-    if (taskQueue?.stopped == true || !TaskVerify.checks(item)) return raw
+    if (taskQueue?.stopped == true || !TaskVerify.checks(item)) return wl(raw)
     val o = TaskQueue.outcome(raw)
-    if (o.needsUser != null) return raw
+    if (o.needsUser != null) return wl(raw)
     val c = TaskVerify.check(svc, item, snap)
     val out = TaskChain.apply(raw, o.ok, c)
     log("जाँच: \"${item.text.take(30)}\" (कोशिश $attempt) -> ${c.verdict}${if (c.proof.isBlank()) "" else " - " + c.proof}")
-    return out
+    return wl(out, "${c.verdict}${if (c.proof.isBlank()) "" else " - " + c.proof}")
 }
 
 internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
@@ -154,6 +164,8 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
     QueueSave.live = true
     q.add(items)
     taskQueue = q
+    val wq = WL.begin(svc, WLC.QUEUE, items.joinToString(" | ") { it.text.take(50) }, "DK Live • ${items.size} काम एक साथ")
+    WL.note(WLC.QUEUE, "योजना", TaskChain.plan(items).joinToString(" | ") { TaskChain.planLine(it) })
     TeacherBoard.exitBlocked = { taskQueue?.running == true }
     log("कतार शुरू: ${items.size} काम - " + items.joinToString(" | ") { "${it.domain}:${it.text.take(25)}" })
     TaskStatus.start(TaskQueue.STATUS_KEY, "DK के ${items.size} काम", "DK task list (${items.size} tasks, one by one)",
@@ -196,6 +208,10 @@ internal fun GeminiLive.startQueue(items: List<TaskQueue.Item>): String {
         TaskChainUi.finish(q)   // 15 दिसंबर 2026: DK ऐप की चैट में आख़िरी ✅ / ❌ सूची कुछ देर
         if (taskQueue === q) taskQueue = null
         log("कतार ख़त्म: $summary")
+        WL.said(WLC.QUEUE, summary)
+        val bad = q.results.filter { !it.ok }.joinToString("; ") { "\"${it.item.text.take(40)}\"" }
+        WL.end(WLC.QUEUE, wq, failReason = if (!halted && !allOk) "ये काम नहीं हुए: ${bad.ifBlank { "कोई काम नहीं चला" }}" else null,
+            cancelled = halted)
         // 9 दिसंबर 2026: लंबी कतार के बाद मालिक बात कर रहा हो तो सार गायब न हो (पहले 45s बाद छोड़ देता = Gemini अंदाज़े से "कर दिया")
         // 15 दिसंबर 2026: DK लाइव बंद है (क्रैश के बाद अपने-आप आगे चली कतार) = फ़ोन की अपनी आवाज़ में सार
         if (stopped || !ready) {

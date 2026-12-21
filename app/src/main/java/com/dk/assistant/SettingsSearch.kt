@@ -245,6 +245,7 @@ object SettingsSearch {
         E("debug", "स्पीड रिपोर्ट", "पिछले 20 काम: आवाज़ → पहली कार्रवाई, AI कॉल, स्क्रीन थमना, जाँच, Gemini के turn", "speed report latency time slow तेज़ धीमा समय"),
         E("debug", "Live / Text हिसाब", "Gemini Live, text मोड (बैकअप) और पीछे की सेहत-जाँच - हर एक की कॉल, ठीक, गलती अलग", "live text fallback backup health बैकअप सेहत"),
         E("debug", "लॉग", "पूरे ऐप का सारा लॉग एक जगह • एक बटन से पूरा कॉपी", "log लॉग crash क्रैश गड़बड़ी error गलती copy कॉपी master मास्टर autonomous ऑटोनोमस speed स्पीड"),
+        E("debug", "DK वर्क लॉग", "बड़े काम - हर कदम, हुआ या नहीं, क्यों रुका", "work log वर्क लॉग काम कदम step browser ब्राउज़र कार्ट cart task टास्क क्यों रुका सच-जाँच"),
         E("coder", "कोडिंग एजेंट", "आपके GitHub repo में कोड लिखता, बदलता, हटाता और push करता है"),
         E("coder", "GitHub कनेक्टर", "Personal Access Token से जुड़ता है (फ़ोन में ही रहता है)"),
         E("computer", "DK कंप्यूटर", "कोई भी काम कदम-दर-कदम: इंटरनेट पर खोज, वेबसाइट पढ़ना, हिसाब (कोड), फ़ाइल/PDF, फ़ोन के काम, कोडिंग, रिमाइंडर"),
