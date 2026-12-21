@@ -217,7 +217,7 @@ class SevenTeam(
     /** पुराने पढ़े नतीजे कितने बड़े तक वैसे ही रहें */
     private fun compactOld(msgs: MutableList<Pair<String, String>>) =
         if (eco) CoderEco.compact(msgs)   // 8 दिसंबर 2026: आख़िरी 4 पूरे; पुराने बड़े नतीजे + AI के पुराने लंबे जवाब = code से बना एक-लाइन सार
-        else SevenDebug.compact(msgs, keepLast = if (big >= 300_000) 8 else 4, bigChars = maxOf(3_000, big / 40))
+        else SevenDebug.compact(msgs, keepLast = if (big >= 300_000) 6 else 4, bigChars = maxOf(3_000, big / 60))   // 21 दिसंबर: छोटा अनुरोध = तेज़ जवाब
 
     /** हर एजेंट की AI कॉल: टीम के नियम (सावधानी, पूरा पढ़ना, पूरा समझाकर आगे देना) + फ़ोटो/वीडियो का विवरण; देखने वाले एजेंटों को असली फ़ोटो भी */
     /** 13 नवंबर 2026 (मालिक: "सिंगल एजेंट फ़ोटो / वीडियो देखकर काम करे और समझाए"): सिंगल कोडर और समझाने वाला भी असली फ़ोटो / frame देखें */
@@ -249,7 +249,7 @@ class SevenTeam(
             return if (media.isNotEmpty() && seesMedia(a)) ai.askMedia(a, sys, send, media) else ai.ask(a, sys, send)
         } finally {
             callLog.add(shownAs(a).hi, total, parts, if (CoderUsage.seq != seq0) CoderUsage.last else null)
-            CoderSpeed.slowNote(shownAs(a).hi, clock.done(t0, shownAs(a).hi))?.let { sink(a, it) }   // सिर्फ़ स्क्रीन पर, टीम की याद में नहीं
+            CoderSpeed.slowNote(shownAs(a).hi, clock.done(t0, shownAs(a).hi), total)?.let { sink(a, it) }   // सिर्फ़ स्क्रीन पर, टीम की याद में नहीं
         }
     }
 
@@ -769,7 +769,24 @@ class SevenTeam(
         // 25 नवंबर 2026 (मालिक: "खुद ही काम करे, फिर चेक करे, फिर रिव्यू करे, डीबग करके पूरा फिनिश करे"):
         // इस राउंड में एजेंट ने अपना diff खुद-रिव्यू के लिए देखा या नहीं
         var reviewed = false
-        for (turn in 1..turns) {
+        // 21 दिसंबर 2026 (मालिक: "DK एजेंट 45 जवाबों में काम पूरा नहीं कर पाया... एक काम दूँ तो पूरा करके ही दे"): जड़ - सीमा
+        // पक्की थी; बड़ा काम (कई फ़ाइलें) चलते-चलते बीच में रुक जाता था, भले हर जवाब में काम आगे बढ़ रहा हो. अब सीमा पर पहुँचकर
+        // देखते हैं: इस हिस्से में कुछ बदला/नया पढ़ा = काम बढ़ रहा है = और जवाब (ज़्यादा से ज़्यादा [Solo.EXTEND_MAX] बार), अटका = तब रुको
+        var limit = turns
+        var extended = 0
+        var mark = soloMark()
+        // बिना कमांड वाले जवाब जवाब-गिनती में नहीं (वे काम नहीं थे); अटकने पर एक बार साफ़ बातचीत से दोबारा
+        var misses = 0
+        var reset = false
+        var turn = 0
+        while (true) {
+            if (turn >= limit) {
+                val now = soloMark()
+                if (now == mark || extended >= Solo.EXTEND_MAX) break
+                extended++; mark = now; limit += Solo.EXTEND_TURNS
+                ev(Agent.CODER, "काम बड़ा है और आगे बढ़ रहा है — रुक नहीं रहा, ${Solo.EXTEND_TURNS} जवाब और देकर वहीं से पूरा कर रहा हूँ")
+            }
+            turn++
             compactOld(soloMsgs)
             // 7 दिसंबर 2026 (मालिक का काम 3 "पहले docs पढ़ो" पर "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - एक-दिमाग
             // वाले कोडर को खोज का औज़ार ({"web":…}) न prompt में दिखता था, न उसका जवाब पहचाना जाता था; अब बाकी एजेंटों जैसा
@@ -784,19 +801,33 @@ class SevenTeam(
                 lastBlock = "AI से जवाब नहीं मिला: " + (e.message ?: e.javaClass.simpleName).take(200); return false
             }
             // 7 दिसंबर 2026: खाली जवाब बातचीत में खाली नहीं (Gemini खाली part पर 400)
-            soloMsgs.add("model" to reply.ifBlank { Solo.EMPTY_REPLY })
             val acts = Solo.parse(reply)
+            // 21 दिसंबर 2026: बिना कमांड वाला लंबा जवाब (योजना / सोच) बातचीत में पूरा नहीं - हर अगली कॉल में वही दोबारा जाता था
+            // (धीमा) और कमज़ोर मॉडल उसी ढंग की नकल करते थे (फिर बिना कमांड)
+            soloMsgs.add("model" to if (acts.isEmpty()) Solo.missStub(reply) else reply.ifBlank { Solo.EMPTY_REPLY })
             if (acts.isEmpty()) {
                 val found = webLookup(Agent.CODER, reply)
                 if (found != null) { formatErrs.clear(); soloMsgs.add("user" to found + "\n" + Solo.AFTER_WEB); continue }
                 formatErrs.add("no-command")
+                if (++misses <= Solo.MISS_FREE) turn--   // काम नहीं हुआ = जवाब-गिनती नहीं घटी
                 // 7 दिसंबर 2026 (मालिक): वजह साफ़ - AI ने असल में क्या भेजा (खाली / सिर्फ़ बातें) - टीम की याद में
                 memory.found("Coder reply had no command (${formatErrs.size}): " + reply.take(300))
+                DKLog.d("Coder: जवाब में कमांड नहीं (${formatErrs.size}): " + Solo.missSample(reply))
                 if (FixLoop.stuck(formatErrs)) {
+                    if (!reset) {
+                        // 21 दिसंबर 2026: अटका = एक बार साफ़ शुरुआत: काम + अब तक क्या हुआ, बीच की लंबी बातचीत नहीं
+                        reset = true; formatErrs.clear()
+                        val first = soloMsgs.first()
+                        soloMsgs.clear(); soloMsgs.add(first); soloMsgs.add("model" to Solo.SHORTENED)
+                        soloMsgs.add("user" to Solo.freshStart(files.staged().keys, readSolo, order))
+                        DKLog.d("Coder: ${FixLoop.TEAM_SAME_LIMIT} बार बिना कमांड - साफ़ बातचीत से दोबारा")
+                        continue
+                    }
                     if (Solo.miss(reply) == Solo.Miss.PROSE) ev(Agent.CODER, "AI का आख़िरी जवाब (कमांड नहीं): " + Solo.missSample(reply))
                     lastBlock = "AI ने ${FixLoop.TEAM_SAME_LIMIT} बार लगातार काम की कोई कमांड नहीं भेजी — " + Solo.missNote(reply); return false
                 }
-                ev(Agent.CODER, "⚠ AI के जवाब में काम की कमांड नहीं थी (${formatErrs.size}/${FixLoop.TEAM_SAME_LIMIT}) — दोबारा साफ़ ढंग से माँग रहा हूँ")
+                // पहली बार चुपचाप दोबारा (स्क्रीन पर डर वाला ⚠ नहीं) - दूसरी बार से दिखे
+                if (formatErrs.size >= 2) ev(Agent.CODER, "⚠ AI के जवाब में काम की कमांड नहीं थी (${formatErrs.size}/${FixLoop.TEAM_SAME_LIMIT}) — दोबारा साफ़ ढंग से माँग रहा हूँ")
                 soloMsgs.add("user" to Solo.noAction(reply, formatErrs.size, task)); continue
             }
             formatErrs.clear()
@@ -889,12 +920,17 @@ class SevenTeam(
                 ev(Agent.CODER, "⚠ DONE से पहले पक्की जाँच ने ${probs.size} कमी पकड़ी — ठीक कर रहा हूँ")
                 out.append("NOT DONE - the strict check found problems. Fix ALL of them, CHECK, then DONE again:\n").append(probs.joinToString("\n") { "- $it" }).append('\n')
             }
-            val left = turns - turn
-            soloMsgs.add("user" to out.toString().trim().ifBlank { "(no output)" } + if (left <= Solo.WARN_LEFT) Solo.turnsLeft(left) else "")
+            val left = limit - turn
+            // आगे और जवाब मिल सकते हैं (काम बढ़ रहा हो) = "जल्दी समेटो" वाली जल्दबाज़ी तभी, जब सच में आख़िरी हिस्सा हो
+            val last = extended >= Solo.EXTEND_MAX || soloMark() == mark
+            soloMsgs.add("user" to out.toString().trim().ifBlank { "(no output)" } + if (left <= Solo.WARN_LEFT && last) Solo.turnsLeft(left) else "")
         }
-        lastBlock = "कोडर $turns जवाबों में काम पूरा नहीं कर पाया" + if (files.staged().isNotEmpty()) " (${files.staged().size} फ़ाइलें बदलीं, पर DONE नहीं हुआ)" else ""
+        lastBlock = "कोडर $turn जवाबों में काम पूरा नहीं कर पाया" + (if (extended > 0) " (सीमा $extended बार बढ़ाई, फिर भी काम आगे नहीं बढ़ा)" else "") + if (files.staged().isNotEmpty()) " (${files.staged().size} फ़ाइलें बदलीं, पर DONE नहीं हुआ)" else ""
         return false
     }
+
+    /** काम कितना आगे बढ़ा: बदली फ़ाइलें (और उनका पाठ) + पढ़ी फ़ाइलें - बदला = प्रगति */
+    private fun soloMark(): Int = files.staged().hashCode() * 31 + readSolo.size
 
     /** अब तक के सारे बदलाव का छोटा diff (खुद-रिव्यू के लिए) */
     private suspend fun soloDiff(max: Int = 24_000): String {

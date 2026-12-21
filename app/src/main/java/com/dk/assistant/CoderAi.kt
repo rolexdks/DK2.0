@@ -493,7 +493,10 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
         // 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - content JSON null (सोचने वाले मॉडल की सीमा
         // सोच में खत्म / tool_calls) पर optString "null" शब्द लौटाता था, और content parts की सूची हो तो उसका JSON. अब असली पाठ;
         // खाली = [EMPTY] गलती, ताकि chain अगली API पर जाए (वही खाली जवाब कोडर तक नहीं)
-        val text = CoderAi.contentText(msg.opt("content")).replace(Regex("(?s)<think>.*?</think>"), "").trim()
+        // 21 दिसंबर 2026 (मालिक: "AI के जवाब में काम की कमांड नहीं थी (1/3)… (2/3)"): जड़ - सोचने वाले मॉडल (mimo / deepseek) की
+        // token-सीमा सोच में ही खत्म = "<think>…" बिना "</think>" के. वह सोच-पाठ कमांड नहीं, फिर भी कोडर तक "जवाब" बनकर जाता था
+        // (= बिना कमांड). अब बंद न हुई सोच भी हटती है; बचा खाली = [EMPTY] = अगला मॉडल
+        val text = CoderAi.answerText(CoderAi.contentText(msg.opt("content")))
         if (text.isEmpty()) throw AiException(EMPTY, "${provider.name} ($model) ने खाली जवाब दिया" +
             JSONObject(raw).optJSONArray("choices")?.optJSONObject(0)?.optString("finish_reason").orEmpty().let { if (it.isNotBlank() && it != "null") " ($it)" else "" })
         return text
@@ -513,6 +516,10 @@ class CoderAi(val provider: Provider, private val key: String, val model: String
     companion object {
         /** 7 दिसंबर 2026: AI ने खाली जवाब दिया (कोई पाठ नहीं) - अगला मॉडल / API. HTTP कोड नहीं, सिर्फ़ यहाँ की पहचान */
         const val EMPTY = 598
+
+        /** सोच-पाठ हटाकर असली जवाब: <think>…</think> और आख़िर में बंद न हुआ <think>… (सीमा सोच में खत्म) */
+        fun answerText(content: String): String =
+            content.replace(Regex("(?s)<think>.*?</think>"), "").replace(Regex("(?s)<think>.*$"), "").trim()
 
         /** OpenAI जैसा message.content -> पाठ. null / JSON null = "", parts की सूची = उनके text जोड़कर */
         fun contentText(c: Any?): String = when (c) {

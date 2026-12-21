@@ -16,12 +16,34 @@ object SevenDebug {
     fun compact(msgs: MutableList<Pair<String, String>>, keepLast: Int = 4, bigChars: Int = 3_000) {
         for (i in 1 until (msgs.size - keepLast)) {
             val (role, text) = msgs[i]
-            if (role != "user" || text.length <= bigChars || text.startsWith("(EARLIER RESULT")) continue
+            // 21 दिसंबर 2026 (मालिक: "AI जवाब 77s में आया - बड़ा अनुरोध"): जड़ - कोडर के पुराने जवाब (पूरी फ़ाइल <<<FILE / बड़े
+            // FIND-REPLACE) कभी छोटे नहीं होते थे, हर अगली कॉल में दोबारा जाते थे = अनुरोध हर जवाब के साथ बढ़ता और धीमा. अब कमांड-लाइनें
+            // वैसी ही, सिर्फ़ घेरों के अंदर का कोड एक-लाइन ("N lines sent earlier")
+            if (role != "user") { if (text.length > bigChars) msgs[i] = role to shortReply(text); continue }
+            if (text.length <= bigChars || text.startsWith("(EARLIER RESULT")) continue
             val heads = text.lines().filter { it.startsWith("----- BEGIN") || it.startsWith("=== SEARCH") || it.endsWith("NOT FOUND -----") }
                 .map { it.removePrefix("----- BEGIN ").removeSuffix(" -----").take(160) }
             msgs[i] = role to ("(EARLIER RESULT - shortened to save space; you already saw: " +
                 heads.joinToString("; ").ifBlank { "a long result" } + ". Read it again only if you really need it.)")
         }
+    }
+
+    /** कोडर का पुराना जवाब: कमांड वैसी ही, <<<FIND/<<<REPLACE/<<<FILE के अंदर का कोड "(N lines sent earlier)" */
+    fun shortReply(text: String): String {
+        if (text.contains(" lines sent earlier)") || text.endsWith("(… rest of this earlier reply shortened)")) return text
+        if (!text.contains("<<<")) return if (text.length > 1_500) text.take(1_500) + "\n(… rest of this earlier reply shortened)" else text
+        val out = StringBuilder(); var inBlock = ""; var n = 0
+        for (line in text.lines()) {
+            val t = line.trim().trim('`').trim()
+            if (inBlock.isEmpty()) {
+                if (t == "<<<FIND" || t == "<<<REPLACE" || t.startsWith("<<<FILE")) { inBlock = t.removePrefix("<<<").substringBefore(' '); n = 0; out.append(line).append('\n') }
+                else out.append(line).append('\n')
+            } else if (t == "$inBlock>>>") {
+                out.append("($n lines sent earlier)\n").append(line).append('\n'); inBlock = ""
+            } else n++
+        }
+        if (inBlock.isNotEmpty()) out.append("($n lines sent earlier)\n")
+        return out.toString().trimEnd()
     }
 
     // ------------------------------------------------------------------ पढ़ने की माँग
