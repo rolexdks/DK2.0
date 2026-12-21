@@ -90,9 +90,6 @@ internal class CallEar(private val svc: DKAccessibilityService) {
                     // 8 दिसंबर 2026 (मालिक): सच में आपकी आवाज़ = घंटी थोड़ी धीमी (चुप नहीं, कॉल नहीं कटती); शोर / गूँज = घंटी पूरी बजे
                     if (!quieted && CallEarRules.duck(text, talking, names)) { quieted = true; svc.calls.quietRinger() }
                     // "काट दो और मैसेज भेजो कि…" = पहले पूरी बात (सिर्फ़ काटना नहीं) - पुराना पूरा जवाब
-                    // 19 दिसंबर 2026: "डीके, कॉल उठाकर बात करो" (कॉलर आईडी चालू) = पूरी बात पुराने जवाब तक (वहीं DK खुद बात करता है)
-                    if (ep && com.dk.assistant.callscreen.CallScreen.talkAsked(svc, text)) { fullText = text; break }
-                    if (!ep && com.dk.assistant.callscreen.CallScreen.waitMore(svc, text)) continue
                     val cmd = CallCmd.parse(text) != null
                     val a = if (cmd) null else CallEarRules.decide(text, ep, talking, names)
                     if (a != null) { act = a; said = text; break }

@@ -41,9 +41,6 @@ import org.json.JSONObject
 // यह code पहले DKAccessibilityService.kt में था; सिर्फ़ जगह बदली है, व्यवहार वही (extension functions, वही state DKAccessibilityService में)।
 
 internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: String? = null) {
-    // 19 दिसंबर 2026 (मालिक): डीके कॉलर आईडी चालू + अनजान नंबर = DK खुद उठाकर बात करेगा (पुराना एलान नहीं).
-    // सेव कॉन्टैक्ट = पुराना एलान पहले जैसा, पीछे टाइमर. स्विच बंद = यह लाइन कुछ नहीं करती
-    if (ask == null && screenOnRing()) return
     // 24 नवंबर 2026 (मालिक: "घंटी बजे तो पहली प्राथमिकता मेरी आवाज़ - DK लाइव न जुड़ा हो तब भी"): Live की बात करने वाली
     // लाइन नहीं = उसी पल फ़ोन का कान (CallEar, बिना इंटरनेट), एलान के साथ-साथ. न चल सके = पहले जैसा
     val liveMic = DKState.live && gemLive.canTalk()
@@ -247,8 +244,6 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
     // 8 दिसंबर 2026 (मालिक: "बिना कुछ बोले खुद 'घंटी चुप कर दी'"): DK की अपनी गूँज ("...काट दूँ") यूज़र की बात नहीं
     if (CallReply.selfEcho(heard)) { DKLog.d("घंटी में DK की अपनी गूँज - छोड़ी: \"${heard.take(30)}\""); return false }
     DKState.user(heard)
-    // 19 दिसंबर 2026 (मालिक): "डीके, कॉल उठाकर बात करो" = DK खुद बात करेगा (डीके कॉलर आईडी चालू हो तभी)
-    if (com.dk.assistant.callscreen.CallScreen.talkAsked(this, heard) && calls.ringing) { startScreening("सुनना"); return true }
     // 8 दिसंबर 2026 (मालिक): आपकी बात आई = घंटी थोड़ी धीमी (चुप नहीं), ताकि आगे की बात साफ़ सुनाई दे
     if (ringingOnly()) calls.quietRinger()
     // v4.1: काटकर मैसेज / तैयार मैसेज / म्यूट / कॉल काटो
