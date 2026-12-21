@@ -37,7 +37,3 @@
 
 # 11 दिसंबर 2026: DK कीबोर्ड 2 (थीम) KB1 सेवा के ये field reflection से null करता है
 -keepclassmembers class com.dk.assistant.typewriter.TwKeyboardService { *** root; *** view; *** panel; }
-
-# 20 दिसंबर 2026: डीके कॉलर आईडी - कॉल का सीधा रास्ता. यह class Shizuku से `app_process` में नाम से चलती है (main)
--keep class com.dk.assistant.callscreen.CallTapMain { *; }
--keep class com.dk.assistant.callscreen.CallTapMain$* { *; }
