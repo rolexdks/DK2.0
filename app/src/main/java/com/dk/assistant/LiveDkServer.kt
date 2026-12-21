@@ -84,6 +84,26 @@ object LiveDkServer {
 
     fun keyNote(ask: Boolean): String = if (ask) ASK_KEY_NOTE else ""
 
+    // ---- 21 दिसंबर 2026 (मालिक: "प्रीमियम लाइसेंस वाले फ़ोन में DK एक ही बात दोबारा-दोबारा सुनाता है").
+    // जड़: GeminiLive.kt में askKey हर नए connection (goAway, टिकट की मियाद, दोबारा जुड़ना) पर फिर true होता था -
+    // हर नए setup में "पहली बार में key वाली लाइन बोलो" फिर जाता, तो DK वही लाइन बार-बार बोलता. और लाइसेंस वाले
+    // (basic / premium) से key माँगना ही गलत था. अब: सिर्फ़ मुफ़्त वाले से, और दिन में ज़्यादा से ज़्यादा एक बार.
+    /** key वाली याद कितनी देर में एक ही बार */
+    const val ASK_KEY_GAP_MS = 24 * 60 * 60_000L
+    @Volatile private var askedKeyAt = 0L
+
+    /** pure: इस बार key वाली लाइन बोलनी है? level = टिकट का लाइसेंस ("" = पुराना सर्वर, पता नहीं = मुफ़्त जैसा) */
+    fun askKeyDue(noOwnKey: Boolean, level: String, askedAt: Long, now: Long): Boolean =
+        noOwnKey && (level.isBlank() || level == "free") && (askedAt <= 0L || now - askedAt >= ASK_KEY_GAP_MS)
+
+    /** Live setup से पहले: अभी पूछें? हाँ = आज के लिए "पूछ लिया" दर्ज (अगले connection पर दोबारा नहीं) */
+    fun takeAskKey(c: Context, noOwnKey: Boolean, now: Long = System.currentTimeMillis()): Boolean {
+        val level = try { ensure(c, now).level } catch (_: Exception) { "" }
+        if (!askKeyDue(noOwnKey, level, askedKeyAt, now)) return false
+        askedKeyAt = now
+        return true
+    }
+
     /** रोज़ का समय पूरा: भारतीय समय की अगली आधी रात तक रोक */
     fun stopToday(now: Long = System.currentTimeMillis()) {
         val cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata"))

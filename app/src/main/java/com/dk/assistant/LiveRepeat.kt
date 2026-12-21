@@ -92,6 +92,10 @@ class LiveRepeat(private val keepMs: Long = KEEP_MS, private val max: Int = MAX_
 
         fun asksAgain(user: String): Boolean = AGAIN.containsMatchIn(user)
 
+        /** एक जवाब के अंदर वाक्य की पहचान (दोहराव रोकने को). 4 से कम शब्द = "" ("हाँ जी", "अच्छा" जैसे छोटे टुकड़े कभी नहीं रोकते) */
+        fun sentenceKey(t: String): String = words(t).let { if (it.size < SENTENCE_MIN_WORDS) "" else it.joinToString(" ") }
+        const val SENTENCE_MIN_WORDS = 4
+
         private val SPLIT = Regex("[^\\p{L}\\p{M}\\p{N}]+")
         private val LETTER = Regex("[\\p{L}\\p{M}]")
         private val DIGIT = Regex("\\p{N}")

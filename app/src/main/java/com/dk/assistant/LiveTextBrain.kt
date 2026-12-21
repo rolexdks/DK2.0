@@ -27,7 +27,8 @@ object LiveTextBrain {
         "6. It knows its owner by voice, keeps memory on the phone, and has Hamdard (caring) mode."
 
     const val SYSTEM = "You help a live voice assistant. Think carefully, then give only the final answer, short and clear, " +
-        "in the same language and script as the question. No markdown, no lists unless needed. Never repeat a sentence.\n" + DK_BRIEF +
+        "in the same language and script as the question. No markdown, no lists unless needed. Never repeat a sentence. " +
+        "Hindi = plain everyday village/home spoken Hindi, no bookish (shuddh) words.\n" + DK_BRIEF +
         // 22 नवंबर 2026: यह जवाब DK बोलता है - NVIDIA / Nemotron जैसा मॉडल अपनी कंपनी का नाम न बोले
         "\n" + AssistantBrand.IDENTITY_RULE
 
@@ -52,22 +53,43 @@ object LiveTextBrain {
 
     private val CHAT = listOf("कैसे हो", "कैसी हो", "कैसा है", "क्या हाल", "हालचाल", "हाल चाल", "kaise ho", "kya haal", "how are you",
         "नमस्ते", "नमस्कार", "hello", "good morning", "good night", "शुभ", "धन्यवाद", "शुक्रिया", "thank", "सुप्रभात")
-    private val HARD = listOf("क्यों", "कैसे", "समझाओ", "तुलना", "अंतर", "फर्क", "फ़र्क", "हिसाब", "गणना", "कैलकुलेट", "प्लान", "योजना",
-        "कोड", "प्रोग्राम", "सवाल हल", "solve", "explain", "why", "how", "compare", "difference", "calculate", "code", "plan", "proof")
-    private val FEEL = listOf("उदास", "दुखी", "दुख", "अकेला", "अकेली", "रोना", "रो रहा", "रो रही", "गुस्सा", "डर लग", "टेंशन", "परेशान",
-        "मन नहीं", "मूड", "प्यार", "याद आ", "miss", "sad", "lonely", "upset", "angry", "love you", "tension", "दिल")
+    /**
+     * 21 दिसंबर 2026 (मालिक: "प्रीमियम वाले फ़ोन में नॉर्मल सवाल पर भी थिंकिंग करके जवाब देता है - सोचना सिर्फ़ जहाँ सच में ज़रूरत").
+     * जड़: पहले 3 शब्द से लंबी हर आम बात (जैसे "आज खाने में क्या बनाऊँ") casual नहीं मानी जाती थी -> deep_think चलता,
+     * स्क्रीन पर Thinking और 2-12 s देरी. बिना अपनी key वाले (प्रीमियम लाइसेंस) फ़ोन पर यह सर्वर तक जाता = और धीमा.
+     * अब उल्टा: deep_think सिर्फ़ पक्के मुश्किल सवाल पर ([STRONG] शब्द, हिसाब का निशान, या लंबा क्यों/कैसे) - बाकी सब Live खुद तुरंत.
+     */
+    private val STRONG = listOf("तुलना", "में अंतर", "का अंतर", "क्या अंतर", "अंतर क्या", "अंतर बता", "फर्क", "फ़र्क", "हिसाब लगा", "हिसाब कर", "गणना", "कैलकुलेट", "प्लान", "योजना", "रणनीति",
+        "कोड", "प्रोग्राम", "सवाल हल", "हल करो", "हल कर", "विस्तार से", "डिटेल में", "स्टेप बाय स्टेप", "एक-एक करके समझा", "पहेली", "समीकरण",
+        "फ़ॉर्मूला", "फार्मूला", "निबंध", "विश्लेषण")
+    private val STRONG_EN = Regex("\\b(solve|compare|comparison|difference|calculate|calculation|code|coding|program|algorithm|plan|planning|proof|prove|" +
+        "puzzle|equation|formula|essay|analy[sz]e|analysis|strategy|step by step|in detail)\\b")
+    /** क्यों / कैसे / समझाओ - अकेले मुश्किल नहीं ("कैसे हो", "ये क्यों बोला"); इतने या ज़्यादा शब्द हों तभी */
+    private val WEAK = listOf("क्यों", "कैसे", "समझाओ", "समझा दो")
+    private val WEAK_EN = Regex("\\b(why|how|explain)\\b")
+    const val WEAK_MIN_WORDS = 9
+
+    /** पक्का मुश्किल सवाल? (हिसाब, तुलना, कोड, प्लान, लंबा क्यों/कैसे). Pure - JUnit से जाँच */
+    fun hard(question: String): Boolean {
+        val q = question.lowercase().trim()
+        if (q.isBlank()) return false
+        if (Regex("\\d\\s*[-+*/x×÷^%]\\s*\\d").containsMatchIn(q)) return true
+        if (STRONG.any { q.contains(it) } || STRONG_EN.containsMatchIn(q)) return true
+        val n = q.split(Regex("\\s+")).size
+        return n >= WEAK_MIN_WORDS && (WEAK.any { q.contains(it) } || WEAK_EN.containsMatchIn(q))
+    }
 
     /**
-     * हालचाल / नमस्ते / भावनात्मक या बहुत छोटी आम बात = deep_think नहीं (Live खुद तुरंत जवाब दे). गणित, क्यों/कैसे,
-     * तुलना, कोड, प्लान = मुश्किल सवाल. Pure - JUnit से जाँच
+     * हालचाल / नमस्ते / भावनात्मक / आम बात = deep_think नहीं (Live खुद तुरंत जवाब दे). सिर्फ़ [hard] सवाल पर गहरी सोच.
+     * Pure - JUnit से जाँच
      */
     fun casual(question: String): Boolean {
         val q = question.lowercase().trim()
         if (q.isBlank()) return true
         if (CHAT.any { q.contains(it) }) return true
-        if (Regex("\\d\\s*[-+*/x×÷^%]\\s*\\d").containsMatchIn(q) || HARD.any { q.contains(it) }) return false
-        if (FEEL.any { q.contains(it) }) return true
-        return q.split(Regex("\\s+")).size <= 3
+        // पहले: 3 शब्द से लंबी हर बात = मुश्किल (गलत - आम सवाल पर भी Thinking). अब: जो पक्का मुश्किल नहीं, वह आम बात
+        // (हालचाल / भावना / दुख की बात भी यहीं - वह कभी [hard] नहीं होती जब तक हिसाब/प्लान जैसा कुछ न माँगे)
+        return !hard(q)
     }
 
     /** [deadline] = पूरे deep_think tool का आख़िरी पल ([ThinkTime]) - हर कोशिश ज़्यादा से ज़्यादा [ThinkTime.STEP_MS] */
