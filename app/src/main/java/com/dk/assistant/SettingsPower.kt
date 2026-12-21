@@ -12,7 +12,7 @@ import com.dk.assistant.power.PowerSaverCore
  * सिर्फ़ वही बंद), नीचे हर सेवा की आज की खपत - सबसे ज़्यादा ऊपर - और हर एक का रोको / चालू करो बटन. [PowerSaver]
  */
 internal fun SettingsActivity.secPower() {
-    card("DK पावर सेवर", "चालू = सबसे ज़्यादा बैटरी खाने वाली सेवाएँ बंद, हल्की चालू", startOpen = true) { box ->
+    card("DK पावर सेवर", "चालू = सबसे ज़्यादा बैटरी खाने वाली सेवाएँ बंद, हल्की चालू") { box ->
         val phone = TextView(this).apply { textSize = 13f; setTextColor(com.dk.assistant.ui.ClayTheme.t.sub); setPadding((4 * dp).toInt(), (4 * dp).toInt(), 0, (4 * dp).toInt()) }
         box.addView(phone)
         val sw = switch(box, "DK पावर सेवर", PowerSaver.on(this))
