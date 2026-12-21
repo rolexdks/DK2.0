@@ -33,7 +33,18 @@ object DKState {
     fun showFace(ms: Long = 12000) { faceUntil = System.currentTimeMillis() + ms; emit() }
     fun hideFace() { faceUntil = 0L; emit() }
 
-    fun set(m: Mode) { mode = m; if (m != Mode.LISTENING) level = 0f; emit() }
+    /** 21 दिसंबर 2026 ([LiveShownMode]): अंदर की हालत कब से वही है */
+    @Volatile var modeAt: Long = 0L
+        private set
+
+    fun set(m: Mode) {
+        val changed = m != mode
+        mode = m; if (m != Mode.LISTENING) level = 0f
+        if (changed) modeAt = System.currentTimeMillis()
+        emit()
+        // Live में THINKING = पहले Speaking दिखता है; थोड़ी देर बाद स्क्रीन फिर देखे (लंबा काम = Thinking, आवाज़ नहीं आई = Listening)
+        if (changed && m == Mode.THINKING && live) LiveShownMode.REFRESH_AFTER.forEach { d -> main.postDelayed({ if (mode == Mode.THINKING) emit() }, d) }
+    }
 
     /**
      * v5.1: DK Live का जुड़ाव - स्क्रीन पर साफ़ दिखे (कभी चुपचाप नाकाम नहीं):
@@ -56,7 +67,8 @@ object DKState {
     fun working(): Boolean = try { workNow() } catch (_: Exception) { true }
     fun refresh() = emit()
     /** स्क्रीन पर दिखने वाली हालत: Live में बिना काम का THINKING = LISTENING (असली [mode] नहीं बदलता - अंदर के नियम वैसे ही) */
-    fun shownMode(): Mode = if (mode == Mode.THINKING && live && !working()) Mode.LISTENING else mode
+    // 21 दिसंबर 2026 (मालिक: "बात खत्म होते ही Speaking, Thinking सिर्फ़ असली सोच पर"): नियम [LiveShownMode] में
+    fun shownMode(): Mode = LiveShownMode.shown(mode, live, mode == Mode.THINKING && live && working(), modeAt, System.currentTimeMillis())
     fun setLive(on: Boolean) {
         // 21 नवंबर 2026 (मालिक): लाइव कितनी देर चली - चालू होते ही घड़ी, ख़त्म होते ही "X मिनट चली" (स्क्रीन + छोटा संदेश)
         // 22 नवंबर 2026 (मालिक: "टाइमर तभी शुरू हो जब LISTENING हो, CONNECTING से नहीं"): चालू होते समय घड़ी

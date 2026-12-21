@@ -1188,7 +1188,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         LiveDkServer.lastRunServer = dkServer
         // 28 नवंबर 2026 (मालिक): अपनी key की limit बीच में खत्म = रुक-रुककर इंतज़ार नहीं, तुरंत DK सर्वर ([LiveDkServer.canSpare])
         val spareOk = { livePin == null && !dkServer && LiveDkServer.canSpare() }
-        askKey = dkServer && mine.isEmpty()      // बिना key = शुरुआत में एक बार "पहले API key डाल लीजिए…"
+        // 21 दिसंबर 2026: हर नए connection पर नहीं - सिर्फ़ मुफ़्त वाले से, दिन में एक बार ([LiveDkServer.takeAskKey]; वरना वही लाइन बार-बार)
+        askKey = dkServer && mine.isEmpty() && LiveDkServer.takeAskKey(svc, true)      // बिना key = शुरुआत में एक बार "पहले API key डाल लीजिए…"
         if (dkServer) log(if (spare) "Live: अपनी key अभी नहीं चली - ${AiRouter.LABEL} के टिकट से (${LiveDkServer.SPARE_MS / 60_000} मिनट, फिर अपनी key)"
             else "Live: अपनी Gemini key नहीं - ${AiRouter.LABEL} के टिकट से (असली key फ़ोन पर नहीं)")
         if (livePin != null) log("Live: आपका चुना मॉडल ${livePin.model} (सिर्फ़ यही, fallback बंद)")

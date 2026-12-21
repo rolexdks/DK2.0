@@ -145,7 +145,8 @@ object BackendWire {
      * 18 नवंबर 2026: DK लाइव बिना अपनी key - /live/token का टिकट (Google का ephemeral token, असली key नहीं).
      * पता सिर्फ़ Google का Live WebSocket माना जाता है - कोई और पता = टिकट नहीं (आवाज़ कहीं और न जाए).
      */
-    data class LiveTicket(val token: String, val wsUrl: String, val expiresAt: Long, val quota: Quota?)
+    /** 21 दिसंबर 2026: [level] = सर्वर का बताया लाइसेंस (free / basic / premium / owner; पुराना सर्वर = "") */
+    data class LiveTicket(val token: String, val wsUrl: String, val expiresAt: Long, val quota: Quota?, val level: String = "")
 
     const val LIVE_WS_PREFIX = "wss://generativelanguage.googleapis.com/ws/"
 
@@ -154,7 +155,7 @@ object BackendWire {
         val t = o.optString("token")
         val u = o.optString("ws_url")
         if (t.isBlank() || !u.startsWith(LIVE_WS_PREFIX)) throw BackendException(0, "BAD_TICKET", "सर्वर से Live का सही टिकट नहीं मिला")
-        return LiveTicket(t, u, o.optLong("expires_at"), quota(o.optJSONObject("quota")))
+        return LiveTicket(t, u, o.optLong("expires_at"), quota(o.optJSONObject("quota")), o.optString("level", ""))
     }
 
     /** /voice/grant: मुफ़्त वाले की आवाज़ का अगला हिस्सा. now/until = सर्वर की घड़ी */

@@ -93,6 +93,8 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
     @Volatile var firstSegPcmAt = 0L
         private set
     private val spoken = StringBuilder()
+    /** 21 दिसंबर 2026 (मालिक: "एक ही बात दोबारा सुनाता है"): इस जवाब में बोले जा चुके वाक्य ([com.dk.assistant.LiveRepeat.sentenceKey]) */
+    private val turnSaid = HashSet<String>()
     @Volatile private var track: AudioTrack? = null
     private var trackUsage = -1
     /** v3.80: इस track पर लगी गति/पिच का version ([VoiceTune]) */
@@ -147,6 +149,7 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
         synchronized(spoken) { spoken.setLength(0) }
         firstPending = true
         handed = false; segAt = 0; ended = false
+        synchronized(turnSaid) { turnSaid.clear() }
         turnAt = System.currentTimeMillis(); lastFeedAt = turnAt
     }
 
@@ -203,6 +206,8 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
         val text1 = try { com.dk.assistant.NameRule.tidy(text0, com.dk.assistant.NameRule.names(com.dk.assistant.Prefs.userName(ctx)), stream = true) } catch (_: Exception) { text0 }.ifBlank { text0 }
             // 6 दिसंबर 2026 (मालिक: "शॉर्ट पॉज़, लॉन्ग पॉज़, ब्रीथ, फ्रेंडली बोल रहा है"): टैग के नाम / मंच-निर्देश कभी न बोले जाएँ
             .let { ExprTags.dropSpoken(it) }.ifBlank { return }
+            // 21 दिसंबर 2026 (मालिक: "किताबी भाषा का एक भी शब्द नहीं"): बचे किताबी शब्द आम बोलचाल वाले ([com.dk.assistant.DehatiBoli])
+            .let { if (com.dk.assistant.JarvisMode.on(ctx)) it else com.dk.assistant.DehatiBoli.plain(it) }
         // 30 नवंबर 2026 (मालिक): [laugh]/[breath] सिर्फ़ Supertonic के लिए - दूसरी आवाज़ में टैग हटता है, [laugh] = हँसी वाला अंदाज़
         val st3 = e.id == St3VoiceEngine.ID
         val laugh = !st3 && text1.contains("[laugh]")
@@ -211,6 +216,13 @@ class SpeechPipeline(private val ctx: Context, private val hooks: Hooks) {
         if (gem && !ExprTags.hasWords(text1)) return
         val text = if (st3 || gem) text1 else ExprTags.strip(text1).ifBlank { return }
         if (handed) return
+        // 21 दिसंबर 2026: इसी जवाब में यही वाक्य पहले बोला जा चुका (Live ने दोबारा लिखा / दोबारा जुड़ने पर वही हिस्सा) = दोबारा नहीं
+        val key = com.dk.assistant.LiveRepeat.sentenceKey(text)
+        if (key.isNotEmpty() && !synchronized(turnSaid) { turnSaid.add(key) }) {
+            hooks.log("दोहराव रोका: यह वाक्य इसी जवाब में बोल चुका - \"${text.take(40)}\"")
+            segAt += text.length + 1
+            return
+        }
         val s = Seg(text, gen, System.currentTimeMillis(), segAt)
         s.delivery = voiceTrack.next(text).let { if (laugh && it == VoiceFeel.Delivery.NORMAL) VoiceFeel.Delivery.LAUGH else it }
         if (s.delivery != VoiceFeel.Delivery.NORMAL) hooks.log("आवाज़ का अंदाज़: ${s.delivery.hi} - \"${text.take(40)}\"")
