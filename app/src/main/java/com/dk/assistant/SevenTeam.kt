@@ -592,6 +592,7 @@ class SevenTeam(
             memory.understanding = brief; memory.acceptance = acceptance
         }
         val bug = kind == Seven.Kind.BUG
+        isBug = bug
         // 📒 पहले से खुले PR की काम-कॉपी: पिछले राउंड/एजेंट ने जो पढ़ा और किया - वहीं से, शुरू से नहीं
         git?.let { g ->
             val old = try { WorkNote.fromBody(g.loadNote()) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
@@ -871,6 +872,30 @@ class SevenTeam(
      * एक-दिमाग वाला कोडर: order बातचीत में जोड़कर AI से कमांड लो, लागू करो, नतीजा वापस - DONE + पक्की जाँच साफ़ होने तक.
      * @return true = बदलाव तैयार (जाँच साफ़), false = नहीं हुआ (वजह [lastBlock] में)
      */
+    /** इस काम में बग ठीक करना है (स्क्रीन पर बदलाव = "Debugging X") */
+    private var isBug = false
+
+    /**
+     * 21 दिसंबर 2026 (मालिक: "फ़ाइल देखे तो Reading, लिखे तो Writing / Debugging, नई = Creating new file, हटाए = Removing"):
+     * जड़ - एक-दिमाग कोडर के पढ़ना/खोजना/लिखना/जाँच कभी [CoderLive] को नहीं बताते थे, इसलिए AI कॉलों के बीच लेबल गायब और
+     * एनिमेशन रुक जाता था. अब हर कदम अपनी हालत + साफ़ नाम के साथ (pure नाम: [CoderLive.verbFor]).
+     */
+    private suspend fun soloLive(a: Solo.Act): Long {
+        val (tool, path) = when (a) {
+            is Solo.Act.Read -> "read" to a.path
+            is Solo.Act.Grep -> "grep" to a.pattern
+            is Solo.Act.ListFiles -> "list" to a.prefix
+            is Solo.Act.Edit -> "edit" to a.path
+            is Solo.Act.Write -> "write" to a.path
+            is Solo.Act.Delete -> "delete" to a.path
+            is Solo.Act.Check -> "check" to ""
+            else -> return 0L
+        }
+        val isNew = a is Solo.Act.Write && path !in files.list()
+        val phase = if (tool == "check") CoderLive.Phase.READING_FILE else CoderLive.phaseFor(tool) ?: return 0L
+        return CoderLive.enter(phase, path, CoderLive.verbFor(tool, path, isNew, isBug))
+    }
+
     private suspend fun soloWork(order: String, turns: Int = Solo.MAX_TURNS): Boolean {
         soloMsgs.add("user" to order)
         val formatErrs = mutableListOf<String>()
@@ -914,6 +939,8 @@ class SevenTeam(
             var done: Solo.Act.Done? = null
             var turnRead = 0
             for (a in acts) {
+                val liveKey = soloLive(a)
+                try {
                 when (a) {
                     is Solo.Act.Read -> {
                         val c = files.read(a.path)
@@ -966,6 +993,7 @@ class SevenTeam(
                     }
                     is Solo.Act.Done -> done = a
                 }
+                } finally { CoderLive.leave(liveKey) }
             }
             if (did.isNotEmpty()) ev(Agent.CODER, did.take(12).joinToString(" • ") + if (did.size > 12) " • +${did.size - 12}" else "")
             val d = done

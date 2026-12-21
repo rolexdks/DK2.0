@@ -104,6 +104,9 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     /** इस repo में लिखने की इजाज़त एक बार जाँच ली (हर push पर नहीं) */
     private var writeChecked = false
 
+    /** 21 दिसंबर 2026: इस काम से ठीक होने वाले GitHub issue - PR विवरण में "Fixes #N" (merge पर issue अपने-आप बंद) */
+    var fixesIssues: List<Int> = emptyList()
+
     fun reset() {
         staged.clear(); original.clear(); msgs.clear(); files = null; snap = null; snapSkipped = emptySet(); checkWarned = false
         treeSet = null; treeKey = ""; treeTries = 0; ghBudget.clear(); baseSnap = null; baseSnapSkipped = emptySet()
@@ -111,7 +114,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         branch = baseBranch; pr = null; prError = ""; lastTask = ""; lastSummary = ""; projectCtx = ""
         lastPushMsg = ""; lastChangeText = ""
         intentional = false; backupBranch = ""; rootCause = ""; pushedToBranch = false; freshFromBase = false
-        workNote = ""; lastMergeAsk = false
+        workNote = ""; lastMergeAsk = false; fixesIssues = emptyList()
     }
 
     /**
@@ -364,7 +367,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
     suspend fun teamOpenPr(draft: Boolean): String = withContext(Dispatchers.IO) {
         if (pr != null) return@withContext ""
         val prot = SafePr.protectedIn(staged.keys)
-        val body = SafePr.prBody(lastSummary, lastChangeText, prot, backupBranch, rootCause, workNote)
+        val body = SafePr.prBody(lastSummary, lastChangeText, prot, backupBranch, rootCause, workNote) + IssueRef.closing(fixesIssues)
         val title = lastPushMsg.ifBlank { lastTask.take(80) }
         try {
             pr = gh.openPullFor(repo, branch) ?: if (draft) gh.createDraftPull(repo, branch, baseBranch, title, body)
@@ -405,7 +408,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                 gh.createBranch(repo, name, baseBranch)
             }
             backupBranch = name
-            pr?.let { p -> try { gh.editPullBody(repo, p.number, SafePr.prBody(lastSummary, changeList().ifBlank { lastChangeText }, SafePr.protectedIn(staged.keys), backupBranch, rootCause, workNote)) } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: PR विवरण में backup नहीं जुड़ा: ${e.message}") } }
+            pr?.let { p -> try { gh.editPullBody(repo, p.number, SafePr.prBody(lastSummary, changeList().ifBlank { lastChangeText }, SafePr.protectedIn(staged.keys), backupBranch, rootCause, workNote) + IssueRef.closing(fixesIssues)) } catch (e: Exception) { Quiet.note(e); DKLog.d("Coder: PR विवरण में backup नहीं जुड़ा: ${e.message}") } }
             name
         } catch (e: Exception) { DKLog.d("Coder: backup branch नहीं बनी: ${e.message}"); "" }
     }
@@ -420,7 +423,7 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         prError = ""
         pr = try {
             gh.openPullFor(repo, branch) ?: gh.createPull(repo, branch, baseBranch, lastPushMsg.ifBlank { "DK: code changes" },
-                SafePr.prBody(lastSummary, lastChangeText, emptyList(), backupBranch, rootCause, workNote))
+                SafePr.prBody(lastSummary, lastChangeText, emptyList(), backupBranch, rootCause, workNote) + IssueRef.closing(fixesIssues))
         } catch (e: Exception) {
             prError = (e.message ?: e.javaClass.simpleName).take(200) +
                 " — token में Pull requests: Read and write दें, या GitHub पर $branch से PR खुद बनाएँ"
@@ -544,7 +547,10 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
                     o.optString("commit").ifBlank { if (staged.isEmpty()) "" else "DK: code changes" }, false)
             }
             // 6 दिसंबर 2026: लाइव दृश्य में असली हालत - "Reading X" / "Editing X" / "Searching" (टूल चलने तक ही)
-            val result = CoderLive.doing(CoderLive.phaseFor(tool), path.ifBlank { call.o.optString("query") }) {
+            // 21 दिसंबर 2026: साफ़ नाम - "Reading file X" / "Creating new file X" / "Debugging X" / "Removing X"
+            val liveWhat = path.ifBlank { call.o.optString("query") }
+            val liveNew = tool == "write" && path.isNotBlank() && staged[path] == null && !(snap?.containsKey(path) ?: true)
+            val result = CoderLive.doing(CoderLive.phaseFor(tool), liveWhat, CoderLive.verbFor(tool, liveWhat, liveNew, fixTask)) {
                 try { runTool(tool, path, call, onStep) } catch (e: GitHub.Err) { "GITHUB ERROR: ${e.message}" }
             }
             if (result.startsWith("ERROR") || result.startsWith("NOT FOUND") || result.startsWith("GITHUB ERROR")) {
@@ -656,8 +662,8 @@ class CodingAgent(internal val gh: GitHub, var repo: String, var branch: String,
         if (safePr && pr == null && !prLater) {
             prError = ""
             pr = try {
-                gh.openPullFor(repo, branch) ?: if (draftPr) gh.createDraftPull(repo, branch, baseBranch, msg, SafePr.prBody(lastSummary, changeText, prot, backupBranch, rootCause, workNote))
-                else gh.createPull(repo, branch, baseBranch, msg, SafePr.prBody(lastSummary, changeText, prot, backupBranch, rootCause, workNote))
+                gh.openPullFor(repo, branch) ?: if (draftPr) gh.createDraftPull(repo, branch, baseBranch, msg, SafePr.prBody(lastSummary, changeText, prot, backupBranch, rootCause, workNote) + IssueRef.closing(fixesIssues))
+                else gh.createPull(repo, branch, baseBranch, msg, SafePr.prBody(lastSummary, changeText, prot, backupBranch, rootCause, workNote) + IssueRef.closing(fixesIssues))
             } catch (e: Exception) {
                 prError = (e.message ?: e.javaClass.simpleName).take(200) +
                     " — token में Pull requests: Read and write दें, या GitHub पर $branch से PR खुद बनाएँ"

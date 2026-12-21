@@ -244,7 +244,9 @@ class CoderLiveView(ctx: Context, private val onPreview: (CoderLive.Event) -> Un
         // जवाब का इंतज़ार / Thinking (असली reasoning पर) / Reading X / Editing X / Running X. कुछ नहीं चल रहा = छिपी.
         // चमक (shimmer) वही [LiveGlow], सिर्फ़ चलती हालत पर. बॉक्स में AI के लौटे पाठ (पहले की तरह).
         val thinkOn = v.active && v.think.isNotEmpty()
-        val now = if (v.active) CoderLive.phaseLabel(v.phase, v.phaseOf) else ""
+        // 21 दिसंबर 2026 (मालिक): काम चलते समय लाइन कभी खाली नहीं (Reading file / Writing / Creating new file / Removing /
+        // Thinking / Checking PR / Working) = चमक लगातार; काम खत्म (active false) = लाइन और चमक दोनों बंद
+        val now = if (v.active) CoderLive.screenLabel(v.phase, CoderLive.phaseVerb, v.phaseOf, CoderLive.phaseLabel(v.phase, v.phaseOf)) else ""
         thinkHead.visibility = if (now.isNotEmpty() || thinkOn) VISIBLE else GONE
         thinkHead.text = now.ifEmpty { "AI का पाठ" }
         LiveGlow.set(thinkHead, now.isNotEmpty())

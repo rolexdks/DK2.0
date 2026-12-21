@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
  * GitHub connector (REST API + aapka Personal Access Token).
  * Padhna, file likhna/badalna/mitana aur ek hi commit me push (Git Data API).
  * Token: github.com -> Settings -> Developer settings -> Fine-grained token -> Contents: Read and write,
- * Pull requests: Read and write (सुरक्षित PR मोड), Actions: Read (build/tests देखना).
+ * Pull requests: Read and write (सुरक्षित PR मोड), Actions: Read (build/tests देखना), Issues: Read and write (issue पढ़कर ठीक करना).
  */
 class GitHub(private val token: String) {
     class Err(val code: Int, msg: String) : java.io.IOException(msg)
@@ -111,6 +111,24 @@ class GitHub(private val token: String) {
             .firstOrNull { !it.has("pull_request") && it.optString("body").contains(marker) }
             ?.let { it.optInt("number") to it.optString("body") }
     }
+
+    /**
+     * 21 दिसंबर 2026 (मालिक: "GitHub पर issue है, एजेंट ठीक नहीं कर पाता"): जड़ - एजेंट issue पढ़ ही नहीं सकता था (सिर्फ़ नंबर).
+     * Issue #number का पूरा हिसाब (शीर्षक, हालत, labels, विवरण, आख़िरी टिप्पणियाँ) एजेंट के पढ़ने लायक. null = नहीं मिला / यह PR है.
+     */
+    fun issueText(repo: String, number: Int): String? {
+        val o = try { JSONObject(get("/repos/$repo/issues/$number")) } catch (e: Err) { if (e.code == 404 || e.code == 410) return null else throw e }
+        if (o.has("pull_request")) return null
+        val labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } } }.orEmpty()
+        val comments = if (o.optInt("comments") <= 0) emptyList() else try {
+            val a = JSONArray(get("/repos/$repo/issues/$number/comments?per_page=30"))
+            (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { (it.optJSONObject("user")?.optString("login").orEmpty()) to it.optString("body") }
+        } catch (e: Err) { if (e.code == 404) emptyList() else throw e }
+        return IssueRef.block(number, o.optString("title"), o.optString("state"), labels, o.optString("body"), comments)
+    }
+
+    /** Issue पर टिप्पणी (जैसे "PR #N में ठीक किया") */
+    fun issueComment(repo: String, number: Int, body: String) { post("/repos/$repo/issues/$number/comments", JSONObject().put("body", body)) }
 
     /** नया Issue. @return number to html_url */
     fun issueCreate(repo: String, title: String, body: String): Pair<Int, String> =
