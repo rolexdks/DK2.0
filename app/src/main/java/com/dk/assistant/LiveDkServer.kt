@@ -23,6 +23,19 @@ object LiveDkServer {
 
     fun isServer(key: String?): Boolean = key == KEY
 
+    /**
+     * 21 दिसंबर 2026 (मालिक: "प्रीमियम फ़ोन पर Live जुड़ता है पर DK सुनता नहीं, लिखा भी नहीं आता"). जड़: सर्वर का टिकट
+     * (ephemeral token, `BidiGenerateContentConstrained`) Google सिर्फ़ इन Live मॉडल पर मानता है - पर बिना अपनी key वाले
+     * फ़ोन पर पहला मॉडल `gemini-3.1-flash-live-preview` जाता था (#729: 8s, जुड़ा नहीं, भेजा 0, 25 टुकड़े गिरे).
+     * अब सर्वर टिकट पर यही मॉडल सबसे पहले, फिर बाकी पुरानी सूची (अपनी key वाला रास्ता वैसा ही).
+     * https://ai.google.dev/gemini-api/docs/ephemeral-tokens
+     */
+    val TOKEN_MODELS = listOf("gemini-live-1", "gemini-4-live")
+
+    /** सर्वर टिकट = [TOKEN_MODELS] पहले (दोहराव नहीं); अपनी key = सूची जैसी की तैसी */
+    fun serverOrder(server: Boolean, models: List<String>): List<String> =
+        if (!server) models else (TOKEN_MODELS + models).distinct()
+
     /** test बदल सके */
     @Volatile var readyOverride: Boolean? = null
     /** आज की मुफ़्त बातचीत पूरी - इस समय तक सर्वर से Live नहीं (नया लाइसेंस = [clearStop]) */

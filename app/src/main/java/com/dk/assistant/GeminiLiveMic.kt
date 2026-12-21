@@ -115,6 +115,7 @@ internal suspend fun GeminiLive.micLoop() = coroutineScope {
         val cmdBuf = java.io.ByteArrayOutputStream()
         if (speechFromWake) cmdBuf.write(wakePcm.toByteArray())       // ऑडिट S1: पूरी बात (आवाज़-कमांड / कौन बोला) के लिए
         var last = 0L; var zeroRun = 0; var errRun = 0
+        var vadSkipped = 0L; var vadWasQuiet = false   // 21 दिसंबर 2026 (बैटरी): शांत टुकड़े जिन पर Silero नहीं चला
         loudMs = 0L
         while (isActive && !stopped) {
             // इनपुट बार में बोलकर लिखना: माइक छोड़ो (Google पहचान को आवाज़ मिले), खत्म होते ही वापस
@@ -185,7 +186,11 @@ internal suspend fun GeminiLive.micLoop() = coroutineScope {
             for (i in 0 until CHUNK_SAMPLES) { val s = buf[i].toInt(); sum += (s * s).toDouble() }
             val rms = sqrt(sum / CHUNK_SAMPLES)
             // नवंबर 2026 (#3): इंसानी आवाज़ की संभावना (boost से पहले की असली आवाज़ पर)
-            val prob = vad?.feed(buf, CHUNK_SAMPLES) ?: -1f
+            // 21 दिसंबर 2026 (बैटरी): शांत कमरे में Silero नहीं ([LiveQuietVad]); फिर आवाज़ आए तो साफ़ हालत से शुरू
+            val quiet = vad != null && LiveQuietVad.skip(rms, turnDet.noise, turnDet.inSpeech, now - lastPlayingAt)
+            if (quiet) vadSkipped++ else if (vadWasQuiet) vad?.reset()
+            vadWasQuiet = quiet
+            val prob = if (quiet) 0f else vad?.feed(buf, CHUNK_SAMPLES) ?: -1f
             vadProb = prob
             if (duplex.tick(now)) log("कॉल-mode टोकना: 2 बार बिना शब्द रुका - इस बार पुराना (caption वाला) तरीका")
             if (speakerBarge.tick(now)) log("speaker पर जल्दी टोकना: बिना शब्द रुका (${speakerBarge.misses} बार) - अब थोड़ा सख़्त (x${"%.2f".format(speakerBarge.strict)}), बंद नहीं")
@@ -388,7 +393,7 @@ internal suspend fun GeminiLive.micLoop() = coroutineScope {
                 // (घंटी / कॉल के ठीक बाद के कुछ सेकंड में नहीं - तब कॉल की कमांड बिना DK)
                 if (now - dkOnlyAt > 3_000) { dkOnlyAt = now; dkOnlyNow = Prefs.dkOnly(svc) || SideTalk.global.listening(now) }   // नवंबर 2026: सुनने वाला मोड = कुछ देर "सिर्फ़ DK"
                 val dkGate = dkOnlyNow && caption?.usable == true && !CallCmd.windowOpen(now)
-                guardOn = !svc.callRinging() && !callAudioOn && (dkGate || PhoneAudioGuard.active(mediaOn, now - playEnd))
+                guardOn = !svc.callRinging() && !callAudioOn && (dkGate || PhoneAudioGuard.canHold(mediaOn, now - playEnd, caption?.usable == true))
                 if (!guardOn) { if (mediaFloor.level() > 0) mediaFloor.clear() } else if (!guardHeld) mediaFloor.add(rms)
                 if (guardPass && (ev == TurnDetector.Event.SPEECH_END || !turnDet.inSpeech)) guardPass = false
                 if (guardHeld || (guardOn && !guardPass && (ev == TurnDetector.Event.SPEECH_START || turnDet.inSpeech))) {

@@ -1209,7 +1209,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         var models: List<String> = emptyList()
         while (true) {
             if (livePin != null) { models = listOf(livePin.model.removePrefix("models/")); break }
-            try { models = LiveModelPick.order(LiveModelPick.get(svc), discoverModels(key)); break }   // v3.80: चुना हुआ Live मॉडल पहले
+            try { models = LiveDkServer.serverOrder(LiveDkServer.isServer(key), LiveModelPick.order(LiveModelPick.get(svc), discoverModels(key))); break }   // v3.80: चुना हुआ Live मॉडल पहले
             catch (e: Fatal) {
                 if (e.message == "Gemini key गलत है") LiveBadKeys.mark(svc, key)
                 val nk = LiveBadKeys.after(LiveKeys.next(ki, keys.size, start), keys.size, start, badKey); if (nk < 0) throw e
@@ -1220,7 +1220,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         fun switchKey(why: String): Boolean {
             val nk = LiveBadKeys.after(LiveKeys.next(ki, keys.size, start), keys.size, start, badKey); if (nk < 0) return false
             ki = nk; keyIdx = ki; key = keys[ki]
-            models = try { LiveModelPick.order(LiveModelPick.get(svc), discoverModels(key)) } catch (_: Exception) { FALLBACK_MODELS }
+            models = try { LiveDkServer.serverOrder(LiveDkServer.isServer(key), LiveModelPick.order(LiveModelPick.get(svc), discoverModels(key))) } catch (_: Exception) { FALLBACK_MODELS }
             mi = 0; handle = null
             log("$why - बैकअप key ${ki + 1} से जुड़ रहा हूँ (models: ${models.joinToString()})")
             return true

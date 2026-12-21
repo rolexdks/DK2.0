@@ -26,6 +26,15 @@ object PhoneAudioGuard {
     /** गार्ड चालू? [othersMedia] = फ़ोन पर media आवाज़ बज रही है, [selfQuietMs] = DK की अपनी आवाज़ थमे कितनी देर हुई */
     fun active(othersMedia: Boolean, selfQuietMs: Long): Boolean = othersMedia && selfQuietMs > SELF_TAIL_MS
 
+    /**
+     * 21 दिसंबर 2026 (मालिक: प्रीमियम फ़ोन पर "DK सुनता नहीं, लिखा भी नहीं"). जड़: उस फ़ोन पर अपनी key नहीं और फ़ोन वाला
+     * लिखने वाला डाउनलोड नहीं = caption बंद. फिर भी कोई ऐप आवाज़ बजाता दिखे (या Android गलती से "बज रहा" बताए) तो गार्ड
+     * हर बात रोकता था और नाम पहचान ही नहीं सकता था = हर बात अनसुनी, स्क्रीन पर भी कुछ नहीं. अब: caption न हो तो गार्ड
+     * बात नहीं रोकता - आवाज़ सीधे Gemini को (उसका अपना लिखा स्क्रीन पर आता है). caption हो तो पहले जैसा.
+     */
+    fun canHold(othersMedia: Boolean, selfQuietMs: Long, captionUsable: Boolean): Boolean =
+        captionUsable && active(othersMedia, selfQuietMs)
+
     /** लिखे शब्दों में DK का नाम है? (छोटे-बड़े अक्षर, "डी के", "D.K." सब) */
     fun hasName(text: String, wakeWords: List<String>): Boolean {
         val t = norm(text)
