@@ -22,6 +22,30 @@ object Solo {
     const val MAX_TURNS = 45
     /** CI fail / QA कमी के बाद सुधार-राउंड में अधिकतम जवाब */
     const val FIX_TURNS = 30
+    /**
+     * 21 दिसंबर 2026 (मालिक: "45 जवाबों में काम पूरा नहीं कर पाया - पूरा काम करके दे"): सीमा पर काम आगे बढ़ रहा हो (फ़ाइल
+     * बदली / नई पढ़ी) तो इतनी बार और [EXTEND_TURNS] जवाब. अटका (कुछ नहीं बदला) = तभी रुकना
+     */
+    const val EXTEND_MAX = 3
+    const val EXTEND_TURNS = 30
+    /** इतने बिना-कमांड जवाब जवाब-गिनती में नहीं जुड़ते (वे काम नहीं थे) */
+    const val MISS_FREE = 6
+    /** साफ़ शुरुआत में बीच की बातचीत की जगह */
+    const val SHORTENED = "(earlier conversation shortened)"
+
+    /** बिना कमांड वाला जवाब बातचीत में पूरा नहीं - छोटा निशान (हर अगली कॉल में लंबी योजना दोबारा न जाए) */
+    fun missStub(reply: String): String =
+        if (miss(reply) == Miss.EMPTY) EMPTY_REPLY else "(reply without commands: " + missSample(reply).take(160) + ")"
+
+    /** अटकने पर साफ़ शुरुआत: अब तक बदली/पढ़ी फ़ाइलें + अभी का काम, फिर सीधे कमांड */
+    fun freshStart(changed: Collection<String>, read: Collection<String>, order: String): String = buildString {
+        append("FRESH START (the long conversation was cut because your replies had no commands).\n")
+        if (changed.isNotEmpty()) append("Files you already changed (keep them, continue): ").append(changed.take(20).joinToString()).append('\n')
+        if (read.isNotEmpty()) append("Files you already read: ").append(read.toList().takeLast(20).joinToString()).append('\n')
+        append("\nCURRENT ORDER:\n").append(order.trim().take(3_000)).append("\n\n").append(NO_ACTION)
+        append("\nYour next reply must start with a command line, e.g.\nGREP: <a word from the task>\nREAD: <path>")
+    }
+
     /** इतने जवाब बचें तो एजेंट को याद दिलाओ कि अब काम समेटे */
     const val WARN_LEFT = 4
     /** खोज के अधिकतम नतीजे */
@@ -142,7 +166,21 @@ object Solo {
         // 7 दिसंबर 2026 (मालिक: "AI ने 3 बार लगातार काम की कोई कमांड नहीं भेजी"): जड़ - कई मॉडल (और पुराने कोडिंग एजेंट की आदत)
         // कमांड JSON में भेजते हैं ({"tool":"read","path":…}). पहले ये पूरी तरह अनदेखी = "कोई कमांड नहीं". अब वही कमांड
         if (out.isEmpty()) out.addAll(jsonActs(text))
+        // 21 दिसंबर 2026 (मालिक: "AI के जवाब में काम की कमांड नहीं थी - ये क्यों आ रहा है"): जड़ - बैकअप मॉडल (mimo / deepseek)
+        // कमांड टैग में (<read>a.kt</read>, <read path="a.kt"/>, <check/>) लिखते थे - ढाँचा
+        // सिर्फ़ "READ: a.kt" पहचानता था. अब वह भी वही कमांड (सिर्फ़ तब, जब कोई पक्की कमांड न मिली हो)
+        if (out.isEmpty()) loose(text)?.let { out.addAll(parse(it)) }
         return out
+    }
+
+    private val TAG_PAIR = Regex("""<(read|grep|list|delete|check|done|ask)(?:\s+(?:path|file|pattern|query)\s*=\s*"([^"]*)")?\s*>(.*?)</\1>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val TAG_SELF = Regex("""<(read|grep|list|delete|check|done)(?:\s+(?:path|file|pattern|query)\s*=\s*"([^"]*)")?\s*/>""", RegexOption.IGNORE_CASE)
+
+    /** टैग वाली कमांड (<read>a.kt</read>, <read path="a.kt"/>, <check/>) -> पक्का ढाँचा ("READ: a.kt"). कुछ न बदले = null */
+    internal fun loose(text: String): String? {
+        var t = TAG_PAIR.replace(text) { m -> "\n" + m.groupValues[1].uppercase() + ": " + m.groupValues[2].ifBlank { m.groupValues[3].trim().lines().firstOrNull().orEmpty() } + "\n" }
+        t = TAG_SELF.replace(t) { m -> "\n" + m.groupValues[1].uppercase() + (if (m.groupValues[2].isNotBlank()) ": " + m.groupValues[2] else "") + "\n" }
+        return t.takeIf { it != text }
     }
 
     /**

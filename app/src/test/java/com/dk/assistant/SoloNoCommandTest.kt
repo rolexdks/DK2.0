@@ -43,7 +43,9 @@ class SoloNoCommandTest {
     @Test fun threeProseReplies_stillStop_andNoInventedExplainWhenNothingChanged() = runBlocking {
         val plan = "मैं पहले docs पढ़ूँगा, फिर config बनाऊँगा। RESULT: **फ़ेल** für die Bilder"
         // EXPLAINER के लिए कोई जवाब नहीं - बुलाया गया तो FakeAi error देगा
-        val ai = SoloCoderTest.FakeAi(Agent.MANAGER to manager, Agent.CODER to plan, Agent.CODER to plan, Agent.CODER to plan)
+        // 21 दिसंबर 2026: 3 बार बिना कमांड = पहले एक बार साफ़ बातचीत से नई शुरुआत (FRESH START), फिर भी 3 बार = तब रुको
+        val ai = SoloCoderTest.FakeAi(Agent.MANAGER to manager, Agent.CODER to plan, Agent.CODER to plan, Agent.CODER to plan,
+            Agent.CODER to plan, Agent.CODER to plan, Agent.CODER to plan)
         val git = SoloCoderTest.FakeGit(ArrayDeque())
         val out = SevenTeam(ai, MemoryFiles(mapOf("src/Calc.kt" to calc)), git, aiResult = true) { _, _ -> }.run("इमेज बनाओ")
         assertEquals(false, out.testOk)
@@ -52,6 +54,7 @@ class SoloNoCommandTest {
         assertFalse(out.brief, out.brief.contains("यह कैसे काम करेगा"))
         assertFalse(out.brief, out.brief.contains("RESULT:") || out.brief.contains("für"))
         assertTrue(ai.history[2].last().second.contains("Do NOT write a plan"))
+        assertTrue(ai.history[4].last().second.startsWith("FRESH START"))
         assertTrue(git.log.none { it.startsWith("push:") })
     }
 }

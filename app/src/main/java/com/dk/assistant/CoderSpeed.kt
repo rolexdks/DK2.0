@@ -115,6 +115,15 @@ object CoderSpeed {
     }
 
     /** धीमी कॉल की लाइन (स्क्रीन पर) - null = तेज़ थी */
-    fun slowNote(who: String, ms: Long): String? =
-        if (ms < SLOW_CALL_MS) null else "⏳ $who का AI जवाब ${secs(ms)} में आया (बड़ा अनुरोध / API धीमी या limit पर रुकी)"
+    /**
+     * 21 दिसंबर 2026 (मालिक: "77 सेकंड... बड़ा अनुरोध / limit - ये क्या था"): पहले हर धीमी कॉल पर एक ही अंदाज़े वाली लाइन.
+     * अब असली वजह - [chars] = इस कॉल में कितना भेजा: बड़ा था तो कितना (और कि पुराने हिस्से अपने-आप छोटे होते हैं), वरना API की तरफ़.
+     */
+    fun slowNote(who: String, ms: Long, chars: Int = 0): String? = when {
+        ms < SLOW_CALL_MS -> null
+        chars >= BIG_REQUEST_CHARS -> "⏳ $who का AI जवाब ${secs(ms)} में आया — अनुरोध बड़ा था (≈${chars / 4 / 1000} हज़ार टोकन), आगे पुराने हिस्से छोटे करके भेज रहा हूँ"
+        else -> "⏳ $who का AI जवाब ${secs(ms)} में आया — अनुरोध छोटा था, API की तरफ़ से धीमा (भीड़ / limit) - काम चालू है"
+    }
+    /** इससे बड़ा अनुरोध (अक्षर) = "बड़ा" */
+    const val BIG_REQUEST_CHARS = 200_000
 }
