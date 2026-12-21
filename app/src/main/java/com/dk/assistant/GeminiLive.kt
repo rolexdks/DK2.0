@@ -1105,7 +1105,16 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     internal fun log(m: String) = DKLog.d("Live: $m")
 
     /** 21 दिसंबर 2026: आवाज़ रिपोर्ट के लिए इस बातचीत की गिनतियाँ ([com.dk.assistant.voicereport.VoiceReport]) */
-    internal fun reportCounters(): Map<String, Long> {
+    /**
+     * 21 दिसंबर 2026 (issue #721, जड़): genStalls / unheard / noReplyTurns जैसी गिनतियाँ हर बातचीत पर शून्य नहीं होती थीं -
+     * पिछली बातचीत की "अटका" अगली (बिना बात की) रिपोर्ट में भी आती थी. अब [run] की शुरुआत की गिनती घटाकर सिर्फ़ इसी बातचीत की.
+     */
+    @Volatile private var reportBase: Map<String, Long> = emptyMap()
+
+    internal fun reportCounters(): Map<String, Long> =
+        com.dk.assistant.voicereport.VoiceReportCore.sinceStart(rawCounters(), reportBase)
+
+    private fun rawCounters(): Map<String, Long> {
         updateStats()
         com.dk.assistant.voicereport.VoiceReport.rec.model = model
         com.dk.assistant.voicereport.VoiceReport.rec.engine = if (connSplit) "Live सुनना + ${splitEngine?.title ?: "दूसरी आवाज़"} बोलना" else "Gemini Live (सीधी आवाज़)"
@@ -1154,6 +1163,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         stopped = false; goAway = false; idleExit = false; lastAct = System.currentTimeMillis(); callAudioOn = false; lastUserLine = ""; lastDkLine = ""
         sent = 0; sentBytes = 0; dropped = 0; gaps = 0; readErr = 0; recvAudio = 0; reconnects = 0; slowReconnects = 0; zombieN = 0; rotFreezes = 0; rotSwitches = 0; rotFallbacks = 0; rotFreezeAt = 0L; freezeReal = false; freezeEndAt = 0L; handleAt = 0L; lastReplyDoneAt = 0L; replayedN = 0
         textRescue = LiveStay.textRescueOn(svc); weakNetTold = false
+        reportBase = rawCounters()   // 21 दिसंबर 2026 (#721): रिपोर्ट में सिर्फ़ इसी बातचीत की गिनती
         ctxTokens = 0L; ctxLoggedBucket = -1L
         histOn = Prefs.historyOnDemand(svc); histFixedReal = false; synchronized(histCtx) { histCtx.clear() }; histToolRounds = 0; freshRotateDue = false; freshRotate = false; turnsSinceFresh = 0; histMethodLogged = ""
         histMethod = HistoryOnDemand.method(compressLimits, false)

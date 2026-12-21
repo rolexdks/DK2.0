@@ -245,5 +245,24 @@ object VoiceReportCore {
     fun sentLine(number: Int) = "फ़ीडबैक भेज दिया ✓" + (if (number > 0) " (GitHub issue #$number)" else "") + " - शुक्रिया"
     fun failLine(msg: String?) = "फ़ीडबैक नहीं जा पाया: ${(msg ?: "गलती").take(120)} - फिर से दबाएँ"
 
+    /** ये गिनतियाँ "अभी की हालत" हैं (कुल नहीं) - घटाना नहीं */
+    private val NOW_KEYS = setOf("lastLatency", "ctxTokens")
+
+    /** 21 दिसंबर 2026 (issue #721): [now] में से बातचीत शुरू होते समय की [base] गिनती घटाओ = सिर्फ़ इसी बातचीत की */
+    fun sinceStart(now: Map<String, Long>, base: Map<String, Long>): Map<String, Long> =
+        now.mapValuesTo(LinkedHashMap()) { (k, v) -> if (k in NOW_KEYS) v else (v - (base[k] ?: 0L)).coerceAtLeast(0L) }
+
+    /** यह दिक्कत सिर्फ़ नेटवर्क / इंटरनेट की वजह से? (मालिक: "नेटवर्क की वजह से रुका तो फ़ीडबैक नहीं") */
+    fun netOnly(p: Problem, s: Session): Boolean {
+        val net = netWhy(s.net)
+        return p.key == "offline" || (net.isNotBlank() && p.cause.contains(net)) || p.cause.contains("अक्सर नेटवर्क")
+    }
+
+    /**
+     * 21 दिसंबर 2026 (मालिक: "जो सच में रियल इश्यू रहेगा उसी के लिए फ़ीडबैक; नेटवर्क की वजह से रुका तो कोई बात नहीं;
+     * GitHub पर इश्यू ज़्यादा न भरें"): पॉप-अप / चैट कार्ड / notification सिर्फ़ तब जब कोई असली (गंभीर, नेटवर्क के बिना) दिक्कत.
+     */
+    fun realIssue(s: Session, found: List<Problem> = problems(s)): Boolean = found.any { it.serious && !netOnly(it, s) }
+
     val CHOICES = listOf("मेरी बात सही नहीं सुनी", "जवाब देर से आया", "बातचीत बीच में कटी", "DK की आवाज़ नहीं आई", "जवाब गलत / बेमतलब था", "दूसरी दिक्कत")
 }

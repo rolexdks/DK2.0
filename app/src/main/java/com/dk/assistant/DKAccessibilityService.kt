@@ -432,6 +432,10 @@ class DKAccessibilityService : AccessibilityService() {
             ensureLoop()
             return
         }
+        // 21 दिसंबर 2026 (मालिक: "वेक वर्ड लगा हो तो भी ऐप खोलते ही अपने-आप कनेक्ट न हो - जब तक टैप न करे या वेक वर्ड
+        // न बोले"; जड़): बंद करते समय वेक वर्ड चालू = mic_user_off false रहता था, तो ऐप खुलते ही नीचे startLive() चल जाता.
+        // अब Live बंद = ऐप खुलने पर चालू नहीं (टूटा पड़ा चालू Live ऊपर पहले जैसा फिर जुड़ता है)
+        if (LiveOpenRule.noAutoStart(DKState.live)) { DKLog.d("ऐप खुला - DK लाइव बंद है: टैप या वेक वर्ड से ही चालू होगा"); return }
         if (Prefs.micUserOff(this) || GeminiLive.key(this).isBlank() && !LiveDkServer.on() || !Setup.hasMic(this)) return
         DKLog.d("ऐप खुला - DK लाइव तुरंत चालू")
         startLive()
@@ -454,6 +458,8 @@ class DKAccessibilityService : AccessibilityService() {
         if (greeting || !Prefs.friendOpener(this) || !Prefs.friendMode(this)) return
         // v3.59: आपने माइक बंद किया था - ऐप खुलने पर DK खुद माइक चालू नहीं करेगा
         if (!DKState.live && Prefs.micUserOff(this)) return
+        // 21 दिसंबर 2026 (मालिक): Live बंद = ऐप खुलने पर अभिवादन के लिए भी खुद चालू नहीं (टैप / वेक वर्ड से ही)
+        if (LiveOpenRule.noAutoStart(DKState.live)) return
         if (GeminiLive.key(this).isBlank() || !Setup.hasMic(this)) return
         if (calls.ringing || calls.inCall) return
         // अभी-अभी बात चल रही थी (Live खुला रहा, सारांश अभी बना नहीं) - बीच में "नमस्ते" नहीं
@@ -486,6 +492,11 @@ class DKAccessibilityService : AccessibilityService() {
         // पूरा माइक बंद = होम का म्यूट बटन या सेटिंग में "Hey DK" बंद.
         val heyDk = com.dk.assistant.wake.WakeWord.on(this)
         Prefs.edit(this) { putBoolean("live_mode", false); putBoolean("mic_user_off", !heyDk) }
+        // 21 दिसंबर 2026 (मालिक: "कॉल-कट दबाया तो फ़ीडबैक का पॉप-अप आता ही नहीं"; जड़): नीचे loopJob?.cancel() चलती
+        // बातचीत का loop रद्द करता है - run() के बाद वाली VoiceReport.end वहाँ कभी नहीं पहुँचती थी (सिर्फ़ अपने-आप रुकने पर
+        // आती थी). अब बंद करने से पहले यहीं हिसाब बंद (दूसरी बार बुलाना = कुछ नहीं)
+        try { com.dk.assistant.voicereport.VoiceReport.end(this, "आपने बंद किया ($why)", false, gemLive.reportCounters(), GeminiLive.stats) } catch (e: Exception) { Quiet.note(e) }
+        LiveVolume.end(this)   // 21 दिसंबर 2026: Live बंद = मीडिया पहले जितना, कॉल की आवाज़ कभी कम नहीं
         gemLive.stop(why)
         // मालिक (नवंबर 2026): power बटन वाला "Yes Boss" DK की Live आवाज़ में - Live बंद हुआ = अब एक छोटा अलग connection ठीक
         com.dk.assistant.voice.LiveAckMaker.ensureAsync(this, "Live बंद", 3_000L)
@@ -883,6 +894,7 @@ class DKAccessibilityService : AccessibilityService() {
                     val liveStart = System.currentTimeMillis()
                     ModeTrack.call(ModeTrack.Ch.LIVE, if (backupMode) "बैकअप से वापस Live (सेहत-जाँच ठीक)" else "")
                     try {
+                        LiveVolume.start(this@DKAccessibilityService)   // 21 दिसंबर 2026 (मालिक): Live से पहले की आवाज़ याद
                         val r = gemLive.run()
                         endWhy = r
                         DKState.setLink("")          // v5.1: Live रुका (सामान्य) - पुराना "Live • …" न दिखे
@@ -964,6 +976,7 @@ class DKAccessibilityService : AccessibilityService() {
                         val left = gemLive.firstText; gemLive.firstText = null
                         if (failed && !left.isNullOrBlank()) agent.run(left).join()   // Live nahi chala to purane tareeke se jawab
                     }
+                    if (!DKState.live) LiveVolume.end(this@DKAccessibilityService)   // 21 दिसंबर 2026: Live बंद = आवाज़ पहले जितनी
                     continue
                 }
                 if (DKState.live) {

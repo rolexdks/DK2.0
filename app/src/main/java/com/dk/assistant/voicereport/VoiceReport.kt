@@ -69,6 +69,8 @@ object VoiceReport {
             // 21 दिसंबर 2026 (मालिक: "Live कटते ही ऐप में पॉप-अप + चैट में 'फ़ीडबैक भेजें'; ऐप बाहर हो तो notification से"):
             // पहले हमेशा notification थी. अब: ऐप सामने = छोटा पॉप-अप + चैट कार्ड; ऐप पीछे = notification (उसमें सीधा "भेजें")
             if (!VoiceReportCore.offerOk(ask, s.turns.size, lastNotifyAt, now)) return
+            // 21 दिसंबर 2026 (मालिक): सिर्फ़ असली दिक्कत पर पूछो - ठीक रही / सिर्फ़ नेटवर्क की वजह से = कुछ नहीं (GitHub न भरे)
+            if (!VoiceReportCore.realIssue(s, found)) { DKLog.d("आवाज़ रिपोर्ट: असली दिक्कत नहीं (ठीक रही / सिर्फ़ नेटवर्क) - फ़ीडबैक नहीं पूछा"); return }
             lastNotifyAt = now
             openOffer(now)
             val app = c.applicationContext
