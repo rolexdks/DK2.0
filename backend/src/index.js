@@ -13,6 +13,7 @@ import { onImage, onImageStatus } from "./image.js";
 import { onLiveToken } from "./live.js";
 import { onAgentSearch } from "./agentsearch.js";
 import { onVoiceGrant } from "./voice.js";
+import { onVoiceReport } from "./feedback.js";
 import { onGuideVoice } from "./guide.js";
 import { coarenaFree } from "./coarena.js";
 import { PROVIDERS as SEARCH_PROVIDERS, read, search } from "./search.js";
@@ -347,6 +348,8 @@ export async function handle(req, env, ctx, opts = {}) {
     return onLiveToken(env, ident, { ...opts, next: b?.next === true });
   }
   if (path === "/voice/grant" && M === "POST") return onVoiceGrant(env, ident, opts);
+  // 21 दिसंबर 2026 (मालिक): आवाज़ बातचीत की रिपोर्ट -> सीधे GitHub issue (feedback.js)
+  if (path === "/voice/report" && M === "POST") return onVoiceReport(req, env, ident, opts);
   // 20 नवंबर 2026 (मालिक): इमेज - सिर्फ़ Cloudflare FLUX, सिर्फ़ मालिक ([onImage])
   if (path === "/image" && M === "POST") return onImage(req, env, ctx, ident, opts, later);
   if (path === "/image/status" && M === "GET") return onImageStatus(env, ident, opts);

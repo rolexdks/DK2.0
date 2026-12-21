@@ -1,0 +1,217 @@
+package com.dk.assistant.voicereport
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 21 दिसंबर 2026 (मालिक): आवाज़ बातचीत (DK Live) का हिसाब - हर बारी की देरी, क्या सुना, जवाब आया या नहीं,
+ * कनेक्शन कब / क्यों टूटा, नेटवर्क कैसा था. बातचीत ख़त्म होने पर [problems] दिक्कतें + कारण निकालता है;
+ * user "रिपोर्ट भेजें" दबाए तो [toJson] सर्वर (/voice/report) को -> सीधे GitHub issue.
+ * Android नहीं (सिर्फ़ Kotlin) = JVM test में सीधे जाँच.
+ */
+object VoiceReportCore {
+    /** इससे ज़्यादा औसत देरी (बोलना ख़त्म -> DK की पहली आवाज़) = "जवाब देर से" */
+    const val SLOW_AVG_MS = 2_500L
+    /** किसी एक बारी में इतनी देरी = "जवाब देर से" */
+    const val SLOW_ONE_MS = 4_000L
+    const val MAX_TURNS = 30
+    const val MAX_EVENTS = 40
+
+    data class Turn(val heard: String, val reply: String, val latencyMs: Long, val breakdown: String, val at: Long)
+    data class Net(val type: String = "", val level: String = "", val downKbps: Int = -1, val online: Boolean = true)
+    data class Problem(val key: String, val title: String, val cause: String, val level: String) {
+        val serious get() = level != "low"
+    }
+    data class Drop(val at: Long, val code: Int, val reason: String, val seamless: Boolean)
+
+    data class Session(
+        val startAt: Long, val endAt: Long, val endReason: String, val failed: Boolean,
+        val engine: String, val model: String, val turns: List<Turn>, val events: List<String>,
+        val drops: List<Drop>, val counters: Map<String, Long>, val net: Net, val stats: String,
+    ) {
+        val durationMs get() = (endAt - startAt).coerceAtLeast(0L)
+        val latencies get() = turns.map { it.latencyMs }.filter { it in 0..60_000 }
+        val avgLatencyMs get() = latencies.takeIf { it.isNotEmpty() }?.average()?.toLong() ?: -1L
+        val maxLatencyMs get() = latencies.maxOrNull() ?: -1L
+        fun count(k: String) = counters[k] ?: 0L
+    }
+
+    /** एक Live बातचीत का चलता हिसाब (कई thread से - सब synchronized) */
+    class Recorder(private val clock: () -> Long = System::currentTimeMillis) {
+        private var startAt = 0L
+        private val turns = ArrayList<Turn>()
+        private val events = ArrayList<String>()
+        private val drops = ArrayList<Drop>()
+        private var pendingMs = -1L
+        private var pendingWhy = ""
+        @Volatile var model: String = ""
+        @Volatile var engine: String = ""
+        val active get() = synchronized(this) { startAt > 0 }
+
+        @Synchronized fun begin() {
+            startAt = clock(); turns.clear(); events.clear(); drops.clear(); pendingMs = -1L; pendingWhy = ""; model = ""; engine = ""
+            event("बातचीत शुरू")
+        }
+
+        /** इस बारी की देरी (पहली आवाज़ बजते समय) - अगली [turn] में जुड़ती है */
+        @Synchronized fun latency(ms: Long, breakdown: String) {
+            if (startAt == 0L || ms !in 0..120_000) return
+            if (pendingMs < 0) { pendingMs = ms; pendingWhy = breakdown }
+        }
+
+        @Synchronized fun turn(heard: String, reply: String) {
+            if (startAt == 0L || (heard.isBlank() && reply.isBlank() && pendingMs < 0)) return
+            if (turns.size >= MAX_TURNS) turns.removeAt(0)
+            turns.add(Turn(heard.trim().take(300), reply.trim().take(300), pendingMs, pendingWhy.take(240), clock()))
+            pendingMs = -1L; pendingWhy = ""
+        }
+
+        @Synchronized fun drop(code: Int, reason: String, seamless: Boolean) {
+            if (startAt == 0L) return
+            drops.add(Drop(clock(), code, reason.take(120), seamless))
+            event("कनेक्शन ${if (seamless) "बदला (बिना रुकावट)" else "टूटा"} code=$code ${reason.take(80)}".trim())
+        }
+
+        @Synchronized fun event(what: String) {
+            if (startAt == 0L) return
+            if (events.size >= MAX_EVENTS) events.removeAt(1)
+            events.add("${(clock() - startAt) / 1000}s: ${what.take(180)}")
+        }
+
+        /** बातचीत ख़त्म: हिसाब बंद करके लौटाओ (दोबारा [begin] तक खाली) */
+        @Synchronized fun end(reason: String, failed: Boolean, counters: Map<String, Long>, net: Net, stats: String): Session? {
+            if (startAt == 0L) return null
+            if (pendingMs >= 0) turn("", "")
+            event("बातचीत ख़त्म: ${reason.take(120)}")
+            val s = Session(startAt, clock(), reason.take(240), failed, engine, model, turns.toList(), events.toList(), drops.toList(), counters, net, stats)
+            startAt = 0L
+            return s
+        }
+    }
+
+    /** बंद होने के code का आसान कारण */
+    fun closeWhy(code: Int, reason: String): String {
+        val r = reason.lowercase()
+        return when {
+            r.contains("quota") || r.contains("exhausted") || r.contains("rate limit") || code == 429 -> "Gemini की फ्री लिमिट / quota (code=$code)"
+            r.contains("goaway") -> "Google ने session बदलने को कहा (सामान्य, ~10 मिनट पर)"
+            code == 1011 -> "Google server की अंदरूनी गलती (1011)"
+            code == 1007 -> "server को भेजा डेटा गलत लगा (1007)"
+            code == 1008 -> "key / इजाज़त की दिक्कत (1008)"
+            code == 1006 || code == 0 -> "बिना वजह बताए कनेक्शन गया - अक्सर नेटवर्क (code=$code)"
+            code == 1000 -> "सामान्य बंद (1000)"
+            else -> "code=$code ${reason.take(60)}".trim()
+        }
+    }
+
+    private fun netSlow(n: Net) = n.level == "SLOW" || n.downKbps in 0 until 600
+
+    private fun netWhy(n: Net): String = when {
+        !n.online -> "इंटरनेट नहीं था"
+        netSlow(n) -> "नेटवर्क धीमा" + (if (n.downKbps >= 0) " (${n.downKbps} kbps)" else "") + (if (n.type.isNotBlank()) ", ${n.type}" else "")
+        else -> ""
+    }
+
+    /** बातचीत की दिक्कतें + सबसे संभावित कारण (नियम से - कोई AI नहीं) */
+    fun problems(s: Session): List<Problem> {
+        val out = ArrayList<Problem>()
+        val net = netWhy(s.net)
+        val avg = s.avgLatencyMs; val max = s.maxLatencyMs
+        if (avg > SLOW_AVG_MS || max > SLOW_ONE_MS) {
+            val worst = s.turns.filter { it.latencyMs >= 0 }.maxByOrNull { it.latencyMs }
+            val part = worst?.breakdown?.substringAfter("सबसे बड़ा हिस्सा:", "")?.trim().orEmpty()
+            val cause = when {
+                net.isNotBlank() -> net
+                part.isNotBlank() -> "सबसे ज़्यादा समय: $part"
+                worst?.breakdown?.isNotBlank() == true -> worst.breakdown
+                else -> "server / मॉडल धीमा (नेटवर्क ठीक दिखा)"
+            }
+            out += Problem("slow", "जवाब देर से (औसत ${sec(avg)}, सबसे ज़्यादा ${sec(max)})", cause, if (avg > SLOW_ONE_MS) "high" else "medium")
+        }
+        val real = s.drops.filter { !it.seamless }
+        val hard = s.count("slowReconnects").coerceAtLeast(real.size.toLong())
+        if (hard > 0) {
+            val why = real.lastOrNull()?.let { closeWhy(it.code, it.reason) } ?: s.drops.lastOrNull()?.let { closeWhy(it.code, it.reason) } ?: "-"
+            out += Problem("drop", "बातचीत बीच में कटी ($hard बार)", listOf(why, net).filter { it.isNotBlank() }.joinToString(" • "), "high")
+        } else if (s.drops.isNotEmpty()) {
+            out += Problem("switch", "कनेक्शन चुपचाप बदला (${s.drops.size} बार, आवाज़ नहीं रुकी)", closeWhy(s.drops.last().code, s.drops.last().reason), "low")
+        }
+        if (s.failed) out += Problem("fail", "बातचीत गलती से बंद हुई", listOf(s.endReason, net).filter { it.isNotBlank() }.joinToString(" • "), "high")
+        val unheard = s.count("unheard")
+        if (unheard > 0) out += Problem("unheard", "DK ने आपकी बात नहीं सुनी ($unheard बार)",
+            "आवाज़ Gemini तक गई पर उसने बात नहीं पहचानी - धीमी आवाज़ / शोर / माइक" + (if (s.count("rescued") > 0) " (${s.count("rescued")} बार फ़ोन की लिखी बात से बचाया)" else ""), "medium")
+        val noReply = s.count("noReplyTurns").coerceAtLeast(s.turns.count { it.heard.isNotBlank() && it.reply.isBlank() && it.latencyMs < 0 }.toLong())
+        if (noReply > 0) out += Problem("noreply", "बात सुनी पर जवाब नहीं आया ($noReply बार)", net.ifBlank { "server से कोई जवाब नहीं आया" }, "medium")
+        val stall = s.count("genStalls") + s.count("stalledN")
+        if (stall > 0) out += Problem("stall", "जवाब बीच में अटका ($stall बार)", net.ifBlank { "server ने जवाब पूरा नहीं किया" }, "medium")
+        if (s.count("readErr") > 0 || s.count("gaps") > 5) out += Problem("mic", "माइक की आवाज़ में रुकावट",
+            "पढ़ने की गलती ${s.count("readErr")}, गैप ${s.count("gaps")} - कोई दूसरा ऐप माइक ले रहा था या फ़ोन धीमा", "medium")
+        if (s.count("handlerErrors") > 0) out += Problem("handler", "server का संदेश समझने में गलती (${s.count("handlerErrors")})", "ऐप के अंदर की गलती - कोड देखें", "medium")
+        if (!s.net.online && out.none { it.key == "fail" || it.key == "drop" }) out += Problem("offline", "बातचीत के अंत में इंटरनेट नहीं था", s.net.type.ifBlank { "-" }, "medium")
+        return out
+    }
+
+    enum class Ask { NONE, QUIET, PROBLEM }
+
+    /** दिक्कत = रिपोर्ट का सुझाव (आवाज़ वाली notification). बिना दिक्कत = चुप notification (चाहें तो भेजें). कुछ हुआ ही नहीं = कुछ नहीं */
+    fun ask(s: Session, found: List<Problem> = problems(s)): Ask = when {
+        found.any { it.serious } -> Ask.PROBLEM
+        s.turns.isNotEmpty() -> Ask.QUIET
+        else -> Ask.NONE
+    }
+
+    /** बार-बार न जुड़ पाना (हर कोशिश एक "बातचीत") = notification की बाढ़ नहीं. बात हुई + दिक्कत = हमेशा */
+    const val GAP_NO_TALK_MS = 10 * 60_000L
+    const val GAP_QUIET_MS = 5 * 60_000L
+    fun shouldNotify(ask: Ask, turns: Int, lastNotifyAt: Long, now: Long): Boolean = when (ask) {
+        Ask.NONE -> false
+        Ask.PROBLEM -> turns > 0 || now - lastNotifyAt >= GAP_NO_TALK_MS
+        Ask.QUIET -> now - lastNotifyAt >= GAP_QUIET_MS
+    }
+
+    /** notification की एक लाइन */
+    fun headline(s: Session, found: List<Problem> = problems(s)): String {
+        val p = found.filter { it.serious }
+        return if (p.isEmpty()) "बातचीत ठीक रही (${s.turns.size} बारी, औसत देरी ${sec(s.avgLatencyMs)}) • कुछ गलत लगा? रिपोर्ट भेजें"
+        else p.joinToString(" • ") { it.title }.take(160)
+    }
+
+    fun sec(ms: Long) = if (ms < 0) "-" else "%.1fs".format(ms / 1000.0)
+
+    /** user ने जो चुना / लिखा उसके साथ सर्वर का JSON. बोली हुई बातें सिर्फ़ includeText = true पर */
+    fun toJson(s: Session, userIssues: List<String>, note: String, includeText: Boolean, app: String, device: String, android: String,
+               found: List<Problem> = problems(s)): JSONObject = JSONObject().apply {
+        put("appVersion", app); put("device", device); put("android", android)
+        put("durationMs", s.durationMs); put("turnCount", s.turns.size)
+        put("avgLatencyMs", s.avgLatencyMs); put("maxLatencyMs", s.maxLatencyMs)
+        put("endReason", s.endReason); put("failed", s.failed); put("engine", s.engine); put("model", s.model)
+        put("drops", s.drops.count { !it.seamless }); put("includeText", includeText)
+        put("net", JSONObject().put("type", s.net.type).put("level", s.net.level).put("downKbps", s.net.downKbps).put("online", s.net.online))
+        put("problems", JSONArray().apply { found.forEach { put(JSONObject().put("title", it.title).put("cause", it.cause).put("level", it.level)) } })
+        put("userIssues", JSONArray(userIssues.filter { it.isNotBlank() }.take(10)))
+        put("note", note.trim().take(1500))
+        put("turns", JSONArray().apply {
+            s.turns.forEach { t ->
+                put(JSONObject().put("latencyMs", t.latencyMs).put("breakdown", t.breakdown)
+                    .put("heard", if (includeText) t.heard else if (t.heard.isNotBlank()) "1" else "")
+                    .put("reply", if (includeText) t.reply else if (t.reply.isNotBlank()) "1" else ""))
+            }
+        })
+        put("events", JSONArray(s.events))
+        put("counters", JSONObject().apply { s.counters.forEach { (k, v) -> put(k, v) } })
+        put("stats", s.stats.take(3000))
+    }
+
+    /** स्क्रीन पर दिखने वाला छोटा सार */
+    fun summary(s: Session, found: List<Problem> = problems(s)): String = buildString {
+        append("कितनी देर: ${sec(s.durationMs)} • बारियाँ: ${s.turns.size}\n")
+        append("औसत देरी: ${sec(s.avgLatencyMs)} • सबसे ज़्यादा: ${sec(s.maxLatencyMs)}\n")
+        append("कैसे ख़त्म हुई: ${s.endReason.ifBlank { "-" }}\n")
+        append("नेटवर्क: ${listOf(s.net.type, s.net.level, if (s.net.downKbps >= 0) "${s.net.downKbps} kbps" else "", if (!s.net.online) "इंटरनेट नहीं" else "").filter { it.isNotBlank() }.joinToString(" • ").ifBlank { "-" }}\n")
+        if (found.isEmpty()) append("\nऐप को कोई दिक्कत नहीं दिखी.")
+        else { append("\nऐप ने पकड़ा:\n"); found.forEach { append("• ${it.title}\n   कारण: ${it.cause}\n") } }
+    }
+
+    /** user के चुनने वाले बटन */
+    val CHOICES = listOf("मेरी बात सही नहीं सुनी", "जवाब देर से आया", "बातचीत बीच में कटी", "DK की आवाज़ नहीं आई", "जवाब गलत / बेमतलब था", "दूसरी दिक्कत")
+}

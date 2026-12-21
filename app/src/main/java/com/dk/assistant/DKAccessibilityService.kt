@@ -879,10 +879,12 @@ class DKAccessibilityService : AccessibilityService() {
                     ear.release(); listener.release(); earCaptionOff()
                     lastWhyNot = ""
                     var failed = false
+                    var endWhy = ""                   // 21 दिसंबर 2026: आवाज़ रिपोर्ट - बातचीत क्यों ख़त्म हुई
                     val liveStart = System.currentTimeMillis()
                     ModeTrack.call(ModeTrack.Ch.LIVE, if (backupMode) "बैकअप से वापस Live (सेहत-जाँच ठीक)" else "")
                     try {
                         val r = gemLive.run()
+                        endWhy = r
                         DKState.setLink("")          // v5.1: Live रुका (सामान्य) - पुराना "Live • …" न दिखे
                         liveSoftFails = 0
                         ModeTrack.ok(ModeTrack.Ch.LIVE)
@@ -897,6 +899,7 @@ class DKAccessibilityService : AccessibilityService() {
                         }
                     } catch (e: GeminiLive.Fatal) {
                         failed = true
+                        endWhy = (e.kind?.short?.let { "$it: " } ?: "") + (e.message ?: "-")
                         ModeTrack.error(ModeTrack.Ch.LIVE, (e.kind?.short ?: if (e.recoverable) "टूटा" else "रुकावट") + ": " + (e.message ?: "-"))
                         // 5 min+ theek chala tha = purani dikkatein ginti se hatao (backoff shuru se)
                         if (System.currentTimeMillis() - liveStart > 5 * 60_000L) { liveSoftFails = 0; quotaStrikes = 0 }
@@ -939,6 +942,7 @@ class DKAccessibilityService : AccessibilityService() {
                         val offMs = rawMs.coerceAtMost(60_000L)
                         liveOffUntil = System.currentTimeMillis() + offMs
                         DKLog.d("Gemini Live गलती: ${e.javaClass.simpleName} ${e.message}")
+                        endWhy = "${e.javaClass.simpleName}: ${e.message ?: "-"}"
                         ModeTrack.error(ModeTrack.Ch.LIVE, "${e.javaClass.simpleName}: ${e.message ?: "-"}")
                         if (userLive) liveSoftFails++
                         // बार-बार अनजानी गलती = क्रैश/रुकना नहीं, चुपचाप text मोड (सेहत-जाँच से वापस)
@@ -946,6 +950,8 @@ class DKAccessibilityService : AccessibilityService() {
                             enterBackup(LiveHealth.softKind(LiveFailWhy.classify(0, e.message, NetProbe.online(this@DKAccessibilityService))), e.message ?: "-")
                         else if (userLive) liveTroubleSay(LiveConnectNotice.TROUBLE)
                     }
+                    // 21 दिसंबर 2026 (मालिक): बातचीत खत्म -> देरी / कटना / नेटवर्क का हिसाब, दिक्कत हो तो "रिपोर्ट भेजें" (GitHub issue)
+                    try { com.dk.assistant.voicereport.VoiceReport.end(this@DKAccessibilityService, endWhy, failed, gemLive.reportCounters(), GeminiLive.stats) } catch (e: Exception) { Quiet.note(e) }
                     // v3.45: बातचीत खत्म -> कब, कितनी देर, सारांश, अधूरी बातें (फ़ोन पर)
                     try { FriendTalk.sessionEnd(this@DKAccessibilityService, liveStart, scope) } catch (e: Exception) { Quiet.note(e) }
                     try { LocalMemory.maintain(this@DKAccessibilityService, "बातचीत खत्म") } catch (e: Exception) { Quiet.note(e) }   // v3.88: आज का सार

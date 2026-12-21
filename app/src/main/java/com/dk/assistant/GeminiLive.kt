@@ -689,6 +689,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                 if (ms in 0..60_000 && engineId.isNotBlank() && engineId != "phone") com.dk.assistant.voice.engine.VoiceEngines.recordLatency(svc, engineId, ms)
                 val name = com.dk.assistant.voice.engine.VoiceEngines.byId(engineId)?.title ?: "फ़ोन की आवाज़"
                 trace.summary()?.let { lastBreakdown = "$it • बोलने वाला: $name" }
+                if (toolCallAt < trace.speechEndAt) com.dk.assistant.voicereport.VoiceReport.latency(ms, trace.summary()?.let { lastBreakdown }.orEmpty())
                 log("बोलना ख़त्म → पहली आवाज़ ($name): $ms ms" + (trace.summary()?.let { " • $it" } ?: ""))
                 // v3.71: तीनों समय अलग (डिबग → देरी का हिसाब)
                 if (toolCallAt < trace.speechEndAt) LatencyBoard.record(name, trace.speechEndAt, trace.firstChunkAt, pipeline.firstSegPcmAt, at)?.let { log("देरी: " + LatencyBoard.line(it)) }
@@ -1103,6 +1104,19 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
 
     internal fun log(m: String) = DKLog.d("Live: $m")
 
+    /** 21 दिसंबर 2026: आवाज़ रिपोर्ट के लिए इस बातचीत की गिनतियाँ ([com.dk.assistant.voicereport.VoiceReport]) */
+    internal fun reportCounters(): Map<String, Long> {
+        updateStats()
+        com.dk.assistant.voicereport.VoiceReport.rec.model = model
+        com.dk.assistant.voicereport.VoiceReport.rec.engine = if (connSplit) "Live सुनना + ${splitEngine?.title ?: "दूसरी आवाज़"} बोलना" else "Gemini Live (सीधी आवाज़)"
+        return linkedMapOf("sent" to sent, "dropped" to dropped, "gaps" to gaps, "readErr" to readErr, "recvAudioKB" to recvAudio / 1024,
+            "reconnects" to reconnects.toLong(), "slowReconnects" to slowReconnects.toLong(), "zombieN" to zombieN.toLong(),
+            "replayedN" to replayedN.toLong(), "rotFreezes" to rotFreezes.toLong(), "realBarges" to realBarges.toLong(), "falseAlarms" to falseAlarms.toLong(),
+            "unheard" to unheard.toLong(), "rescued" to rescued.toLong(), "stalledN" to stalledN.toLong(), "noReplyTurns" to noReplyTurns.toLong(),
+            "noiseTurns" to noiseTurns.toLong(), "genStalls" to genStalls.toLong(), "resentN" to resentN.toLong(), "handlerErrors" to handlerErrors.toLong(),
+            "droppedOld" to droppedOld.toLong(), "lastLatency" to lastLatency, "ctxTokens" to ctxTokens)
+    }
+
     private fun updateStats() {
         stats = "मॉडल: ${model.ifBlank { "-" }} • जुड़ा: ${if (ready) "हाँ" else "नहीं"} • भेजे टुकड़े: $sent (${sentBytes / 1024} KB)" +
             " • गिरे: $dropped • मिक गैप: $gaps • पढ़ने की गलती: $readErr • आई आवाज़: ${recvAudio / 1024} KB" +
@@ -1136,6 +1150,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
      */
     suspend fun run(): String = withContext(Dispatchers.IO) {
         NowClock.syncAsync()   // v3.80: सही समय (फ़ोन की घड़ी ग़लत हो तो इंटरनेट से)
+        com.dk.assistant.voicereport.VoiceReport.begin()   // 21 दिसंबर 2026: आवाज़ बातचीत का हिसाब (रिपोर्ट भेजें)
         stopped = false; goAway = false; idleExit = false; lastAct = System.currentTimeMillis(); callAudioOn = false; lastUserLine = ""; lastDkLine = ""
         sent = 0; sentBytes = 0; dropped = 0; gaps = 0; readErr = 0; recvAudio = 0; reconnects = 0; slowReconnects = 0; zombieN = 0; rotFreezes = 0; rotSwitches = 0; rotFallbacks = 0; rotFreezeAt = 0L; freezeReal = false; freezeEndAt = 0L; handleAt = 0L; lastReplyDoneAt = 0L; replayedN = 0
         textRescue = LiveStay.textRescueOn(svc); weakNetTold = false
@@ -1667,6 +1682,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         if (!ready && !stopped) LiveChime.disconnected(svc, svc.callBusy())
                     }
                     val (code, reason) = if (closed.isCompleted) closed.await() else 1000 to "goAway"
+                    com.dk.assistant.voicereport.VoiceReport.drop(code, reason, seamless)
                     // user ki baat khatam ho chuki thi par jawab shuru nahi hua aur connection toot gaya -> woh baat
                     // chupchaap kho jaati thi. Dobara judte hi ek baar text me bhejo.
                     val dropAt = System.currentTimeMillis()
