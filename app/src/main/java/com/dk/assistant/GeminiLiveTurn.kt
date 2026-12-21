@@ -217,6 +217,13 @@ internal fun GeminiLive.finishTurn(close: Boolean = true) {
 internal fun GeminiLive.checkHonest(reply: String) {
     val now = System.currentTimeMillis()
     if (toolJobs.isNotEmpty() || now - lastGuardAt < 30_000) return
+    // 21 दिसंबर 2026 (मालिक: "काम नहीं हुआ तो 'हो गया' न बोले"): काम चला पर फेल / रुका, फिर भी DK ने "हो गया" कहा = यह भी झूठ
+    com.dk.assistant.worklog.WorkLog.lieNote(reply)?.let { n ->
+        lastGuardAt = now
+        log("सच-जाँच: काम नहीं हुआ था पर DK ने \"हो गया\" बोला - सुधार भेजा: ${reply.take(60)}")
+        visionNote(n, evidence = false)
+        return
+    }
     if (!HonestGuard.unbacked(reply, lastEvidenceAt, now)) return
     lastGuardAt = now
     log("सच-जाँच: DK ने बिना किसी काम के \"हो गया\" बोला - सुधार भेजा: ${reply.take(60)}")

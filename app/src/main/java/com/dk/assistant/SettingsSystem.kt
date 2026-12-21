@@ -139,6 +139,7 @@ internal fun SettingsActivity.secDebug() {
                         DKLog.clear(); Quiet.clear(); LatencyBoard.clear(); NativeCommands.clear(); SpeedReport.clear(); ModeTrack.clear()
                         com.dk.assistant.agent.master.ActionLog.clear(this); com.dk.assistant.auto.AutoLog.clear(this)
                         DKApp.clearCrash(this); LifeLog.clear(this)
+                        com.dk.assistant.worklog.WorkLog.clear(this)   // 21 दिसंबर 2026: DK वर्क लॉग भी
                         // फ़ाइल वाला DK लॉग और Android का "क्यों बंद हुआ" रिकॉर्ड - इस समय से पहले का अब नहीं दिखेगा
                         Prefs.edit(this) { putLong(AllLogs.P_CLEARED_AT, System.currentTimeMillis()) }
                         upd(); toast("सारा लॉग मिटा दिया")
@@ -147,6 +148,58 @@ internal fun SettingsActivity.secDebug() {
         hint(box, "DK खुद कुछ नहीं भेजता। API key / token / फ़ोन नंबर / OTP छिपाकर ही कॉपी होते हैं। कोई काम न हो तो \"गलतियाँ कॉपी करें\" दबाकर भेज दें " +
             "(छोटा, एक जैसी गलती एक बार गिनती के साथ)। सामान्य गतिविधि फ़ोन में चलती रहती है - ज़रूरत हो तो \"सब कॉपी करें\"।")
     }
+    // 21 दिसंबर 2026 (मालिक: "बड़े काम का अलग लॉग - DK वर्क लॉग"): कई कदम वाला काम (ब्राउज़र / खोज / टाइप / कार्ट, एक साथ कई काम,
+    // DK कंप्यूटर) - हर कदम, हुआ या नहीं, क्यों रुका, DK ने क्या कहा + सच-जाँच. छोटे काम ऊपर वाले "लॉग" में ही
+    card("DK वर्क लॉग", "बड़े काम - हर कदम, हुआ या नहीं, क्यों रुका • \"वर्क लॉग कॉपी करें\" = भेजकर ठीक करवाएँ") { box ->
+        val tv = TextView(this).apply {
+            textSize = 11f; typeface = Typeface.MONOSPACE; setTextColor(0xE6FFFFFF.toInt()); setTextIsSelectable(true)
+        }
+        box.addView(tv)
+        fun upd() { tv.text = AllLogs.tail(com.dk.assistant.worklog.WorkLog.text(this), 40_000) }
+        upd()
+        row(box,
+            button("वर्क लॉग कॉपी करें") {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("DK वर्क लॉग", workLogText()))
+                toast("DK वर्क लॉग कॉपी हो गया — चैट में चिपका दें")
+            },
+            button("शेयर करें") {
+                try {
+                    val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, workLogText())
+                    startActivity(android.content.Intent.createChooser(i, "DK वर्क लॉग भेजें"))
+                } catch (e: Exception) { Quiet.note(e) }
+            })
+        row(box,
+            button("ताज़ा करें") { upd() },
+            button("साफ़ करें") {
+                android.app.AlertDialog.Builder(this).setTitle("DK वर्क लॉग मिटा दें?")
+                    .setMessage("बड़े कामों का सारा लॉग (मास्टर एजेंट और ऑटोनोमस के कदम भी) मिट जाएगा।")
+                    .setPositiveButton("हाँ, मिटाओ") { _, _ ->
+                        com.dk.assistant.worklog.WorkLog.clear(this)
+                        com.dk.assistant.agent.master.ActionLog.clear(this); com.dk.assistant.auto.AutoLog.clear(this)
+                        upd(); toast("DK वर्क लॉग मिटा दिया")
+                    }.setNegativeButton("नहीं", null).show()
+            })
+        hint(box, "सबसे नया काम सबसे ऊपर। ✓ = कदम हुआ, ✗ = नहीं हुआ (साथ में वजह)। \"सच-जाँच\" = काम नहीं हुआ था पर DK ने \"हो गया\" कहा - " +
+            "DK ने तुरंत सुधार किया। key / OTP / कार्ड नंबर / पासवर्ड छिपे रहते हैं।")
+    }
+}
+
+/** 21 दिसंबर 2026: DK वर्क लॉग कॉपी के लिए - ऊपर फ़ोन की हालत, फिर बड़े काम, नीचे मास्टर एजेंट / ऑटोनोमस के कदम */
+internal fun SettingsActivity.workLogText(): String {
+    fun safe(f: () -> String): String = try { f() } catch (e: Throwable) { "(पढ़ा नहीं गया: ${e.javaClass.simpleName})" }
+    val header = safe {
+        "DK वर्क लॉग • समय: " + java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss", java.util.Locale.US).format(java.util.Date()) +
+            "\nDK version: " + Updater.currentName(this) + " • Android SDK " + android.os.Build.VERSION.SDK_INT +
+            " • फ़ोन: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
+            "\nAccessibility: " + (if (Setup.accessibilityOn(this)) "चालू" else "बंद")
+    }
+    return AllLogs.join(header, listOf(
+        "बड़े काम (सबसे नया ऊपर)" to safe { com.dk.assistant.worklog.WorkLog.text(this) },
+        "DK मास्टर एजेंट - आख़िरी काम" to safe { com.dk.assistant.agent.master.ActionLog.text(this, 30) },
+        "ऑटोनोमस मोड - हर कदम" to safe { com.dk.assistant.auto.AutoLog.read(this) },
+    ))
 }
 
 /** 16 दिसंबर 2026: डिबग लॉग का पूरा टेक्स्ट - ऊपर फ़ोन / DK की हालत, फिर हर हिस्सा, सबसे नीचे DK लॉग (सबसे नया आख़िर में) */
@@ -167,15 +220,14 @@ internal fun SettingsActivity.allLogText(): String {
         // 16 दिसंबर 2026: जड़ - "सब साफ़ करें" सिर्फ़ मेमोरी वाला DKLog मिटाता था, पर यहाँ फ़ाइल पढ़ी जाती है (वह कभी नहीं मिटती थी)
         // = पुरानी लाइनें फिर दिखती थीं. अब साफ़ करने के बाद की ही
         val since = Prefs.long(this, AllLogs.P_CLEARED_AT, 0L)
-        if (file.isNotBlank()) AllLogs.fileTail(file, since = since) else DKLog.all()
+        // 21 दिसंबर 2026 (मालिक): बड़े काम की कदम वाली लाइनें यहाँ नहीं - "DK वर्क लॉग" में
+        com.dk.assistant.worklog.WorkLogCore.dropWork(if (file.isNotBlank()) AllLogs.fileTail(file, since = since) else DKLog.all())
     }
     return AllLogs.join(header, listOf(
         "Gemini Live हाल" to safe { GeminiLive.stats },
         "देरी का हिसाब" to safe { LatencyBoard.text() + "\n\n" + NativeCommands.text() },
         "स्पीड रिपोर्ट" to safe { SpeedReport.text() },
         "Live / Text हिसाब" to safe { ModeTrack.text() },
-        "DK मास्टर एजेंट - आख़िरी काम" to safe { com.dk.assistant.agent.master.ActionLog.text(this, 30) },
-        "ऑटोनोमस मोड - हर कदम" to safe { com.dk.assistant.auto.AutoLog.read(this) },
         "DK Inspector रिपोर्ट" to safe { com.dk.assistant.inspector.Inspector.listText(this) },
         "गड़बड़ी रिपोर्ट (crash)" to safe { DKApp.crashHistory(this).ifBlank { DKApp.lastCrash(this) } },
         "ऐप पिछली बार क्यों बंद हुआ (Android का रिकॉर्ड)" to safe { CrashInfo.recent(this) },
@@ -201,7 +253,7 @@ internal fun SettingsActivity.allProblemsText(): String {
     }
     val log = safe {
         val file = DKBug.logFile?.read().orEmpty()
-        AllLogs.problems(if (file.isNotBlank()) AllLogs.fileTail(file, n = Int.MAX_VALUE, since = since) else DKLog.all())
+        AllLogs.problems(com.dk.assistant.worklog.WorkLogCore.dropWork(if (file.isNotBlank()) AllLogs.fileTail(file, n = Int.MAX_VALUE, since = since) else DKLog.all()))
     }
     val insp = safe { com.dk.assistant.inspector.Inspector.listText(this, since) }.takeIf { it.startsWith("DK Inspector reports") }.orEmpty()
     val quiet = safe { Quiet.summary(10) }.takeIf { it.startsWith("दबी गलतियाँ (") }.orEmpty()

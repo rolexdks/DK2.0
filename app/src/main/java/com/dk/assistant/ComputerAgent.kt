@@ -151,8 +151,14 @@ object ComputerSession {
         plan = null; now = "समझ रहा हूँ…"
         val a = agent ?: ComputerAgent(ctx).also { agent = it }
         val j = scope.launch {
+            // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): DK कंप्यूटर (ब्राउज़र / खोज / फ़ाइल) का हर कदम + क्यों रुका
+            val wl = com.dk.assistant.worklog.WorkLog.begin(ctx, com.dk.assistant.worklog.WorkLogCore.PC, task.removePrefix(RESUME_NOTE),
+                if (background) "तय समय पर अपने-आप" else if (voice) "आवाज़ से" else "DK कंप्यूटर स्क्रीन")
             try {
                 val out = a.run(task, background)
+                com.dk.assistant.worklog.WorkLog.said(com.dk.assistant.worklog.WorkLogCore.PC, out.text)
+                com.dk.assistant.worklog.WorkLog.end(com.dk.assistant.worklog.WorkLogCore.PC, wl, asked = out.question,
+                    failReason = if (out.text.contains(ComputerPlan.UNVERIFIED_NOTE.trim())) "आख़िरी जाँच नहीं हो पाई - पक्का नहीं कि काम सही पूरा हुआ" else null)
                 out.files.forEach { add("f", it) }
                 if (!out.question) ComputerPast.add(ctx, task.removePrefix(RESUME_NOTE), out.text, out.files)
                 // v5 (मालिक): जवाब के नीचे "कौन-सा मॉडल चला / क्या गलती हुई" वाली रिपोर्ट नहीं - सिर्फ़ असली जवाब
@@ -163,12 +169,15 @@ object ComputerSession {
                 if (!visible || background) notifyUser(ctx, if (out.question) "DK कंप्यूटर को जानकारी चाहिए" else "DK कंप्यूटर: काम पूरा", out.text.take(300))
                 if (voice) speak(ComputerVoice.spoken(out.text, out.files.size, out.question))
             } catch (e: CancellationException) {
+                com.dk.assistant.worklog.WorkLog.end(com.dk.assistant.worklog.WorkLogCore.PC, wl, cancelled = true)
                 add("e", "काम रोक दिया।")
                 TaskStatus.end(TaskStatus.PC, TaskStatus.State.CANCELLED, "काम रोक दिया")
                 ComputerSaved.mark(ctx, running = false, netPaused = false)
                 throw e
             } catch (e: Exception) {
                 val m = (e.message ?: e.javaClass.simpleName).take(500)
+                com.dk.assistant.worklog.WorkLog.end(com.dk.assistant.worklog.WorkLogCore.PC, wl,
+                    failReason = if (!NetProbe.online(ctx)) "नेटवर्क चला गया (काम सेव, नेट आते ही आगे)" else "गड़बड़: $m")
                 // v3.88: नेटवर्क ही नहीं था = काम खोया नहीं; नेटवर्क आते ही अपने-आप वहीं से आगे
                 if (!NetProbe.online(ctx)) {
                     add("e", "नेटवर्क चला गया — काम यहीं सेव है। नेटवर्क आते ही अपने-आप वहीं से आगे होगा।")
@@ -301,7 +310,7 @@ class ComputerAgent(private val c: Context) {
 
     fun reportText(error: String? = null): String = CoderReport.format(synchronized(issues) { issues.toList() }, error)
 
-    private fun step(t: String) = ComputerSession.add("s", t)
+    private fun step(t: String) = ComputerSession.add("s", t).also { com.dk.assistant.worklog.WorkLog.note(com.dk.assistant.worklog.WorkLogCore.PC, "कदम", t, if (t.startsWith("⚠")) false else null) }
 
     private fun addUser(t: String) {
         // लगातार दो user संदेश नहीं (कुछ API मना करती हैं) - जोड़ दो
@@ -580,7 +589,7 @@ class ComputerAgent(private val c: Context) {
                 // 25 नवंबर 2026 (मालिक: ब्राउज़र एजेंट) - मास्टर चालू = खतरे वाला बटन पूछकर, पेमेंट कभी नहीं, हर कदम लॉग में
                 val guard = if (com.dk.assistant.agent.master.DkMaster.on(c)) ComputerBrowser.Guard(
                     ask = { t -> step("❓ इजाज़त माँग रहा हूँ: ${t.lineSequence().first().take(90)}"); ComputerSession.confirm(c, t) },
-                    log = { com.dk.assistant.agent.master.ActionLog.add(c, "ब्राउज़र", it) },
+                    log = { com.dk.assistant.agent.master.ActionLog.add(c, "ब्राउज़र", it); com.dk.assistant.worklog.WorkLog.note(com.dk.assistant.worklog.WorkLogCore.PC, "ब्राउज़र", it) },
                 ) else null
                 val (txt, f) = ComputerBrowser.browse(c, u, a.optJSONArray("actions"), from, ComputerPlan.resultCap(budget), shot, guard)
                 f?.let { step("📸 स्क्रीनशॉट: ${it.name}") }
