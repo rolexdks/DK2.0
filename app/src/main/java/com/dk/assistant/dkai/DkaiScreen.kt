@@ -1624,6 +1624,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         val searchOn = DkaiSearchLive.active()
         val chain = com.dk.assistant.TaskChainUi.now()   // 15 दिसंबर 2026: कई कामों की सूची ⏳ / ✅ / ❌
         val sig = "${chain.hashCode()}|${msgs.size}|${msgs.lastOrNull()?.time}|${msgs.lastOrNull()?.text?.length}|${msgs.lastOrNull()?.src?.size}|${msgs.lastOrNull()?.g?.chunks?.size}|$thinking|${DKState.hintText}|$searchOn|${if (thinking) thinkStyle() else ""}".hashCode()
+        // 21 दिसंबर 2026 (मालिक): आवाज़ बातचीत कटी = चैट में "फ़ीडबैक भेजें" कार्ड (सूची न बदली तो भी आख़िर में)
+        vrCard = com.dk.assistant.voicereport.VoiceReportCard.sync(activity, chatList, vrCard) { shownMsgs = -1; renderChat() }
         if (sig == shownMsgs && liveR == shownLive) return
         // 23 नवंबर 2026 (मालिक: "लंबा जवाब / आवाज़ वाली बात लिखते समय चैट blink करती है"): सिर्फ़ बनता जवाब बदला =
         // वही एक बुलबुला अपडेट (पूरी सूची दोबारा नहीं बनती, इमेज फिर से नहीं खुलतीं, scroll का animation बार-बार नहीं)
@@ -1677,8 +1679,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         })
         else if (thinking) chatList.addView(thinkingBubble(DKState.hintText.ifBlank { "सोच रहा हूँ…" }))
         if (chain.isNotEmpty()) chatList.addView(chainBox(chain))
-        if (msgs.isNotEmpty() || chain.isNotEmpty()) scrollHomeEnd()
+        vrCard = com.dk.assistant.voicereport.VoiceReportCard.sync(activity, chatList, null) { shownMsgs = -1; renderChat() }
+        if (msgs.isNotEmpty() || chain.isNotEmpty() || vrCard != null) scrollHomeEnd()
     }
+
+    private var vrCard: LinearLayout? = null
 
     /** बनता जवाब (लाइव) वाला बुलबुला - [renderChat] इसी का पाठ बदलता है */
     private var liveTail: TextView? = null

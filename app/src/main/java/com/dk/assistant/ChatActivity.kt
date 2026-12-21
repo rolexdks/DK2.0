@@ -386,7 +386,13 @@ class ChatActivity : AppCompatActivity() {
         val live = DKState.liveReply
         if (live.isNotBlank()) inline.live(if (LongText.isLong(live)) LongText.preview(live) + "\n\n" + UiLang.s("(लंबा टेक्स्ट बन रहा है - पूरा होते ही डॉक / फ़ाइल में मिलेगा)") else live)
         else showTyping(needTyping())
+        // 21 दिसंबर 2026 (मालिक): आवाज़ बातचीत कटी = चैट में भी "फ़ीडबैक भेजें" कार्ड
+        val vr0 = vrCard
+        vrCard = com.dk.assistant.voicereport.VoiceReportCard.sync(this, list, vrCard) { render() }
+        if (vrCard != null && vrCard !== vr0) scroll.post { scroll.smoothScrollTo(0, list.height) }
     }
+
+    private var vrCard: LinearLayout? = null
 
     private var placeholder: View? = null
 

@@ -85,6 +85,7 @@ class VoiceReportActivity : AppCompatActivity() {
                     val n = o.optInt("number", 0)
                     status.text = "भेज दिया" + (if (n > 0) " (GitHub issue #$n)" else "") + ". शुक्रिया - इससे DK की आवाज़ तेज़ और बेहतर होगी."
                     send.text = "भेज दिया"
+                    VoiceReport.markSent(n)   // पॉप-अप / चैट कार्ड भी "भेज दिया"
                 }.onFailure { e ->
                     Quiet.note(e)
                     status.text = "नहीं भेज पाया: ${e.message ?: "गलती"}. फिर से दबाएँ."

@@ -36,6 +36,7 @@ class DKApp : Application() {
         com.dk.assistant.ui.ClayPopup.install()           // 23 नवंबर 2026: हर पॉपअप ठोस + साफ़ लिखावट + पीछे पर्दा
         PrivacyCard.install { top?.get() }                // 23 नवंबर 2026: निजता - गैलरी / स्क्रीन / कैमरा से पहले हाँ / नहीं कार्ड
         registerActivityLifecycleCallbacks(com.dk.assistant.ui.Clay.Refresh)
+        registerActivityLifecycleCallbacks(com.dk.assistant.voicereport.VoiceReport.tracker)   // 21 दिसंबर 2026: Live कटे = सामने वाली स्क्रीन पर फ़ीडबैक पॉप-अप
         registerActivityLifecycleCallbacks(ScreenAwake)   // v4.1: DK सामने = स्क्रीन जगी (wake lock नहीं)
         StatusNotify.install(this)
         // v3.88: लोकल याददाश्त - ऐप खुलते ही सार, और रोज़ एक बार (नवंबर 2026: कुछ भी अपने-आप नहीं मिटता)
