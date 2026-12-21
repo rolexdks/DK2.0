@@ -13,7 +13,9 @@ class ControlCenterTest {
         // 20 नवंबर 2026 (मालिक): DK लाइव पैनल (स्वभाव और मोड, याददाश्त) + आवाज़ की श्रेणी में Supertonic आवाज़ें
         "persona", "memory", "st3",
         // 21 नवंबर 2026 (मालिक): DK ऐप लॉक - सुरक्षा में
-        "applock"
+        "applock",
+        // 21 दिसंबर 2026 (मालिक): DK पावर सेवर - डेटा और ऐप में
+        "power"
     )
 
     @Test fun sixCategories_inOrder() {

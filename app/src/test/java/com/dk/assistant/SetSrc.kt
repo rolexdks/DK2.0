@@ -31,6 +31,7 @@ object SetSrc {
         "SettingsLiveWall.kt",
         "SettingsMyData.kt",
         "SettingsCustomApi.kt",
+        "SettingsPower.kt",
     )
 
     private fun dir(): File {

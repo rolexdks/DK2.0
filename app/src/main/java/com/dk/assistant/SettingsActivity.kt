@@ -149,6 +149,7 @@ class SettingsActivity : AppCompatActivity() {
             "computer" -> { title.text = "DK कंप्यूटर"; if (planKeys()) { secComputer(); secImageGen() } else planLockCard("DK कंप्यूटर") }
             "social" -> { title.text = "सोशल रिव्यू"; secSocial(); secYouTube() }
             "reels" -> { title.text = "रील गिनती और लिमिट"; secReels() }
+            "power" -> { title.text = "DK पावर सेवर"; secPower() }   // 21 दिसंबर 2026 (मालिक): कौन-सी सेवा कितनी बैटरी खाती है + रोकना
             "autoreply" -> { title.text = "ऑटो रिप्लाई"; secAutoReply() }
             "about" -> { title.text = "ऐप के बारे में"; secAbout() }
             "privacy" -> { title.text = "निजता (Privacy)"; secPrivacyPage() }   // 29 नवंबर 2026: ऐप के अंदर, GitHub पर नहीं
@@ -187,6 +188,7 @@ class SettingsActivity : AppCompatActivity() {
             Triple("autoreply", "ऑटो रिप्लाई", (if (com.dk.assistant.autoreply.AutoReply.on(this)) "✓ चालू" else "✗ बंद") + " • WhatsApp • WhatsApp Business • Telegram • Messenger — हर ऐप का अपना स्विच"),
             Triple("social", "सोशल रिव्यू", "इंस्टाग्राम • फेसबुक • यूट्यूब स्टूडियो — हर रील के व्यूज़, रीच क्यों गिरी, ट्रेंड • रिपोर्ट्स • YouTube चैनल जाँच"),
             Triple("reels", "रील गिनती और लिमिट", "इंस्टाग्राम • YouTube शॉर्ट्स • फेसबुक — ऊपर गिनती की पट्टी • रोज़ की लिमिट • फ़ोन लॉक / ऐप बंद"),
+            Triple("power", "DK पावर सेवर", (if (com.dk.assistant.power.PowerSaver.on(this)) "✓ चालू" else "✗ बंद") + " • कौन-सी सेवा कितनी बैटरी खाती है (सबसे ज़्यादा ऊपर) • रोकें"),
             Triple("backup", "बैकअप", "DK की याददाश्त Google Drive में • अपना ईमेल डालें • बैकअप / रिस्टोर (ऐप दोबारा डालने पर सब वापस)"),
             Triple("connectors", "कनेक्टर", "Gmail • Drive • Calendar • GitHub • Facebook Page • Instagram • MCP — DK लाइव से बोलकर काम"),
             // 24 नवंबर 2026 (मालिक: "Story Writer इसी में मिलाओ, अलग पंक्ति हटाओ"): कंटेंट राइटिंग चालू = यही पंक्ति "DK कंटेंट राइटिंग" (कहानी अंदर पहले जैसी)

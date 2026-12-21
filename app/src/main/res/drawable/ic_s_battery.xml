@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 21 दिसंबर 2026: Settings आइकन - DK पावर सेवर (बैटरी + पत्ता) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF86EFAC" android:pathData="M 9,2 L 15,2 L 15,4 L 17,4 C 17.55,4 18,4.45 18,5 L 18,21 C 18,21.55 17.55,22 17,22 L 7,22 C 6.45,22 6,21.55 6,21 L 6,5 C 6,4.45 6.45,4 7,4 L 9,4 Z M 8,6 L 8,20 L 16,20 L 16,6 Z" />
+    <path android:fillColor="#FF22C55E" android:pathData="M 12.5,8 L 9,13.5 L 11.5,13.5 L 11,18 L 15,12 L 12.5,12 Z" />
+</vector>

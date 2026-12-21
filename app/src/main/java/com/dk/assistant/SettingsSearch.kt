@@ -23,7 +23,7 @@ object SettingsSearch {
         "brain_live" to "AI दिमाग • DK लाइव", "brain_chat" to "AI दिमाग • DK चैट", "brain_coder" to "AI दिमाग • कोडिंग एजेंट",
         "brain_pc" to "AI दिमाग • DK कंप्यूटर", "voice" to "आवाज़", "orb" to "ओर्ब और चेहरा",
         "access" to "Accessibility", "phonelock" to "फ़ोन लॉक / अनलॉक", "guard" to "टच मोड", "applock" to "ऐप लॉक", "ironlock" to "DK आयरन लॉक", "rakshak" to "DK रक्षक (Find My DK)", "kavach" to "DK कवच", "face" to "चेहरा पहचान", "perms" to "परमिशन", "computer" to "DK कंप्यूटर", "coder" to "कोडिंग एजेंट",
-        "social" to "सोशल रिव्यू", "reels" to "रील गिनती और लिमिट",
+        "social" to "सोशल रिव्यू", "reels" to "रील गिनती और लिमिट", "power" to "DK पावर सेवर",
         ACT_AUTO to "ऑटोनोमस मोड", ACT_TEMPLATES to "टेम्पलेट कमांड", ACT_CONNECTORS to "कनेक्टर", ACT_STORY to "स्टोरी राइटर एजेंट", ACT_BACKUP to "बैकअप",
         // नवंबर 2026: ऑटो रिप्लाई (ऑटोनोमस मोड के बाद - "ऑटो" खोजने पर पहले ऑटोनोमस मोड ही आए)
         "autoreply" to "ऑटो रिप्लाई",
@@ -53,7 +53,7 @@ object SettingsSearch {
         Triple("cat_auto", "ऑटोमेशन", "ऑटोनोमस मोड • टेम्पलेट कमांड • ऑटो रिप्लाई • Accessibility") to listOf("auto", "templates", "autoreply", "access"),
         Triple("cat_security", "सुरक्षा", "फ़ोन लॉक • टच मोड • ऐप लॉक • चेहरा पहचान • परमिशन") to listOf("phonelock", "guard", "applock", "face", "perms"),
         Triple("cat_social", "सोशल और कहानी", "सोशल रिव्यू • रील गिनती और लिमिट • स्टोरी राइटर") to listOf("social", "reels", "story"),
-        Triple("cat_data", "डेटा और ऐप", "कनेक्टर • बैकअप • डिबग लॉग • ऐप के बारे में") to listOf("connectors", "backup", "debug", "about")
+        Triple("cat_data", "डेटा और ऐप", "कनेक्टर • बैकअप • पावर सेवर • डिबग लॉग • ऐप के बारे में") to listOf("connectors", "backup", "power", "debug", "about")
     )
 
     /** हर हिस्से के आम शब्द (हिंदी + English + बोलचाल) - सर्च में मदद */
@@ -91,6 +91,7 @@ object SettingsSearch {
         ACT_STORY to "story कहानी writer लेखक",
         ACT_BACKUP to "backup बैकअप restore रिस्टोर drive ड्राइव google गूगल email ईमेल याददाश्त memory बातचीत",
         "autoreply" to "auto reply ऑटो रिप्लाई autoreply जवाब अपने-आप खुद-ब-खुद whatsapp व्हाट्सएप business बिजनेस telegram टेलीग्राम messenger मैसेंजर message मैसेज signal sms instagram reply रिप्लाई",
+        "power" to "power पावर battery बैटरी saver सेवर बचत charge चार्ज खपत drain",
         "update" to "update अपडेट version वर्ज़न",
         "license" to "license लाइसेंस की key चाबी premium प्रीमियम basic बेसिक free मुफ़्त whatsapp व्हाट्सएप login लॉगिन google गूगल admin मालिक",
         "debug" to "debug log लॉग गलती error",
@@ -119,6 +120,7 @@ object SettingsSearch {
         E("social", "ट्रेंड और आपका विषय", "रिपोर्ट में अभी के ट्रेंडिंग टॉपिक और आपके विषय के हिसाब से सलाह"),
         E("social", "ज़रूरी तैयारी", "कनेक्टर ज़रूरी नहीं — बस ये चीज़ें"),
         E("social", "पिछली रिपोर्ट", "आख़िरी सोशल रिव्यू की पूरी रिपोर्ट"),
+        E("power", "DK पावर सेवर", "चालू = सबसे ज़्यादा बैटरी खाने वाली सेवाएँ बंद, हल्की चालू"),
         E("reels", "7 दिन का रील हिसाब", "आज, कल, हर दिन — कितनी रील, कितने मिनट, कम हुई या ज़्यादा"),
         E("reels", "सब ऐप की कुल रोज़ लिमिट और आवाज़", "जैसे 100 — पार हुई तो DK बोलकर बताएगा"),
         E("reels", "रील गिनती (ऊपर छोटी पट्टी)", "रील / शॉर्ट्स देखते समय ऊपर दिखे: आज कितनी रील देखीं"),

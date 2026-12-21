@@ -133,6 +133,7 @@ class A11yWatchJob : JobService() {
     override fun onStartJob(p: JobParameters?): Boolean {
         scope.launch {
             try { A11yWatch.check(applicationContext, "job") } catch (e: Exception) { DKLog.d("a11y job: ${e.message}") }
+            com.dk.assistant.power.PowerSaver.tick(applicationContext)   // 21 दिसंबर 2026: पावर सेवर - हर ~15 मिनट कौन-सी सेवा चली
             jobFinished(p, false)
         }
         return true
