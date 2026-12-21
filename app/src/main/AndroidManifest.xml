@@ -233,6 +233,10 @@
             android:name=".voicereport.VoiceReportActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
+        <!-- 21 दिसंबर 2026: notification के "भेजें" / "हटाओ" - ऐप खोले बिना फ़ीडबैक -->
+        <receiver
+            android:name=".voicereport.VoiceReportReceiver"
+            android:exported="false" />
 
         <activity
             android:name=".TeacherActivity"

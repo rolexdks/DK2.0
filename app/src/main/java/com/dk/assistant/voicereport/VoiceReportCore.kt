@@ -213,5 +213,37 @@ object VoiceReportCore {
     }
 
     /** user के चुनने वाले बटन */
+    /**
+     * 21 दिसंबर 2026 (मालिक: "Live कटते ही पॉप-अप / चैट में 'फ़ीडबैक भेजें', दबाते ही सीधे भेजो"): एक-टैप भेजने में
+     * ऐप ने जो दिक्कत पकड़ी वही चुनी हुई ([CHOICES] में से)
+     */
+    fun autoPicked(found: List<Problem>): List<String> {
+        val pre = mapOf("slow" to 1, "drop" to 2, "fail" to 2, "unheard" to 0, "noreply" to 3)
+        return found.filter { it.serious }.mapNotNull { p -> pre[p.key]?.let { CHOICES[it] } }.distinct()
+    }
+
+    /** ऐप के अंदर पॉप-अप / चैट कार्ड: बात हुई = हर बार; बात नहीं हुई (सिर्फ़ जुड़ नहीं पाया) = notification वाली रोक */
+    fun offerOk(ask: Ask, turns: Int, lastAt: Long, now: Long): Boolean =
+        ask != Ask.NONE && (turns > 0 || shouldNotify(ask, turns, lastAt, now))
+
+    /** चैट वाला कार्ड कितनी देर (भेजा / हटाया नहीं) */
+    const val CARD_MS = 30 * 60_000L
+    /** भेजने के बाद "भेज दिया ✓" कितनी देर दिखे */
+    const val SENT_SHOW_MS = 60_000L
+
+    enum class Offer { NONE, OPEN, SENDING, SENT, FAILED, DISMISSED }
+
+    /** चैट कार्ड दिखे? */
+    fun cardShown(state: Offer, offerAt: Long, doneAt: Long, now: Long): Boolean = when (state) {
+        Offer.OPEN, Offer.FAILED -> now - offerAt < CARD_MS
+        Offer.SENDING -> true
+        Offer.SENT -> now - doneAt < SENT_SHOW_MS
+        else -> false
+    }
+
+    /** भेजने का नतीजा एक लाइन में (पॉप-अप / चैट / notification) */
+    fun sentLine(number: Int) = "फ़ीडबैक भेज दिया ✓" + (if (number > 0) " (GitHub issue #$number)" else "") + " - शुक्रिया"
+    fun failLine(msg: String?) = "फ़ीडबैक नहीं जा पाया: ${(msg ?: "गलती").take(120)} - फिर से दबाएँ"
+
     val CHOICES = listOf("मेरी बात सही नहीं सुनी", "जवाब देर से आया", "बातचीत बीच में कटी", "DK की आवाज़ नहीं आई", "जवाब गलत / बेमतलब था", "दूसरी दिक्कत")
 }
