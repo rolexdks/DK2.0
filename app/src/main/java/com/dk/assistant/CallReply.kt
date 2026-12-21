@@ -209,8 +209,21 @@ object CallReply {
     }
 
     /** एलान चलते समय की बात -> काम (null = DK का नाम नहीं / गूँज / कॉल की बात नहीं) */
-    fun barge(heard: String, names: List<String> = emptyList()): String? =
-        if (bargeOk(heard, names)) ringAct(heard)?.takeIf { it != WHO } else null
+    fun barge(heard: String, names: List<String> = emptyList()): String? = when {
+        bargeOk(heard, names) -> ringAct(heard)?.takeIf { it != WHO }
+        // 21 दिसंबर 2026 (मालिक: "DK बोल रहा हो तब भी 'कॉल उठा लो' बोलूँ तो अच्छे से सुने"): नाम के बिना भी
+        // "कॉल / फ़ोन उठा लो" = उठाओ. DK के एलान में "कॉल उठा..." कभी नहीं आता (वह "कॉल आ रहा है ... उठाऊँ") - गूँज नहीं बनती
+        callPick(heard) -> parse(heard)
+        else -> null
+    }
+
+    private val CALL_PICK = Regex("(कॉल|फोन|फ़ोन|call|phone) (उठाओ|रिसीव|पिक|pick|receive|answer|अटेंड|attend)")
+    /** "कॉल उठा लो" / "फ़ोन उठाओ" / "call pick karo" - साफ़ उठाने का हुक्म (DK का नाम नहीं चाहिए) */
+    fun callPick(heard: String): Boolean {
+        if (heard.isBlank() || selfEcho(heard)) return false
+        val l = " " + hindi(heard).lowercase() + " "
+        return CALL_PICK.containsMatchIn(l) && parse(heard).let { it == ANSWER || it == ANSWER_SPEAKER }
+    }
 
     /**
      * घंटी के समय पूरी बात -> काम. 8 दिसंबर 2026 (मालिक): DK की गूँज = कुछ नहीं; "काटो" वाला काम (घंटी चुप) सिर्फ़ साफ़

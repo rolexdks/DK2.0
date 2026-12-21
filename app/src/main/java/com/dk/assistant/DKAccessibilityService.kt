@@ -1528,6 +1528,8 @@ class DKAccessibilityService : AccessibilityService() {
     @Volatile internal var callPending = false
     /** v4.6: आख़िरी बात कॉल के एलान के बीच शुरू हुई (0 = नहीं) - तब DK का नाम ज़रूरी ([CallReply.bargeOk]) */
     @Volatile internal var callBargeAt = 0L
+    /** 21 दिसंबर 2026: इस घंटी में यूज़र ने चुप / काटने को कहा = दूसरा एलान नहीं, घंटी फिर तेज़ नहीं */
+    @Volatile internal var callSilenced = false
     /**
      * v4.6 मालिक: "जवाब देते में अगर यूज़र बोलेगा डीके फोन उठा लो, तो फटाक से पहले फोन उठाएगा"।
      * घंटी बज रही + DK कॉल का एलान कर रहा = एलान के ख़त्म होने का इंतज़ार नहीं, अपने माइक से साथ-साथ सुनो.
