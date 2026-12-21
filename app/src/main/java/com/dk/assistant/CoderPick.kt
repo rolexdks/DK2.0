@@ -40,6 +40,8 @@ object CoderPick {
     private const val P_MODEL = "coder_pick_model"
     /** 2 दिसंबर 2026 (मालिक): Gemini की कौन-सी key (1-5) - 0 = पहली मौजूद key */
     private const val P_KEY = "coder_pick_key"
+    /** 21 दिसंबर 2026 (मालिक): कस्टम में चुनी कंपनी ([CustomApi.companyKey]) - खाली = सारी कस्टम (पहले जैसा) */
+    private const val P_CUSTOM_CO = "coder_pick_custom_co"
 
     /** कोडिंग एजेंट की Gemini key के slot (Settings में Key 1 … Key 5) */
     val GEMINI_SLOTS = listOf("gemini", "gemini2", "gemini3", "gemini4", "gemini5")
@@ -163,6 +165,17 @@ object CoderPick {
 
     fun setModel(c: Context, m: String) { Prefs.edit(c) { putString(P_MODEL, m.trim()) } }
 
+    /** कस्टम की चुनी कंपनी (अब सेव न हो = "" = सारी) */
+    fun customCompany(c: Context): String = Prefs.str(c, P_CUSTOM_CO, "").trim().let { k ->
+        if (k.isNotEmpty() && CustomApi.companies(CustomApi.setups(c, ApiScopes.CODER)).any { it.key == k }) k else ""
+    }
+
+    /** कस्टम → यह कंपनी: कंपनी = कस्टम, मॉडल = उसी कंपनी का पहला */
+    fun setCustomCompany(c: Context, key: String) {
+        val first = CustomApi.ofCompany(CustomApi.setups(c, ApiScopes.CODER), key).firstOrNull()?.model.orEmpty()
+        Prefs.edit(c) { putString(P_CUSTOM_CO, key); putString(P_COMPANY, CUSTOM); putString(P_MODEL, first) }
+    }
+
     /** Gemini की 5 slot वाली keys (खाली भी) - कोडिंग एजेंट की अपनी */
     fun geminiRaw(c: Context): List<String> = demoKeys ?: GEMINI_SLOTS.map { Prefs.scopeKey(c, ApiScopes.CODER, it) }
 
@@ -180,7 +193,10 @@ object CoderPick {
 
     /** बटन का नाम (Gemini में key नंबर भी) */
     fun buttonText(c: Context, id: String): String =
-        if (id == "gemini") shortWithKey(id, keyNo(c), keyNumbers(geminiRaw(c)).size) else short(id)
+        if (id == "gemini") shortWithKey(id, keyNo(c), keyNumbers(geminiRaw(c)).size)
+        else if (id == CUSTOM) customCompany(c).let { k ->
+            CustomApi.companies(CustomApi.setups(c, ApiScopes.CODER)).firstOrNull { it.key == k }?.title?.take(14) ?: short(id)
+        } else short(id)
 
     /**
      * काम के बीच असल में कौन-सी key / मॉडल चली ([CoderAi.onUse]). अलग हो = सेव + बटन ताज़ा + चैट में खबर.
@@ -208,7 +224,8 @@ object CoderPick {
      * कभी न मिली हो तो जाने-माने फ्री मॉडल. नई सूची [refresh] से आती है (तब नए फ्री मॉडल अपने-आप दिखते हैं).
      */
     fun models(c: Context, id: String): List<String> = when (id) {
-        CUSTOM -> CustomApi.setups(c, ApiScopes.CODER).map { it.model }
+        // 21 दिसंबर 2026 (मालिक): कंपनी चुनी हो तो सिर्फ़ उसी के मॉडल
+        CUSTOM -> CustomApi.ofCompany(CustomApi.setups(c, ApiScopes.CODER), customCompany(c)).map { it.model }.distinctBy { it.lowercase() }
         else -> if (CoderBackend.isId(id)) CoderBackend.models(c, id) else modelsOld(c, id)
     }
 
@@ -392,7 +409,7 @@ object CoderPick {
             return null
         }
         // सेटिंग का क्रम (ऊपर वाली पहले), लगातार फेल वाली कुछ देर पीछे ([CustomApi.runOrder])
-        val pick = customOrder(CustomApi.runOrder(list, null, CustomApi::cooling), chosen)
+        val pick = customOrder(CustomApi.runOrder(list, null, CustomApi::cooling), chosen, customCompany(c))
         val fbs = pick.drop(1).map { s ->
             CoderAi(CustomApi.provider(s), s.key, s.model, s.base, emptyList(), note = ", दूसरी कस्टम API", sink = trySink).pinCompany(listOf(s.model))
         }
@@ -403,9 +420,13 @@ object CoderPick {
         return root
     }
 
-    /** चुना मॉडल वाली कस्टम API पहले, फिर बाकी (pure - JUnit). चुना अब कहीं नहीं = पहली भरी */
-    fun customOrder(list: List<CustomApi.Setup>, model: String): List<CustomApi.Setup> {
-        val chosen = CustomApi.byModel(list, model) ?: return list
+    /**
+     * चुना मॉडल वाली कस्टम API पहले, फिर बाकी (pure - JUnit). चुना अब कहीं नहीं = पहली भरी.
+     * 21 दिसंबर 2026: [company] चुनी हो = वही मॉडल नाम उसी कंपनी का (दो कंपनियों में एक नाम हो तब भी सही वाली). बाकी fallback वैसे ही.
+     */
+    fun customOrder(list: List<CustomApi.Setup>, model: String, company: String = ""): List<CustomApi.Setup> {
+        val own = if (company.isBlank()) null else CustomApi.byModel(list.filter { CustomApi.companyKey(it) == company }, model)
+        val chosen = own ?: CustomApi.byModel(list, model) ?: return list
         return listOf(chosen) + list.filter { it !== chosen }
     }
 

@@ -58,7 +58,8 @@ class CustomApiPickerDec07Test {
         assertTrue(sm.contains("Resolved(com.dk.assistant.CustomApi.provider(s), s.key, s.model, s.base, ch)"))
         assertTrue(src("dkai/DkaiSheets.kt").contains("CustomApi.group(com.dk.assistant.CustomApi.setups(c, com.dk.assistant.ApiScopes.CHAT))"))
         val p = src("CoderPick.kt")
-        assertTrue(p.contains("CUSTOM -> CustomApi.setups(c, ApiScopes.CODER).map { it.model }"))
+        // 21 दिसंबर 2026 (मालिक): कस्टम में कंपनी चुनी हो तो सिर्फ़ उसी के मॉडल (न चुनी = सारी, पहले जैसा) - CustomCompanyPickDec21Test
+        assertTrue(p.contains("CUSTOM -> CustomApi.ofCompany(CustomApi.setups(c, ApiScopes.CODER), customCompany(c)).map { it.model }"))
         assertTrue(p.contains("if (id == CUSTOM) return customChain(c, chosen, trySink, quiet)"))
         val a = src("CodingActivity.kt")
         assertTrue(a.contains("CoderPick.ALL_COMPANIES.filter { it != CoderPick.CUSTOM || showCustom }"))
