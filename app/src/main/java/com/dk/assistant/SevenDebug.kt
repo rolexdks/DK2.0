@@ -19,7 +19,10 @@ object SevenDebug {
             // 21 दिसंबर 2026 (मालिक: "AI जवाब 77s में आया - बड़ा अनुरोध"): जड़ - कोडर के पुराने जवाब (पूरी फ़ाइल <<<FILE / बड़े
             // FIND-REPLACE) कभी छोटे नहीं होते थे, हर अगली कॉल में दोबारा जाते थे = अनुरोध हर जवाब के साथ बढ़ता और धीमा. अब कमांड-लाइनें
             // वैसी ही, सिर्फ़ घेरों के अंदर का कोड एक-लाइन ("N lines sent earlier")
-            if (role != "user") { if (text.length > bigChars) msgs[i] = role to shortReply(text); continue }
+            if (role != "user") {
+                if (text.length > bigChars) msgs[i] = role to shortReply(text)
+                continue
+            }
             if (text.length <= bigChars || text.startsWith("(EARLIER RESULT")) continue
             val heads = text.lines().filter { it.startsWith("----- BEGIN") || it.startsWith("=== SEARCH") || it.endsWith("NOT FOUND -----") }
                 .map { it.removePrefix("----- BEGIN ").removeSuffix(" -----").take(160) }
