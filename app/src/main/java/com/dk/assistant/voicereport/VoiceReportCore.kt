@@ -89,6 +89,11 @@ object VoiceReportCore {
         }
     }
 
+    /** रिपोर्ट की घटना: Live server से जुड़ा (setupComplete) */
+    const val CONNECTED = "Live जुड़ा"
+    /** इतनी देर में भी न जुड़ा = दिक्कत (इससे छोटी = user ने तुरंत बंद किया, जुड़ने का समय ही नहीं था) */
+    const val NO_CONNECT_MS = 4_000L
+
     /** बंद होने के code का आसान कारण */
     fun closeWhy(code: Int, reason: String, ageMs: Long = -1L): String {
         val r = reason.lowercase()
@@ -139,6 +144,13 @@ object VoiceReportCore {
         } else if (s.drops.isNotEmpty()) {
             out += Problem("switch", "कनेक्शन चुपचाप बदला (${s.drops.size} बार, आवाज़ नहीं रुकी)", closeWhy(s.drops.last().code, s.drops.last().reason, s.drops.last().at - s.startAt), "low")
         }
+        // 21 दिसंबर 2026 (issue #729: 8.2s, "जुड़ा: नहीं", भेजे 0, गिरे 25 - फिर भी "कोई दिक्कत नहीं पकड़ी गई"): जड़ - नियम सिर्फ़
+        // जुड़ी हुई बातचीत की दिक्कतें देखते थे. Live जुड़ा ही नहीं (आवाज़ न गई, न आई) = सबसे बड़ी दिक्कत
+        val connected = s.events.any { it.contains(CONNECTED) } || s.count("sent") > 0 || s.count("recvAudioKB") > 0 || s.turns.any { it.reply.isNotBlank() }
+        // गिरे टुकड़े > 0 = माइक चला और आवाज़ जुड़ने के इंतज़ार में फेंकी गई (सिर्फ़ गिनती न होना = जुड़ा न होना नहीं)
+        if (!connected && s.count("dropped") > 0 && s.durationMs >= NO_CONNECT_MS) out += Problem("noconnect", "DK Live जुड़ ही नहीं पाया (${sec(s.durationMs)} इंतज़ार)",
+            listOf(net.ifBlank { "इंटरनेट ठीक दिखा - Google server से setup का जवाब नहीं आया (key / मॉडल / server)" },
+                "आपकी आवाज़ के ${s.count("dropped")} टुकड़े जुड़ने के इंतज़ार में गिरे", s.endReason).filter { it.isNotBlank() }.joinToString(" • "), "high")
         if (s.failed) out += Problem("fail", "बातचीत गलती से बंद हुई", listOf(s.endReason, net).filter { it.isNotBlank() }.joinToString(" • "), "high")
         val unheard = s.count("unheard")
         if (unheard > 0) out += Problem("unheard", "DK ने आपकी बात नहीं सुनी ($unheard बार)",
@@ -221,7 +233,7 @@ object VoiceReportCore {
      * ऐप ने जो दिक्कत पकड़ी वही चुनी हुई ([CHOICES] में से)
      */
     fun autoPicked(found: List<Problem>): List<String> {
-        val pre = mapOf("slow" to 1, "drop" to 2, "fail" to 2, "unheard" to 0, "noreply" to 3)
+        val pre = mapOf("slow" to 1, "drop" to 2, "fail" to 2, "unheard" to 0, "noreply" to 3, "noconnect" to 3)
         return found.filter { it.serious }.mapNotNull { p -> pre[p.key]?.let { CHOICES[it] } }.distinct()
     }
 

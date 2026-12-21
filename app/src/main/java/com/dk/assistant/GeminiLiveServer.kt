@@ -23,6 +23,8 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
     val o = try { JSONObject(msg) } catch (e: Exception) { log("JSON नहीं समझा (${msg.length} bytes)"); return }
     if (o.has("setupComplete")) {
         if (setupSentAt > 0) { trace.rttMs = System.currentTimeMillis() - setupSentAt; log("setup का जवाब ${trace.rttMs} ms (network RTT + server)"); NetSpeed.onSetup(trace.rttMs) }
+        // 21 दिसंबर 2026 (issue #729: "जुड़ा: नहीं" पर रिपोर्ट "कोई दिक्कत नहीं"): रिपोर्ट में जुड़ने का पल - न जुड़ा तो पता चले
+        com.dk.assistant.voicereport.VoiceReport.event(com.dk.assistant.voicereport.VoiceReportCore.CONNECTED + if (setupSentAt > 0) " (setup का जवाब ${trace.rttMs} ms)" else "")
         // ready + purani (judte samay ki) awaaz ek saath, lock me: mic ka naya tukda purane se pehle na nikle
         // v5.1: पहले याद (छोटे setup के बाद), फिर जुड़ते समय की आवाज़ - फ़ोन ने जो 3s तक जमा की
         synchronized(sendLock) { sendContext(ws); ready = true; flushPending(); sendReplay() }

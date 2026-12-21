@@ -1163,6 +1163,9 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         stopped = false; goAway = false; idleExit = false; lastAct = System.currentTimeMillis(); callAudioOn = false; lastUserLine = ""; lastDkLine = ""
         sent = 0; sentBytes = 0; dropped = 0; gaps = 0; readErr = 0; recvAudio = 0; reconnects = 0; slowReconnects = 0; zombieN = 0; rotFreezes = 0; rotSwitches = 0; rotFallbacks = 0; rotFreezeAt = 0L; freezeReal = false; freezeEndAt = 0L; handleAt = 0L; lastReplyDoneAt = 0L; replayedN = 0
         textRescue = LiveStay.textRescueOn(svc); weakNetTold = false
+        // 21 दिसंबर 2026 (issue #729: 8 सेकंड की बातचीत में "शोर-गेट 96s, चुप्पी 89s"): ये दो सिर्फ़ दिखाने वाली गिनतियाँ कभी
+        // शून्य नहीं होती थीं - पिछली बातचीतों का जोड़ नई रिपोर्ट में आता था. अब हर बातचीत नई
+        gatedChunks = 0L; silenceSkipped = 0L
         reportBase = rawCounters()   // 21 दिसंबर 2026 (#721): रिपोर्ट में सिर्फ़ इसी बातचीत की गिनती
         ctxTokens = 0L; ctxLoggedBucket = -1L
         histOn = Prefs.historyOnDemand(svc); histFixedReal = false; synchronized(histCtx) { histCtx.clear() }; histToolRounds = 0; freshRotateDue = false; freshRotate = false; turnsSinceFresh = 0; histMethodLogged = ""
