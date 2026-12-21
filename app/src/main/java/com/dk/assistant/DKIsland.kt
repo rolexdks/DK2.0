@@ -643,7 +643,7 @@ object DKIsland {
             layoutParams = LinearLayout.LayoutParams(px(s, dp), px(s, dp)) } } ?: dot(s, "♪", 0xFFF97316.toInt(), dp)
         IslandCore.Kind.LOCKED -> dot(s, "🔒", 0xFF334155.toInt(), dp)
         IslandCore.Kind.CHARGING -> dot(s, "⚡", 0xFF16A34A.toInt(), dp)
-        IslandCore.Kind.REEL -> dot(s, "🎬", if (sn.reel?.warn == true) 0xFFDC2626.toInt() else 0xFF4F46E5.toInt(), dp)
+        IslandCore.Kind.REEL -> dot(s, ReelRules.BRAIN, if (sn.reel?.warn == true) 0xFFDC2626.toInt() else 0xFF4F46E5.toInt(), dp)
         IslandCore.Kind.NOTIF -> appIcon(s, sn.notifs.first().pkg, dp)
         else -> DKWorkingIndicator(s).apply {
             state = if (it.kind == IslandCore.Kind.LIVE) sn.live?.let { l -> if (l.muted) WorkState.IDLE else workState(l.mode) } ?: WorkState.IDLE
@@ -1124,10 +1124,11 @@ object DKIsland {
 
     private fun reelCard(s: DKAccessibilityService, r: IslandCore.Reel): View {
         val row = LinearLayout(s).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(dot(s, "🎬", if (r.warn) 0xFFDC2626.toInt() else 0xFF4F46E5.toInt(), 34f))
+        row.addView(dot(s, ReelRules.BRAIN, if (r.warn) 0xFFDC2626.toInt() else 0xFF4F46E5.toInt(), 34f))
         val t = tv(s, 13f, if (r.warn) 0xFFFCA5A5.toInt() else 0xFFFFFFFF.toInt(), bold = true, lines = 3)
         row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(s, 10f) })
-        updaters.add { a, _ -> a.reel?.let { k -> if (t.text.toString() != k.text) t.text = k.text } }
+        // 21 दिसंबर 2026: 🧠 गोले में - पास में बस आज की गिनती (लिमिट वाला संदेश पूरा)
+        updaters.add { a, _ -> a.reel?.let { k -> val v = if (k.text.startsWith(ReelRules.BRAIN)) IslandCore.reelShort(k.text) else k.text; if (t.text.toString() != v) t.text = v } }
         return row
     }
 

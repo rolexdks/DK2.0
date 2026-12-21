@@ -133,7 +133,14 @@ object ReelRules {
         companion object { fun of(id: String?) = values().firstOrNull { it.id == id } ?: CLOSE }
     }
 
-    /** ऊपर की छोटी पट्टी */
+    /**
+     * 21 दिसंबर 2026 (मालिक: "सिर्फ़ छोटा सा माइंड 🧠, उसके आगे गिनती - और कुछ नहीं लिखा"): ऊपर की गिनती = "🧠 12".
+     * जिस ऐप में हो उसी ऐप की आज की गिनती. ऐप का नाम / लिमिट / सब ऐप का जोड़ पट्टी पर नहीं (लिमिट पार = लाल अंक).
+     */
+    const val BRAIN = "🧠"
+    fun brainPill(count: Int): String = "$BRAIN $count"
+
+    /** पुरानी लंबी पट्टी (अब ऊपर नहीं दिखती - सिर्फ़ लिखे हिसाब के लिए) */
     fun pill(app: App, count: Int, limit: Int): String =
         "${app.hi} रील • आज $count" + (if (limit > 0) " / $limit" else "") + (if (limit > 0 && count >= limit) " • लिमिट पूरी" else "")
 

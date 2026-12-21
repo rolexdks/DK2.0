@@ -125,7 +125,7 @@ class ReelWeekTest {
         assertFalse(src("java/com/dk/assistant/DKApp.kt").contains("ReelTimeService"))
         assertFalse(src("java/com/dk/assistant/ComputerJobs.kt").contains("ReelTimeService"))
         val w = src("java/com/dk/assistant/ReelWatch.kt")
-        assertTrue(w.contains("ReelRules.watchMode(app, nodes)") && w.contains("ReelDaily.addReel(c, app,") && w.contains("ReelDaily.coach(c)"))
+        assertTrue(w.contains("ReelRules.reelMode(app, nodes)") && w.contains("ReelDaily.addReel(c, app,") && w.contains("ReelDaily.coach(c)"))
         assertTrue(w.contains("ReelRules.Counter(stableMs = ReelRules.WATCH_MS)") && w.contains("return if (inReel) 450L else 650L"))
         assertTrue(src("java/com/dk/assistant/GeminiLiveSetup.kt").contains("\"name\", \"reel_stats\""))
         assertTrue(src("java/com/dk/assistant/GeminiLiveTools.kt").contains("\"reel_stats\" -> withContext(Dispatchers.IO) { ReelDaily.liveTool(svc) }"))

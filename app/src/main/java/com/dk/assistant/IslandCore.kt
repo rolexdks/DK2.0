@@ -84,6 +84,8 @@ object IslandCore {
 
     /** चार्जर अभी-अभी लगा = बड़ा animation */
     fun chargePop(c: Charge, now: Long) = c.charging && c.plugAt > 0 && now - c.plugAt in 0..CHARGE_POP_MS
+    /** 21 दिसंबर 2026: island में 🧠 बाएँ गोले में है - दाएँ सिर्फ़ गिनती ("🧠 12" -> "12") */
+    fun reelShort(text: String): String = text.lineSequence().first().removePrefix(ReelRules.BRAIN).trim()
     fun reelOn(r: Reel?, now: Long) = r != null && r.text.isNotBlank() && now - r.at in 0..REEL_SHOW_MS
 
     /**
@@ -194,7 +196,7 @@ object IslandCore {
         Kind.MEDIA -> s.media!!.title.ifBlank { s.media.app }
         Kind.LOCKED -> "🔒 ${s.locked.sumOf { it.count }} छिपे"
         Kind.CHARGING -> "⚡ ${s.charge!!.pct}%"
-        Kind.REEL -> s.reel!!.text.lineSequence().first()
+        Kind.REEL -> reelShort(s.reel!!.text)
         Kind.NOTIF -> s.notifs.first().let { n -> n.app + (n.title.takeIf { it.isNotBlank() && it != n.app }?.let { ": $it" } ?: "") }
         null -> ""
     }
