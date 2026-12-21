@@ -263,9 +263,11 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
     fun has(vararg w: String) = w.any { l.contains(it) }
     // v4.6: यह बात DK के एलान के बीच शुरू हुई - माइक में DK की अपनी आवाज़ ("उठाऊँ या काट दूँ") भी हो सकती है.
     // तब सिर्फ़ DK के नाम वाली बात ("डीके फोन उठा लो") मानो, गूँज से कॉल न उठे न कटे
+    // 21 दिसंबर 2026 (मालिक): एलान के बीच नाम के बिना भी साफ़ "कॉल / फ़ोन उठा लो" = मानो (गूँज नहीं बनती)
+    if (callBargeAt > 0L && CallReply.callPick(heard)) callBargeAt = 0L
     if (callBargeAt > 0L) {
         callBargeAt = 0L
-        if (!CallReply.bargeOk(heard, Prefs.wakeWords(this)) && !CallReply.callPick(heard)) { DKLog.d("एलान के बीच की बात (DK नाम नहीं / गूँज) - छोड़ी: \"${heard.take(30)}\""); return false }
+        if (!CallReply.bargeOk(heard, Prefs.wakeWords(this))) { DKLog.d("एलान के बीच की बात (DK नाम नहीं / गूँज) - छोड़ी: \"${heard.take(30)}\""); return false }
     }
     // 8 दिसंबर 2026 (मालिक: "बिना कुछ बोले खुद 'घंटी चुप कर दी'"): DK की अपनी गूँज ("...काट दूँ") यूज़र की बात नहीं
     if (CallReply.selfEcho(heard)) { DKLog.d("घंटी में DK की अपनी गूँज - छोड़ी: \"${heard.take(30)}\""); return false }

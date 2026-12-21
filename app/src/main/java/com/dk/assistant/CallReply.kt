@@ -217,7 +217,7 @@ object CallReply {
         else -> null
     }
 
-    private val CALL_PICK = Regex("(कॉल|फोन|फ़ोन|call|phone) (उठाओ|रिसीव|पिक|pick|receive|answer|अटेंड|attend)")
+    private val CALL_PICK = Regex("(कॉल|फोन|फ़ोन|call|phone) (उठा|रिसीव|पिक|pick|receive|answer|अटेंड|attend)")
     /** "कॉल उठा लो" / "फ़ोन उठाओ" / "call pick karo" - साफ़ उठाने का हुक्म (DK का नाम नहीं चाहिए) */
     fun callPick(heard: String): Boolean {
         if (heard.isBlank() || selfEcho(heard)) return false
