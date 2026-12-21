@@ -1523,7 +1523,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         if (goAway && !turnActive && !isPlaying()) {
                             if (LiveSpare.waitForSpare(spareReady(), nowL - spareTriedAt, goAwayDeadline - nowL)) { delay(100); continue }
                             // DK अभी-अभी चुप हुआ (ताज़ा handle आ रहा) और समय बचा = थामने तक रुको, अभी तोड़कर gap नहीं
-                            if (!spareReady() && LiveSpare.goAwaySettling(idleQuiet && nowL - freezeEndAt >= LiveSpare.FREEZE_RETRY_MS, goAwayDeadline - nowL)) { delay(100); continue }
+                            if (!spareReady() && LiveSpare.goAwaySettling(idleQuiet && nowL - freezeEndAt >= LiveSpare.FREEZE_RETRY_MS, goAwayDeadline - nowL, LiveSpare.freezeMaxFor(trace.rttMs))) { delay(100); continue }
                             log(if (spareReady()) "goAway - पहले से तैयार connection पर (0 ms, बातचीत वहीं से)" else "goAway - नया connection")
                             goAwayDrop = true; break
                         }

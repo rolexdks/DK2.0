@@ -42,7 +42,8 @@ internal fun GeminiLive.sendFrozenEnd() {
 /** Live loop: थामे हुए हो तो अगला कदम. लौटाता है: loop तोड़ना है? (स्विच / सामान्य नया connection) */
 internal fun GeminiLive.freezeTick(now: Long): Boolean {
     val step = LiveSpare.freezeStep(spareReady(), handleSame = parkHandle == handle, preparing = spareWanted && raceBusy() || spareReady(),
-        frozenMs = now - rotFreezeAt, goAway = goAway, msLeft = goAwayDeadline - now)
+        frozenMs = now - rotFreezeAt, goAway = goAway, msLeft = goAwayDeadline - now,
+        maxMs = LiveSpare.freezeMaxFor(trace.rttMs))   // #724: धीमे रास्ते पर दूसरे connection को पूरा समय
     return when (step) {
         LiveSpare.Freeze.WAIT -> false
         LiveSpare.Freeze.SWITCH -> {

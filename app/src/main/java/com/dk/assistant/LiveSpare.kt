@@ -82,8 +82,16 @@ object LiveSpare {
 
     /** थामने के बाद नया connection इतने में न बने = पुराने पर लौटो (जमा आवाज़ वहीं) */
     const val FREEZE_MAX_MS = 4_000L
-    /** थामे रहने तक फ़ोन में इतनी आवाज़ जमा (बाकी समय पहले जैसा 3s) */
-    const val FREEZE_PENDING_MS = 4_500L
+    /**
+     * 21 दिसंबर 2026 (issue #724: goAway 45s पर, setup RTT ~1.6s, "थामा 1, बिना रुकावट 0, पुराने पर लौटा 1" -> बातचीत कटी):
+     * जड़ - दूसरे connection को बनने के लिए हमेशा 4s ही. धीमे रास्ते पर TCP+TLS+WebSocket+setup = setup के RTT का ~3 गुना,
+     * यानी 4s में कभी तैयार नहीं -> goAway में सामान्य (रुकावट वाला) नया connection. अब समय पिछले setup के RTT से ([freezeMaxFor]).
+     */
+    const val FREEZE_MAX_SLOW_MS = 8_000L
+    fun freezeMaxFor(setupRttMs: Long): Long =
+        if (setupRttMs <= 0L) FREEZE_MAX_MS else (setupRttMs * 3 + 1_000L).coerceIn(FREEZE_MAX_MS, FREEZE_MAX_SLOW_MS)
+    /** थामे रहने तक फ़ोन में इतनी आवाज़ जमा (बाकी समय पहले जैसा 3s) - सबसे लंबे थामने से ज़्यादा, ताकि कोई शब्द न गिरे */
+    const val FREEZE_PENDING_MS = FREEZE_MAX_SLOW_MS + 500L
     /** जवाब/आपकी आवाज़ के बाद इतना शांत = थाम सकते हैं (server का ताज़ा handle इसी बीच आता है) */
     const val SETTLE_MS = 400L
     /** handle न आए तब भी इतना शांत = जो handle है वही ताज़ा मानो */
@@ -108,16 +116,16 @@ object LiveSpare {
      * पुराने पर लौटो (जमा आवाज़ पुराने पर). BREAK = goAway का समय खत्म / पुराना जा रहा -> सामान्य नया connection (जमा आवाज़ उस पर).
      */
     fun freezeStep(spareReady: Boolean, handleSame: Boolean, preparing: Boolean, frozenMs: Long,
-                   goAway: Boolean, msLeft: Long): Freeze = when {
+                   goAway: Boolean, msLeft: Long, maxMs: Long = FREEZE_MAX_MS): Freeze = when {
         spareReady && handleSame -> Freeze.SWITCH
         goAway && msLeft <= GOAWAY_MARGIN_MS -> Freeze.BREAK
-        !handleSame || !preparing || frozenMs >= FREEZE_MAX_MS -> if (goAway) Freeze.BREAK else Freeze.RESUME_OLD
+        !handleSame || !preparing || frozenMs >= maxMs -> if (goAway) Freeze.BREAK else Freeze.RESUME_OLD
         else -> Freeze.WAIT
     }
 
     /** goAway आया, DK अभी-अभी चुप हुआ (handle अभी आ रहा): थामने तक पुराने पर रुको अगर समय बचा है */
-    fun goAwaySettling(settling: Boolean, msLeft: Long): Boolean =
-        settling && msLeft > FREEZE_MAX_MS + GOAWAY_MARGIN_MS
+    fun goAwaySettling(settling: Boolean, msLeft: Long, maxMs: Long = FREEZE_MAX_MS): Boolean =
+        settling && msLeft > maxMs + GOAWAY_MARGIN_MS
 
     /** पिछले जवाब के बाद server ने नया handle दिया? */
     fun handleFresh(handleAt: Long, lastReplyDoneAt: Long): Boolean = lastReplyDoneAt == 0L || handleAt >= lastReplyDoneAt

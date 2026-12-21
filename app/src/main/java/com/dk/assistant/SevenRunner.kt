@@ -551,6 +551,7 @@ object SevenRunner {
                         say("d", withContext(Dispatchers.IO) { RepoSetupRunner.open(c, gh, repo) })
                         return@work
                     }
+                    var issueExtra = ""
                     val team: SevenTeam
                     if (d.mode == Seven.Mode.GITHUB) {
                         val a = CoderSession.agentFor(c) ?: run { say("e", "GitHub सेटअप नहीं मिला"); return@work }
@@ -570,6 +571,23 @@ object SevenRunner {
                         a.safePr = true; a.draftPr = true; a.prLater = true
                         say("s", "🌿 GitHub मोड: $repo (${Prefs.ghBranch(c)}) — backup, नई branch, PR, और आपकी मंज़ूरी से merge")
                         a.teamLoad { say("s", it) }
+                        // 21 दिसंबर 2026 (मालिक: "GitHub पर issue 724 है, एजेंट ठीक नहीं कर पाता"): जड़ - एजेंट issue पढ़ ही नहीं सकता था.
+                        // अब काम में issue का ज़िक्र = पहले उसका पूरा विवरण GitHub से पढ़कर काम के साथ, और PR में "Fixes #N"
+                        if (IssueRef.numbers(task).isNotEmpty()) {
+                            val got = withContext(Dispatchers.IO) {
+                                IssueRef.expand(workTask) { n ->
+                                    CoderLive.doing(CoderLive.Phase.RUNNING_COMMAND, "issue #$n", "Reading issue #$n") {
+                                        try { a.gh.issueText(repo, n).also { t -> if (t == null) say("s", "ℹ #$n GitHub पर issue नहीं मिला (शायद PR है) — इसे issue नहीं माना") } }
+                                        catch (e: GitHub.Err) {
+                                            say("e", "⚠ GitHub issue #$n नहीं पढ़ पाया (${e.code}): " + if (e.code == 401 || e.code == 403) "token में Issues: Read की इजाज़त दीजिए" else (e.message ?: "").take(160)); null
+                                        } catch (e: Exception) { say("e", "⚠ GitHub issue #$n नहीं पढ़ पाया: ${(e.message ?: e.javaClass.simpleName).take(160)}"); null }
+                                    }
+                                }
+                            }
+                            issueExtra = got.first
+                            a.fixesIssues = got.second
+                            got.second.forEach { n -> say("s", "📋 GitHub issue #$n पढ़ा: " + Regex("=== GITHUB ISSUE #$n \\([^)]*\\): (.*) ===").find(got.first)?.groupValues?.get(1)?.take(120).orEmpty()) }
+                        }
                         val files = RepoFiles(a, c)
                         // 15 नवंबर 2026: पिछली बार बिना जाँच stage हुआ "फ़ाइल हटाओ" (जो अभी भी इस्तेमाल है) checkpoint से वापस न आए -
                         // वरना हर "आगे करो" पर वही "push रोका" ([resumeDeleteBlocked])
@@ -604,10 +622,10 @@ object SevenRunner {
                         team.memFrom = resume?.mem.orEmpty()
                         team.onMem = { m -> CoderHistory.updateCheckpoint(c) { it.copy(mem = m) } }
                     }
-                    var runTask = workTask
+                    var runTask = workTask + issueExtra
                     if (approved == null) {
                         // चरण 1: सिर्फ़ समझ (कोई branch / बदलाव नहीं) - user को दिखाकर "हाँ" का इंतज़ार
-                        var ask = task
+                        var ask = task + issueExtra
                         var u = team.understand(ask)
                         // नवंबर 2026: समझते समय user ने इसी काम में कुछ जोड़ा = उसे मिलाकर एक बार फिर समझो (मंज़ूरी पूरी बात पर)
                         val added = if (u.answer.isBlank() && u.kind != Seven.Kind.STATUS) CoderSession.inbox.drain() else emptyList()
@@ -622,10 +640,11 @@ object SevenRunner {
                         // 14 नवंबर 2026 (मालिक: "पहले PR जाँच दिखाता है, फिर छोड़ देता है - पहले मेरी बात समझे, मुझे बताए, मेरी हाँ के बाद काम"):
                         // जड़: (1) एक-दिमाग मोड (default) में SoloStart साफ़ काम पर "हाँ" पूछे बिना शुरू कर देता था,
                         // (2) समझ दिखाने से पहले ही रिपो/PR जाँच का संदेश आता था. अब: पहले सिर्फ़ समझ + बटन/popup, PR जाँच हाँ के बाद.
-                        if (CoderConfirm.autoStart(team.solo, u.needsAnswer)) {
+                        if (CoderConfirm.autoStart(team.solo, u.needsAnswer, task)) {
                             // नवंबर 2026 (मालिक: "जो काम दूँ, तुरंत करे"): काम साफ़ है (कोई सवाल नहीं) = "हाँ" का इंतज़ार नहीं.
                             // main फिर भी अछूता: नई branch + PR, और merge सिर्फ़ आपकी हाँ से
-                            say("s", "✅ काम साफ़ समझ आया — बिना रुके शुरू कर रहा हूँ:\n" + u.understood.ifBlank { u.brief }.take(400))
+                            // 21 दिसंबर 2026 (मालिक: "क्या समझा, कैसे समझा - step by step, आसान भाषा में"): पूरी समझ (क्या चाहिए, क्या बदलेगा, कैसे करेंगे) दिखाकर तुरंत शुरू
+                            say("s", "✅ काम साफ़ समझ आया — बिना रुके शुरू कर रहा हूँ:\n" + CoderConfirm.startNote(u.hindi(), u.understood.ifBlank { u.brief }))
                             CoderHistory.saveCheckpoint(c, CoderHistory.Checkpoint(CoderHistory.current, ask, u, "run", normal, repo, Prefs.ghBranch(c)))
                             if (d.mode == Seven.Mode.GITHUB) team.onProgress = { p -> val j = p.json(); CoderHistory.updateCheckpoint(c) { it.copy(team = j) } }
                             approvedNow = u

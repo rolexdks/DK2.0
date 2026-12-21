@@ -90,9 +90,12 @@ object VoiceReportCore {
     }
 
     /** बंद होने के code का आसान कारण */
-    fun closeWhy(code: Int, reason: String): String {
+    fun closeWhy(code: Int, reason: String, ageMs: Long = -1L): String {
         val r = reason.lowercase()
         return when {
+            // 21 दिसंबर 2026 (issue #724): goAway 45s पर आया पर रिपोर्ट "सामान्य, ~10 मिनट पर" लिखती थी - असली समय लिखो
+            r.contains("goaway") && ageMs in 0 until 5 * 60_000L ->
+                "Google ने ${ageMs / 1000}s पर ही connection बदलने को कहा (goAway - आम तौर पर कई मिनट बाद आता है)"
             r.contains("quota") || r.contains("exhausted") || r.contains("rate limit") || code == 429 -> "Gemini की फ्री लिमिट / quota (code=$code)"
             r.contains("goaway") -> "Google ने session बदलने को कहा (सामान्य, ~10 मिनट पर)"
             code == 1011 -> "Google server की अंदरूनी गलती (1011)"
@@ -131,10 +134,10 @@ object VoiceReportCore {
         val real = s.drops.filter { !it.seamless }
         val hard = s.count("slowReconnects").coerceAtLeast(real.size.toLong())
         if (hard > 0) {
-            val why = real.lastOrNull()?.let { closeWhy(it.code, it.reason) } ?: s.drops.lastOrNull()?.let { closeWhy(it.code, it.reason) } ?: "-"
+            val why = (real.lastOrNull() ?: s.drops.lastOrNull())?.let { closeWhy(it.code, it.reason, it.at - s.startAt) } ?: "-"
             out += Problem("drop", "बातचीत बीच में कटी ($hard बार)", listOf(why, net).filter { it.isNotBlank() }.joinToString(" • "), "high")
         } else if (s.drops.isNotEmpty()) {
-            out += Problem("switch", "कनेक्शन चुपचाप बदला (${s.drops.size} बार, आवाज़ नहीं रुकी)", closeWhy(s.drops.last().code, s.drops.last().reason), "low")
+            out += Problem("switch", "कनेक्शन चुपचाप बदला (${s.drops.size} बार, आवाज़ नहीं रुकी)", closeWhy(s.drops.last().code, s.drops.last().reason, s.drops.last().at - s.startAt), "low")
         }
         if (s.failed) out += Problem("fail", "बातचीत गलती से बंद हुई", listOf(s.endReason, net).filter { it.isNotBlank() }.joinToString(" • "), "high")
         val unheard = s.count("unheard")

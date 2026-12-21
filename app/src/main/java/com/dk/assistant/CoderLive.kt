@@ -52,7 +52,14 @@ object CoderLive {
         private set
     @Volatile var phaseOf = ""
         private set
-    private class Act(val key: Long, var p: Phase, val what: String)
+    /**
+     * 21 दिसंबर 2026 (मालिक: "फ़ाइल देखे तो Reading, लिखे तो Writing, नई फ़ाइल = Creating new file, हटाए = Removing,
+     * सोचे = Thinking, PR/रिपो देखे तो वह भी, और जब तक काम चले कुछ न कुछ दिखता रहे"): अभी के काम का साफ़ नाम ([verbFor]).
+     * खाली = पुराना [phaseLabel]. [Phase] की सूची वही (पुराने tests) - नाम अलग से.
+     */
+    @Volatile var phaseVerb = ""
+        private set
+    private class Act(val key: Long, var p: Phase, val what: String, val verb: String = "")
     /** चलती घटनाएँ (एक के अंदर दूसरी: फ़ाइल पढ़ते समय GitHub कॉल) - सबसे नई ही दिखे, खत्म होते ही पिछली */
     private val acts = ArrayList<Act>()
     private var actKey = 0L
@@ -62,13 +69,15 @@ object CoderLive {
         val a = acts.lastOrNull()
         phase = a?.p ?: if (active) Phase.IDLE else phase
         phaseOf = a?.what.orEmpty()
+        // अंदर की GitHub कॉल (फ़ाइल पढ़ते समय getContent) = बाहर वाले काम का नाम ही ("Reading file X")
+        phaseVerb = a?.verb?.ifBlank { acts.lastOrNull { it.verb.isNotBlank() }?.verb }.orEmpty()
     }
 
     /** असली काम शुरू (टूल कॉल). लौटाया key [leave] को दो - finally में, ताकि गलती/timeout पर भी लेबल न अटके */
-    fun enter(p: Phase, what: String = ""): Long = synchronized(lock) {
+    fun enter(p: Phase, what: String = "", verb: String = ""): Long = synchronized(lock) {
         if (!active || p == Phase.IDLE || p == Phase.DONE) return@synchronized 0L
         val k = ++actKey
-        acts.add(Act(k, p, short(what))); showPhase(); changed(); k
+        acts.add(Act(k, p, short(what), verb.take(80))); showPhase(); changed(); k
     }
 
     fun leave(key: Long) = synchronized(lock) {
@@ -77,10 +86,56 @@ object CoderLive {
     }
 
     /** [block] चलते समय यह हालत (खत्म / गलती = तुरंत हटे) */
-    inline fun <T> doing(p: Phase?, what: String, block: () -> T): T {
-        val k = if (p == null) 0L else enter(p, what)
+    inline fun <T> doing(p: Phase?, what: String, verb: String = "", block: () -> T): T {
+        val k = if (p == null) 0L else enter(p, what, verb)
         try { return block() } finally { leave(k) }
     }
+
+    /**
+     * 21 दिसंबर 2026: टूल -> स्क्रीन का साफ़ नाम (pure - JVM test). [isNew] = फ़ाइल अभी रिपो में नहीं (write = नई बनेगी),
+     * [fix] = बग/गलती ठीक करने का काम (बदलाव = Debugging). "" = कोई खास नाम नहीं.
+     */
+    fun verbFor(tool: String, path: String, isNew: Boolean = false, fix: Boolean = false): String {
+        val f = short(path)
+        return when (tool) {
+            "read" -> if (f.isBlank()) "Reading files" else "Reading file $f"
+            "list" -> "Reading files"
+            "grep", "search" -> "Searching code"
+            "diff", "check" -> "Checking changes"
+            "write" -> if (isNew) "Creating new file " + f.ifBlank { "file" } else (if (fix) "Debugging " else "Writing ") + f.ifBlank { "file" }
+            "edit" -> (if (fix) "Debugging " else "Writing ") + f.ifBlank { "file" }
+            "delete" -> "Removing " + f.ifBlank { "file" }
+            "issue" -> "Reading issue " + f
+            else -> ""
+        }.trim()
+    }
+
+    /** GitHub कॉल का नाम ([GhName]) -> आम भाषा (pure): PR देखना / build देखना / issue / push / रिपो पढ़ना */
+    fun ghVerb(name: String): String {
+        val n = name.lowercase()
+        return when {
+            n.contains("pull") || n.contains("review") -> "Checking PR"
+            n.contains("workflow") || n.contains("job") || n.contains("artifact") || n.contains("checkrun") || n.contains("release") -> "Checking build"
+            n.contains("issue") -> "Checking issue"
+            n.contains("codespace") -> "Starting workspace"
+            n.startsWith("create") || n.startsWith("update") || n.startsWith("post") || n.startsWith("patch") || n.startsWith("put") || n.startsWith("delete") -> "Pushing to GitHub"
+            else -> "Checking repo"
+        }
+    }
+
+    /**
+     * स्क्रीन की ऊपर वाली लाइन (pure). काम चल रहा है तो कभी खाली नहीं - इसलिए एनिमेशन लगातार चलता है,
+     * काम खत्म ([end]) = active false = "" = एनिमेशन रुकता है. AI से अगला कदम पूछना = Thinking (मालिक, 21 दिसंबर).
+     */
+    fun screenLabel(p: Phase, verb: String, what: String, base: String): String = when {
+        p == Phase.DONE -> ""
+        verb.isNotBlank() -> verb
+        p == Phase.WAITING_API || p == Phase.THINKING -> "Thinking"
+        p == Phase.RUNNING_COMMAND -> ghVerb(what)
+        base.isNotBlank() -> base
+        else -> WORKING
+    }
+    const val WORKING = "Working"
 
     /** कोडिंग एजेंट का टूल -> हालत (pure - JVM test). null = कोई लेबल नहीं */
     fun phaseFor(tool: String): Phase? = when (tool) {
@@ -171,7 +226,7 @@ object CoderLive {
     fun begin() = synchronized(lock) {
         if (!hooked) { hooked = true; CodeLive.listen(onWrite) }
         events.clear(); think.setLength(0); thinking = false; active = true
-        acts.clear(); apiAct = 0L; phase = Phase.IDLE; phaseOf = ""
+        acts.clear(); apiAct = 0L; phase = Phase.IDLE; phaseOf = ""; phaseVerb = ""
         apiCalls.set(0); localOps.set(0); changed()
     }
 
@@ -181,7 +236,7 @@ object CoderLive {
         // 4 दिसंबर 2026: कितनी GitHub API कॉल लगीं (लक्ष्य: पढ़ने/खोजने में शून्य)
         if (active && (apiCalls.get() > 0 || localOps.get() > 0)) push(Kind.STEP, tally(), "", State.DONE, 0L)
         thinking = false; active = false
-        acts.clear(); apiAct = 0L; phase = Phase.DONE; phaseOf = ""     // काम खत्म = लेबल तुरंत हटे
+        acts.clear(); apiAct = 0L; phase = Phase.DONE; phaseOf = ""; phaseVerb = ""     // काम खत्म = लेबल तुरंत हटे
         changed()
     }
 
@@ -335,7 +390,7 @@ object CoderLive {
 
     fun clear() = synchronized(lock) {
         events.clear(); think.setLength(0); thinking = false; active = false; nextId = 1L
-        acts.clear(); apiAct = 0L; phase = Phase.IDLE; phaseOf = ""; changed()
+        acts.clear(); apiAct = 0L; phase = Phase.IDLE; phaseOf = ""; phaseVerb = ""; changed()
     }
 }
 
