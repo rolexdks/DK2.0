@@ -53,6 +53,9 @@ object BackendApi {
         call(c, path, { it.method(method, body) }) { it.body?.string().orEmpty() }
     private fun postJson(c: Context, path: String, o: JSONObject) = send(c, path, "POST", o.toString().toRequestBody(JSON))
 
+    /** 21 दिसंबर 2026 (मालिक): आवाज़ बातचीत की रिपोर्ट -> सर्वर सीधे GitHub issue बनाता है. {ok, number, url} */
+    fun voiceReport(c: Context, o: JSONObject): JSONObject = JSONObject(postJson(c, "/voice/report", o))
+
     /** चैट - टुकड़ों में (SSE). जवाब का पूरा text लौटाता है */
     fun chatStream(c: Context, body: JSONObject, onDelta: (String) -> Unit): String {
         val sb = StringBuilder()

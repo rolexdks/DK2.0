@@ -188,6 +188,7 @@ internal fun GeminiLive.finishTurn(close: Boolean = true) {
     if (u.isNotBlank()) lastUserLine = u
     if (u.isNotBlank()) hindiShow(u)      // 7 दिसंबर 2026: "आप" वाली लाइन हिंदी में ([HindiLine])
     if (r.isNotBlank()) { lastDkLine = r; checkHonest(r) }
+    if (close) com.dk.assistant.voicereport.VoiceReport.turn(u, r)   // 21 दिसंबर 2026: रिपोर्ट में यह बारी
     if (r.isNotBlank()) repeatGuard.onReplyDone(r, System.currentTimeMillis(), u)   // 27 नवंबर 2026: अगला जवाब यही दोहराए तो रोको
     repeatGuard.onReplyStart()
     // 22 नवंबर 2026 (मालिक): DK बिना पूछे दूसरी भाषा में चला गया / दो बार दूसरी भाषा = पूछो ([LangLock])

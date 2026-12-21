@@ -176,6 +176,7 @@ internal fun GeminiLive.startPlayThread() {
                         com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE, lastLatency)
                     lastBreakdown = "$sm • सबसे बड़ा हिस्सा: ${trace.bottleneck()}" + if (withTool) " ${LiveRecover.TOOL_MARK}" else ""
                     log("देरी के हिस्से: $lastBreakdown")
+                    if (!withTool) com.dk.assistant.voicereport.VoiceReport.latency(lastLatency, lastBreakdown)
                 }
                 if (!connSplit && !withTool) LatencyBoard.record("Gemini Live (सीधी आवाज़)", trace.speechEndAt, trace.firstChunkAt, trace.firstChunkAt, trace.firstPlayAt)
                     ?.let { log("देरी: " + LatencyBoard.line(it)) }

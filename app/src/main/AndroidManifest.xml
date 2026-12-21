@@ -228,6 +228,12 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 21 दिसंबर 2026: आवाज़ बातचीत की रिपोर्ट -> सीधे GitHub issue (voicereport/) -->
+        <activity
+            android:name=".voicereport.VoiceReportActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <activity
             android:name=".TeacherActivity"
             android:exported="false"
