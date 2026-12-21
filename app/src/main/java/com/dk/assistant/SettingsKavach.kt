@@ -53,11 +53,12 @@ internal fun SettingsActivity.secKavach() {
         if (!a11yOk()) hint(box, "⚠ DK की Accessibility अभी बंद है — कवच उसी से चलता है, उसे चालू करें।")
         hint(box, "${KavachRules.URJA}: सर्च खाने में ऐसा शब्द लिखना शुरू करते ही (\"xvi…\", \"porn\", \"सेक्स…\", p0rn जैसी चालाकी भी) या ऐसी साइट खुलते ही: " +
             "लिखा मिटे, ऐप बंद होकर होम, और DK कहे: \"${KavachRules.URJA_WARN}\"। आम अक्षरों (\"se\", \"po\") पर नहीं रुकता — शब्द पहचान में आते ही (3-4 अक्षर)।")
-        hint(box, "${KavachRules.KILA}: इंस्टॉल / अनइंस्टॉल का खाना खुलते ही या \"Install\" / \"Uninstall\" दबाते ही: खाना बंद, होम, और चेतावनी \"${KavachRules.KILA_WARN}\"। " +
+        hint(box, "${KavachRules.KILA}: नया ऐप इंस्टॉल करने का खाना खुलते ही या \"Install\" दबाते ही: खाना बंद, होम, और चेतावनी \"${KavachRules.KILA_WARN}\"। " +
+            "अनइंस्टॉल सिर्फ़ DK का रुकता है — बाकी कोई भी ऐप आप आराम से अनइंस्टॉल कर सकते हैं। " +
             "ऐप अपडेट चलते रहते हैं, DK AI का अपना अपडेट भी। DK का ऐप खुला हो या बंद — कवच चलता रहता है।")
         val admin = try { (getSystemService(android.content.Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager).isAdminActive(IronAdmin.cn(this)) } catch (_: Exception) { false }
         hint(box, when {
-            IronAdmin.isOwner(this) -> "✓ सबसे मज़बूत: DK डिवाइस ओनर है — Android ख़ुद इंस्टॉल / अनइंस्टॉल / Safe Mode रोकता है। (तब DK का अपडेट भी कवच बंद करके)"
+            IronAdmin.isOwner(this) -> "✓ सबसे मज़बूत: DK डिवाइस ओनर है — Android ख़ुद नया इंस्टॉल / DK का अनइंस्टॉल / Safe Mode रोकता है। (तब DK का अपडेट भी कवच बंद करके)"
             admin -> "✓ DK डिवाइस एडमिन है — DK अनइंस्टॉल करने से पहले एडमिन हटाना पड़ेगा, और वह पन्ना कवच नहीं खुलने देगा।"
             else -> "और मज़बूत करें: DK को डिवाइस एडमिन बनाएँ — तब DK को सीधे अनइंस्टॉल नहीं किया जा सकता।"
         })

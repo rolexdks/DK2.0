@@ -5,7 +5,8 @@ package com.dk.assistant.kavach
  *
  *  1. **DK ऊर्जा कवच** - Chrome / कोई भी ब्राउज़र / YouTube / कोई ऐप: गंदी (अश्लील) चीज़ लिखना शुरू करते ही या ऐसी साइट खुलते ही
  *     वह ऐप बंद (होम) + चेतावनी "मैं आपको यह नहीं करने दूँगा - आपकी ऊर्जा बहुत कीमती है".
- *  2. **DK ऐप किला** - कोई भी ऐप इंस्टॉल / अनइंस्टॉल नहीं (DK AI ख़ुद भी नहीं); अनइंस्टॉल / इंस्टॉल का खाना आते ही बंद + होम + चेतावनी.
+ *  2. **DK ऐप किला** - कोई भी नया ऐप इंस्टॉल नहीं; अनइंस्टॉल सिर्फ़ DK का रोका जाता है (बाकी ऐप आराम से अनइंस्टॉल हों).
+ *     21 दिसंबर 2026 (मालिक: "कोई भी ऐप अनइंस्टॉल नहीं होने देता - यह सिर्फ़ DK के लिए हो, बाकी ऐप अनइंस्टॉल हो सकें").
  *
  * दोनों बंद करने के लिए **कवच कोड** (4-8 अंक). कोड एक बार डालो = DK के अंदर ताले में; देखना हो तो फ़ोन का फ़िंगरप्रिंट / फ़ेस /
  * स्क्रीन लॉक ([KavachActivity]). DK खुला हो या बंद - DK की Accessibility सेवा चलती रहे तब तक दोनों पहरे चलते हैं.
@@ -18,7 +19,7 @@ object KavachRules {
     const val CODE_MAX = 8
 
     const val URJA_WARN = "रुकिए। मैं आपको यह नहीं करने दूँगा। आपकी ऊर्जा बहुत कीमती है — इसे बर्बाद नहीं होने दूँगा।"
-    const val KILA_WARN = "माफ़ कीजिए — मेरी इजाज़त के बिना आप कोई ऐप इंस्टॉल या अनइंस्टॉल नहीं कर सकते।"
+    const val KILA_WARN = "माफ़ कीजिए — मेरी इजाज़त के बिना आप कोई नया ऐप इंस्टॉल नहीं कर सकते।"
     const val SELF_WARN = "माफ़ कीजिए — कवच कोड के बिना DK को बंद, अनइंस्टॉल या उसकी सेटिंग नहीं बदली जा सकती।"
 
     /** कवच कोड: सिर्फ़ अंक, 4-8 */
@@ -195,24 +196,44 @@ object KavachRules {
         "com.android.vending", "com.sec.android.app.samsungapps", "com.xiaomi.mipicks", "com.xiaomi.market", "com.heytap.market",
         "com.oppo.market", "com.vivo.appstore", "com.huawei.appmarket", "com.amazon.venezia",
     )
+    /** Device Owner पर कवच चालू = ये Android नियम (नया ऐप इंस्टॉल नहीं, Safe Mode नहीं). अनइंस्टॉल सिर्फ़ DK का - setUninstallBlocked से */
+    val OWNER_RULES = listOf("no_install_apps", "no_install_unknown_sources", "no_safe_boot")
+    /** पुराने वर्शन के नियम जो हर ऐप का अनइंस्टॉल रोकते थे - अब हमेशा साफ़ */
+    val OWNER_OLD_RULES = listOf("no_uninstall_apps", "no_control_apps")
     /** सेटिंग्स / ऐप की जानकारी वाले ऐप */
     val SETTINGS = setOf("com.android.settings", "com.miui.securitycenter", "com.samsung.android.lool", "com.coloros.safecenter", "com.oplus.safecenter")
 
     private val INSTALL_WORDS = setOf("install", "इंस्टॉल", "इंस्टॉल करें", "इंस्टाल", "इंस्टॉल करे")
     private val UNINSTALL_WORDS = setOf("uninstall", "अनइंस्टॉल", "अनइंस्टॉल करें", "अनइंस्टाल", "uninstall app", "uninstall updates")
 
+    private fun clean(label: String?) = label?.trim()?.lowercase()?.trimEnd('.', '…')
+
     /** दबाया गया बटन इंस्टॉल / अनइंस्टॉल का है? (पूरा बटन-नाम मिले - "Installed" / "Uninstall updates?" जैसी पंक्ति नहीं) */
-    fun installButton(label: String?): Boolean {
-        val l = label?.trim()?.lowercase()?.trimEnd('.', '…') ?: return false
-        return l in INSTALL_WORDS || l in UNINSTALL_WORDS
+    fun installButton(label: String?): Boolean { val l = clean(label) ?: return false; return l in INSTALL_WORDS || l in UNINSTALL_WORDS }
+
+    /** दबाया गया बटन अनइंस्टॉल का है? */
+    fun uninstallButton(label: String?): Boolean = clean(label)?.let { it in UNINSTALL_WORDS } ?: false
+
+    private fun guarded(pkg: String) = pkg in STORES || pkg in SETTINGS || pkg in INSTALLERS || pkg.endsWith("launcher") || pkg.contains(".launcher")
+
+    /** स्क्रीन पर DK का ही नाम है (पूरी पंक्ति = DK का नाम) - यानी जो ऐप हटाया जा रहा है वह DK है */
+    fun onDk(screen: List<String>, dkLabel: String): Boolean {
+        val l = dkLabel.trim().lowercase()
+        return l.isNotEmpty() && screen.any { val t = it.trim().lowercase(); t == l || t == "uninstall $l" || t == "uninstall $l?" || t == "$l अनइंस्टॉल करें?" }
     }
 
-    /** स्टोर / सेटिंग्स / इंस्टॉलर में दबाया = रोकें? */
-    fun blockClick(pkg: String?, label: String?): Boolean =
-        pkg != null && (pkg in STORES || pkg in SETTINGS || pkg in INSTALLERS || pkg.endsWith("launcher") || pkg.contains(".launcher")) && installButton(label)
+    /**
+     * स्टोर / सेटिंग्स / इंस्टॉलर / लॉन्चर में दबाया = रोकें?
+     * इंस्टॉल = हमेशा रोक. अनइंस्टॉल = सिर्फ़ तब जब स्क्रीन DK की हो ([screen] में DK का नाम) - बाकी ऐप अनइंस्टॉल हो सकें.
+     */
+    fun blockClick(pkg: String?, label: String?, screen: List<String> = emptyList(), dkLabel: String = ""): Boolean {
+        if (pkg == null || !guarded(pkg) || !installButton(label)) return false
+        return !uninstallButton(label) || onDk(screen, dkLabel)
+    }
 
     /**
      * इंस्टॉलर का खाना खुला. DK का अपना अपडेट (DK AI का नाम + "update"/"अपडेट") चलने दें - वरना DK कभी नया नहीं होगा.
+     * अनइंस्टॉल का खाना: सिर्फ़ DK का हो तो रोक; दूसरे ऐप का अनइंस्टॉल चलने दें.
      * @return true = रोकें
      */
     fun blockInstaller(pkg: String?, texts: List<String>, dkLabel: String): Boolean {
@@ -221,7 +242,8 @@ object KavachRules {
         val dk = low.any { it.trim() == dkLabel.lowercase() }
         val update = low.any { it.contains("update") || it.contains("अपडेट") }
         val uninstall = low.any { t -> t.contains("uninstall") || t.contains("अनइंस्टॉल") || t.contains("delete") }
-        return !(dk && update && !uninstall)
+        if (uninstall) return dk || onDk(texts, dkLabel)
+        return !(dk && update)
     }
 
     /** सेटिंग्स में DK का ही पन्ना है और उसमें बंद / अनइंस्टॉल / डेटा मिटाने / Accessibility बंद करने का रास्ता है */
