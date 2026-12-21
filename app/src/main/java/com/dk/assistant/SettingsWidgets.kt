@@ -69,6 +69,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "story" -> R.drawable.ic_s_story
     "connectors" -> R.drawable.ic_s_connect
     "backup" -> R.drawable.ic_s_backup
+    "power" -> R.drawable.ic_s_battery
     "license" -> R.drawable.ic_s_key
     "social" -> R.drawable.ic_s_trend
     "reels" -> R.drawable.ic_s_movie
@@ -107,6 +108,7 @@ internal fun settingsTint(id: String): Int = when (id) {
     "computer", "connectors", "lang", "brain_pc" -> 0xFF38BDF8.toInt()
     "update", "story", "social", "license" -> 0xFFFBBF24.toInt()
     "debug" -> 0xFFF87171.toInt()
+    "power" -> 0xFF22C55E.toInt()
     "livewall" -> 0xFFF59E0B.toInt()
     "keyboard" -> 0xFFA855F7.toInt()
     else -> if ('_' in id && !id.startsWith("cat_")) settingsTint(id.substringBefore('_')) else 0xFF94A3B8.toInt()
