@@ -91,7 +91,10 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
                 val wait = CallWaitRules.waiting(prev, s, AppCall.ongoing()) || CallWaitRules.stillWaiting(waiting, s)
                 waiting = wait
                 state = s
-                if (wait) { if (prev != s) DKLog.d("कॉल चलते हुए दूसरी कॉल (waiting) - DK कुछ नहीं बोलेगा/करेगा"); return }
+                if (wait) {
+                    if (prev != s) DKLog.d("कॉल चलते हुए दूसरी कॉल (waiting) - DK कुछ नहीं बोलेगा/करेगा")
+                    return
+                }
                 if (s == TelephonyManager.CALL_STATE_RINGING && prev != s) {
                     // 15 नवंबर 2026: ड्राइविंग मोड चालू = कॉल अपने-आप कटे + SMS जवाब (घोषणा नहीं)
                     if (try { com.dk.assistant.plus.DrivingMode.onRinging(ctx, number) } catch (_: Exception) { false }) return
