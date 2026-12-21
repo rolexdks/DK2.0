@@ -106,6 +106,7 @@ class CoderIssueStatusDec21Test {
     @Test fun issue724ReportTellsRealTime() {
         val why = VoiceReportCore.closeWhy(1000, "goAway", 45_000)
         assertTrue(why.contains("45s") && !why.contains("~10 मिनट"))
-        assertTrue(VoiceReportCore.closeWhy(1000, "goAway").contains("goaway", ignoreCase = true))
+        assertTrue(VoiceReportCore.closeWhy(1000, "goAway").contains("session बदलने"))      // समय पता नहीं = पुराना कारण
+        assertTrue(VoiceReportCore.closeWhy(1000, "goAway", 9 * 60_000L).contains("session बदलने")) // कई मिनट बाद = सामान्य
     }
 }
