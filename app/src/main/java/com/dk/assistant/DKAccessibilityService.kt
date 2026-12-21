@@ -1032,8 +1032,6 @@ class DKAccessibilityService : AccessibilityService() {
                 }
                 // 24 नवंबर 2026: घंटी के समय फ़ोन का कान (CallEar) माइक पर है - यहाँ दूसरा माइक नहीं (आवाज़ बँटे नहीं)
                 if (callEar.running) { ear.release(); listener.release(); delay(150); continue }
-                // 19 दिसंबर 2026: डीके कॉलर आईडी कॉल पर बात कर रहा है - माइक उसका (कॉलर की आवाज़)
-                if (com.dk.assistant.callscreen.CallScreen.active) { ear.release(); listener.release(); delay(300); continue }
                 val liveBefore = DKState.live
                 oldEar(liveBefore)                   // Live चालू + पुराना कान = DK सुन रहा है (LISTENING)
                 val heard = hear(wakeGate = !liveBefore && !callRinging())
@@ -1530,6 +1528,8 @@ class DKAccessibilityService : AccessibilityService() {
     @Volatile internal var callPending = false
     /** v4.6: आख़िरी बात कॉल के एलान के बीच शुरू हुई (0 = नहीं) - तब DK का नाम ज़रूरी ([CallReply.bargeOk]) */
     @Volatile internal var callBargeAt = 0L
+    /** 21 दिसंबर 2026: इस घंटी में यूज़र ने चुप / काटने को कहा = दूसरा एलान नहीं, घंटी फिर तेज़ नहीं */
+    @Volatile internal var callSilenced = false
     /**
      * v4.6 मालिक: "जवाब देते में अगर यूज़र बोलेगा डीके फोन उठा लो, तो फटाक से पहले फोन उठाएगा"।
      * घंटी बज रही + DK कॉल का एलान कर रहा = एलान के ख़त्म होने का इंतज़ार नहीं, अपने माइक से साथ-साथ सुनो.

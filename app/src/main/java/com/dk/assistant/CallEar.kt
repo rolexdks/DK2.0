@@ -90,9 +90,6 @@ internal class CallEar(private val svc: DKAccessibilityService) {
                     // 8 दिसंबर 2026 (मालिक): सच में आपकी आवाज़ = घंटी थोड़ी धीमी (चुप नहीं, कॉल नहीं कटती); शोर / गूँज = घंटी पूरी बजे
                     if (!quieted && CallEarRules.duck(text, talking, names)) { quieted = true; svc.calls.quietRinger() }
                     // "काट दो और मैसेज भेजो कि…" = पहले पूरी बात (सिर्फ़ काटना नहीं) - पुराना पूरा जवाब
-                    // 19 दिसंबर 2026: "डीके, कॉल उठाकर बात करो" (कॉलर आईडी चालू) = पूरी बात पुराने जवाब तक (वहीं DK खुद बात करता है)
-                    if (ep && com.dk.assistant.callscreen.CallScreen.talkAsked(svc, text)) { fullText = text; break }
-                    if (!ep && com.dk.assistant.callscreen.CallScreen.waitMore(svc, text)) continue
                     val cmd = CallCmd.parse(text) != null
                     val a = if (cmd) null else CallEarRules.decide(text, ep, talking, names)
                     if (a != null) { act = a; said = text; break }
@@ -157,6 +154,13 @@ object CallEarRules {
     /** Gemini ने खुद (यूज़र के साफ़ कहे बिना) घंटी में काटना / चुप माँगा = रोको. फ़ोन का अपना रास्ता (caption) पहले ही जाँच चुका */
     fun liveSilenceBlocked(action: String, from: String, ringingOnly: Boolean, heard: String): Boolean =
         from == "Gemini" && ringingOnly && (action == CallReply.REJECT || action == CallReply.SILENCE) && !CallReply.clearCut(heard)
+
+    /**
+     * 21 दिसंबर 2026 (मालिक: "DK बिना पूछे कॉल उठा देता है - जब तक मैं न बोलूँ, मत उठाओ"): घंटी के समय Gemini ने खुद
+     * (यूज़र के साफ़ "उठा लो" के बिना) कॉल उठाना माँगा = रोको. कॉल उठ चुकी हो (बात चल रही) तो रोक नहीं.
+     */
+    fun liveAnswerBlocked(action: String, from: String, ringingOnly: Boolean, heard: String): Boolean =
+        from == "Gemini" && ringingOnly && (action == CallReply.ANSWER || action == CallReply.ANSWER_SPEAKER) && !CallReply.clearPick(heard)
 
     /** अब तक के शब्द -> तुरंत वाला काम (उठाओ / स्पीकर पर / पक्की बात पर काटो), नहीं तो null */
     fun decide(text: String, final: Boolean, dkTalking: Boolean, names: List<String>): String? =

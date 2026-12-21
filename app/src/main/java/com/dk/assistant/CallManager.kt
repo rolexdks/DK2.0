@@ -36,8 +36,14 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
     val known get() = listener != null
     fun canAnswer() = Build.VERSION.SDK_INT >= 26 && granted(Manifest.permission.ANSWER_PHONE_CALLS)
 
-    /** SIM वाली कॉल बज रही है */
-    val simRinging get() = state == TelephonyManager.CALL_STATE_RINGING || (!known && telecomRinging())
+    /**
+     * 21 दिसंबर 2026 (मालिक: "एक कॉल चल रही हो और दूसरी आए तो DK पहली काट देता है"): दूसरी कॉल (call waiting) =
+     * DK के लिए "घंटी" नहीं - न एलान, न सुनना, न उठाना/काटना ([CallWaitRules]). पहली कॉल चलती मानी जाती है ([inCall]).
+     */
+    @Volatile var waiting = false
+        private set
+    /** SIM वाली कॉल बज रही है (call waiting नहीं) */
+    val simRinging get() = (state == TelephonyManager.CALL_STATE_RINGING && !waiting) || (!known && telecomRinging())
     /** v4: SIM या किसी ऐप (WhatsApp/Instagram/Facebook/Messenger…) की कॉल बज रही है */
     val ringing get() = simRinging || AppCall.ringing()
 
@@ -71,7 +77,7 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
         }
     }
     /** SIM कॉल चल रही है, या v4: ऐप वाली कॉल उठ चुकी है */
-    val inCall get() = state == TelephonyManager.CALL_STATE_OFFHOOK || (state == TelephonyManager.CALL_STATE_IDLE && AppCall.ongoing())
+    val inCall get() = state == TelephonyManager.CALL_STATE_OFFHOOK || waiting || (state == TelephonyManager.CALL_STATE_IDLE && AppCall.ongoing())
 
     @Suppress("DEPRECATION")
     fun start() {
@@ -81,7 +87,14 @@ class CallManager(private val ctx: Context, private val onRinging: (String) -> U
             @Deprecated("Deprecated in Java")
             override fun onCallStateChanged(s: Int, number: String?) {
                 val prev = state
+                // 21 दिसंबर 2026: कॉल चलते हुए दूसरी कॉल = call waiting - DK चुप, यूज़र खुद उठाए/काटे (कोई कॉल न कटे)
+                val wait = CallWaitRules.waiting(prev, s, AppCall.ongoing()) || CallWaitRules.stillWaiting(waiting, s)
+                waiting = wait
                 state = s
+                if (wait) {
+                    if (prev != s) DKLog.d("कॉल चलते हुए दूसरी कॉल (waiting) - DK कुछ नहीं बोलेगा/करेगा")
+                    return
+                }
                 if (s == TelephonyManager.CALL_STATE_RINGING && prev != s) {
                     // 15 नवंबर 2026: ड्राइविंग मोड चालू = कॉल अपने-आप कटे + SMS जवाब (घोषणा नहीं)
                     if (try { com.dk.assistant.plus.DrivingMode.onRinging(ctx, number) } catch (_: Exception) { false }) return

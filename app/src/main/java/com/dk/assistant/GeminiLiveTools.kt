@@ -38,6 +38,11 @@ internal suspend fun GeminiLive.callTool(action: String, from: String): String {
         log("कॉल ($from): $a रोका - यूज़र ने काटने / चुप को नहीं कहा (\"${callHeard.take(30)}\")")
         return "NOT DONE: the user did not say to cut or silence the call. Do nothing, say nothing, keep the ringer ringing and keep listening."
     }
+    // 21 दिसंबर 2026 (मालिक): घंटी के समय Gemini खुद से कॉल न उठाए - यूज़र की सुनी बात में साफ़ "उठा लो" हो तभी
+    if (CallEarRules.liveAnswerBlocked(a, from, svc.callRinging() && !svc.calls.inCall, callHeard)) {
+        log("कॉल ($from): $a रोका - यूज़र ने उठाने को नहीं कहा (\"${callHeard.take(30)}\")")
+        return "NOT DONE: the user did not say to pick up the call. Do nothing, say nothing, keep the call ringing and keep listening."
+    }
     // v3.41: phone (caption) aur Gemini ek saath -> pehla jeete, doosra "ho gaya" (dono saath uthayein/kaatein nahi)
     synchronized(callLock) {
         callDone?.let { (d, at) ->

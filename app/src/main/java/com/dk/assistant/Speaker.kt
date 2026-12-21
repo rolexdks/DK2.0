@@ -171,22 +171,6 @@ class Speaker(context: Context) {
         cacheFile(Prefs.geminiVoice(appCtx), CallVoice.GENERIC_ASK)?.takeIf { it.exists() && it.length() > 100 }?.readBytes()
     } catch (_: Exception) { null }
 
-    /**
-     * 20 दिसंबर 2026 (डीके कॉलर आईडी, सीधे कॉल में): DK की आवाज़ बनाओ पर फ़ोन पर **मत बजाओ** - WAV लौटाओ (कॉल में भेजने को).
-     * सहेजी हो = तुरंत (बिना इंटरनेट). [allowNet] false = सिर्फ़ सहेजी. null = नहीं बनी.
-     */
-    suspend fun callWav(text: String, allowNet: Boolean = true): ByteArray? {
-        val t = text.trim(); if (t.isBlank()) return null
-        val voice = Prefs.geminiVoice(appCtx)
-        val f = try { cacheFile(voice, t)?.takeIf { it.exists() && it.length() > 100 } } catch (_: Exception) { null }
-        if (f != null) return withContext(Dispatchers.IO) { try { f.readBytes() } catch (_: Exception) { null } }
-        if (!allowNet) return null
-        val keys = keys(); if (keys.isEmpty() || !online()) return null
-        return try {
-            withContext(Dispatchers.IO) { GeminiTts.synthesizeAny(keys, t, voice, Prefs.voiceStyle(appCtx)).also { w -> cacheFile(voice, t)?.writeBytes(w) } }
-        } catch (e: Exception) { DKLog.d("कॉल में आवाज़ नहीं बनी: ${e.message?.take(80)}"); null }
-    }
-
     /** "सर, कॉल आ रहा है" की आवाज़ पहले से बनाकर रखो (एक बार - फिर हमेशा तुरंत, limit / इंटरनेट न हो तब भी) */
     suspend fun warmCallVoice() {
         if (cachedCallWav() != null) return

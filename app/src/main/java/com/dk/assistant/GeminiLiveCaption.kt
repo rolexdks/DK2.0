@@ -253,16 +253,6 @@ internal fun GeminiLive.liveHeardCall(part: String, add: Boolean) {
 private fun GeminiLive.liveCallAct(heard: String, final: Boolean, now: Long): Boolean {
     val t = heard.trim()
     if (t.isEmpty() || CallCmd.route(t, now) != null) return false     // काटकर मैसेज / म्यूट = पुराना रास्ता
-    // 19 दिसंबर 2026 (मालिक): "डीके, कॉल उठाकर बात करो" = DK खुद बात करे (डीके कॉलर आईडी चालू हो तभी, पूरी बात पर)
-    if (final && com.dk.assistant.callscreen.CallScreen.talkAsked(svc, t) && svc.callRinging()) {
-        callHeard = ""; callHeardAt = 0L; callHeardJob?.cancel()
-        if (isPlaying()) flushPlayback()
-        muteTurn = true; muteAt = now
-        svc.startScreening("Live")
-        return true
-    }
-    // अधूरी बात में "उठाकर बात..." = अभी "उठा लो" मत मानो, पूरी बात का इंतज़ार
-    if (!final && com.dk.assistant.callscreen.CallScreen.waitMore(svc, t)) return false
     val act = CallReply.instant(t, final, isPlaying() || svc.callAnnouncing || micMuted, Prefs.wakeWords(svc)) ?: return false
     callHeard = ""; callHeardAt = 0L; callHeardJob?.cancel()
     svc.hushForCall()

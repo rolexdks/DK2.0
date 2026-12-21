@@ -41,9 +41,6 @@ import org.json.JSONObject
 // यह code पहले DKAccessibilityService.kt में था; सिर्फ़ जगह बदली है, व्यवहार वही (extension functions, वही state DKAccessibilityService में)।
 
 internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: String? = null) {
-    // 19 दिसंबर 2026 (मालिक): डीके कॉलर आईडी चालू + अनजान नंबर = DK खुद उठाकर बात करेगा (पुराना एलान नहीं).
-    // सेव कॉन्टैक्ट = पुराना एलान पहले जैसा, पीछे टाइमर. स्विच बंद = यह लाइन कुछ नहीं करती
-    if (ask == null && screenOnRing()) return
     // 24 नवंबर 2026 (मालिक: "घंटी बजे तो पहली प्राथमिकता मेरी आवाज़ - DK लाइव न जुड़ा हो तब भी"): Live की बात करने वाली
     // लाइन नहीं = उसी पल फ़ोन का कान (CallEar, बिना इंटरनेट), एलान के साथ-साथ. न चल सके = पहले जैसा
     val liveMic = DKState.live && gemLive.canTalk()
@@ -56,6 +53,7 @@ internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: St
         return
     }
     callPending = true
+    callSilenced = false
     // 15 नवंबर 2026 (मालिक: "रिंग कितनी तेज़ बजे, वो सेटिंग में"): FULL = पहले जैसा, बाकी = Settings → DK कॉलिंग
     if (CallTune.ringMode(this) == CallTune.FULL) VolumeKeep.raiseForCall(this)   // मालिक (नवंबर 2026): रिंगटोन / कॉल की आवाज़ कम हो तो फुल, कभी कम नहीं
     else calls.tuneRinger()
@@ -95,6 +93,7 @@ internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: St
                 if (spoke == Speaker.CallSpoke.NONE && calls.ringing && callPending) speaker.speakCall("", generic = true)
             } finally { callAnnouncing = false; quiet.cancel() }
         }
+        scope.launch { announceSecond(msg, whoNote) }     // 21 दिसंबर 2026: एलान 2 बार, फिर घंटी पूरी आवाज़ में
         scope.launch {
             while (calls.ringing) delay(500); callPending = false; if (!calls.inCall) gemLive.callAudio(false)
             // 15 नवंबर 2026 (मालिक: "कॉल नहीं आ रहा फिर भी बोलता है कॉल आ रहा है"): घंटी बंद = Live को चुपचाप बताओ
@@ -109,11 +108,13 @@ internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: St
     val announce = scope.launch { try { speaker.speakCall(msg) } finally { callAnnouncing = false } }
     // 24 नवंबर 2026: फ़ोन का कान चल रहा = एलान के बीच भी सुन रहा (DK के नाम वाली बात), उसका इंतज़ार नहीं
     if (ownEar || callEar.running) {
+        scope.launch { announce.join(); announceSecond(msg, null) }
         scope.launch { delay(1_000); while (calls.ringing || calls.inCall) delay(500); speaker.restoreCallVolume(); calls.restoreRinger() }
         scope.launch { while (calls.ringing) delay(300); callPending = false; callEar.stop() }
         return
     }
     if (!callBargeEar()) announce.join()
+    announce.join(); announceSecond(msg, null)          // 21 दिसंबर 2026: दूसरा (आख़िरी) एलान, फिर सुनना
     scope.launch { delay(1_000); while (calls.ringing || calls.inCall) delay(500); speaker.restoreCallVolume(); calls.restoreRinger() }
 
     if (loopJob?.isActive == true) {
@@ -133,6 +134,27 @@ internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: St
             if (handleCallReply(ans)) break
         }
     } finally { callPending = false; DKState.set(Mode.IDLE) }
+}
+
+/**
+ * 21 दिसंबर 2026 (मालिक: "कॉल आए तो DK दो बार ही बताए, उसके बाद घंटी पूरी आवाज़ में बजने दे"):
+ * पहला एलान ख़त्म -> थोड़ा रुको -> अब भी बज रही, जवाब नहीं आया = वही बात दूसरी (आख़िरी) बार फ़ोन की आवाज़ में.
+ * उसके बाद DK और नहीं बोलता; घंटी पूरी आवाज़ में (Settings → DK कॉलिंग में "पूरी" हो तो). माइक खुला रहता है -
+ * एलान के बीच भी "डीके उठा लो" / "कॉल उठा लो" सुनते ही उठेगी ([CallReply.barge]).
+ */
+internal suspend fun DKAccessibilityService.announceSecond(msg: String, whoNote: String?) {
+    withTimeoutOrNull(15_000) { while (speaker.busy || callAnnouncing || (whoNote != null && gemLive.isPlaying())) delay(100) }
+    delay(CallWaitRules.ANNOUNCE_GAP_MS)
+    val speaking = whoNote != null && gemLive.callHeard.isNotBlank() && System.currentTimeMillis() - gemLive.callHeardAt < CallReply.HEARD_GAP_MS
+    if (CallWaitRules.announceAgain(calls.ringing, callPending, callSilenced, calls.inCall, speaking)) {
+        DKLog.d("कॉल: दूसरा (आख़िरी) एलान")
+        if (whoNote != null) scope.launch { gemLive.noteCallAsked(whoNote) }   // Live चुप रहे, फ़ोन की आवाज़ बोल रही
+        callAnnouncing = true
+        val quiet = if (whoNote != null) scope.launch { while (callAnnouncing) { if (gemLive.isPlaying()) gemLive.flushPlayback(); delay(100) } } else null
+        try { speaker.speakCall(msg, generic = false) } finally { callAnnouncing = false; quiet?.cancel() }
+    }
+    // दो एलान पूरे = अब DK चुप, घंटी पूरी आवाज़ में (चुप कहा हो तो नहीं)
+    if (calls.ringing && callPending && !callSilenced && CallTune.ringMode(this) == CallTune.FULL) VolumeKeep.raiseForCall(this)
 }
 
 // ------------------------------------------------------------ v4.1: कॉल की नई आवाज़-कमांड (API नहीं)
@@ -226,6 +248,7 @@ internal fun DKAccessibilityService.answerByVoice(speakerOn: Boolean, from: Stri
  */
 internal fun DKAccessibilityService.silenceByVoice(from: String): String {
     hushForCall()
+    callSilenced = true        // 21 दिसंबर 2026: चुप कहा = दूसरा एलान नहीं, घंटी फिर तेज़ नहीं
     calls.silenceRinger()
     DKLog.d("कॉल: आवाज़ से काटना ($from) = कॉल नहीं काटी, सिर्फ़ घंटी चुप")
     return CallReply.SILENCED
@@ -240,6 +263,8 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
     fun has(vararg w: String) = w.any { l.contains(it) }
     // v4.6: यह बात DK के एलान के बीच शुरू हुई - माइक में DK की अपनी आवाज़ ("उठाऊँ या काट दूँ") भी हो सकती है.
     // तब सिर्फ़ DK के नाम वाली बात ("डीके फोन उठा लो") मानो, गूँज से कॉल न उठे न कटे
+    // 21 दिसंबर 2026 (मालिक): एलान के बीच नाम के बिना भी साफ़ "कॉल / फ़ोन उठा लो" = मानो (गूँज नहीं बनती)
+    if (callBargeAt > 0L && CallReply.callPick(heard)) callBargeAt = 0L
     if (callBargeAt > 0L) {
         callBargeAt = 0L
         if (!CallReply.bargeOk(heard, Prefs.wakeWords(this))) { DKLog.d("एलान के बीच की बात (DK नाम नहीं / गूँज) - छोड़ी: \"${heard.take(30)}\""); return false }
@@ -247,8 +272,6 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
     // 8 दिसंबर 2026 (मालिक: "बिना कुछ बोले खुद 'घंटी चुप कर दी'"): DK की अपनी गूँज ("...काट दूँ") यूज़र की बात नहीं
     if (CallReply.selfEcho(heard)) { DKLog.d("घंटी में DK की अपनी गूँज - छोड़ी: \"${heard.take(30)}\""); return false }
     DKState.user(heard)
-    // 19 दिसंबर 2026 (मालिक): "डीके, कॉल उठाकर बात करो" = DK खुद बात करेगा (डीके कॉलर आईडी चालू हो तभी)
-    if (com.dk.assistant.callscreen.CallScreen.talkAsked(this, heard) && calls.ringing) { startScreening("सुनना"); return true }
     // 8 दिसंबर 2026 (मालिक): आपकी बात आई = घंटी थोड़ी धीमी (चुप नहीं), ताकि आगे की बात साफ़ सुनाई दे
     if (ringingOnly()) calls.quietRinger()
     // v4.1: काटकर मैसेज / तैयार मैसेज / म्यूट / कॉल काटो
@@ -260,7 +283,7 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
     val speakerOn = has("स्पीकर", "speaker", "लाउड") ||
         (has("उठा", "uthao", "utha lo") && com.dk.assistant.template.TemplateStore.on(this, "call_answer"))
     val pick = has("उठा", "रिसीव", "receive", "answer", "पिक", "pick", "accept", "स्वीकार", "बात करा", "बात करनी", "जोड़ो", "जोड़ दो") ||
-        Regex("(^| )(हाँ|हां|हा|हम्म|yes|yeah|ok|ओके|ठीक है|जी|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ)( |$)").containsMatchIn(l.trim())
+        Regex("(^| )(हाँ|हां|yes|yeah|ok|ओके|ठीक है|जी हाँ|जी हां|बिलकुल|बिल्कुल|उठाओ)( |$)").containsMatchIn(l.trim())   // 21 दिसंबर 2026: अकेला "हा / हम्म / जी" (शोर) = कॉल नहीं उठती
     // 8 दिसंबर 2026 (मालिक): घंटी चुप सिर्फ़ साफ़ "काटो / कट करो / मत उठाओ" पर - अकेला "ना / नहीं" (शोर) = कुछ नहीं
     val cut = CallReply.clearCut(heard)
     val quiet = has("चुप", "साइलेंट", "silent", "ringtone बंद", "रिंगटोन बंद", "घंटी बंद", "आवाज़ बंद", "आवाज बंद", "आवाज़ कम", "आवाज कम", "धीरे")
@@ -285,6 +308,7 @@ internal suspend fun DKAccessibilityService.handleCallReply(heard: String): Bool
         }
         cut -> { silenceAndSay(); false }
         quiet -> {
+            callSilenced = true
             DeviceActions.volume(this, "set", 0, "ring")
             DKState.reply("रिंगटोन धीमी कर दी।"); speaker.speakQuick("रिंगटोन धीमी कर दी।"); false
         }
