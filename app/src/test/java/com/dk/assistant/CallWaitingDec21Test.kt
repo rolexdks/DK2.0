@@ -10,6 +10,7 @@ import java.io.File
 /** 21 दिसंबर 2026 (मालिक): कॉल चलते हुए दूसरी कॉल = DK चुप, कोई कॉल न कटे; एलान 2 बार; एलान के बीच "कॉल उठा लो" */
 class CallWaitingDec21Test {
     private val W = CallWaitRules
+    private fun src(n: String) = listOf(File("src/main/java/com/dk/assistant/$n"), File("app/src/main/java/com/dk/assistant/$n")).first { it.exists() }.readText()
 
     @Test fun secondCallDuringCall_isWaiting() {
         assertTrue(W.waiting(W.OFFHOOK, W.RINGING, false))
@@ -22,7 +23,7 @@ class CallWaitingDec21Test {
     }
 
     @Test fun waitingWiredInCallManager() {
-        val s = File("src/main/java/com/dk/assistant/CallManager.kt").readText()
+        val s = src("CallManager.kt")
         assertTrue(s.contains("(state == TelephonyManager.CALL_STATE_RINGING && !waiting)"))
         assertTrue(s.contains("|| waiting ||"))
         // waiting = एलान / ड्राइविंग मोड का काटना कुछ नहीं (onRinging से पहले लौटना)
@@ -36,7 +37,7 @@ class CallWaitingDec21Test {
         assertFalse("उठ गई", W.announceAgain(ringing = true, pending = false, silenced = false, inCall = false, userSpeaking = false))
         assertFalse("चुप कहा", W.announceAgain(ringing = true, pending = true, silenced = true, inCall = false, userSpeaking = false))
         assertFalse("यूज़र बोल रहा", W.announceAgain(ringing = true, pending = true, silenced = false, inCall = false, userSpeaking = true))
-        val c = File("src/main/java/com/dk/assistant/DKAccessibilityCalls.kt").readText()
+        val c = src("DKAccessibilityCalls.kt")
         assertTrue(c.contains("scope.launch { announceSecond(msg, whoNote) }"))
         assertTrue(c.contains("VolumeKeep.raiseForCall(this)"))
     }
