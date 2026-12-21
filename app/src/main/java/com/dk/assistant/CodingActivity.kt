@@ -1340,6 +1340,8 @@ class CodingActivity : AppCompatActivity() {
         }.toTypedArray()
         UiDialog(this, Glass.DIALOG).setTitle("कंपनी चुनें").setItems(labels) { _, i ->
             val (id, n) = rows.getOrNull(i) ?: return@setItems
+            // 21 दिसंबर 2026 (मालिक): कस्टम पर क्लिक = नीचे जोड़ी हुई सारी कंपनियाँ, फिर उसी कंपनी के मॉडल
+            if (id == CoderPick.CUSTOM && CoderPick.customReady(this)) { pickCustomCompany(); return@setItems }
             if (n > 0) CoderPick.setKey(this, n)
             if (id == cur && id.isNotBlank()) { refreshPickButtons(); CoderSession.add("s", "⚙ ${CoderPick.buttonText(this, id)} चुनी"); return@setItems }
             CoderPick.setCompany(this, id)
@@ -1352,6 +1354,21 @@ class CodingActivity : AppCompatActivity() {
         }.setNegativeButton("बंद करें", null).show()
     }
 
+    /** 21 दिसंबर 2026 (मालिक): कस्टम → आपकी जोड़ी हर कंपनी (नाम • पता • कितने मॉडल). चुनी = सिर्फ़ उसी के मॉडल */
+    private fun pickCustomCompany() {
+        val cos = CustomApi.companies(CustomApi.setups(this, ApiScopes.CODER))
+        if (cos.isEmpty()) { toast("कोई कस्टम प्रोवाइडर नहीं — Settings → AI दिमाग में जोड़ें"); return }
+        val cur = if (CoderPick.company(this) == CoderPick.CUSTOM) CoderPick.customCompany(this) else null
+        val labels = cos.map { (if (it.key == cur) "✓ " else "") + "${it.title} • ${it.host} • ${it.models.size} मॉडल" }.toTypedArray()
+        UiDialog(this, Glass.DIALOG).setTitle("कस्टम — कंपनी चुनें").setItems(labels) { _, i ->
+            val co = cos.getOrNull(i) ?: return@setItems
+            CoderPick.setCustomCompany(this, co.key)
+            refreshPickButtons()
+            CoderSession.add("s", "⚙ कस्टम: ${co.title} • " + CoderPick.startText(CoderPick.CUSTOM, CoderPick.model(this)))
+            pickModel()
+        }.setNegativeButton("बंद करें", null).show()
+    }
+
     /** दायाँ बटन: उसी कंपनी के सिर्फ़ फ्री मॉडल (ऐप की ताज़ा सूची / कंपनी की API से) */
     private fun pickModel() {
         val id = CoderPick.company(this)
@@ -1361,7 +1378,7 @@ class CodingActivity : AppCompatActivity() {
         val custom = id == CoderPick.CUSTOM
         val labels = if (list.isEmpty()) arrayOf(if (custom) "कोई कस्टम API नहीं भरी — Settings → AI दिमाग में डालें" else "कोई फ्री मॉडल नहीं — ↻ सूची ताज़ा करें")
         else list.map { (if (it == chosen) "✓ " else "") + it }.toTypedArray()
-        val d = UiDialog(this, Glass.DIALOG).setTitle("${CoderPick.label(id)} — " + if (custom) "मॉडल" else "फ्री मॉडल").setItems(labels) { _, i ->
+        val d = UiDialog(this, Glass.DIALOG).setTitle("${if (custom) CoderPick.buttonText(this, id) else CoderPick.label(id)} — " + if (custom) "मॉडल" else "फ्री मॉडल").setItems(labels) { _, i ->
             if (list.isEmpty()) { refreshModelList(id); return@setItems }
             val m = list.getOrNull(i) ?: return@setItems
             CoderPick.setModel(this, m); refreshPickButtons()

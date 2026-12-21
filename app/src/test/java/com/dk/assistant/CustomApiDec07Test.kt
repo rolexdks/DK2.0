@@ -76,12 +76,13 @@ class CustomApiDec07Test {
 
     @Test fun maxTenAddRemoveMove() {
         var list = emptyList<CustomApi.Meta>()
+        // 21 दिसंबर 2026 (मालिक): 10 की सीमा हटी - जितनी चाहें (backup/dk-custom-api-limit-dec21 में पुराना नियम)
         for (i in 1..12) list = CustomApi.add(list, meta("id$i"))
-        assertEquals(CustomApi.MAX, list.size)
-        assertFalse(CustomApi.canAdd(list))
-        assertTrue(CustomApi.FULL_TEXT.contains("10"))
+        assertEquals(12, list.size)
+        assertTrue(CustomApi.canAdd(list))
+        assertEquals(12, CustomApi.parse(CustomApi.encode(list)).size)
         list = CustomApi.remove(list, "id3")
-        assertEquals(9, list.size); assertTrue(CustomApi.canAdd(list)); assertTrue(list.none { it.id == "id3" })
+        assertEquals(11, list.size); assertTrue(CustomApi.canAdd(list)); assertTrue(list.none { it.id == "id3" })
         val three = listOf(meta("a"), meta("b"), meta("c"))
         assertEquals(listOf("b", "a", "c"), CustomApi.move(three, "b", -1).map { it.id })
         assertEquals(listOf("a", "c", "b"), CustomApi.move(three, "b", 1).map { it.id })

@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
  * 8 दिसंबर 2026 (मालिक): "Custom API" - अपनी मर्ज़ी की OpenAI-compatible API (कोई भी कंपनी, /chat/completions).
  *
  * - Settings → AI दिमाग में एक ही बॉक्स: नाम / कंपनी, base URL, मॉडल का नाम, API key. Test (असली छोटी request) सफल = तभी Save.
- * - ज़्यादा से ज़्यादा [MAX] सेव. हर सेव API एक कार्ड (नाम, कंपनी, मॉडल) + एक Remove (पूछकर; key पूरी मिटती है).
+ * - जितनी चाहें सेव (21 दिसंबर 2026 से कोई सीमा नहीं; पहले 10). हर सेव API एक कार्ड (नाम, कंपनी, मॉडल) + एक Remove (पूछकर; key पूरी मिटती है).
  * - सूची का क्रम = fallback का क्रम (ऊपर-नीचे खिसकाकर बदलता है). एक API में 429 / 401 / 403 / 5xx / timeout / नेट की
  *   गड़बड़ी = अपने-आप अगली ([CustomChain]); कौन चली और क्यों बदली = छोटा संदेश. लगातार [FAIL_LIMIT] बार फेल = [COOL_MS] छोड़ो.
  * - सुरक्षा: key सिर्फ़ फ़ोन में, "key_" वाले नाम से = [SecretPrefs] का ताला (AES-GCM, AndroidKeyStore). सूची (नाम / पता / मॉडल)
@@ -25,14 +25,14 @@ import java.util.concurrent.TimeUnit
 object CustomApi {
     const val ID = "custom_api"
     const val TITLE = "कस्टम API"
-    /** ज़्यादा से ज़्यादा इतनी सेव */
-    const val MAX = 10
+    /** 21 दिसंबर 2026 (मालिक: "10 की लिमिट हटाओ, जितनी चाहूँ जोड़ूँ"): अब कोई सीमा नहीं (पहले 10) */
+    const val MAX = Int.MAX_VALUE
     /** सूची (बिना key): JSON [{id, name, base, model}] - क्रम = fallback का क्रम */
     const val LIST_PREF = "custom_api_list_v2"
     /** लगातार इतनी बार फेल = कुछ देर छोड़ो */
     const val FAIL_LIMIT = 2
     const val COOL_MS = 5 * 60_000L
-    const val FULL_TEXT = "10 कस्टम API पूरी हो गईं — नई जोड़ने के लिए पहले कोई एक Remove करें"
+    const val FULL_TEXT = "कस्टम API नहीं जुड़ी — फिर कोशिश करें"
 
     /** key का नाम "key_" से शुरू = [SecretPrefs] के ताले में */
     fun keyPref(id: String) = "key_${ID}_$id"
@@ -102,8 +102,9 @@ object CustomApi {
     /** सेव सूची + ताले वाली key = चलाने लायक (क्रम वही) */
     fun setups(get: (String) -> String): List<Setup> = parse(get(LIST_PREF)).map { Setup(it.id, it.name, it.base, get(keyPref(it.id)).trim(), it.model) }
 
-    /** और जुड़ सकती है? */
-    fun canAdd(list: List<Meta>): Boolean = list.size < MAX
+    /** और जुड़ सकती है? 21 दिसंबर 2026: हमेशा हाँ (कोई सीमा नहीं) */
+    @Suppress("UNUSED_PARAMETER")
+    fun canAdd(list: List<Meta>): Boolean = true
 
     /** नई API सूची के आख़िर में (भरी = वही सूची) */
     fun add(list: List<Meta>, m: Meta): List<Meta> = if (!canAdd(list) || list.any { it.id == m.id }) list else list + m
@@ -204,6 +205,23 @@ object CustomApi {
     /** [Providers.all] में नहीं - सिर्फ़ chain / health के लिए */
     fun provider(s: Setup) = Provider(ID, label(s), false, "अपनी API (कोई भी कंपनी)", s.base, s.model, false, "")
 
+    /**
+     * 21 दिसंबर 2026 (मालिक: "कोडिंग एजेंट में कस्टम पर क्लिक = नीचे मेरी जोड़ी सारी कंपनियाँ, कंपनी चुनो = सिर्फ़ उसी के मॉडल,
+     * ताकि जाँच सकूँ कौन जवाब देता है"). कंपनी = एक नाम + पता (एक कस्टम प्रोवाइडर के सारे मॉडल एक कंपनी में).
+     */
+    data class Company(val key: String, val title: String, val host: String, val models: List<String>)
+
+    fun companyKey(s: Setup): String = label(s).trim().lowercase() + "|" + host(s.base).lowercase()
+
+    /** सेव क्रम में कंपनियाँ (हर एक के मॉडल, एक मॉडल एक बार) */
+    fun companies(list: List<Setup>): List<Company> = list.groupBy { companyKey(it) }.map { (k, v) ->
+        Company(k, label(v.first()), host(v.first().base), v.map { it.model }.distinctBy { it.lowercase() })
+    }
+
+    /** सिर्फ़ इस कंपनी की API ([key] खाली / अब नहीं = सारी, पहले जैसा) */
+    fun ofCompany(list: List<Setup>, key: String): List<Setup> =
+        list.filter { companyKey(it) == key }.ifEmpty { list }
+
     /** चुना मॉडल किस कस्टम API का (null = अब कहीं नहीं) */
     fun byModel(list: List<Setup>, model: String): Setup? = list.firstOrNull { it.model.equals(model.trim(), ignoreCase = true) }
 
@@ -282,7 +300,7 @@ object CustomApi {
     fun setups(c: Context): List<Setup> = load(c).map { Setup(it.id, it.name, it.base, Prefs.raw(c, keyPref(it.id)), it.model) } +
         CustomProvider.setups(c)
 
-    /** सेव (Test सफल होने के बाद): सूची के आख़िर में + key ताले में. false = 10 पूरे */
+    /** सेव (Test सफल होने के बाद): सूची के आख़िर में + key ताले में (कोई सीमा नहीं) */
     fun save(c: Context, name: String, base: String, model: String, key: String): Boolean {
         val list = load(c)
         if (!canAdd(list)) return false
