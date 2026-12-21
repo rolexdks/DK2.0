@@ -88,9 +88,10 @@ class ReelWatchedOnlyTest {
     @Test fun wiring_sizesRead_videoCountedSeparately() {
         val w = src("java/com/dk/assistant/ReelWatch.kt")
         assertTrue(w.contains("r.width() / w, r.height() / h"))
-        assertTrue(w.contains("ReelDaily.addReel(c, app, sig.maxByOrNull { it.length }, video = isVideo)"))
-        assertTrue(w.contains("ReelRules.ytPill(isVideo,"))
+        // 21 दिसंबर 2026 (मालिक: "सिर्फ़ शॉर्ट्स गिने जाएँगे, बाकी कोई नहीं"): आम वीडियो अब नहीं गिना जाता
+        assertTrue(w.contains("ReelDaily.addReel(c, app, sig.maxByOrNull { it.length })"))
+        assertFalse(w.contains("ReelRules.watchMode(app, nodes)") || w.contains("ytVideo"))
         assertTrue(w.contains("e.putInt(\"reel_count_ytv\", 0)"))
-        assertTrue(src("java/com/dk/assistant/SettingsReels.kt").contains("YouTube वीडियो: \$v"))
+        assertFalse(src("java/com/dk/assistant/SettingsReels.kt").contains("YouTube वीडियो: \$v"))
     }
 }

@@ -32,7 +32,6 @@ class ReelWatch(private val svc: DKAccessibilityService) {
     private val wm = svc.getSystemService(WindowManager::class.java)
     // नवंबर 2026 (मालिक: "स्क्रॉल पर गिनती नहीं, जो देखा वही"): 0.45 सेकंड पर देखो, रील / वीडियो 1.5 सेकंड चली = एक (स्क्रॉल में निकली = नहीं)
     private val counters = ReelRules.App.values().associateWith { ReelRules.Counter(stableMs = ReelRules.WATCH_MS) }
-    private val ytVideo = ReelRules.Counter(stableMs = ReelRules.WATCH_MS)
     @Volatile private var released = false
     private var pill: TextView? = null
     private var lastHome = 0L
@@ -96,39 +95,31 @@ class ReelWatch(private val svc: DKAccessibilityService) {
             return 700L
         }
         val nodes = read(root)
-        // नवंबर 2026 (मालिक: "रील या वीडियो, कहीं भी"): रील / शॉर्ट्स + YouTube का आम वीडियो
-        val isReel = ReelRules.reelMode(app, nodes)
-        val isVideo = !isReel && ReelRules.watchMode(app, nodes)
-        val inReel = isReel || isVideo
-        val sig = if (isReel) ReelRules.signature(nodes) else if (isVideo) ReelRules.watchSignature(nodes) else emptySet()
+        // 21 दिसंबर 2026 (मालिक: "YouTube हो, Facebook हो या Instagram - सिर्फ़ शॉर्ट्स / रील गिनी जाएगी, बाकी कोई नहीं"):
+        // आम (लंबा) वीडियो अब नहीं गिना जाता - सिर्फ़ असल में देखी रील / शॉर्ट्स
+        val inReel = ReelRules.reelMode(app, nodes)
+        val sig = if (inReel) ReelRules.signature(nodes) else emptySet()
         if (seenApp != app) { flushSeen(force = true); seenApp = app }
         seenMs += dt
         flushSeen(force = false)
-        // YouTube: शॉर्ट्स और आम वीडियो के अलग गिनने वाले (दोनों YouTube की लिमिट में)
-        val counted = if (app == ReelRules.App.YOUTUBE) {
-            val a = counters[app]!!.feed(isReel, if (isReel) sig else emptySet(), now())
-            val b = ytVideo.feed(isVideo, if (isVideo) sig else emptySet(), now())
-            a || b
-        } else counters[app]!!.feed(inReel, sig, now())
+        val counted = counters[app]!!.feed(inReel, sig, now())
         if (counted) {
             val limit = ReelStore.limit(c, app)
             val (n, stop) = ReelRules.onNewReel(ReelStore.count(c, app), limit)
             if (stop) { limitHit(app); return 700L }
             ReelStore.setCount(c, app, n)
-            if (isVideo) ReelStore.setVideos(c, ReelStore.videos(c) + 1)
-            val log = "रील गिनती ${app.en()}${if (isVideo) " वीडियो" else ""}: $n (${sig.take(3).joinToString(" | ") { it.take(24) }})"
+            val log = "रील गिनती ${app.en()}: $n (${sig.take(3).joinToString(" | ") { it.take(24) }})"
             if (log != lastLog) { lastLog = log; DKLog.d(log) }
-            ReelDaily.addReel(c, app, sig.maxByOrNull { it.length }, video = isVideo)
+            ReelDaily.addReel(c, app, sig.maxByOrNull { it.length })
             ReelDaily.coach(c)
         }
         if (inReel && ReelStore.popupOn(c)) {
             val tn = now()
             val all = allNow?.takeIf { !counted && tn - allAt < 3_000 } ?: ReelDaily.now(c).also { allNow = it; allAt = tn }
-            // नवंबर 2026 (मालिक): पट्टी पर सिर्फ़ आज की गिनती - कल / पुराना हिसाब DK सेटिंग → "7 दिन का रील हिसाब" में
-            val extra = ReelRules.todayExtra(all.total, all.limit)
-            val text = if (app == ReelRules.App.YOUTUBE) ReelStore.count(c, app).let { yt -> val v = ReelStore.videos(c).coerceAtMost(yt); ReelRules.ytPill(isVideo, yt - v, v, ReelStore.limit(c, app)) }
-                else ReelRules.pill(app, ReelStore.count(c, app), ReelStore.limit(c, app))
-            showPill(text + extra, warn = all.limit > 0 && all.total > all.limit)
+            // 21 दिसंबर 2026 (मालिक: "सिर्फ़ छोटा सा 🧠 और उसके आगे गिनती - ऐप का नाम / बाकी कुछ लिखा नहीं"): जिस ऐप में हो,
+            // उसी ऐप की आज की गिनती (आज 10 देखीं, फिर खोला = 11 से). कल / पुराना हिसाब DK सेटिंग → "7 दिन का रील हिसाब" में
+            val n = ReelStore.count(c, app); val lim = ReelStore.limit(c, app)
+            showPill(ReelRules.brainPill(n), warn = (lim > 0 && n >= lim) || (all.limit > 0 && all.total > all.limit))
         }
         else if (System.currentTimeMillis() > blockedShownUntil) hidePill()
         return if (inReel) 450L else 650L
@@ -149,7 +140,7 @@ class ReelWatch(private val svc: DKAccessibilityService) {
     private fun limitHit(app: ReelRules.App) {
         val c = svc.applicationContext
         ReelStore.setBlocked(c, app, true)
-        counters[app]?.reset(); if (app == ReelRules.App.YOUTUBE) ytVideo.reset()
+        counters[app]?.reset()
         val action = ReelStore.action(c)
         DKLog.d("रील लिमिट पूरी: ${app.hi} (${ReelStore.limit(c, app)}) - ${action.id}")
         blockedShownUntil = System.currentTimeMillis() + 4_000
@@ -196,7 +187,12 @@ class ReelWatch(private val svc: DKAccessibilityService) {
         if (DKIsland.takesReel(svc)) { removePill(); DKIsland.reel(text, warn); return@post }
         val tv = pill ?: makePill() ?: return@post
         if (tv.text != text) tv.text = text
-        (tv.background as? GradientDrawable)?.setColor(if (warn) 0xE6B3261E.toInt() else 0xD9152A5C.toInt())
+        // 21 दिसंबर 2026 (मालिक: "कोई बैकग्राउंड, कोई काला कुछ नहीं - पारदर्शी, बस 🧠 और गिनती"): गिनती = पारदर्शी; सिर्फ़
+        // लिमिट पूरी वाला संदेश (लंबा लिखा) पढ़ने लायक लाल पट्टी पर
+        val brain = text.startsWith(ReelRules.BRAIN)
+        (tv.background as? GradientDrawable)?.setColor(if (brain) 0x00000000 else 0xE6B3261E.toInt())
+        tv.setTextColor(if (brain && warn) 0xFFFF6B6B.toInt() else 0xFFFFFFFF.toInt())
+        tv.textSize = if (brain) 14f else 12f
     }
 
     private fun hidePill() = main.post { removePill(); DKIsland.reelOff() }
@@ -206,7 +202,9 @@ class ReelWatch(private val svc: DKAccessibilityService) {
             textSize = 12f; setTextColor(0xFFFFFFFF.toInt())
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             setPadding(px(12f), px(4f), px(12f), px(4f))
-            background = GradientDrawable().apply { cornerRadius = px(14f).toFloat(); setColor(0xD9152A5C.toInt()); setStroke(px(1f), 0xFF5B8CFF.toInt()) }
+            background = GradientDrawable().apply { cornerRadius = px(14f).toFloat(); setColor(0x00000000) }
+            // पारदर्शी पीछे - हर रंग की रील पर पढ़ने लायक रहे इसलिए हल्की परछाईं (कोई काली पट्टी नहीं)
+            setShadowLayer(px(3f).toFloat(), 0f, px(1f).toFloat(), 0xCC000000.toInt())
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val p = WindowManager.LayoutParams(

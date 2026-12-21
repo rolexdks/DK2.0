@@ -20,7 +20,8 @@ class ReelPillTodayOnlyTest {
 
     @Test fun wiring_pillHasNoYesterday_settingsKeepsHistory() {
         val w = src("ReelWatch.kt")
-        assertTrue(w.contains("ReelRules.todayExtra(all.total, all.limit)"))
+        // 21 दिसंबर 2026 (मालिक): पट्टी पर सिर्फ़ "🧠 गिनती" - सब ऐप का जोड़ भी नहीं
+        assertTrue(w.contains("showPill(ReelRules.brainPill(n),"))
         assertFalse(w.contains("\" • कल \${all.yesterday}\""))
         val s = src("SettingsReels.kt")
         assertTrue(s.contains("card(\"7 दिन का रील हिसाब\"") && s.contains("ReelDaily.table(this)"))
