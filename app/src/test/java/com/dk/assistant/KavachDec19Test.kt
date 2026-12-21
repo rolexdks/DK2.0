@@ -16,7 +16,8 @@ class KavachDec19Test {
         assertEquals("DK ऊर्जा कवच", KavachRules.URJA)
         assertEquals("DK ऐप किला", KavachRules.KILA)
         assertTrue(KavachRules.URJA_WARN.contains("नहीं करने दूँगा") && KavachRules.URJA_WARN.contains("ऊर्जा"))
-        assertTrue(KavachRules.KILA_WARN.contains("इजाज़त") && KavachRules.KILA_WARN.contains("अनइंस्टॉल"))
+        assertTrue(KavachRules.KILA_WARN.contains("इजाज़त") && KavachRules.KILA_WARN.contains("इंस्टॉल"))
+        assertTrue(KavachRules.SELF_WARN.contains("अनइंस्टॉल"))
     }
 
     @Test fun dirtySearchesBlocked() {
@@ -43,14 +44,18 @@ class KavachDec19Test {
 
     @Test fun installUninstall() {
         assertTrue(KavachRules.blockClick("com.android.vending", "Install"))
-        assertTrue(KavachRules.blockClick("com.android.vending", "Uninstall"))
-        assertTrue(KavachRules.blockClick("com.android.settings", "अनइंस्टॉल करें"))
-        assertTrue(KavachRules.blockClick("com.sec.android.app.launcher", "Uninstall"))
+        // 21 दिसंबर 2026 (मालिक): अनइंस्टॉल सिर्फ़ DK का रुके - बाकी ऐप का चले
+        assertFalse(KavachRules.blockClick("com.android.vending", "Uninstall", listOf("Instagram", "Uninstall", "Open"), "DK AI"))
+        assertTrue(KavachRules.blockClick("com.android.vending", "Uninstall", listOf("DK AI", "Uninstall", "Open"), "DK AI"))
+        assertFalse(KavachRules.blockClick("com.android.settings", "अनइंस्टॉल करें", listOf("App info", "WhatsApp"), "DK AI"))
+        assertTrue(KavachRules.blockClick("com.android.settings", "अनइंस्टॉल करें", listOf("App info", "DK AI"), "DK AI"))
+        assertFalse(KavachRules.blockClick("com.sec.android.app.launcher", "Uninstall", listOf("Ludo"), "DK AI"))
+        assertTrue(KavachRules.blockClick("com.sec.android.app.launcher", "Uninstall", listOf("DK AI"), "DK AI"))
         assertFalse(KavachRules.blockClick("com.android.vending", "Update"))
         assertFalse(KavachRules.blockClick("com.android.vending", "Open"))
         assertFalse(KavachRules.blockClick("com.whatsapp", "Install"))
         // इंस्टॉलर का खाना
-        assertTrue(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("Instagram", "Do you want to uninstall this app?"), "DK AI"))
+        assertFalse(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("Instagram", "Do you want to uninstall this app?"), "DK AI"))
         assertTrue(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("Ludo", "Do you want to install this app?"), "DK AI"))
         assertTrue(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("DK AI", "Do you want to uninstall this app?"), "DK AI"))
         // DK का अपना अपडेट चले
@@ -83,7 +88,7 @@ class KavachDec19Test {
         val kv = src("kavach/Kavach.kt")
         assertTrue(kv.contains("GLOBAL_ACTION_HOME") && kv.contains("TYPE_ACCESSIBILITY_OVERLAY") && kv.contains("TYPE_VIEW_TEXT_CHANGED"))
         assertTrue(kv.contains("if (!check(c, code)) return false"))                  // बंद सिर्फ़ कोड से
-        assertTrue(kv.contains("DISALLOW_UNINSTALL_APPS") && kv.contains("setUninstallBlocked"))
+        assertTrue(kv.contains("KavachRules.OWNER_OLD_RULES") && kv.contains("setUninstallBlocked"))   // 21 दिसंबर: हर ऐप का अनइंस्टॉल-रोक हटा, सिर्फ़ DK
         assertTrue(SecretNames.isSecret(com.dk.assistant.kavach.Kavach.K_CODE))     // कोड ताले में
         val s = src("SettingsKavach.kt")
         assertTrue(s.contains("BiometricPrompt") && s.contains("DEVICE_CREDENTIAL") && s.contains("Kavach.codeAfterPhoneLock"))

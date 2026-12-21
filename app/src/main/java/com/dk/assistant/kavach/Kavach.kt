@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.os.UserManager
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -26,10 +25,11 @@ import com.dk.assistant.Quiet
 import com.dk.assistant.ironlock.IronAdmin
 
 /**
- * 19 दिसंबर 2026 (मालिक): **DK कवच** = [KavachRules.URJA] (गंदी सर्च / साइट रोक) + [KavachRules.KILA] (इंस्टॉल / अनइंस्टॉल रोक).
+ * 19 दिसंबर 2026 (मालिक): **DK कवच** = [KavachRules.URJA] (गंदी सर्च / साइट रोक) + [KavachRules.KILA] (इंस्टॉल रोक + सिर्फ़ DK का अनइंस्टॉल रोक).
  * DK की Accessibility सेवा हर ऐप की खिड़की / लिखावट / बटन-दबाने का event पहले से पाती है - DK का ऐप खुला हो या बंद, सेवा चलती
  * रहती है, इसलिए पहरा भी. रोकना = वह खिड़की बंद (BACK) + होम + ऊपर छोटा चेतावनी कार्ड.
- * DK Device Owner हो (आयरन लॉक का ADB सेटअप) तो किला और पक्का: Android ख़ुद इंस्टॉल / अनइंस्टॉल / Safe Mode रोकता है.
+ * DK Device Owner हो (आयरन लॉक का ADB सेटअप) तो किला और पक्का: Android ख़ुद इंस्टॉल / DK का अनइंस्टॉल / Safe Mode रोकता है.
+ * 21 दिसंबर 2026: "कोई ऐप अनइंस्टॉल नहीं" वाले Android नियम (no_uninstall_apps / no_control_apps) हटाए - वे हर ऐप का अनइंस्टॉल रोकते थे.
  * बंद करना सिर्फ़ कवच कोड से ([off]); कोड ताले में ([SecretNames] - "kavach_code_v1") + उसका hash.
  */
 object Kavach {
@@ -98,11 +98,12 @@ object Kavach {
         if (!IronAdmin.isOwner(c)) return
         val d = c.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
         val cn = IronAdmin.cn(c)
-        for (r in listOf(UserManager.DISALLOW_INSTALL_APPS, UserManager.DISALLOW_UNINSTALL_APPS, UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES,
-            UserManager.DISALLOW_APPS_CONTROL, UserManager.DISALLOW_SAFE_BOOT)) {
+        for (r in KavachRules.OWNER_RULES) {
             try { if (on) d.addUserRestriction(cn, r) else d.clearUserRestriction(cn, r) } catch (e: Exception) { Quiet.note(e) }
         }
-        try { d.setUninstallBlocked(cn, c.packageName, on) } catch (e: Exception) { Quiet.note(e) }
+        // पुराने वर्शन ने ये लगाए थे (हर ऐप का अनइंस्टॉल / ऐप-सेटिंग रोक) - अब हमेशा हटाओ, ताकि बाकी ऐप अनइंस्टॉल हो सकें
+        for (r in KavachRules.OWNER_OLD_RULES) try { d.clearUserRestriction(cn, r) } catch (e: Exception) { Quiet.note(e) }
+        try { d.setUninstallBlocked(cn, c.packageName, on) } catch (e: Exception) { Quiet.note(e) }   // सिर्फ़ DK
     }
 
     /** DK Device Owner है = किला Android के अपने नियम से (सबसे पक्का; तब DK का अपना अपडेट भी किला बंद करके) */
@@ -113,6 +114,7 @@ object Kavach {
 
     // ------------------------------------------------------------------ Accessibility events
     @Volatile private var addedTypes = 0
+    @Volatile private var ownerSynced = false
     private var lastScan = 0L
     private var lastPage = 0L
     private var lastAct = 0L
@@ -139,6 +141,7 @@ object Kavach {
     /** DKAccessibilityService.onAccessibilityEvent से - सबसे पहले (UiPulse से पहले, ताकि CONTENT_CHANGED यहाँ ज़रूर आए) */
     fun onEvent(svc: DKAccessibilityService, e: AccessibilityEvent) {
         val c = svc.applicationContext
+        if (!ownerSynced) { ownerSynced = true; try { owner(c, enabled(c)) } catch (ex: Exception) { Quiet.note(ex) } }   // अपडेट के बाद पुराने नियम एक बार साफ़
         val u = urja(c); val k = kila(c)
         if (!u && !k) return
         val pkg = e.packageName?.toString() ?: return
@@ -188,7 +191,13 @@ object Kavach {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
                 val l = e.text?.joinToString(" ") { it ?: "" }?.ifBlank { null } ?: e.contentDescription?.toString()
                     ?: try { e.source?.text?.toString() } catch (_: Exception) { null }
-                if (KavachRules.blockClick(pkg, l)) block(svc, pkg, KavachRules.KILA, KavachRules.KILA_WARN)
+                if (!KavachRules.installButton(l)) return
+                if (KavachRules.uninstallButton(l)) {
+                    // अनइंस्टॉल: सिर्फ़ DK का रोकें - स्क्रीन पर किसका नाम है देखो
+                    val screen = ArrayList<String>()
+                    try { (svc.rootInActiveWindow ?: e.source)?.let { collect(it, screen, 0) } } catch (ex: Exception) { Quiet.note(ex) }
+                    if (KavachRules.blockClick(pkg, l, screen, label)) block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
+                } else if (KavachRules.blockClick(pkg, l)) block(svc, pkg, KavachRules.KILA, KavachRules.KILA_WARN)
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 val inst = pkg in KavachRules.INSTALLERS
@@ -200,7 +209,8 @@ object Kavach {
                 val texts = ArrayList<String>()
                 e.text?.forEach { it?.toString()?.let(texts::add) }
                 try { (svc.rootInActiveWindow ?: e.source)?.let { collect(it, texts, 0) } } catch (ex: Exception) { Quiet.note(ex) }
-                if (inst && KavachRules.blockInstaller(pkg, texts, label)) block(svc, pkg, KavachRules.KILA, KavachRules.KILA_WARN)
+                if (inst && KavachRules.blockInstaller(pkg, texts, label))
+                    block(svc, pkg, KavachRules.KILA, if (KavachRules.onDk(texts, label)) KavachRules.SELF_WARN else KavachRules.KILA_WARN)
                 else if (set && KavachRules.dkDanger(texts, label)) block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
             }
         }
