@@ -191,6 +191,8 @@ object Kavach {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
                 val l = e.text?.joinToString(" ") { it ?: "" }?.ifBlank { null } ?: e.contentDescription?.toString()
                     ?: try { e.source?.text?.toString() } catch (_: Exception) { null }
+                // 22 दिसंबर 2026: सेटिंग में DK की Accessibility का स्विच ("Use DK AI" / "DK AI का इस्तेमाल करें") दबा = रोको
+                if (KavachRules.settingsPkg(pkg) && l != null && KavachRules.dkDanger(listOf(l), label)) { block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN); return }
                 if (!KavachRules.installButton(l)) return
                 if (KavachRules.uninstallButton(l)) {
                     // अनइंस्टॉल: सिर्फ़ DK का रोकें - स्क्रीन पर किसका नाम है देखो
@@ -201,7 +203,7 @@ object Kavach {
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 val inst = pkg in KavachRules.INSTALLERS
-                val set = pkg in KavachRules.SETTINGS
+                val set = KavachRules.settingsPkg(pkg)
                 if (!inst && !set) return
                 val now = SystemClock.elapsedRealtime()
                 if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < KavachRules.SCAN_GAP_MS) return
