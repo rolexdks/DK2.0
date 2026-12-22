@@ -509,8 +509,6 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
     com.dk.assistant.connect.ConnectorTool.declaration(svc)?.let { d ->
         tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(d); log("कनेक्टर: connector_task जोड़ा")
     }
-    // 22 दिसंबर 2026 (मालिक: "कनेक्टर का सच पता हो, कनेक्ट करो = चैट में कार्ड"): connector_connect हमेशा (छोटा - setup सीमा)
-    tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(com.dk.assistant.connect.ConnectorStatus.liveDeclaration())
     // 15 नवंबर 2026: DK AI Plus plug-in tools (मुफ़्त इमेज, YouTube चैनल ...) - सिर्फ़ जो Settings में चालू
     // 20 नवंबर 2026: free_image = generate_image का पुराना नाम (वही Cloudflare FLUX) - Live में दो बार नहीं
     com.dk.assistant.plus.tools.PlusTools.declarations(svc).filter { it.optString("name") != "free_image" }.forEach { d ->

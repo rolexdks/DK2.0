@@ -71,9 +71,8 @@ class ConnectorStatusDec22Test {
 
     @Test fun wired() {
         assertTrue(src("connect/ConnectorAgent.kt").contains("statusBlock(c) +"))
-        assertTrue(src("GeminiLiveSetup.kt").contains("ConnectorStatus.liveDeclaration()"))
-        assertTrue(ConnectorStatus.LIVE_DESC.length < 60)
-        assertTrue(src("GeminiLiveTools.kt").contains("ConnectorStatus.LIVE_TOOL -> withContext(Dispatchers.IO) { com.dk.assistant.connect.ConnectorStatus.liveRun(svc, args) }"))
+        assertTrue(src("GeminiLiveTools.kt").contains("com.dk.assistant.connect.ConnectorStatus.liveBlock(svc)"))
+        assertTrue(src("LiveDiet.kt").contains("connector status (is Gmail connected?)"))
         assertTrue(src("DKAccessibilityService.kt").contains("ConnectorStatus.TYPE -> com.dk.assistant.connect.ConnectorStatus.offer(this"))
         assertTrue(src("ChatActivity.kt").contains("ConnectCard.parse(m.text)"))
         assertTrue(src("dkai/DkaiScreen.kt").contains("ConnectCard.parse(m.text)"))
@@ -81,8 +80,5 @@ class ConnectorStatusDec22Test {
         val act = src("connect/ConnectorsActivity.kt")
         assertTrue(act.contains("startFromChat(intent?.getStringExtra(EXTRA_CONNECT))"))
         assertTrue(act.contains("ConnectorStatus.announce(this, d, email)"))
-        // Live setup की 8000 token सीमा: dk_agent router के पीछे, उसकी एक लाइन में तीनों काम दिखें
-        val line = com.dk.assistant.LiveToolSlim.line(ConnectorStatus.liveDeclaration())
-        assertTrue(line, line.contains("want=status") && line.contains("connect") && !line.endsWith("…"))
     }
 }

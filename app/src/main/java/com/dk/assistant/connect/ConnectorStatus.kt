@@ -10,12 +10,11 @@ import android.content.Context
  * ([ConnectorAgent.prompt]) और DK लाइव ([ConnectorTool.declaration]) को न जुड़े कनेक्टर का पता ही नहीं था (अंदाज़ा
  * लगाता), और जोड़ने का कार्ड भेजने वाला कोई action / tool था ही नहीं.
  *
- * यहाँ: हर कनेक्टर का असली हाल ([line], हमेशा), चैट action `{"type":"connect"}` और लाइव tool `connectors`
+ * यहाँ: हर कनेक्टर का असली हाल ([line], हमेशा), चैट action `{"type":"connect"}` और DK लाइव (dk_features में हाल, phone_task से कार्ड)
  * दोनों [offer] से (कार्ड [ConnectCard] चैट में), और जुड़ने के बाद [abilities].
  */
 object ConnectorStatus {
     const val TYPE = "connect"
-    const val LIVE_TOOL = "connectors"
 
     data class St(val id: String, val title: String, val on: Boolean, val email: String = "")
 
@@ -94,22 +93,10 @@ object ConnectorStatus {
     fun askedCard(reply: String): String? =
         Regex("\"type\"\\s*:\\s*\"$TYPE\"\\s*,\\s*\"connector\"\\s*:\\s*\"([^\"]+)\"").find(reply)?.groupValues?.get(1)
 
-    /** लाइव tool: status = अभी का असली हाल (बीच में जुड़ा तो भी सही), connect = कार्ड */
-    fun liveRun(c: Context, args: org.json.JSONObject): String {
-        val name = args.optString("name").ifBlank { args.optString("connector") }
-        return if (args.optString("want").equals("status", true) || name.isBlank()) {
-            line(now(c), ConnectorStore.mcpServers(c).map { it.name })
-        } else offer(c, name)
-    }
-
-    /** बहुत छोटा (Live setup की 8000 token सीमा; dk_agent router के पीछे) - असली हाल हर बार want=status से ताज़ा */
-    const val LIVE_DESC = "want=status (never guess) or connect (sends card)."
-
-    fun liveDeclaration(): org.json.JSONObject = org.json.JSONObject().put("name", LIVE_TOOL)
-        .put("description", LIVE_DESC)
-        .put("parameters", org.json.JSONObject().put("type", "OBJECT").put("properties", org.json.JSONObject()
-            .put("name", org.json.JSONObject().put("type", "STRING").put("description", "gmail, drive, calendar, tasks, youtube..."))
-            .put("want", org.json.JSONObject().put("type", "STRING").put("description", "status | connect"))))
+    /** DK लाइव: dk_features के नतीजे में (setup में नया tool नहीं - 8000 token / 13000 अक्षर की सीमा). जोड़ना = phone_task -> चैट एजेंट का action */
+    fun liveBlock(c: Context): String = try {
+        "\n\n" + block(c, "call phone_task with task '<name> जोड़ने का कार्ड भेजो' (e.g. 'Gmail जोड़ने का कार्ड भेजो')")
+    } catch (e: Exception) { com.dk.assistant.Quiet.note(e); "" }
 
     /** जुड़ गया: चैट में संदेश + DK लाइव चालू हो तो उसे भी बताओ (वो बोलकर बताए) */
     fun announce(c: Context, d: ConnectorDef, email: String?) {
