@@ -145,6 +145,19 @@ object Catalog {
 object ToolText {
     const val NAME = "connector_task"
     const val FALLBACK = "Use the user's connected accounts."
+    /**
+     * 22 दिसंबर 2026 (issue #739/#741): Live शुरू होते समय कोई खाता नहीं जुड़ा था, तो connector_task था ही नहीं -
+     * बातचीत के बीच Gmail जोड़ा तब भी DK मेल नहीं भेज पाती थी ("भेज रही हूँ" बोलकर कुछ नहीं / गलत ऐप). अब tool
+     * हमेशा रहता है; [ConnectorRunner] हर बार असली हाल देखता है (न जुड़ा = साफ़ FAILED).
+     */
+    const val NONE_YET = "Work in the user's own accounts (Gmail, Drive, Calendar, Contacts, Tasks, YouTube, GitHub, Facebook Page, MCP servers like Zepto/Swiggy/Zomato). " +
+        "No account was connected when this conversation started. If the user says he has connected one now (or asks to check), CALL this tool " +
+        "(e.g. connector=gmail, action=search, args={\"query\":\"is:unread\",\"max\":3}) - DK checks the real current state; a wrong action name returns the real list. " +
+        "gmail: search(query,max); read(id); draft(to,subject,body); send(to,subject,body)[ASK FIRST]. " +
+        "A 'not connected' result = tell the user exactly that. You can NOT connect an account yourself: never say you are connecting or trying to connect - " +
+        "tell him to open सेटिंग्स → कनेक्टर and tap Connect. Actions that send, post, share or delete: first say exactly what will happen and wait for a clear yes, then call with confirmed=true. " +
+        "Say done ONLY when the result says it was done."
+    const val LATER = "If the user connects another account during this conversation, call this tool with that connector id anyway - DK checks the real current state. "
 
     private fun line(id: String, tools: List<ToolSpec>, max: Int = 30): String =
         "$id: " + tools.take(max).joinToString("; ") { t ->
@@ -167,6 +180,7 @@ object ToolText {
         sb.append("Use ids returned by earlier search/list results (sheet_id / doc_id may also be a link or the file's name). ")
         sb.append("Mail 'to' must be an email address - give a name and DK looks it up in Google Contacts when connected. ")
         sb.append("Say done ONLY when the result says it was done; a FAILED result = tell the user exactly that. ")
+        sb.append(LATER)
         sb.append("For the user's PERSONAL Facebook profile or personal Instagram use social_media_task instead. Connected: ")
         withTools.forEach { sb.append(line(it.id, it.tools)).append(" | ") }
         mcp.forEach { (id, p) -> sb.append(line(id, p.second, 25)).append(" (MCP server '" + p.first.take(40) + "') | ") }

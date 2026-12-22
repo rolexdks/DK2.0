@@ -505,7 +505,7 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
     if (histOn && HistoryOnDemand.swapRecallTool(tools)) log("इतिहास: tool search_history (recall_conversation की जगह)")
     // 13 दिसंबर 2026 (मालिक, Multi-Agent): किरदार बदलना = switch_agent(target_agent) - हर किरदार की अपनी आवाज़ ([AgentRegistry])
     tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(AgentRegistry.switchToolDeclaration().put("name", "switch_agent"))
-    // v3.72: जुड़े कनेक्टर (Gmail, Drive, GitHub, FB Page, MCP...) - कोई नहीं जुड़ा = कुछ नहीं जुड़ता
+    // v3.72: जुड़े कनेक्टर (Gmail, Drive, GitHub, FB Page, MCP...) - कोई नहीं जुड़ा = छोटा tool (बातचीत के बीच जोड़ा खाता भी चले, #739/#741)
     com.dk.assistant.connect.ConnectorTool.declaration(svc)?.let { d ->
         tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(d); log("कनेक्टर: connector_task जोड़ा")
     }

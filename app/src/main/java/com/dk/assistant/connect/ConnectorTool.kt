@@ -11,7 +11,7 @@ object ConnectorTool {
     fun declaration(c: Context): JSONObject? {
         val desc = try {
             ToolText.describe(ConnectorStore.connected(c), ConnectorStore.mcpServers(c).associate { it.id to (it.name to it.tools) })
-        } catch (_: Exception) { null } ?: return null
+        } catch (_: Exception) { null } ?: ToolText.NONE_YET   // कोई नहीं जुड़ा = फिर भी tool (बीच में जोड़ा तो चले)
         return declarationFor(desc)
     }
 
