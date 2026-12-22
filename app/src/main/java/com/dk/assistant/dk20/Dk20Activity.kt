@@ -67,7 +67,7 @@ class Dk20Activity : AppCompatActivity() {
     private var page = 0
     private var demo = 0
 
-    override fun attachBaseContext(newBase: Context) { super.attachBaseContext(com.dk.assistant.UiFit.tablet(newBase)) }
+    override fun attachBaseContext(newBase: android.content.Context) { super.attachBaseContext(com.dk.assistant.UiFit.tablet(newBase)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
