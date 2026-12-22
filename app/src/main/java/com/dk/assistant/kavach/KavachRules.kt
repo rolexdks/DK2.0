@@ -201,7 +201,12 @@ object KavachRules {
     /** पुराने वर्शन के नियम जो हर ऐप का अनइंस्टॉल रोकते थे - अब हमेशा साफ़ */
     val OWNER_OLD_RULES = listOf("no_uninstall_apps", "no_control_apps")
     /** सेटिंग्स / ऐप की जानकारी वाले ऐप */
-    val SETTINGS = setOf("com.android.settings", "com.miui.securitycenter", "com.samsung.android.lool", "com.coloros.safecenter", "com.oplus.safecenter")
+    val SETTINGS = setOf("com.android.settings", "com.miui.securitycenter", "com.samsung.android.lool", "com.coloros.safecenter", "com.oplus.safecenter",
+        // 22 दिसंबर 2026 (मालिक: "कवच चालू पर Accessibility बंद हो जा रही"): Samsung की Accessibility अलग ऐप में है, Settings की खोज भी
+        "com.samsung.accessibility", "com.android.settings.intelligence", "com.oplus.accessibility", "com.vivo.settings")
+
+    /** 22 दिसंबर 2026: सेटिंग / Accessibility वाला ऐप? (नाम-सूची + हर "*.settings" / "*accessibility*" पैकेज) */
+    fun settingsPkg(pkg: String): Boolean = pkg in SETTINGS || pkg.endsWith(".settings") || pkg.contains("accessibility")
 
     private val INSTALL_WORDS = setOf("install", "इंस्टॉल", "इंस्टॉल करें", "इंस्टाल", "इंस्टॉल करे")
     private val UNINSTALL_WORDS = setOf("uninstall", "अनइंस्टॉल", "अनइंस्टॉल करें", "अनइंस्टाल", "uninstall app", "uninstall updates")
@@ -254,12 +259,20 @@ object KavachRules {
     fun dkDanger(texts: List<String>, dkLabel: String): Boolean {
         val l = dkLabel.lowercase()
         val low = texts.map { it.trim().lowercase() }
-        val onDk = low.any { it == l } || low.any { it == "use $l" || it.startsWith("stop $l") || it.startsWith("turn off $l") || it == "$l shortcut" || it.startsWith("$l का उपयोग") }
+        val onDk = low.any { it == l } || low.any { useDk(it, l) || offDk(it, l) }
         if (!onDk) return false
         if (low.any { it == "शॉर्टकट" || it == "shortcut" } && low.any { it == l }) return true
-        if (low.any { it == "use $l" || it.startsWith("stop $l") || it.startsWith("turn off $l") || it == "$l shortcut" || it.startsWith("$l का उपयोग") }) return true
+        if (low.any { useDk(it, l) || offDk(it, l) }) return true
         return low.any { t -> DANGER.any { t == it || t.startsWith("$it ") || t.startsWith("$it?") } }
     }
+
+    /** DK की Accessibility वाले पन्ने का स्विच / शॉर्टकट (अंग्रेज़ी + हिंदी फ़ोन) */
+    private fun useDk(t: String, l: String) = t == "use $l" || t.startsWith("use $l ") || t == "$l shortcut" || t == "$l शॉर्टकट" ||
+        t.startsWith("$l का उपयोग") || t.startsWith("$l का इस्तेमाल") || t.startsWith("$l इस्तेमाल") || t.startsWith("$l का प्रयोग")
+
+    /** 22 दिसंबर 2026 जड़: "DK AI को बंद करें?" / "Turn off DK AI?" जैसा डिब्बा - सिर्फ़ "Stop DK AI" शुरू वाला पकड़ा जाता था */
+    private val OFF = listOf("stop", "turn off", "disable", "deactivate", "बंद", "रोक", "अक्षम", "निष्क्रिय", "uninstall", "अनइंस्टॉल")
+    private fun offDk(t: String, l: String) = t != l && t.contains(l) && OFF.any { t.contains(it) }
 
     /** एक ही ऐप पर बार-बार event - इतनी देर में दोबारा कार्रवाई नहीं */
     const val ACT_GAP_MS = 1_500L
