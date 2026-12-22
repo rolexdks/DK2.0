@@ -68,6 +68,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "computer" -> R.drawable.ic_s_computer
     "story" -> R.drawable.ic_s_story
     "connectors" -> R.drawable.ic_s_connect
+    "dk20" -> R.drawable.ic_s_robot
     "backup" -> R.drawable.ic_s_backup
     "power" -> R.drawable.ic_s_battery
     "license" -> R.drawable.ic_s_key
@@ -89,6 +90,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
 internal fun SettingsActivity.menuTint(id: String): Int = settingsTint(id)
 
 internal fun settingsTint(id: String): Int = when (id) {
+    "dk20" -> 0xFF67E8F9.toInt()
     "cat_dk" -> 0xFF22D3EE.toInt()
     "cat_brain" -> 0xFF6366F1.toInt()
     "cat_live" -> 0xFFEC4899.toInt()
