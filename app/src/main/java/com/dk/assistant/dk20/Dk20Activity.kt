@@ -145,7 +145,11 @@ class Dk20Activity : AppCompatActivity() {
         small("Autonomous Personal Intelligence • Version 2.0-M • दिमाग़ वही पुराना DK का")
         body.addView(SwitchCompat(this).apply {
             text = "DK 2.0 चालू"; isChecked = on; textSize = 16f; setTextColor(k.text)
-            setOnCheckedChangeListener { _, v -> Dk20.set(this@Dk20Activity, v); if (v && !Dk20.tourSeen(this@Dk20Activity)) { tour = true; page = 0 }; render() }
+            setOnCheckedChangeListener { _, v ->
+                Dk20.set(this@Dk20Activity, v)
+                if (v && !Dk20.tourSeen(this@Dk20Activity)) { tour = true; page = 0 }
+                render()
+            }
         }, LinearLayout.LayoutParams(-1, (52 * dp).toInt()))
         if (!on) {
             para("बंद है. चालू करते ही एक छोटा टूर दिखेगा कि हर हिस्सा क्या करता है और कैसे चलता है. बंद रहने पर भी पुराना DK पहले जैसा चलता है.")
