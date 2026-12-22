@@ -209,6 +209,8 @@ class SettingsActivity : AppCompatActivity() {
             // 25 नवंबर 2026 (मालिक): "Theme" पट्टी मुख्य पन्ने से हटी - अब प्रोफ़ाइल → दिखावट (UI कस्टमाइज़ेशन) के अंदर
             // सबसे ऊपर ([secUi] में [secTheme]); "theme" section खोज/पुराने link के लिए वैसा ही
             SettingsSearch.CATEGORIES.forEach { (c, _) -> menuRow(c.first, c.second, c.third) }
+            // 22 दिसंबर 2026 (मालिक): DK 2.0 - अलग पन्ना + टॉगल (चालू = सिखाने वाला टूर); दिमाग़ पुराना DK का ही
+            menuRow("dk20", "DK 2.0", (if (com.dk.assistant.dk20.Dk20.on(this)) "✓ चालू" else "✗ बंद") + " • DK Eye • 14 हिस्सों की सच्ची हालत • टूर")
             // 15 नवंबर 2026 (मालिक): "DK AI Plus" का अलग पन्ना हटाया - उसकी असली सुविधाएँ अपनी पुरानी जगह ([secSos] वगैरह, SettingsExtra.kt)
             items.firstOrNull { it.first == "license" }?.let { (id, t, sub) -> menuRow(id, t, sub) }
             items.firstOrNull { it.first == "update" }?.let { (id, t, sub) -> menuRow(id, t, sub) }
@@ -243,6 +245,7 @@ class SettingsActivity : AppCompatActivity() {
                     else if (id == "backup") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.backup.BackupActivity::class.java))
                     else if (id == "connectors") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.connect.ConnectorsActivity::class.java))
                     else if (id == "auto") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.auto.AutoSettingsActivity::class.java))
+                    else if (id == "dk20") com.dk.assistant.dk20.Dk20.open(this@SettingsActivity)
                     else if (id == "templates") startActivity(android.content.Intent(this@SettingsActivity, com.dk.assistant.template.TemplateSettingsActivity::class.java))
                     else if (searchHit != null) openHit(searchHit)
                     else startActivity(android.content.Intent(this@SettingsActivity, SettingsActivity::class.java).putExtra("section", id))

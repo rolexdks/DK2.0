@@ -13,6 +13,7 @@ internal object MenuQuick {
         "computer" -> Prefs.computerOn(a) to { on: Boolean -> DkSettingsApply.setFromUi(a, "computer", on); Unit }
         "coder" -> Prefs.coderOn(a) to { on: Boolean -> DkSettingsApply.setFromUi(a, "coder", on); Unit }
         "autoreply" -> com.dk.assistant.autoreply.AutoReply.on(a) to { on: Boolean -> com.dk.assistant.autoreply.AutoReply.setOn(a, on); Unit }
+        "dk20" -> com.dk.assistant.dk20.Dk20.on(a) to { on: Boolean -> com.dk.assistant.dk20.Dk20.toggle(a, on); Unit }
         else -> null
     }
 
