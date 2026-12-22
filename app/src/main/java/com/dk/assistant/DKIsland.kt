@@ -165,12 +165,18 @@ object DKIsland {
             battReg = true
             sticky?.let { onBattery(it, first = true) }
         } catch (e: Exception) { DKLog.d("island बैटरी: ${e.javaClass.simpleName}") }
+        try {
+            val f = IntentFilter(Intent.ACTION_SCREEN_ON)
+            if (Build.VERSION.SDK_INT >= 33) s.registerReceiver(screenRx, f, Context.RECEIVER_NOT_EXPORTED) else s.registerReceiver(screenRx, f)
+            screenReg = true
+        } catch (e: Exception) { Quiet.note(e) }
         poke()
     }
 
     fun stop() {
         TaskStatus.unlisten(onTask); DKState.unlisten(onState)
         if (battReg) { try { svc?.unregisterReceiver(battRx) } catch (e: Exception) { Quiet.note(e) }; battReg = false }
+        if (screenReg) { try { svc?.unregisterReceiver(screenRx) } catch (e: Exception) { Quiet.note(e) }; screenReg = false }
         main.removeCallbacks(ticker)
         main.post { remove() }
         svc = null
@@ -258,6 +264,11 @@ object DKIsland {
     private var battReg = false
     private var plugged = false
     private val battSamples = ArrayList<Pair<Long, Int>>()
+    private var screenReg = false
+    /** 22 दिसंबर 2026: स्क्रीन चालू = island और रील गिनती तुरंत (स्क्रीन बंद में ये धीमे चलते हैं) */
+    private val screenRx = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { poke(); try { svc?.reelPoke() } catch (e: Exception) { Quiet.note(e) } }
+    }
     private val battRx = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) { onBattery(i, first = false) }
     }
@@ -387,6 +398,8 @@ object DKIsland {
         main.removeCallbacks(ticker)
         val s = svc ?: return
         lastTickAt = SystemClock.uptimeMillis()
+        // 22 दिसंबर 2026 (बैटरी): स्क्रीन बंद = हर सेकंड का हिसाब नहीं; स्क्रीन चालू होते ही [screenRx] तुरंत जगाता है
+        if (!com.dk.assistant.power.PowerTick.screenOn(s)) { main.postDelayed(ticker, com.dk.assistant.power.PowerTick.SCREEN_OFF_MS); return }
         IslandQuiet.poll()
         val now = System.currentTimeMillis()
         val up = SystemClock.uptimeMillis()
@@ -745,6 +758,7 @@ object DKIsland {
             return row
         }
         if (first.kind == IslandCore.Kind.CHARGING) return chargeSmall(s, sn, now)
+        if (first.kind == IslandCore.Kind.REEL && sn.reel?.text?.startsWith(ReelRules.BRAIN) == true) return reelSmall(s, sn)
         row.addView(itemIcon(s, sn, first, 24f))
         // 22 नवंबर 2026 (मालिक): कई काम चल रहे = अभी वाला काम island की चौड़ाई में पानी की तरह बहता रहे
         if (IslandCore.marquee(sn, now)) {
@@ -842,6 +856,34 @@ object DKIsland {
             right.text = UiLang.s(IslandCore.compactRightWith(a, t, IslandCore.bubble(a, t) != null))
         } }
         row.contentDescription = UiLang.s("DK Island - चार्जिंग")
+        return row
+    }
+
+    /**
+     * 22 दिसंबर 2026 (मालिक: "🧠 और 60 चिपके लगते हैं, थोड़ा अलग दिखे; और island उतना ही खुले जितनी जगह चाहिए - बहुत ज़्यादा नहीं"):
+     * रील गिनती = बस 🧠 + गिनती, कोई 150dp वाली कम-से-कम चौड़ाई / खाली खिंचाव नहीं; बीच में [IslandCore.REEL_GAP_DP] का फ़ासला
+     */
+    private fun reelSmall(s: DKAccessibilityService, sn: IslandCore.Snap): View {
+        val row = LinearLayout(s).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(s, 8f), px(s, 6f), px(s, 12f), px(s, 6f))
+        }
+        row.addView(dot(s, ReelRules.BRAIN, if (sn.reel?.warn == true) 0xFFDC2626.toInt() else 0xFF4F46E5.toInt(), 24f))
+        val n = tv(s, 14f, 0xFFFFFFFF.toInt(), bold = true)
+        row.addView(n, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(s, IslandCore.REEL_GAP_DP) })
+        val more = tv(s, 12f, 0xFFA5B4FC.toInt())
+        row.addView(more, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = px(s, 8f) })
+        updaters.add { a, t ->
+            val nt = a.reel?.let { IslandCore.reelShort(it.text) } ?: ""
+            if (n.text.isNotEmpty() && n.text.toString() != nt) {
+                n.pivotX = 0f; n.pivotY = n.height / 2f; n.scaleX = 1.22f; n.scaleY = 1.22f
+                n.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(2f)).start()
+            }
+            if (n.text.toString() != nt) n.text = nt
+            val r = IslandCore.compactRightWith(a, t, IslandCore.bubble(a, t) != null)
+            more.text = r; more.visibility = if (r.isBlank()) View.GONE else View.VISIBLE
+        }
+        row.contentDescription = UiLang.s("DK Island - रील गिनती")
         return row
     }
 

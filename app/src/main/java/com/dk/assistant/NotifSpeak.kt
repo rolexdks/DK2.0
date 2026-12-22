@@ -120,8 +120,10 @@ object NotifSpeak {
     /** [DKNotifListener] से: नया (पहले न देखा) notification. isMsg = मैसेज / चैट वाला */
     fun onPosted(c: Context, pkg: String, app: String, title: String, text: String, isMsg: Boolean) {
         if (!on(c)) return
-        val svc = DKAccessibilityService.instance ?: return
-        val call = try { svc.callBusy() } catch (_: Exception) { false }
+        // 22 दिसंबर 2026 (मालिक: "जिसे Accessibility नहीं चाहिए, वह उसके बंद होने पर भी चले"): notification बोलना Accessibility
+        // बंद होने पर भी - तब DK की ऑफ़लाइन आवाज़ ([com.dk.assistant.voice.st3.OfflineVoice]); कॉल की जाँच फ़ोन के audio mode से
+        val svc = DKAccessibilityService.instance
+        val call = if (svc != null) try { svc.callBusy() } catch (_: Exception) { false } else phoneInCall(c)
         val hidden = try { PrivacyScreen.on(c) && PrivacyScreen.appOn(c, pkg) } catch (_: Exception) { false }
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val why = NotifSpeakRules.skipWhy(true, liveUp(), call, msgOnly(c), isMsg,
@@ -141,6 +143,7 @@ object NotifSpeak {
             if (flushing) return
             flushing = true
         }
+        if (svc == null) { offlineFlush(c); return }
         svc.scope.launch {
             try {
                 delay(NotifSpeakRules.BATCH_MS)
@@ -155,6 +158,29 @@ object NotifSpeak {
                 val say = NotifSpeakRules.speech(items, readText(c))
                 DKLog.d("🔔 Live बंद - notification बोलकर बताया (${items.size})")
                 svc.speaker.speak(say)
+            } catch (e: Exception) { Quiet.note(e) } finally { synchronized(queue) { flushing = false } }
+        }
+    }
+
+    private val offScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** Accessibility बंद: कॉल / घंटी चल रही? (फ़ोन का audio mode) */
+    private fun phoneInCall(c: Context): Boolean = try {
+        val m = c.getSystemService(AudioManager::class.java)?.mode ?: AudioManager.MODE_NORMAL
+        m == AudioManager.MODE_IN_CALL || m == AudioManager.MODE_IN_COMMUNICATION || m == AudioManager.MODE_RINGTONE
+    } catch (_: Exception) { false }
+
+    /** Accessibility बंद: वही कतार, DK की ऑफ़लाइन आवाज़ से (मॉडल न हो = चुप, notification वैसे ही दिखता है) */
+    private fun offlineFlush(c: Context) {
+        val app = c.applicationContext
+        offScope.launch {
+            try {
+                delay(NotifSpeakRules.BATCH_MS)
+                val items = synchronized(queue) { queue.toList().also { queue.clear() } }
+                if (items.isEmpty() || phoneInCall(app)) return@launch
+                val say = NotifSpeakRules.speech(items, readText(app))
+                DKLog.d("🔔 Accessibility बंद - notification ऑफ़लाइन आवाज़ से बताया (${items.size})")
+                kotlinx.coroutines.withTimeoutOrNull(15_000L) { com.dk.assistant.voice.st3.OfflineVoice.say(app, say) }
             } catch (e: Exception) { Quiet.note(e) } finally { synchronized(queue) { flushing = false } }
         }
     }

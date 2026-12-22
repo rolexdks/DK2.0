@@ -57,6 +57,8 @@ object IslandCore {
     const val CHARGE_POP_MS = 5_000L
     /** रील गिनती: इतनी देर नई गिनती न आए (रील से बाहर) तो island में से हटे */
     const val REEL_SHOW_MS = 2_500L
+    /** 22 दिसंबर 2026: 🧠 और गिनती के बीच फ़ासला (dp) - चिपके न लगें */
+    const val REEL_GAP_DP = 10f
 
     /** island दिखे? Settings में चालू + DK ऐप सामने नहीं + कुछ दिखाने लायक */
     fun wanted(prefOn: Boolean, inApp: Boolean, s: Snap, now: Long): Boolean = prefOn && !inApp && lead(s, now) != null
