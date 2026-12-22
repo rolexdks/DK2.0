@@ -46,6 +46,9 @@ object ReelRules {
     fun reelMode(app: App, nodes: List<Node>): Boolean {
         val ids = when (app) { App.YOUTUBE -> YT_IDS; App.INSTAGRAM -> IG_IDS; App.FACEBOOK -> FB_IDS }
         if (nodes.any { n -> val id = n.id.substringAfter(":id/", n.id).lowercase(); ids.any { id.startsWith(it) || id.contains("_$it") } && fullScreen(n) }) return true
+        // 22 दिसंबर 2026 (मालिक: "YouTube का आम वीडियो भी गिन रहा - सिर्फ़ शॉर्ट्स"): YouTube में आम वीडियो का player खुला
+        // (पूरी चौड़ाई) = शॉर्ट्स नहीं; पूरी स्क्रीन में दाईं तरफ़ लाइक/कमेंट वाले बटन होने से भी रील नहीं मानते
+        if (app == App.YOUTUBE && ytPlayerOpen(nodes)) return false
         // दाईं तरफ़ ऊपर-नीचे बटन (लाइक/कमेंट/शेयर) = रील प्लेयर; फ़ीड में ये बटन एक लाइन में आड़े होते हैं
         val rail = nodes.filter { it.x > 0.78f && it.y in 0.35f..0.97f && ACTION.containsMatchIn(it.desc + " " + it.text) }
         return rail.size >= 3 && (rail.maxOf { it.y } - rail.minOf { it.y }) > 0.12f
@@ -56,6 +59,11 @@ object ReelRules {
      * (player का view id) और पहचान = player के नीचे का शीर्षक / चैनल. वही वीडियो चलता रहा = +1 नहीं.
      */
     private val YT_WATCH = listOf("watch_player", "player_view", "watch_while", "player_fragment")
+
+    /** YouTube का आम वीडियो player (watch_player / player_view...) पूरी चौड़ाई का - mini player नहीं */
+    fun ytPlayerOpen(nodes: List<Node>): Boolean = nodes.any { n ->
+        val id = n.id.substringAfter(":id/", n.id).lowercase(); YT_WATCH.any { id.startsWith(it) } && (!n.sized || n.w >= 0.9f)
+    }
 
     private val WATCH_PAGE = Regex("(?i)^(subscribe|subscribed|सब्सक्राइब|सदस्यता लें)$|dislike|नापसंद")
 

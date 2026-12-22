@@ -194,12 +194,17 @@ class DKAccessibilityService : AccessibilityService() {
         Reminders.askPendingSoon(this)
     }
 
+    /** 22 दिसंबर 2026: रील गिनती को अभी देखने को कहो (ऐप बदला / स्क्रीन चालू) */
+    fun reelPoke() { try { reelWatch?.poke() } catch (e: Exception) { Quiet.note(e) } }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // 16 दिसंबर 2026: दूसरे ऐप में माइक बटन = वेक वर्ड का माइक पहले ही खाली ([MicShare])
         if (event != null) try { com.dk.assistant.wake.MicShare.onEvent(this, event) } catch (e: Exception) { Quiet.note(e) }
         // 19 दिसंबर 2026 (मालिक): DK कवच - गंदी सर्च / साइट (ऊर्जा कवच) + इंस्टॉल / अनइंस्टॉल (ऐप किला); DK खुला हो या बंद
         if (event != null) try { com.dk.assistant.kavach.Kavach.onEvent(this, event) } catch (e: Exception) { DKLog.d("कवच: ${e.message}") }
         // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
+        // 22 दिसंबर 2026 (बैटरी): रील गिनती अब बिना रील वाले ऐप में धीमी - इंस्टाग्राम / YouTube / फेसबुक खुलते ही तुरंत
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && ReelRules.appOf(event.packageName?.toString()) != null) reelPoke()
         if (event != null && try { UiPulse.onEvent(event.eventType) } catch (_: Exception) { false }) return
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && com.dk.assistant.kavach.Kavach.contentOnly()) return
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)

@@ -47,6 +47,9 @@ class ReelWatch(private val svc: DKAccessibilityService) {
 
     fun start() { bg.post(tick) }
 
+    /** 22 दिसंबर 2026: रील वाला ऐप सामने आया / स्क्रीन चालू हुई = धीमे इंतज़ार की जगह अभी देखो */
+    fun poke() { if (released) return; bg.removeCallbacks(tick); bg.post(tick) }
+
     fun release() {
         released = true
         bg.removeCallbacksAndMessages(null)
@@ -57,7 +60,10 @@ class ReelWatch(private val svc: DKAccessibilityService) {
     private val tick = object : Runnable {
         override fun run() {
             if (released) return
-            val next = try { step() } catch (e: Exception) { DKLog.d("रील गिनती: ${e.javaClass.simpleName}"); 1_500L }
+            // 22 दिसंबर 2026 (बैटरी): स्क्रीन बंद = स्क्रीन पढ़ना नहीं, बस कभी-कभार देखो ([com.dk.assistant.power.PowerTick])
+            val on = com.dk.assistant.power.PowerTick.screenOn(svc)
+            val next = if (!on) { flushSeen(force = true); hidePill(); com.dk.assistant.power.PowerTick.SCREEN_OFF_MS }
+                else try { step() } catch (e: Exception) { DKLog.d("रील गिनती: ${e.javaClass.simpleName}"); 1_500L }
             if (!released) bg.postDelayed(this, next)
         }
     }
@@ -79,7 +85,7 @@ class ReelWatch(private val svc: DKAccessibilityService) {
             flushSeen(force = true)
             app?.let { counters[it]?.feed(false, emptySet(), now()) }
             if (System.currentTimeMillis() > blockedShownUntil) hidePill()
-            return if (app == null) 1_500L else 900L
+            return if (app == null) com.dk.assistant.power.PowerTick.REEL_IDLE_MS else 900L
         }
         ReelStore.newDayCheck(c)
         // लिमिट से बंद ऐप सामने आया = होम (DK सेटिंग से खोलने तक)

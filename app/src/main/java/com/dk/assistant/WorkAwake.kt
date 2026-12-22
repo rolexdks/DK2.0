@@ -38,7 +38,8 @@ class WorkAwake(private val svc: DKAccessibilityService) {
         override fun run() {
             if (released) return
             try { sync() } catch (e: Exception) { DKLog.d("WorkAwake: ${e.javaClass.simpleName}") }
-            main.postDelayed(this, 900)
+            // 22 दिसंबर 2026 (बैटरी): कोई पट्टी नहीं और स्क्रीन बंद = हर 0.9 सेकंड नहीं, कभी-कभार
+            main.postDelayed(this, if (root != null || keepOnly != null) 900L else com.dk.assistant.power.PowerTick.next(com.dk.assistant.power.PowerTick.screenOn(svc), 900L))
         }
     }
 
