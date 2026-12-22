@@ -1427,6 +1427,7 @@ class DKAccessibilityService : AccessibilityService() {
                 com.dk.assistant.connect.ConnectorAgent.TYPE -> withContext(Dispatchers.IO) {
                     com.dk.assistant.connect.ConnectorRunner.run(this@DKAccessibilityService, a.optString("connector"), a.optString("action"),
                         a.opt("args"), a.optBoolean("confirmed", false))
+                        .also { com.dk.assistant.connect.ConnectorRoute.remember(com.dk.assistant.connect.Catalog.resolve(a.optString("connector"))) }
                 }
                 // 22 दिसंबर 2026 (मालिक: "कनेक्ट करो = चैट में आइकन + नाम + '+' वाला कार्ड")
                 com.dk.assistant.connect.ConnectorStatus.TYPE -> com.dk.assistant.connect.ConnectorStatus.offer(this, a.optString("connector"))

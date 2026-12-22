@@ -217,6 +217,11 @@ class ChatActivity : AppCompatActivity() {
                 // 15 नवंबर 2026 (मालिक): बिना नेट = DK का अपना दिमाग तुरंत (AI का इंतज़ार / गलती नहीं); पहले पूछा पक्का सवाल = अपना जवाब
                 if (!NetProbe.online(this@ChatActivity)) { DKState.reply(OwnMind.offline(this@ChatActivity, t)); return@launch }
                 OwnMind.saved(this@ChatActivity, t)?.let { DKState.reply(it); return@launch }
+                // 22 दिसंबर 2026 (मालिक: "कनेक्टर जुड़ा है पर DK मेल पढ़/लिख/भेज नहीं पाता"): Accessibility बंद हो तब भी
+                // जुड़े कनेक्टर (Gmail, Calendar, Drive, Zepto...) का काम सीधे कनेक्टर से - सिर्फ़ बातचीत नहीं
+                com.dk.assistant.connect.ConnectorChat.tryChat(this@ChatActivity, b, t)?.let { r ->
+                    DKState.reply(r); com.dk.assistant.dkai.ChatSpeak.sayIfOn(this@ChatActivity, r); return@launch
+                }
                 val sb = StringBuilder()
                 fun clean(x: String) = x.replace(Regex("\\[(SCREEN|SEARCH|THINK)\\]"), "").substringBefore("[YAAD").replace(Regex("[*#`]"), "").trim()
                 val full = b.streamChat("USER SAYS: $t", "USER SAYS: $t") { d ->
@@ -225,8 +230,11 @@ class ChatActivity : AppCompatActivity() {
                     if (c.isNotBlank() && !c.startsWith("{")) DKState.replyLive(c)
                 }
                 val c = clean(full)
+                val needScreen = full.contains("[SCREEN]") || full.contains("need_screen")
+                val viaConn = if (needScreen) com.dk.assistant.connect.ConnectorChat.onScreen(this@ChatActivity, b, t) else null
                 val out = when {
-                    full.contains("[SCREEN]") || full.contains("need_screen") -> "फ़ोन पर काम करने के लिए पहले Accessibility में DK चालू करें।"
+                    viaConn != null -> viaConn
+                    needScreen -> "फ़ोन पर काम करने के लिए पहले Accessibility में DK चालू करें।"
                     c.startsWith("{") -> try { org.json.JSONObject(c.substring(0, c.lastIndexOf('}') + 1)).optString("say") } catch (_: Exception) { c }.ifBlank { "…" }
                     else -> c.ifBlank { "…" }
                 }

@@ -418,6 +418,7 @@ class AgentRunner(
 
     /** true = वेबसाइट एजेंट ने काम संभाला ([com.dk.assistant.agent.web.WebAgent]) */
     private suspend fun runWebAgent(goal: String, note: String): Boolean {
+        if (connFirst(goal, note)) return false
         if (note.isNotBlank() || !com.dk.assistant.agent.web.WebAgent.enabled(svc) || !com.dk.assistant.agent.web.WebAgent.wants(svc, goal)) return false
         DKState.set(Mode.WORKING)
         trace("वेबसाइट एजेंट", goal)
@@ -425,8 +426,12 @@ class AgentRunner(
         return com.dk.assistant.agent.web.WebAgent(svc, say = { t -> say(t) }, ask = { q -> askYesNo(q) }).run(g)
     }
 
+    /** 22 दिसंबर 2026: बात किसी जुड़े कनेक्टर की = वेब / शॉपिंग / कतार / ऐप वाले रास्ते नहीं, सीधे कनेक्टर */
+    private fun connFirst(goal: String, note: String): Boolean = note.isBlank() && com.dk.assistant.connect.ConnectorRoute.pick(svc, goal) != null
+
     /** true = शॉपिंग एजेंट ने काम संभाला ([com.dk.assistant.agent.shop.ShopAgent]) */
     private suspend fun runShopAgent(goal: String, note: String): Boolean {
+        if (connFirst(goal, note)) return false
         if (note.isNotBlank() || !com.dk.assistant.agent.shop.ShopAgent.enabled(svc) || !com.dk.assistant.agent.shop.ShopAgent.wants(goal)) return false
         DKState.set(Mode.WORKING)
         trace("शॉपिंग एजेंट", goal)
@@ -473,6 +478,7 @@ class AgentRunner(
 
     /** true = कई काम परतों के क्रम में एक-एक करके कर दिए ([com.dk.assistant.agent.hybrid.LayeredTasks]) */
     private suspend fun runLayered(goal: String, note: String): Boolean {
+        if (connFirst(goal, note)) return false
         if (inLayered || note.isNotBlank() || !com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc)) return false
         val plan = com.dk.assistant.agent.hybrid.LayeredTasks.plan(goal) ?: return false
         DKLog.d("परतें: " + plan.joinToString(" > ") { "L${TaskQueue.layer(it)}:${it.domain}" })
@@ -516,6 +522,8 @@ class AgentRunner(
         // फिर एक-एक करके - पिछला पूरा होते ही अगला. बंद = पहले जैसा ही (कुछ नहीं बदलता)
         // 19 दिसंबर 2026 (मालिक: वेबसाइट एजेंट): वेबसाइट पर लॉग-इन / वेबसाइट के अंदर का काम = छिपा ब्राउज़र (DOM + JS, फिर Vision).
         // Settings में चालू हो तभी; key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही. (कतार से पहले - एक वेबसाइट का काम टूटे नहीं)
+        // 22 दिसंबर 2026: जुड़े कनेक्टर (Gmail, Calendar, Zepto MCP...) की बात = वेब / शॉपिंग / कतार वाले एजेंट नहीं, सीधे कनेक्टर ([connFirst])
+        val connEarly = connFirst(goal, note)
         if (runWebAgent(goal, note)) return
         if (runLayered(goal, note)) return
         // 19 दिसंबर 2026 (मालिक: शॉपिंग / ग्रोसरी / फूड): Settings में चालू हो तभी - सही ऐप, खोज + फ़िल्टर, Vision से नतीजा,
@@ -524,7 +532,7 @@ class AgentRunner(
         // नवंबर 2026 (मालिक: "DK समझे कि बात काम है, सवाल है या जवाब; 'WhatsApp पर मैसेज भेजो' पर पूछे किसे और क्या भेजूँ"):
         // पहले समझो. काम है और ज़रूरी चीज़ छूटी (किसे / क्या / कब / कौन-सा ऐप / क्या सर्च / कहाँ) = सिर्फ़ वही पूछो, जवाब भरो,
         // सब मिल गया = पूरा साफ़ हुक्म आगे (पुराना रास्ता). पूरा बोला ("धीरज कुमार को हेलो मैसेज भेजो") = कोई सवाल नहीं, सीधे काम.
-        if (!note.contains(LocalRouter.DONE_NOTE)) TaskSense.need(goal)?.let { n0 ->
+        if (!connEarly && !note.contains(LocalRouter.DONE_NOTE)) TaskSense.need(goal)?.let { n0 ->
             var n = n0
             DKLog.d("समझ: काम ${n.task}, छूटा ${n.missing}")
             repeat(4) {
@@ -653,7 +661,7 @@ class AgentRunner(
         }
         // v3.33: Local-first - फ़ोन पर ही समझ आए ऐसा काम (ऐप खोलो, कॉल, YouTube/शॉपिंग सर्च, फ़ोटो, कई कदम) AI से पहले.
         // (पहले QuickCommands रिसर्च के बाद था - "zepto पर दूध सर्च करो" गहरी AI रिसर्च बन जाता था)
-        if (!note.contains(LocalRouter.DONE_NOTE)) {
+        if (!connEarly && !note.contains(LocalRouter.DONE_NOTE)) {
             val tc = System.nanoTime()
             val sp = LocalRouter.split(goal, Prefs.wakeWords(svc), svc.currentPackage())
             val ms = (System.nanoTime() - tc) / 1_000_000
@@ -727,6 +735,10 @@ class AgentRunner(
         var shotWarned = false
         // Normal baatcheet ho to screen padhe bina seedha jawab = bahut tez
         var chatMode = autoS == null && !looksLikePhoneTask(lower)
+        // 22 दिसंबर 2026 (मालिक: "कनेक्टर जुड़ा है पर DK मेल पढ़/लिख/भेज नहीं पाता"): जुड़े कनेक्टर की बात = सीधे कनेक्टर
+        // (बातचीत वाला AI नहीं, ऐप खोलकर टैप भी नहीं) - जड़ [com.dk.assistant.connect.ConnectorRoute] में
+        val connHit = if (autoS == null) com.dk.assistant.connect.ConnectorRoute.pick(svc, goal) else null
+        if (connHit != null) { chatMode = false; feedback += com.dk.assistant.connect.ConnectorRoute.note(connHit); trace("कनेक्टर", "सीधे $connHit से (ऐप नहीं खोलेंगे)") }
         // 4 दिसंबर 2026 (मालिक: सार्वभौमिक ऐप-नियंत्रण एजेंट): पिछला काम ("COD कर दो" / "हाँ आगे बढ़ाओ") = वहीं से आगे
         val memoPrev = if (autoS == null) com.dk.assistant.agent.android.AppAgentStore.load(svc) else null
         val memoNow = System.currentTimeMillis()
@@ -734,7 +746,7 @@ class AgentRunner(
         val memoGoal = com.dk.assistant.agent.core.AppAgent.memoGoal(memoPrev, goal, memoNow)
         val memoSteps = StringBuilder(if (memoGoal != goal) memoPrev?.steps.orEmpty() else "")
         // ऐप के अंदर का काम = एक ही लूप (एक कदम, सबूत, लोडिंग / पॉप-अप) + मतलब (ऐप, खोज-शब्द, जोखिम) पहले
-        val inApp = !chatMode && com.dk.assistant.agent.core.AppAgent.inApp(goal)
+        val inApp = !chatMode && connHit == null && com.dk.assistant.agent.core.AppAgent.inApp(goal)
         var searchTerm = ""
         var scan = ShopScan.EMPTY          // 4 दिसंबर 2026: आख़िरी पढ़े कार्ड (UI tree से नाम / दाम / ADD)
         var cartProved: com.dk.assistant.agent.core.ShopCards.Card? = null
@@ -836,7 +848,7 @@ class AgentRunner(
         // सीधे commands ऊपर LocalRouter में ही हो चुके. यह न चल पाए (key / नेटवर्क) = false -> नीचे पुराना loop वैसा ही.
         // 19 दिसंबर 2026 (मालिक: MASTER PROMPT): हाइब्रिड एजेंट (UI tree पहले, फिर screenshot; तैरता cursor; 10 कदम) - Settings में चालू हो
         // और बात ऐप के अंदर का काम हो (IntentRouter). key नहीं / AI न चले = false -> नीचे टूल एजेंट / पुराना loop वैसा ही.
-        if (!chatMode && autoS == null && com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc) &&
+        if (!chatMode && autoS == null && connHit == null && com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc) &&
             com.dk.assistant.agent.hybrid.IntentRouter.classify(goal) == com.dk.assistant.agent.hybrid.IntentRouter.Kind.APP_AUTOMATION) {
             DKState.set(Mode.WORKING)
             // 19 दिसंबर 2026 (मालिक: चरण 2): प्रोफ़ाइल / बात में विरोधाभास = पहले पूछो
@@ -844,7 +856,7 @@ class AgentRunner(
             val hybridDone = com.dk.assistant.agent.hybrid.HybridAgent(svc) { t -> DKState.reply(t); if (!silent) speaker.speak(t) }.run(hg)
             if (hybridDone) return
         }
-        if (!chatMode && autoS == null && com.dk.assistant.tools.ToolAgent.enabled(svc)) {
+        if (!chatMode && autoS == null && connHit == null && com.dk.assistant.tools.ToolAgent.enabled(svc)) {
             DKState.set(Mode.WORKING)
             val handled = com.dk.assistant.tools.ToolAgent(svc, { say(it) }) { q ->
                 say(q); DKState.set(Mode.LISTENING)

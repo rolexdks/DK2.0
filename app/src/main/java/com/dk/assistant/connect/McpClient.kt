@@ -58,8 +58,14 @@ object McpClient {
         return name to Mcp.tools(list?.optJSONObject("result"))
     }
 
+    private fun callWith(cn: Conn, name: String, args: JSONObject): String {
+        handshake(cn)
+        return Mcp.text(post(cn, Mcp.request(3, "tools/call", Mcp.callParams(name, args)), 3))
+    }
+
     /** Live tool: एक tool चलाओ (session बचा हो तो वही, वरना नया) */
     fun call(c: Context, s: ConnectorStore.McpServer, tool: String, args: JSONObject): String {
+        McpOAuth.fresh(c, s.id)   // 22 दिसंबर 2026: लॉगिन वाले server (Zepto / Swiggy / Zomato) - मियाद ख़त्म = पहले नया token
         val cn = Conn(s.url, ConnectorStore.secret(c, "mcp_tok_${s.id}"), ConnectorStore.mcpSession(c, s.id))
         val name = s.tools.firstOrNull { it.name.equals(tool, true) }?.name ?: tool
         fun once(): String {
@@ -68,7 +74,12 @@ object McpClient {
             return Mcp.text(msg)
         }
         val out = try { once() } catch (e: ConnectorRunner.HttpErr) {
-            if (e.code == 404 || e.code == 400) { cn.session = ""; once() } else throw e
+            if (e.code == 404 || e.code == 400) { cn.session = ""; once() }
+            else if (e.code == 401 && McpOAuth.refresh(c, s.id)) {
+                val n = Conn(s.url, ConnectorStore.secret(c, "mcp_tok_${s.id}"), "")
+                callWith(n, name, args).also { cn.session = n.session }
+            }
+            else throw e
         }
         ConnectorStore.setMcpSession(c, s.id, cn.session)
         return out

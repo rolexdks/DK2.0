@@ -440,6 +440,14 @@ class ConnectorsActivity : AppCompatActivity() {
                     button("tools फिर से लो") { mcpAdd(s.id, s.name, s.url, null) },
                     button("हटाओ") { ConnectorStore.removeMcp(this, s.id); openId = "mcp"; build() })
             }
+            // 22 दिसंबर 2026 (मालिक: "ज़ेप्टो, स्विगी, ज़ोमैटो - जो फ़्री में सीधे कनेक्टर से जुड़ें"): आधिकारिक, मुफ़्त MCP server
+            label(box, "तैयार कनेक्टर (मुफ़्त, आधिकारिक)")
+            McpOAuth.PRESETS.filter { p -> list.none { it.url.trimEnd('/') == p.url } }.forEach { p ->
+                text(box, "${p.name}\n${p.note}")
+                row(box, button("लॉगिन करके जोड़ो") { mcpAdd(ConnectorStore.newMcpId(this), p.name, p.url, "") })
+            }
+            hint(box, "ब्राउज़र में अपने खाते से लॉगिन करें, फिर DK पर वापस आएँ. ऑर्डर / बुकिंग से पहले DK हमेशा पूछेगा. " +
+                "Blinkit, Flipkart, Amazon, Meesho का कोई मुफ़्त आधिकारिक कनेक्टर अभी नहीं है - उनका काम DK ऐप खोलकर करता है.")
             label(box, "नया server जोड़ें")
             val name = input(box, "नाम (जैसे Notion)", false)
             val url = input(box, "URL (https://…/mcp)", false)
@@ -457,10 +465,24 @@ class ConnectorsActivity : AppCompatActivity() {
         toast("जोड़ रहा हूँ…")
         Thread {
             val res = try {
-                val t = token ?: ConnectorStore.secret(this, "mcp_tok_$id")
-                val (srv, tools) = McpClient.discover(url, t)
+                var t = token ?: ConnectorStore.secret(this, "mcp_tok_$id")
+                var tok = token
+                var oauth: org.json.JSONObject? = null
+                // 22 दिसंबर 2026: token नहीं और server 401 दे = MCP वाला लॉगिन (Zepto / Swiggy / Zomato) - ब्राउज़र में
+                val (srv, tools) = try { McpClient.discover(url, t) } catch (e: ConnectorRunner.HttpErr) {
+                    if (e.code != 401 && e.code != 403) throw e
+                    if (token == null && McpOAuth.refresh(this, id)) t = ConnectorStore.secret(this, "mcp_tok_$id")
+                    else {
+                        runOnUiThread { toast("ब्राउज़र में लॉगिन कीजिए…") }
+                        val (at, blob) = McpOAuth.login(this, url); t = at; tok = at; oauth = blob
+                    }
+                    McpClient.discover(url, t)
+                }
                 if (tools.isEmpty()) "server से कोई tool नहीं मिला"
-                else { ConnectorStore.saveMcp(this, ConnectorStore.McpServer(id, name.ifBlank { srv.ifBlank { id } }, url, tools), token); null }
+                else {
+                    ConnectorStore.saveMcp(this, ConnectorStore.McpServer(id, name.ifBlank { srv.ifBlank { id } }, url, tools), tok)
+                    oauth?.let { McpOAuth.save(this, id, it) }; null
+                }
             } catch (e: Exception) { UiLang.s("जुड़ नहीं पाया:") + " " + (e.message ?: e.javaClass.simpleName).take(160) }
             runOnUiThread { openId = "mcp"; build(); toast(res ?: UiLang.s("MCP server जुड़ गया")) }
         }.start()

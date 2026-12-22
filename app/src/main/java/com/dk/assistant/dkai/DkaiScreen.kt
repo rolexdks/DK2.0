@@ -1058,6 +1058,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
                 // 15 नवंबर 2026 (मालिक): बिना नेट = DK का अपना दिमाग तुरंत; पहले पूछा पक्का सवाल = अपना जवाब (request बचे)
                 if (!com.dk.assistant.NetProbe.online(c)) { answer(com.dk.assistant.OwnMind.offline(c, t)); return@launch }
                 com.dk.assistant.OwnMind.saved(c, t)?.let { answer(it); return@launch }
+                // 22 दिसंबर 2026 (मालिक): Accessibility बंद हो तब भी जुड़े कनेक्टर (Gmail, Calendar, Zepto...) का असली काम
+                com.dk.assistant.connect.ConnectorChat.tryChat(c, b, t)?.let { answer(it); return@launch }
                 val sb = StringBuilder()
                 fun clean(x: String) = x.replace(Regex("\\[(SCREEN|SEARCH|THINK)\\]"), "").substringBefore("[YAAD").replace(Regex("[*#`]"), "").trim()
                 val full = b.streamChat("USER SAYS: $t", "USER SAYS: $t") { dl ->
@@ -1065,8 +1067,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
                     if (cl.isNotBlank() && !cl.startsWith("{")) DKState.replyLive(cl)
                 }
                 val cl = clean(full)
+                val needScreen = full.contains("[SCREEN]") || full.contains("need_screen")
+                val viaConn = if (needScreen) com.dk.assistant.connect.ConnectorChat.onScreen(c, b, t) else null
                 val out = when {
-                    full.contains("[SCREEN]") || full.contains("need_screen") -> "फ़ोन पर काम करने के लिए पहले Accessibility में DK चालू करें।"
+                    viaConn != null -> viaConn
+                    needScreen -> "फ़ोन पर काम करने के लिए पहले Accessibility में DK चालू करें।"
                     cl.startsWith("{") -> try { org.json.JSONObject(cl.substring(0, cl.lastIndexOf('}') + 1)).optString("say") } catch (_: Exception) { cl }.ifBlank { "…" }
                     else -> cl.ifBlank { "…" }
                 }
