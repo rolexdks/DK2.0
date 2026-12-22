@@ -48,7 +48,11 @@ class ReelWatch(private val svc: DKAccessibilityService) {
     fun start() { bg.post(tick) }
 
     /** 22 दिसंबर 2026: रील वाला ऐप सामने आया / स्क्रीन चालू हुई = धीमे इंतज़ार की जगह अभी देखो */
-    fun poke() { if (released) return; bg.removeCallbacks(tick); bg.post(tick) }
+    fun poke() {
+        if (released) return
+        bg.removeCallbacks(tick)
+        bg.post(tick)
+    }
 
     fun release() {
         released = true
