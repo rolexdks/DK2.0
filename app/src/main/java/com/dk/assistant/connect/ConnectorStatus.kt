@@ -94,18 +94,27 @@ object ConnectorStatus {
     fun askedCard(reply: String): String? =
         Regex("\"type\"\\s*:\\s*\"$TYPE\"\\s*,\\s*\"connector\"\\s*:\\s*\"([^\"]+)\"").find(reply)?.groupValues?.get(1)
 
-    /** लाइव tool: status = अभी का असली हाल (बीच में जुड़ा तो भी सही), बाकी = कार्ड */
-    fun liveRun(c: Context, args: org.json.JSONObject): String =
-        if (args.optString("want").equals("status", true) || args.optString("connector").isBlank()) {
-            line(now(c), ConnectorStore.mcpServers(c).map { it.name })
-        } else offer(c, args.optString("connector"))
+    /** लाइव tool: status = अभी का असली हाल (बीच में जुड़ा तो भी सही), run = जुड़े कनेक्टर का काम, बाकी = कार्ड */
+    fun liveRun(c: Context, args: org.json.JSONObject): String {
+        val want = args.optString("want").lowercase()
+        return when {
+            want == "run" -> ConnectorTool.run(c, args)
+            want == "status" || args.optString("connector").isBlank() -> line(now(c), ConnectorStore.mcpServers(c).map { it.name })
+            else -> offer(c, args.optString("connector"))
+        }
+    }
 
-    fun liveDeclaration(c: Context): org.json.JSONObject = org.json.JSONObject().put("name", LIVE_TOOL)
-        .put("description", "Real connector status + send a connect card in chat. " + block(c, "call $LIVE_TOOL(connector, want='connect')") +
-            " For a fresh status check call it with want='status'.")
+    /** छोटा (Live setup की 8000 token सीमा) - असली हाल हर बार want='status' से ताज़ा */
+    const val LIVE_DESC = "Gmail/Drive/Calendar/Tasks/Sheets/Contacts/YouTube/GitHub/FB/Instagram. Is X connected? want=status, " +
+        "answer only from it. Connect X: want=connect (puts connect card in chat; say the card is sent). Newly connected: want=run + action + args."
+
+    fun liveDeclaration(): org.json.JSONObject = org.json.JSONObject().put("name", LIVE_TOOL)
+        .put("description", LIVE_DESC)
         .put("parameters", org.json.JSONObject().put("type", "OBJECT").put("properties", org.json.JSONObject()
-            .put("connector", org.json.JSONObject().put("type", "STRING").put("description", "gmail, drive, calendar, contacts, tasks, sheets_docs, youtube, github, fb_page, instagram"))
-            .put("want", org.json.JSONObject().put("type", "STRING").put("description", "'status' = check, 'connect' = send connect card"))))
+            .put("connector", org.json.JSONObject().put("type", "STRING"))
+            .put("want", org.json.JSONObject().put("type", "STRING").put("description", "status | connect | run"))
+            .put("action", org.json.JSONObject().put("type", "STRING"))
+            .put("args", org.json.JSONObject().put("type", "STRING").put("description", "JSON"))))
 
     /** जुड़ गया: चैट में संदेश + DK लाइव चालू हो तो उसे भी बताओ (वो बोलकर बताए) */
     fun announce(c: Context, d: ConnectorDef, email: String?) {
@@ -114,7 +123,7 @@ object ConnectorStatus {
             com.dk.assistant.LiveReport.note(
                 "SYSTEM NOTE: ${d.title} is now really connected" + (email?.let { " ($it)" } ?: "") +
                     ". Tell the boss in one short Hindi line it is connected and what you can now do: ${d.sub}. " +
-                    "Use connector_task(connector='${d.id}', action, args) for it; actions: " + d.tools.joinToString { it.name } + ".")
+                    "Use connector_task, or $LIVE_TOOL(want='run', connector='${d.id}', action, args); actions: " + d.tools.joinToString { it.name } + ".")
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 }

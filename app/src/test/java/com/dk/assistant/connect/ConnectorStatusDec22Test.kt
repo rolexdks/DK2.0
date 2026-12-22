@@ -71,8 +71,9 @@ class ConnectorStatusDec22Test {
 
     @Test fun wired() {
         assertTrue(src("connect/ConnectorAgent.kt").contains("statusBlock(c) +"))
-        assertTrue(src("GeminiLiveSetup.kt").contains("ConnectorTool.declarationOrEmpty(svc)"))
-        assertTrue(src("GeminiLiveSetup.kt").contains("ConnectorStatus.liveDeclaration(svc)"))
+        assertTrue(src("GeminiLiveSetup.kt").contains("ConnectorStatus.liveDeclaration()"))
+        assertTrue(ConnectorStatus.LIVE_DESC.length < 420)
+        assertTrue(src("connect/ConnectorStatus.kt").contains("want == \"run\" -> ConnectorTool.run(c, args)"))
         assertTrue(src("GeminiLiveTools.kt").contains("ConnectorStatus.LIVE_TOOL -> com.dk.assistant.connect.ConnectorStatus.liveRun(svc, args)"))
         assertTrue(src("DKAccessibilityService.kt").contains("ConnectorStatus.TYPE -> com.dk.assistant.connect.ConnectorStatus.offer(this"))
         assertTrue(src("ChatActivity.kt").contains("ConnectCard.parse(m.text)"))

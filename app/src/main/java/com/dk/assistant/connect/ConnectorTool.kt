@@ -15,13 +15,6 @@ object ConnectorTool {
         return declarationFor(desc)
     }
 
-    /** 22 दिसंबर 2026: कुछ न जुड़ा हो तब भी tool रहे - सत्र के बीच जुड़ा कनेक्टर उसी सत्र में काम करे ([ConnectorStatus.announce]) */
-    const val EMPTY_DESC = "Run a task on a connected account (Gmail, Drive, Calendar, Tasks, Sheets/Docs, Contacts, YouTube, GitHub, FB Page). " +
-        "At session start nothing was connected; use this ONLY after a SYSTEM NOTE says a connector got connected, with the actions it listed. " +
-        "If it is not connected use connector_connect to send the connect card."
-
-    fun declarationOrEmpty(c: Context): JSONObject = declaration(c) ?: declarationFor(EMPTY_DESC)
-
     fun declarationFor(desc: String): JSONObject = JSONObject().put("name", ToolText.NAME)
         .put("description", desc)
         .put("parameters", JSONObject().put("type", "OBJECT")

@@ -506,11 +506,11 @@ internal fun GeminiLive.setupJson(m: String, txt: Boolean = connText, resume: Bo
     // 13 दिसंबर 2026 (मालिक, Multi-Agent): किरदार बदलना = switch_agent(target_agent) - हर किरदार की अपनी आवाज़ ([AgentRegistry])
     tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(AgentRegistry.switchToolDeclaration().put("name", "switch_agent"))
     // v3.72: जुड़े कनेक्टर (Gmail, Drive, GitHub, FB Page, MCP...) - कोई नहीं जुड़ा = कुछ नहीं जुड़ता
-    // 22 दिसंबर 2026 (मालिक: "कनेक्टर का सच पता हो, कनेक्ट करो = चैट में कार्ड"): connector_task + connector_connect हमेशा
-    com.dk.assistant.connect.ConnectorTool.declarationOrEmpty(svc).let { d ->
+    com.dk.assistant.connect.ConnectorTool.declaration(svc)?.let { d ->
         tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(d); log("कनेक्टर: connector_task जोड़ा")
     }
-    tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(com.dk.assistant.connect.ConnectorStatus.liveDeclaration(svc))
+    // 22 दिसंबर 2026 (मालिक: "कनेक्टर का सच पता हो, कनेक्ट करो = चैट में कार्ड"): connector_connect हमेशा (छोटा - setup सीमा)
+    tools.optJSONObject(0)?.optJSONArray("functionDeclarations")?.put(com.dk.assistant.connect.ConnectorStatus.liveDeclaration())
     // 15 नवंबर 2026: DK AI Plus plug-in tools (मुफ़्त इमेज, YouTube चैनल ...) - सिर्फ़ जो Settings में चालू
     // 20 नवंबर 2026: free_image = generate_image का पुराना नाम (वही Cloudflare FLUX) - Live में दो बार नहीं
     com.dk.assistant.plus.tools.PlusTools.declarations(svc).filter { it.optString("name") != "free_image" }.forEach { d ->
