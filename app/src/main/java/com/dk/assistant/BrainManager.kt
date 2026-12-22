@@ -943,6 +943,7 @@ class BrainManager(private val ctx: Context) {
             append(AssistantPersona.block(ctx)).append(PersonaCore.chatLite(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
             append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)
+            append(com.dk.assistant.connect.ConnectorRoute.chatLine(ctx))   // 22 दिसंबर 2026 (मालिक): जुड़े खाते = "नहीं देख सकता" नहीं, [SCREEN] से कनेक्टर
             append(NameRule.placement(Prefs.userName(ctx)))   // 22 नवंबर 2026 (मालिक): नाम सिर्फ़ वाक्य की शुरुआत में - आख़िर में ताकि यही चले
         }
     }

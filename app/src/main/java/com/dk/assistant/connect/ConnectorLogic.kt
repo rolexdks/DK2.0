@@ -262,7 +262,7 @@ object Mcp {
         return withPayload.firstOrNull { wantId != null && it.optInt("id", -1) == wantId } ?: withPayload.firstOrNull()
     }
 
-    private val RISKY_WORDS = Regex("(send|delete|remove|post|publish|create|update|write|share|merge|push|pay|transfer|cancel|archive|move|edit|reply|comment|upload|invite)", RegexOption.IGNORE_CASE)
+    private val RISKY_WORDS = Regex("(send|delete|remove|post|publish|create|update|write|share|merge|push|pay|transfer|cancel|archive|move|edit|reply|comment|upload|invite|order|checkout|place|book|buy|confirm|reserve)", RegexOption.IGNORE_CASE)
 
     /** tools/list का result -> ToolSpec. readOnlyHint=true = सीधा, destructive/लिखने वाला नाम = पूछकर */
     fun tools(result: JSONObject?): List<ToolSpec> {

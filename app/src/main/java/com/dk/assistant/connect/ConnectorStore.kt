@@ -117,7 +117,7 @@ object ConnectorStore {
 
     fun removeMcp(c: Context, id: String) {
         writeMcp(c, mcpServers(c).filter { it.id != id })
-        setSecret(c, "mcp_tok_$id", null); sp(c).edit().remove("mcp_sess_$id").apply()
+        setSecret(c, "mcp_tok_$id", null); setSecret(c, "mcp_oauth_$id", null); sp(c).edit().remove("mcp_sess_$id").apply()
     }
 
     fun mcpSession(c: Context, id: String) = sp(c).getString("mcp_sess_$id", "") ?: ""
