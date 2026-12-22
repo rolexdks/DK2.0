@@ -1642,6 +1642,15 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         for ((i, m) in msgs.withIndex()) {
             // 20 नवंबर 2026 (मालिक): बनी इमेज चैट में ही दिखे (इतिहास में भी), डाउनलोड बटन के साथ
             // 9 दिसंबर 2026 (मालिक): चलाया गया टूल (Gmail / Calendar / Tasks...) = नाम + असली नतीजा कार्ड में
+            // 22 दिसंबर 2026 (मालिक): "कनेक्ट करो" = कनेक्टर का आइकन + नाम + "+" वाला कार्ड
+            val cn = if (m.role != "u") com.dk.assistant.connect.ConnectCard.parse(m.text) else null
+            if (cn != null) {
+                chatList.addView(com.dk.assistant.connect.ConnectCard.build(c, cn, minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(560f))).apply {
+                    layoutParams = LinearLayout.LayoutParams(minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(560f)), -2).apply { gravity = Gravity.START; bottomMargin = d(10f) }
+                    setOnLongClickListener { msgMenu(m); true }
+                })
+                continue
+            }
             val tool = if (m.role != "u") com.dk.assistant.connect.ToolCard.parse(m.text) else null
             if (tool != null) {
                 chatList.addView(com.dk.assistant.connect.ToolCardView.build(c, tool, minOf((c.resources.displayMetrics.widthPixels * 0.86f).toInt(), d(560f))).apply {

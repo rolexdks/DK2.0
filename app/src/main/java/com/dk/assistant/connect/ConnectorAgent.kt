@@ -14,8 +14,12 @@ object ConnectorAgent {
 
     fun prompt(c: Context): String = try {
         val desc = ToolText.describe(ConnectorStore.connected(c), ConnectorStore.mcpServers(c).associate { it.id to (it.name to it.tools) })
-        if (desc == null) "" else block(desc, java.time.LocalDate.now(GCal.ZONE).toString())
+        // 22 दिसंबर 2026 (मालिक: "Gmail जुड़ा है या नहीं, सच बताए"): असली हाल हमेशा, कुछ न जुड़ा हो तब भी ([ConnectorStatus])
+        statusBlock(c) + if (desc == null) "" else block(desc, java.time.LocalDate.now(GCal.ZONE).toString())
     } catch (e: Exception) { com.dk.assistant.Quiet.note(e); "" }
+
+    fun statusBlock(c: Context): String = "\n\n" + ConnectorStatus.block(c,
+        "reply with {\"type\":\"${ConnectorStatus.TYPE}\",\"connector\":\"gmail\"} (set \"done\": true)")
 
     /** शुद्ध (test होता है) */
     fun block(desc: String, today: String): String = "\n\nCONNECTED ACCOUNTS (the user's own Google account etc. - REAL data, never guess it):\n" +

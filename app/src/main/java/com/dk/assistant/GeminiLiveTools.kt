@@ -522,7 +522,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 "camera" -> LiveVision.setCamera(svc, args.optBoolean("on", true), args.optString("facing"))
                 "screen_guard" -> Guard.liveTool(svc, args.optInt("minutes", 0))
                 "dk_features" -> LiveConnect.features(com.dk.assistant.auto.AutoPrefs.on(svc),
-                    com.dk.assistant.auto.AutoPrefs.enabledKinds(svc).map { it.title }, Prefs.oneKeyOn(svc) && Prefs.oneKey(svc).isNotBlank())
+                    com.dk.assistant.auto.AutoPrefs.enabledKinds(svc).map { it.title }, Prefs.oneKeyOn(svc) && Prefs.oneKey(svc).isNotBlank()) +
+                    com.dk.assistant.connect.ConnectorStatus.liveBlock(svc)   // 22 दिसंबर 2026: कनेक्टर का असली हाल (Live setup में नया token नहीं)
                 "story_task", "build_website", "computer_task", "coding_task" -> agentTool(name, args)
                 "website_action" -> com.dk.assistant.forge.ForgeVoice.run(svc, args)
                 "make_game" -> com.dk.assistant.forge.GameMaker.start(svc, args.optString("description"), voice = true, change = args.optBoolean("change", false))
