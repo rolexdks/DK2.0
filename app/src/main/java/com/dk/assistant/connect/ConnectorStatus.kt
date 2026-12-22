@@ -10,12 +10,12 @@ import android.content.Context
  * ([ConnectorAgent.prompt]) और DK लाइव ([ConnectorTool.declaration]) को न जुड़े कनेक्टर का पता ही नहीं था (अंदाज़ा
  * लगाता), और जोड़ने का कार्ड भेजने वाला कोई action / tool था ही नहीं.
  *
- * यहाँ: हर कनेक्टर का असली हाल ([line], हमेशा), चैट action `{"type":"connect"}` और लाइव tool `connector_connect`
+ * यहाँ: हर कनेक्टर का असली हाल ([line], हमेशा), चैट action `{"type":"connect"}` और लाइव tool `connectors`
  * दोनों [offer] से (कार्ड [ConnectCard] चैट में), और जुड़ने के बाद [abilities].
  */
 object ConnectorStatus {
     const val TYPE = "connect"
-    const val LIVE_TOOL = "connector_connect"
+    const val LIVE_TOOL = "connectors"
 
     data class St(val id: String, val title: String, val on: Boolean, val email: String = "")
 
@@ -94,27 +94,22 @@ object ConnectorStatus {
     fun askedCard(reply: String): String? =
         Regex("\"type\"\\s*:\\s*\"$TYPE\"\\s*,\\s*\"connector\"\\s*:\\s*\"([^\"]+)\"").find(reply)?.groupValues?.get(1)
 
-    /** लाइव tool: status = अभी का असली हाल (बीच में जुड़ा तो भी सही), run = जुड़े कनेक्टर का काम, बाकी = कार्ड */
+    /** लाइव tool: status = अभी का असली हाल (बीच में जुड़ा तो भी सही), connect = कार्ड */
     fun liveRun(c: Context, args: org.json.JSONObject): String {
-        val want = args.optString("want").lowercase()
-        return when {
-            want == "run" -> ConnectorTool.run(c, args)
-            want == "status" || args.optString("connector").isBlank() -> line(now(c), ConnectorStore.mcpServers(c).map { it.name })
-            else -> offer(c, args.optString("connector"))
-        }
+        val name = args.optString("name").ifBlank { args.optString("connector") }
+        return if (args.optString("want").equals("status", true) || name.isBlank()) {
+            line(now(c), ConnectorStore.mcpServers(c).map { it.name })
+        } else offer(c, name)
     }
 
-    /** छोटा (Live setup की 8000 token सीमा) - असली हाल हर बार want='status' से ताज़ा */
-    const val LIVE_DESC = "Gmail/Drive/Calendar/Tasks/Sheets/Contacts/YouTube/GitHub/FB/Instagram. Is X connected? want=status, " +
-        "answer only from it. Connect X: want=connect (puts connect card in chat; say the card is sent). Newly connected: want=run + action + args."
+    /** बहुत छोटा (Live setup की 8000 token सीमा; dk_agent router के पीछे) - असली हाल हर बार want=status से ताज़ा */
+    const val LIVE_DESC = "want=status (never guess) or connect (sends card)."
 
     fun liveDeclaration(): org.json.JSONObject = org.json.JSONObject().put("name", LIVE_TOOL)
         .put("description", LIVE_DESC)
         .put("parameters", org.json.JSONObject().put("type", "OBJECT").put("properties", org.json.JSONObject()
-            .put("connector", org.json.JSONObject().put("type", "STRING"))
-            .put("want", org.json.JSONObject().put("type", "STRING").put("description", "status | connect | run"))
-            .put("action", org.json.JSONObject().put("type", "STRING"))
-            .put("args", org.json.JSONObject().put("type", "STRING").put("description", "JSON"))))
+            .put("name", org.json.JSONObject().put("type", "STRING").put("description", "gmail, drive, calendar, tasks, youtube..."))
+            .put("want", org.json.JSONObject().put("type", "STRING").put("description", "status | connect"))))
 
     /** जुड़ गया: चैट में संदेश + DK लाइव चालू हो तो उसे भी बताओ (वो बोलकर बताए) */
     fun announce(c: Context, d: ConnectorDef, email: String?) {
@@ -123,7 +118,7 @@ object ConnectorStatus {
             com.dk.assistant.LiveReport.note(
                 "SYSTEM NOTE: ${d.title} is now really connected" + (email?.let { " ($it)" } ?: "") +
                     ". Tell the boss in one short Hindi line it is connected and what you can now do: ${d.sub}. " +
-                    "Use connector_task, or $LIVE_TOOL(want='run', connector='${d.id}', action, args); actions: " + d.tools.joinToString { it.name } + ".")
+                    "For his ${d.title} requests call connector_task if you have it, else phone_task with his words; actions: " + d.tools.joinToString { it.name } + ".")
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 }

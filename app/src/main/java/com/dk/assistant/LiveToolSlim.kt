@@ -37,7 +37,7 @@ object LiveToolSlim {
      * न action के नाम -> मॉडल अंदाज़ा लगाता ("send_email") = काम नहीं. ये tools जब setup में हों (connector_task सिर्फ़
      * तब जब कोई कनेक्टर जुड़ा हो) तो पूरे विवरण के साथ सीधे.
      */
-    val KEEP_IF_PRESENT: Set<String> = setOf("connector_task", "connector_connect")
+    val KEEP_IF_PRESENT: Set<String> = setOf("connector_task")
 
     /**
      * 15 नवंबर 2026 (Dynamic Tool Router): routed tools इससे ज़्यादा हों तो router में हर tool की पूरी लाइन नहीं,
