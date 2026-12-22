@@ -418,6 +418,7 @@ class AgentRunner(
 
     /** true = वेबसाइट एजेंट ने काम संभाला ([com.dk.assistant.agent.web.WebAgent]) */
     private suspend fun runWebAgent(goal: String, note: String): Boolean {
+        if (connFirst(goal, note)) return false
         if (note.isNotBlank() || !com.dk.assistant.agent.web.WebAgent.enabled(svc) || !com.dk.assistant.agent.web.WebAgent.wants(svc, goal)) return false
         DKState.set(Mode.WORKING)
         trace("वेबसाइट एजेंट", goal)
@@ -425,8 +426,12 @@ class AgentRunner(
         return com.dk.assistant.agent.web.WebAgent(svc, say = { t -> say(t) }, ask = { q -> askYesNo(q) }).run(g)
     }
 
+    /** 22 दिसंबर 2026: बात किसी जुड़े कनेक्टर की = वेब / शॉपिंग / कतार / ऐप वाले रास्ते नहीं, सीधे कनेक्टर */
+    private fun connFirst(goal: String, note: String): Boolean = note.isBlank() && com.dk.assistant.connect.ConnectorRoute.pick(svc, goal) != null
+
     /** true = शॉपिंग एजेंट ने काम संभाला ([com.dk.assistant.agent.shop.ShopAgent]) */
     private suspend fun runShopAgent(goal: String, note: String): Boolean {
+        if (connFirst(goal, note)) return false
         if (note.isNotBlank() || !com.dk.assistant.agent.shop.ShopAgent.enabled(svc) || !com.dk.assistant.agent.shop.ShopAgent.wants(goal)) return false
         DKState.set(Mode.WORKING)
         trace("शॉपिंग एजेंट", goal)
@@ -473,6 +478,7 @@ class AgentRunner(
 
     /** true = कई काम परतों के क्रम में एक-एक करके कर दिए ([com.dk.assistant.agent.hybrid.LayeredTasks]) */
     private suspend fun runLayered(goal: String, note: String): Boolean {
+        if (connFirst(goal, note)) return false
         if (inLayered || note.isNotBlank() || !com.dk.assistant.agent.hybrid.HybridAgent.enabled(svc)) return false
         val plan = com.dk.assistant.agent.hybrid.LayeredTasks.plan(goal) ?: return false
         DKLog.d("परतें: " + plan.joinToString(" > ") { "L${TaskQueue.layer(it)}:${it.domain}" })
@@ -516,13 +522,13 @@ class AgentRunner(
         // फिर एक-एक करके - पिछला पूरा होते ही अगला. बंद = पहले जैसा ही (कुछ नहीं बदलता)
         // 19 दिसंबर 2026 (मालिक: वेबसाइट एजेंट): वेबसाइट पर लॉग-इन / वेबसाइट के अंदर का काम = छिपा ब्राउज़र (DOM + JS, फिर Vision).
         // Settings में चालू हो तभी; key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही. (कतार से पहले - एक वेबसाइट का काम टूटे नहीं)
-        // 22 दिसंबर 2026: जुड़े कनेक्टर (Gmail, Calendar, Zepto MCP...) की बात = वेब / शॉपिंग / कतार वाले एजेंट नहीं, सीधे कनेक्टर
-        val connEarly = note.isBlank() && com.dk.assistant.connect.ConnectorRoute.pick(svc, goal) != null
-        if (!connEarly && runWebAgent(goal, note)) return
-        if (!connEarly && runLayered(goal, note)) return
+        // 22 दिसंबर 2026: जुड़े कनेक्टर (Gmail, Calendar, Zepto MCP...) की बात = वेब / शॉपिंग / कतार वाले एजेंट नहीं, सीधे कनेक्टर ([connFirst])
+        val connEarly = connFirst(goal, note)
+        if (runWebAgent(goal, note)) return
+        if (runLayered(goal, note)) return
         // 19 दिसंबर 2026 (मालिक: शॉपिंग / ग्रोसरी / फूड): Settings में चालू हो तभी - सही ऐप, खोज + फ़िल्टर, Vision से नतीजा,
         // "क्या यह सही है, कार्ट में जोड़ूँ?" - हाँ पर ही कार्ट. key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही
-        if (!connEarly && runShopAgent(goal, note)) return
+        if (runShopAgent(goal, note)) return
         // नवंबर 2026 (मालिक: "DK समझे कि बात काम है, सवाल है या जवाब; 'WhatsApp पर मैसेज भेजो' पर पूछे किसे और क्या भेजूँ"):
         // पहले समझो. काम है और ज़रूरी चीज़ छूटी (किसे / क्या / कब / कौन-सा ऐप / क्या सर्च / कहाँ) = सिर्फ़ वही पूछो, जवाब भरो,
         // सब मिल गया = पूरा साफ़ हुक्म आगे (पुराना रास्ता). पूरा बोला ("धीरज कुमार को हेलो मैसेज भेजो") = कोई सवाल नहीं, सीधे काम.
