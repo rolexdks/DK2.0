@@ -14,6 +14,8 @@ import org.json.JSONObject
 class TwClip(
     var max: Int = MAX,
     var ttl: Long = TTL_MS,
+    /** 22 दिसंबर 2026: पिन वाला कितनी देर (डिफ़ॉल्ट = कभी नहीं हटता, पहले जैसा). KB2 का पैनल = [PIN_TTL_MS] (7 दिन) */
+    var pinTtl: Long = Long.MAX_VALUE,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     data class Item(val id: Long, val text: String, val at: Long, val pinned: Boolean = false, val image: String? = null, val shot: Boolean = false) {
@@ -57,7 +59,7 @@ class TwClip(
     /** सारे आइटम, नया पहले (पुराने बिना-पिन वाले हटाकर) */
     fun items(): List<Item> {
         val n = now()
-        val gone = items.filter { !it.pinned && n - it.at > ttl }
+        val gone = items.filter { if (it.pinned) n - it.at > pinTtl else n - it.at > ttl }
         if (gone.isNotEmpty()) { items.removeAll(gone.toSet()); gone.forEach(onDropped) }
         return items.toList()
     }
@@ -114,6 +116,10 @@ class TwClip(
         const val MAX_LEN = 4000
         /** 9 दिसंबर 2026 (मालिक): पैनल में आख़िरी 20 */
         const val PANEL_MAX = 20
+        /** 22 दिसंबर 2026 (मालिक: "कॉपी 24 घंटे में हटे, पिन किया 7 दिन तक"): DK कीबोर्ड 2 का 📋 पैनल */
+        const val HISTORY_TTL_MS = 24 * 60 * 60 * 1000L
+        const val PIN_TTL_MS = 7 * 24 * 60 * 60 * 1000L
+        const val HISTORY_MAX = 50
 
         /** OTP / पासवर्ड जैसा दिखे (बिना जगह, अक्षर+अंक+चिह्न मिले-जुले; या सिर्फ़ 4-8 अंक) = मत रखो */
         fun looksSecret(t: String): Boolean {

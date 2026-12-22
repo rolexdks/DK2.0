@@ -129,7 +129,10 @@ object DkWords {
                 val en = p.fix(roman) ?: p.close(roman, 1).firstOrNull()
                 if (en != null && en !in out) out.add(minOf(1, out.size), en)
             }
-            return out.take(SLOTS)
+            // 22 दिसंबर 2026 (मालिक: "हिंदी के 3-4 सुझाव हों"): पट्टी में रोमन अपना खाना लेता है = यहाँ सिर्फ़ देवनागरी, कम से कम 3
+            out.removeAll { it.startsWith("\"") }
+            out += com.dk.assistant.typewriter.TwTranslit.more(roman, out, HI_SLOTS - 1 - out.size)
+            return out.distinct().take(HI_SLOTS - 1)
         }
         val word = currentWord(before)
         if (word.isEmpty()) return p.next(prevWord(before, 0), SLOTS)
@@ -146,6 +149,8 @@ object DkWords {
     }
 
     const val SLOTS = 3
+    /** 22 दिसंबर 2026: Hinglish में पट्टी = रोमन + 3 हिंदी */
+    const val HI_SLOTS = 4
 
     /** 14 दिसंबर 2026 (मालिक: "खाली में the | to | I"): अंग्रेज़ी में कोई अनुमान न हो तो ये 3 */
     val STARTERS = listOf("the", "to", "I")
@@ -155,9 +160,11 @@ object DkWords {
      * पट्टी के ठीक 3 खाने. [literal] = अभी लिखा अधूरा शब्द (या Hinglish का रोमन) - खाली नहीं तो पहला खाना "उद्धरण में",
      * बाकी 2 = [sug] में से (वही शब्द दोबारा नहीं). शब्द ख़त्म / कुछ नहीं लिखा = अगले शब्द के अनुमान, कम हों तो [STARTERS] (अंग्रेज़ी).
      */
-    fun bar(sug: List<String>, literal: String, english: Boolean): List<String> {
+    fun bar(sug: List<String>, literal: String, english: Boolean, slots: Int = SLOTS): List<String> {
         if (literal.isNotEmpty()) {
-            return listOf("\"$literal\"") + sug.filter { it.isNotEmpty() && !it.equals(literal, ignoreCase = false) }.distinct().take(SLOTS - 1)
+            // 22 दिसंबर 2026: उद्धरण वाला रोमन दोबारा नहीं (पहले \"kal\" | कल | \"kal\" = एक ही हिंदी दिखता था)
+            val q = "\"$literal\""
+            return listOf(q) + sug.filter { it.isNotEmpty() && it != literal && it != q }.distinct().take(slots - 1)
         }
         val out = sug.filter { it.isNotEmpty() }.distinct().take(SLOTS).toMutableList()
         if (english) {

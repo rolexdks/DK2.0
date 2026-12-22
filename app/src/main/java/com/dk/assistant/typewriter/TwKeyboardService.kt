@@ -35,6 +35,41 @@ class TwKeyboardService : InputMethodService() {
         host?.let { it.applyPrefs(); it.check() }
     }
 
+    /**
+     * 22 दिसंबर 2026 (मालिक: "पासवर्ड डालने की जगह पर सेव पासवर्ड भी दिखें, ईमेल जैसे"): Android 11+ का inline Autofill -
+     * फ़ोन का पासवर्ड मैनेजर (Google / Samsung) अपने सेव पासवर्ड / ईमेल की चिप देता है, DK उसे पट्टी में दिखाता है
+     * ([DkPhotoHost.showInline]). पासवर्ड DK के पास कभी नहीं आता - चिप छूने पर Autofill खुद भरता है.
+     */
+    @androidx.annotation.RequiresApi(30)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? = runCatching {
+        val d = resources.displayMetrics.density
+        val style = androidx.autofill.inline.UiVersions.newStylesBuilder()
+            .addStyle(androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder().build()).build()
+        val spec = android.widget.inline.InlinePresentationSpec.Builder(
+            android.util.Size((80 * d).toInt(), (32 * d).toInt()), android.util.Size((260 * d).toInt(), (40 * d).toInt()),
+        ).setStyle(style).build()
+        android.view.inputmethod.InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(INLINE_MAX).build()
+    }.getOrNull()
+
+    @androidx.annotation.RequiresApi(30)
+    override fun onInlineSuggestionsResponse(response: android.view.inputmethod.InlineSuggestionsResponse): Boolean {
+        val h = host ?: return false
+        val list = response.inlineSuggestions
+        if (list.isEmpty()) { h.showInline(emptyList()); return true }
+        val out = arrayOfNulls<View>(list.size)
+        var left = list.size
+        val size = android.util.Size(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        list.forEachIndexed { i, s ->
+            runCatching {
+                s.inflate(this, size, mainExecutor) { v ->
+                    out[i] = v
+                    if (--left == 0) h.showInline(out.filterNotNull())
+                }
+            }.onFailure { if (--left == 0) h.showInline(out.filterNotNull()) }
+        }
+        return true
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         host?.post { host?.requestLayout() }
@@ -68,6 +103,8 @@ class TwKeyboardService : InputMethodService() {
     }
 
     companion object {
+        const val INLINE_MAX = 6
+
         fun enabled(c: Context): Boolean {
             val imm = c.getSystemService(InputMethodManager::class.java) ?: return false
             return imm.enabledInputMethodList.any { it.packageName == c.packageName && it.serviceName == TwKeyboardService::class.java.name }

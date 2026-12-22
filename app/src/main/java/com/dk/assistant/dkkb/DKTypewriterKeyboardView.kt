@@ -63,6 +63,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         fun onSettingsPanel() {}
         /** सब-मिटाओ = खाने का सारा लिखा एक साथ */
         fun onClearAll() {}
+        /** 22 दिसंबर 2026: 📋 = कॉपी की हुई सब चीज़ें (बटन हटकर सूची) */
+        fun onClipPanel() {}
         /** ऊपर की पट्टी का सुझाव छुआ */
         fun onSuggestion(word: String) {}
         /** सुझाव लंबा दबाया = अपने शब्दकोश से हटाना */
@@ -258,8 +260,11 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             typeface = if (i == 1) Typeface.create(serif, Typeface.BOLD) else serif
             gravity = Gravity.CENTER
             maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            // 22 दिसंबर 2026 (मालिक: "सुझाव आधा दिखता है, पूरा दिखे"): "…" नहीं - लंबा शब्द = अक्षर छोटे ([fitSug])
+            ellipsize = null
+            setHorizontallyScrolling(false)
             isClickable = true
+            addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) fitSug(v as TextView) }
             setOnClickListener {
                 if (i == 0 && clipShown) listener.onClip()
                 else text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestion(w) }
@@ -271,6 +276,31 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             }
         }
     }
+    /** 22 दिसंबर 2026 (मालिक: "हिंदी के 3-4 सुझाव हों"): Hinglish में चौथा खाना (बाकी समय छिपा - English में 3 बराबर खाने वैसे ही) */
+    val sugMore = TextView(context).apply {
+        setTextColor(TypewriterKeyView.INK)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        typeface = serif
+        gravity = Gravity.CENTER
+        maxLines = 1
+        ellipsize = null
+        isClickable = true
+        visibility = GONE
+        addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) fitSug(v as TextView) }
+        setOnClickListener { text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestion(w) } }
+        setOnLongClickListener { text?.toString()?.takeIf { it.isNotEmpty() }?.let { w -> listener.onSuggestionLong(w) }; true }
+    }
+    private var sugMoreDivider: android.view.View? = null
+
+    /** लिखा खाने में पूरा समाए: [DkKbFit.sugSp] (16sp से 9sp तक छोटा) */
+    private fun fitSug(v: TextView) {
+        val avail = (v.width - v.paddingLeft - v.paddingRight - v.compoundDrawablePadding - (v.compoundDrawables[0]?.bounds?.width() ?: 0)).toFloat()
+        val t = v.text?.toString().orEmpty()
+        if (t.isEmpty() || avail <= 0f) { v.setTextSize(TypedValue.COMPLEX_UNIT_SP, DkKbFit.SUG_MAX_SP); return }
+        val p = android.text.TextPaint(v.paint).apply { textSize = DkKbFit.SUG_MAX_SP * resources.displayMetrics.scaledDensity }
+        val sp = DkKbFit.sugSp(p.measureText(t), avail)
+        if (kotlin.math.abs(v.textSize - sp * resources.displayMetrics.scaledDensity) > 0.5f) v.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+    }
     private val sugDividers = ArrayList<android.view.View>()
     /** सुझावों की पट्टी (बीच में पतली खड़ी रेखाएँ = असली View, Canvas नहीं) */
     val sugBar = LinearLayout(context).apply {
@@ -280,11 +310,14 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             if (i > 0) addView(android.view.View(context).apply { setBackgroundColor(DIVIDER) }.also { sugDividers += it }, LinearLayout.LayoutParams(dp(1f).toInt(), dp(22f).toInt()))
             addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         }
+        addView(android.view.View(context).apply { setBackgroundColor(DIVIDER); visibility = GONE }.also { sugDividers += it; sugMoreDivider = it }, LinearLayout.LayoutParams(dp(1f).toInt(), dp(22f).toInt()))
+        addView(sugMore, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         visibility = INVISIBLE
         alpha = 0f
     }
     /** अभी दिख रहे सुझाव (test) - क्लिप चिप नहीं गिनी जाती */
-    val suggestions: List<String> get() = sugViews.drop(if (clipShown) 1 else 0).map { it.text.toString() }.filter { it.isNotEmpty() }
+    val suggestions: List<String> get() = (sugViews.drop(if (clipShown) 1 else 0) + listOfNotNull(sugMore.takeIf { it.visibility == VISIBLE }))
+        .map { it.text.toString() }.filter { it.isNotEmpty() }
 
     /** पहले खाने में 📋 चिप: [label] = छोटा लिखा, [thumb] = इमेज / स्क्रीनशॉट का छोटा चित्र */
     data class Clip(val label: String, val thumb: Bitmap? = null)
@@ -304,6 +337,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         setOnLongClickListener { listener.onSettingsPanel(); true }
     }
     val ghost = barIcon(R.drawable.ic_kb1_ghost, R.string.dkkb_ghost) { listener.onGhost() }
+    /** 22 दिसंबर 2026: 📋 = कॉपी की हुई चीज़ें (सब-मिटाओ के बाएँ, टाइपिंग में भी दिखता है) */
+    val clipList = barIcon(R.drawable.ic_kb2_clipboard, R.string.dkkb_cliplist) { listener.onClipPanel() }
 
     /** Match Dark Mode: पट्टी का लिखा / रेखाएँ / काले आइकन हल्के (आइकन PNG वही, सिर्फ़ tint) */
     private fun applyBarColors() {
@@ -314,7 +349,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         sugViews.forEach { it.setTextColor(ink) }
         sugDividers.forEach { it.setBackgroundColor(barDivider) }
         val tint = if (darkMode) android.content.res.ColorStateList.valueOf(TypewriterKeyView.INK_LIGHT) else null
-        for (v in listOf(clearAll, settings, ghost, coil)) v.imageTintList = tint
+        sugMore.setTextColor(ink)
+        for (v in listOf(clearAll, settings, ghost, clipList, coil)) v.imageTintList = tint
     }
 
     private val coilRot = SpringAnimation(coil, DynamicAnimation.ROTATION, 0f).apply {
@@ -327,7 +363,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     init {
         setWillNotDraw(false)
-        addView(themeBox); addView(brand); addView(typed); addView(sugBar); addView(clearAll); addView(settings); addView(ghost)
+        addView(themeBox); addView(brand); addView(typed); addView(sugBar); addView(clearAll); addView(settings); addView(ghost); addView(clipList)
     }
 
     /** अभी पट्टी में लिखा दिख रहा है? (बाएँ / बीच छिपे) */
@@ -343,7 +379,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
      * कुछ लिखा = English / DKAI / ⚙ धीरे से ग़ायब (FADE_MS) - सब-मिटाओ और 👻 रहते हैं.
      */
     fun showTyped(t: String, sug: List<String>? = null, clip: Clip? = null) {
-        if (t.isEmpty() && clip == null) {
+        // 22 दिसंबर 2026: खाली ईमेल-खाने में भी सेव ईमेल ([sug]) दिखें
+        if (t.isEmpty() && clip == null && sug.isNullOrEmpty()) {
             typed.animate().cancel(); sugBar.animate().cancel()
             typed.text = ""; typed.alpha = 0f; typed.visibility = INVISIBLE
             setSuggestions(emptyList(), null); sugBar.alpha = 0f; sugBar.visibility = INVISIBLE
@@ -388,6 +425,17 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             v.text = w
             v.contentDescription = w
             v.isEnabled = w.isNotEmpty()
+        }
+        // 22 दिसंबर 2026: Hinglish = चौथा खाना; लंबा (ईमेल) = ज़्यादा चौड़ा खाना ([DkKbFit.sugWeight]) + अक्षर छोटे ([fitSug])
+        val extra = words.getOrNull(if (clip != null) SUG_SLOTS - 1 else SUG_SLOTS).orEmpty()
+        sugMore.text = extra; sugMore.contentDescription = extra
+        val more = if (extra.isNotEmpty()) VISIBLE else GONE
+        if (sugMore.visibility != more) { sugMore.visibility = more; sugMoreDivider?.visibility = more }
+        for (v in sugViews + sugMore) {
+            val lp = v.layoutParams as? LinearLayout.LayoutParams ?: continue
+            val wt = if (v === sugViews[0] && clip != null) 1f else DkKbFit.sugWeight(v.text?.toString().orEmpty())
+            if (lp.weight != wt) { lp.weight = wt; v.layoutParams = lp }
+            fitSug(v)
         }
     }
 
@@ -517,7 +565,12 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         themeBox.measure(MeasureSpec.makeMeasureSpec(w / 2, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
         themeBox.layout(side, 0, side + themeBox.measuredWidth, tb)
         // दाएँ से: 👻 | ⚙ | सब-मिटाओ (हर एक पट्टी जितना ऊँचा, थोड़ा कम चौड़ा)
-        val iw = (tb * ICON_W).toInt()
+        // 22 दिसंबर 2026: 4 बटन (📋 जुड़ा) - बीच का "DKAI" बीच में ही रहे: जगह कम हो तो बटन थोड़े पतले (ICON_MIN_W तक)
+        brand.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
+        val room = (w - side - (w + brand.measuredWidth) / 2 - dp(6f).toInt()) / 4
+        val iw = room.coerceIn((tb * ICON_MIN_W).toInt(), (tb * ICON_W).toInt())
+        val pad = minOf(dp(ICON_PAD_DP).toInt(), (iw * 0.27f).toInt())
+        for (v in listOf(ghost, settings, clearAll, clipList)) if (v.paddingLeft != pad) v.setPadding(pad, pad, pad, pad)
         ghost.layout(w - side - iw, 0, w - side, tb)
         settings.layout(w - side - 2 * iw, 0, w - side - iw, tb)
         // 14 दिसंबर 2026 (मालिक: "सब हटें तो कट वाला निशान 👻 के पास हो जाए, बहुत दूर हो जाता है"):
@@ -530,15 +583,22 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             clearAll.translationX = (oldLeft - clearAll.left).toFloat()
             clearAll.animate().translationX(0f).setDuration(FADE_MS).start()
         }
+        val oldClip = clipList.left
+        clipList.layout(w - side - (clearSlot + 1) * iw, 0, w - side - clearSlot * iw, tb)
+        if (oldClip != 0 && oldClip != clipList.left && isAttachedToWindow) {
+            clipList.animate().cancel()
+            clipList.translationX = (oldClip - clipList.left).toFloat()
+            clipList.animate().translationX(0f).setDuration(FADE_MS).start()
+        }
         brand.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
         val bw = brand.measuredWidth
         // बीच में; बाएँ / दाएँ बटनों से टकराए तो उनके बीच की खाली जगह के बीच
         var bl = (w - bw) / 2
-        val minL = side + themeBox.measuredWidth + dp(6f).toInt(); val maxR = w - side - 3 * iw - dp(6f).toInt()
+        val minL = side + themeBox.measuredWidth + dp(6f).toInt(); val maxR = w - side - 4 * iw - dp(6f).toInt()
         if (bl < minL || bl + bw > maxR) bl = (minL + maxR - bw) / 2
         brand.layout(bl, 0, bl + bw, tb)
         // टाइपिंग में सिर्फ़ ⚙ छिपता है - लिखा / सुझाव सब-मिटाओ तक
-        val tr = w - side - clearSlot * iw - dp(4f).toInt()
+        val tr = w - side - (clearSlot + 1) * iw - dp(4f).toInt()
         for (v in listOf(typed, sugBar)) {
             v.measure(MeasureSpec.makeMeasureSpec(maxOf(0, tr - side), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
             v.layout(side, 0, tr, tb)
@@ -1274,6 +1334,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         private const val SQUIGGLE_H_DP = 18f
         /** पट्टी के बटन की चौड़ाई = ऊँचाई × */
         const val ICON_W = 0.9f
+        /** 22 दिसंबर 2026: सबसे पतला बटन (4 बटन + बीच में DKAI) */
+        const val ICON_MIN_W = 0.7f
         private const val ICON_PAD_DP = 11f
         const val FADE_MS = 160L
         const val SUG_SLOTS = 3

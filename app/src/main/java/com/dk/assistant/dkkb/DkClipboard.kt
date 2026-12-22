@@ -123,8 +123,12 @@ class DkClipboard(private val context: Context, private val changed: () -> Unit)
         }
     }
 
+    /** 22 दिसंबर 2026: हर नई कॉपी 📋 पैनल के इतिहास ([DkClipHistory]) में भी */
+    var onNew: ((Chip) -> Unit)? = null
+
     private fun set(c: Chip, t: Bitmap?) {
         if (c.key in used) return
+        runCatching { onNew?.invoke(c) }.onFailure { com.dk.assistant.Quiet.note(it) }
         chip = c
         thumb = t
         changed()
