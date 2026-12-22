@@ -2,7 +2,8 @@
 <!-- 9 दिसंबर 2026: DK Typewriter Keyboard - Android की कीबोर्ड सूची में. भाषाएँ = TwLang (हर भाषा का अपना बटन-लेआउट) -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.dk.assistant.typewriter.TwSettingsLink"
-    android:supportsSwitchingToNextInputMethod="true">
+    android:supportsSwitchingToNextInputMethod="true"
+    android:supportsInlineSuggestions="true">
     <subtype android:label="@string/tw_sub_en" android:imeSubtypeLocale="en_IN" android:languageTag="en-IN"
         android:imeSubtypeMode="keyboard" android:imeSubtypeExtraValue="dk=en,AsciiCapable" android:isAsciiCapable="true" />
     <subtype android:label="@string/tw_sub_hi" android:imeSubtypeLocale="hi_IN" android:languageTag="hi-IN"

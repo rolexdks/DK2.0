@@ -71,6 +71,26 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     /** 📋 क्लिपबोर्ड / स्क्रीनशॉट चिप */
     val clipboard = DkClipboard(context) { main.post { refreshTyped() } }
 
+    /** 22 दिसंबर 2026: 📋 पैनल का इतिहास (24 घंटे, पिन = 7 दिन) */
+    val clipHistory = DkClipHistory(context)
+    /** 📋 = कॉपी की हुई सब चीज़ें (बटनों की जगह) */
+    val clipPanel = DkClipPanel(context, kb.serif, clipHistory, object : DkClipPanel.Cb {
+        override fun paste(item: com.dk.assistant.typewriter.TwClip.Item) = pasteHistory(item)
+        override fun abc() = hideClipPanel()
+    })
+
+    /**
+     * 22 दिसंबर 2026 (मालिक: "पासवर्ड वाली जगह पर सेव पासवर्ड भी दिखें"): फ़ोन के Autofill (Google / Samsung पासवर्ड मैनेजर)
+     * के सुझाव - ऊपर की पट्टी में ([showInline], Android 11+). पासवर्ड DK कभी पढ़ता / रखता नहीं - चिप Autofill खुद बनाता और भरता है.
+     */
+    val inlineStrip = android.widget.HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        visibility = View.GONE
+        setBackgroundColor(DKTypewriterKeyboardView.TOOLBAR_BG)
+        addView(android.widget.LinearLayout(context).apply { orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL })
+    }
+    private val inlineRow get() = inlineStrip.getChildAt(0) as ViewGroup
+
     /** ⚙ लंबा दबाने पर: कीबोर्ड के अंदर की पूरी सेटिंग (बटनों के ऊपर, ऊपर की पट्टी के नीचे) */
     val panel = DkSettingsPanel(context, kb.serif, object : DkSettingsPanel.Cb {
         override fun changed() = applyPrefs()
@@ -102,7 +122,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         kb.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val h = kb.measuredHeight
         val ph = MeasureSpec.makeMeasureSpec(maxOf(0, h - kb.toolbarH), MeasureSpec.EXACTLY)
-        for (v in listOf(panel, emojiPanel, langPanel)) if (v.visibility != View.GONE) v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), ph)
+        for (v in listOf(panel, emojiPanel, langPanel, clipPanel)) if (v.visibility != View.GONE) v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), ph)
         setMeasuredDimension(w, h)
     }
 
@@ -131,9 +151,14 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         addView(kb, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(panel, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { topMargin = kb.toolbarH })
         panel.visibility = View.GONE
-        for (v in listOf(emojiPanel, langPanel)) {
+        for (v in listOf(emojiPanel, langPanel, clipPanel)) {
             addView(v, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { topMargin = kb.toolbarH })
             v.visibility = View.GONE
+        }
+        addView(inlineStrip, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, kb.toolbarH))
+        clipboard.onNew = { c ->
+            if (c.image == null) c.text?.let { clipHistory.addText(it) }
+            else if (!c.shot) { clipHistory.keepImage = c.image; clipHistory.addImage(c.image, false) }
         }
         applyPrefs()
         DkWords.load(context) { main.post { refreshTyped() } }
@@ -197,7 +222,86 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     fun hideEmoji() { emojiPanel.visibility = View.GONE }
 
-    private fun hideAllPanels() { hidePanel(); hideLang(); hideEmoji() }
+    private fun hideAllPanels() { hidePanel(); hideLang(); hideEmoji(); hideClipPanel() }
+
+    // ------------------------------------------------------------ 📋 कॉपी की हुई चीज़ें (22 दिसंबर 2026)
+
+    /** 📋 छुआ: बटन हटें, सारी कॉपी दिखें; दोबारा छुआ = वापस बटन */
+    override fun onClipPanel() {
+        if (clipPanel.visibility == View.VISIBLE) { hideClipPanel(); return }
+        hideAllPanels()
+        stopGhost()
+        commitRoman()
+        click(DkKbSound.Kind.KEY)
+        clipPanel.refresh()
+        clipPanel.visibility = View.VISIBLE
+        clipPanel.bringToFront()
+    }
+
+    fun hideClipPanel() { clipPanel.visibility = View.GONE }
+
+    /** पैनल की पंक्ति छुई = वहीं चिपके (नंबर खाने में सिर्फ़ कोड), फिर वापस बटन */
+    fun pasteHistory(item: com.dk.assistant.typewriter.TwClip.Item) {
+        val ic = ime.ic() ?: return
+        click(DkKbSound.Kind.KEY)
+        if (item.isImage) item.image?.let { pasteImage(it, item.shot) }
+        else ic.commitText(if (numPad) DkClipboard.code(item.text) ?: return else item.text, 1)
+        hideClipPanel()
+        refreshTyped()
+    }
+
+    /** Autofill के सुझाव (पासवर्ड / ईमेल / नाम) - खाली = छिपा */
+    fun showInline(views: List<View>) {
+        val row = inlineRow
+        row.removeAllViews()
+        if (views.isEmpty()) { inlineStrip.visibility = View.GONE; return }
+        val m = (4 * dp).toInt()
+        for (v in views) row.addView(v, android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = m; rightMargin = m })
+        // दाएँ के बटन (📋 सब-मिटाओ ⚙ 👻) खुले रहें
+        (inlineStrip.layoutParams as LayoutParams).rightMargin = (kb.toolbarH * DKTypewriterKeyboardView.ICON_W * 4).toInt() + (12 * dp).toInt()
+        inlineStrip.visibility = View.VISIBLE
+        inlineStrip.bringToFront()
+        inlineStrip.requestLayout()
+    }
+
+    // ------------------------------------------------------------ ईमेल सुझाव (22 दिसंबर 2026)
+
+    /** फ़ोन के / सेव / पहले लिखे ईमेल ([com.dk.assistant.typewriter.TwEmailSource]) - कीबोर्ड दिखने पर पीछे से, 5 मिनट में एक बार */
+    @Volatile var savedEmails: List<String> = emptyList()
+    private var emailsAt = -EMAIL_REFRESH_MS
+    private var pendingEmail: String? = null
+
+    private fun loadEmails() {
+        val now = SystemClock.uptimeMillis()
+        if (now - emailsAt < EMAIL_REFRESH_MS) return
+        emailsAt = now
+        Thread {
+            val l = runCatching { com.dk.assistant.typewriter.TwEmailSource.load(context) }.getOrDefault(emptyList())
+            main.post { savedEmails = l; refreshTyped() }
+        }.apply { isDaemon = true; name = "dk-kb2-emails" }.start()
+    }
+
+    /** ईमेल वाला खाना (TYPE_TEXT_VARIATION_EMAIL_ADDRESS / WEB_EMAIL_ADDRESS) */
+    fun emailField(): Boolean {
+        val t = ime.info()?.inputType ?: return false
+        val v = t and android.text.InputType.TYPE_MASK_VARIATION
+        return (t and android.text.InputType.TYPE_MASK_CLASS) == android.text.InputType.TYPE_CLASS_TEXT &&
+            (v == android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS || v == android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+    }
+
+    /** कर्सर के पहले लिखे टुकड़े से शुरू होने वाले पूरे ईमेल (ईमेल-खाने में खाली पर भी सेव वाले) */
+    fun emailSuggestions(before: String): List<String> {
+        if (password() || numPad) return emptyList()
+        return com.dk.assistant.typewriter.TwEmails.suggest(com.dk.assistant.typewriter.TwEmails.token(before), savedEmails, emailField())
+    }
+
+    /** ईमेल-खाने में पूरा ईमेल लिखा = खाना छोड़ने पर याद (incognito / सीखना बंद = नहीं) */
+    private fun flushEmail() {
+        val e = pendingEmail ?: return
+        pendingEmail = null
+        runCatching { TwPrefs.rememberEmail(context, e) }
+        if (savedEmails.none { it.equals(e, true) }) savedEmails = listOf(e) + savedEmails
+    }
 
     // ------------------------------------------------------------ Hinglish: रोमन लिखो, स्पेस पर देवनागरी
 
@@ -205,7 +309,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     var roman = StringBuilder()
         private set
 
-    private fun hinglish() = kb.lang == TwLang.HINGLISH && kb.page == DkPage.LETTERS && !password()
+    private fun hinglish() = kb.lang == TwLang.HINGLISH && kb.page == DkPage.LETTERS && !password() && !emailField()
 
     /** रोमन शब्द पूरा = देवनागरी में बदलकर पक्का */
     fun commitRoman() {
@@ -242,7 +346,8 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) { lastInfo = null; check(); clipboard.onShown(); refreshTyped(); warm() } else {
+        if (visibility == View.VISIBLE) { lastInfo = null; check(); clipboard.onShown(); loadEmails(); refreshTyped(); warm() } else {
+            flushEmail(); showInline(emptyList())
             kb.releaseAll(); hideAllPanels(); roman.clear(); stopGhost(); DkWords.save(context)
             main.removeCallbacks(coolDown); sound?.cool()
         }
@@ -262,6 +367,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val info = ime.info() ?: return
         if (info === lastInfo) return
         lastInfo = info
+        flushEmail()
         rules = TwPrivacy.field(info.inputType, info.imeOptions, TwPrefs.on(context, TwPrefs.SUGGEST), TwPrefs.on(context, TwPrefs.AUTOCORRECT))
         numPad = DkNumPad.wants(info.inputType, info.hintText?.toString(), info.label?.toString(), info.fieldName)
         roman.clear()
@@ -457,15 +563,27 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         val before = runCatching { ime.ic()?.getTextBeforeCursor(TwText.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()
         val line = TwText.typedLine(before, password())
         val clip = clipShow()
+        // 22 दिसंबर 2026 (मालिक: "ईमेल के कुछ अक्षर लिखते ही पूरा ईमेल आए"): ईमेल-खाना = सिर्फ़ पूरे ईमेल;
+        // बाकी खाने: "@" लिखा = ईमेल, 3+ अक्षर पर मेल खाता सेव ईमेल = आख़िरी खाने में
+        val emails = emailSuggestions(before)
+        if (emailField()) {
+            val tok = com.dk.assistant.typewriter.TwEmails.token(before)
+            if (rules.learn && com.dk.assistant.typewriter.TwEmails.isEmail(tok)) pendingEmail = tok
+            if (emails.isNotEmpty() || line.isEmpty()) { kb.showTyped(line, emails, clip); return }
+        } else if (emails.isNotEmpty() && com.dk.assistant.typewriter.TwEmails.token(before).contains('@')) { kb.showTyped(line, emails, clip); return }
         if (!suggestOn()) { if (clip != null) kb.showTyped(line, emptyList(), clip) else kb.showTyped(line); return }
         if (line.isEmpty() && clip == null) { kb.showTyped(line); return }
-        kb.showTyped(line, if (line.isEmpty()) emptyList() else barSuggestions(before), clip)
+        val bar = if (line.isEmpty()) emptyList() else barSuggestions(before)
+        val mail = emails.firstOrNull()
+        kb.showTyped(line, if (mail != null && bar.isNotEmpty()) bar.take(DkWords.SLOTS - 1) + mail else bar, clip)
     }
 
     /** पट्टी के 3 खाने: "लिखा हुआ" + 2 अनुमान ([DkWords.bar]) */
     fun barSuggestions(before: String = runCatching { ime.ic()?.getTextBeforeCursor(TwText.TYPED_MAX, 0) }.getOrNull()?.toString().orEmpty()): List<String> {
         val lit = if (hinglish() && roman.isNotEmpty()) roman.toString() else DkWords.currentWord(before)
-        return DkWords.bar(currentSuggestions(before), lit, kb.lang == TwLang.EN)
+        // 22 दिसंबर 2026: Hinglish = रोमन + 3 हिंदी (चौथा खाना)
+        val slots = if (hinglish() && roman.isNotEmpty()) DkWords.HI_SLOTS else DkWords.SLOTS
+        return DkWords.bar(currentSuggestions(before), lit, kb.lang == TwLang.EN, slots)
     }
 
     /** पट्टी की 📋 चिप (नहीं = null). नंबर / OTP खाने में सिर्फ़ कॉपी किया कोड (अंक) */
@@ -494,13 +612,21 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
             return
         }
         val path = c.image ?: return
+        pasteImage(path, c.shot)
+        clipboard.used(c)
+        refreshTyped()
+    }
+
+    /** इमेज: ऐप ले सके तो सीधे, नहीं तो फ़ोन के क्लिपबोर्ड में */
+    private fun pasteImage(path: String, shot: Boolean) {
+        val ic = ime.ic() ?: return
         val mime = com.dk.assistant.typewriter.TwClipStore.mime(path)
         val ei = ime.info()
         val accepts = ei != null && androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(ei).any { android.content.ClipDescription.compareMimeTypes(mime, it) }
         val ok = accepts && runCatching {
             val uri = com.dk.assistant.typewriter.TwClipStore.uri(context, path)
             val info = androidx.core.view.inputmethod.InputContentInfoCompat(uri,
-                android.content.ClipDescription(context.getString(if (c.shot) R.string.dkkb_clip_shot else R.string.dkkb_clip_image), arrayOf(mime)), null)
+                android.content.ClipDescription(context.getString(if (shot) R.string.dkkb_clip_shot else R.string.dkkb_clip_image), arrayOf(mime)), null)
             androidx.core.view.inputmethod.InputConnectionCompat.commitContent(ic, ei!!, info,
                 androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
         }.getOrDefault(false)
@@ -512,8 +638,6 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                 ?.setPrimaryClip(android.content.ClipData.newUri(context.contentResolver, context.getString(R.string.dkkb_clip_image), uri))
             toast(R.string.dkkb_clip_no_image)
         }.onFailure { com.dk.assistant.Quiet.note(it) }
-        clipboard.used(c)
-        refreshTyped()
     }
 
     override fun onClipLong() {
@@ -532,6 +656,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
     override fun onSuggestion(word: String) {
         val ic = ime.ic() ?: return
         click(DkKbSound.Kind.KEY)
+        if (com.dk.assistant.typewriter.TwEmails.isEmail(word)) { pickEmail(ic, word); return }
         val literal = word.length > 2 && word.startsWith("\"") && word.endsWith("\"")
         val pick = if (literal) word.substring(1, word.length - 1) else word
         if (roman.isNotEmpty()) {
@@ -548,6 +673,20 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         }
         if (kb.shift == DKTypewriterKeyboardView.Shift.ONCE) kb.shift = DKTypewriterKeyboardView.Shift.OFF
         autoShift()
+        refreshTyped()
+    }
+
+    /** ईमेल सुझाव छुआ: लिखा टुकड़ा ("ra" / "ram@g") पूरे ईमेल से बदले; ईमेल-खाने में पीछे स्पेस नहीं */
+    private fun pickEmail(ic: InputConnection, email: String) {
+        commitRoman()
+        val before = ic.getTextBeforeCursor(TwText.TYPED_MAX, 0)?.toString().orEmpty()
+        val tok = com.dk.assistant.typewriter.TwEmails.token(before)
+        ic.beginBatchEdit()
+        if (tok.isNotEmpty() && email.lowercase().startsWith(tok.lowercase())) ic.deleteSurroundingText(tok.length, 0)
+        ic.commitText(if (emailField()) email else "$email ", 1)
+        ic.endBatchEdit()
+        if (rules.learn) pendingEmail = email
+        if (kb.shift == DKTypewriterKeyboardView.Shift.ONCE) kb.shift = DKTypewriterKeyboardView.Shift.OFF
         refreshTyped()
     }
 
@@ -768,6 +907,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         const val GHOST_RESTART_WINDOW_MS = 15_000L
         private const val DEL_LOOKBACK = 16
         private const val WORD_LOOK = 64
+        private const val EMAIL_REFRESH_MS = 5 * 60_000L
     }
 }
 

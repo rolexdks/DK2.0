@@ -70,6 +70,16 @@
     <string name="dkkb_lang_phone">फ़ोन के कीबोर्ड</string>
     <string name="dkkb_emoji_recent">हाल के</string>
     <string name="dkkb_emoji_abc">ABC</string>
+    <!-- 22 दिसंबर 2026: 📋 क्लिपबोर्ड पन्ना (पिन = 7 दिन, बाकी 24 घंटे) -->
+    <string name="dkkb_cliplist">कॉपी की हुई चीज़ें</string>
+    <string name="dkkb_cliplist_title">📋 कॉपी की हुई</string>
+    <string name="dkkb_cliplist_clear">सब हटाएँ</string>
+    <string name="dkkb_cliplist_empty">अभी कुछ कॉपी नहीं किया - कुछ भी कॉपी करें, यहाँ 24 घंटे तक रहेगा (📌 पिन = 7 दिन)</string>
+    <string name="dkkb_cliplist_pin">पिन करें (7 दिन)</string>
+    <string name="dkkb_cliplist_unpin">पिन हटाएँ</string>
+    <string name="dkkb_cliplist_delete">हटाएँ</string>
+    <string name="dkkb_cliplist_left">%1$d घंटे बाद हटेगा</string>
+    <string name="dkkb_cliplist_pinned_left">📌 पिन - %1$d घंटे बाकी</string>
     <string name="dkkb_emoji_smile">चेहरे और भाव</string>
     <string name="dkkb_emoji_people">लोग और हाथ</string>
     <string name="dkkb_emoji_nature">जानवर और प्रकृति</string>

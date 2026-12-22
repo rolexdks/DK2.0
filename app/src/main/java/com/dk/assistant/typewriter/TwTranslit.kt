@@ -140,6 +140,27 @@ object TwTranslit {
         return listOfNotNull(WORDS[w], rule(w)).distinct()
     }
 
+    /**
+     * 22 दिसंबर 2026 (मालिक: "हिंदी के सुझाव कभी-कभी एक ही आता है, 3-4 अच्छे से हों"): [options] के अलावा और देवनागरी रूप -
+     * (1) इसी रोमन से शुरू होने वाले जाने शब्द ("kar" -> करना / करो), (2) लिखावट के आम दूसरे रूप (a/aa, i/ee, u/oo, e/ai, o/au, n/m).
+     * [skip] = पहले से दिख रहे. Android import नहीं -> JVM test.
+     */
+    fun more(word: String, skip: Collection<String> = emptyList(), n: Int = 4): List<String> {
+        val w = word.lowercase()
+        if (w.isEmpty() || w.any { it !in 'a'..'z' }) return emptyList()
+        val out = LinkedHashSet<String>()
+        fun add(d: String?) { if (!d.isNullOrEmpty() && d !in skip && out.size < n) out.add(d) }
+        for (k in WORDS.keys.filter { it.length > w.length && it.startsWith(w) }.sortedBy { it.length }) add(WORDS[k])
+        for ((a, b) in VARIANTS) {
+            val i = w.indexOf(a)
+            if (i >= 0) add(rule(w.substring(0, i) + b + w.substring(i + a.length)))
+        }
+        if (w.length > 1 && w.last() !in "aeiou") add(rule(w + "a"))
+        return out.toList()
+    }
+
+    private val VARIANTS = listOf("aa" to "a", "ee" to "i", "oo" to "u", "ai" to "e", "au" to "o", "a" to "aa", "i" to "ee", "u" to "oo", "e" to "ai", "o" to "au", "n" to "m")
+
     fun known(word: String): Boolean = WORDS.containsKey(word.lowercase())
 
     /** आम Hinglish शब्द -> हिंदी (रोज़ की बातचीत; एक से ज़्यादा रोमन रूप) */

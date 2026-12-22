@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 22 दिसंबर 2026: DK कीबोर्ड 2 की पट्टी का 📋 बटन (कॉपी की हुई चीज़ें) - काली रेखाएँ, बाकी आइकन जैसा -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FF1A1A1A"
+        android:pathData="M16,3h-1.18C14.4,1.84 13.3,1 12,1S9.6,1.84 9.18,3H8C6.9,3 6,3.9 6,5v15c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM12,2.75c0.41,0 0.75,0.34 0.75,0.75S12.41,4.25 12,4.25s-0.75,-0.34 -0.75,-0.75S11.59,2.75 12,2.75zM16.5,20c0,0.28 -0.22,0.5 -0.5,0.5H8c-0.28,0 -0.5,-0.22 -0.5,-0.5V5c0,-0.28 0.22,-0.5 0.5,-0.5h1v1.5h6V4.5h1c0.28,0 0.5,0.22 0.5,0.5v15zM9,9h6v1.5H9zM9,12.5h6V14H9zM9,16h4v1.5H9z"/>
+</vector>

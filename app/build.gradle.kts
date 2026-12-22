@@ -120,6 +120,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     // 12 दिसंबर 2026: DK Photo कीबोर्ड - बटन छोड़ने पर असली स्प्रिंग-उछाल (SpringAnimation)
     implementation("androidx.dynamicanimation:dynamicanimation:1.0.0")
+    // 22 दिसंबर 2026: कीबोर्ड में फ़ोन के पासवर्ड मैनेजर के inline सुझाव (छोटा, ~40KB)
+    implementation("androidx.autofill:autofill:1.1.0")
     // v3.40: DK लाइव का कैमरा (preview + हर सेकंड एक तस्वीर Gemini को)
     implementation("androidx.camera:camera-camera2:1.3.4")
     implementation("androidx.camera:camera-lifecycle:1.3.4")
