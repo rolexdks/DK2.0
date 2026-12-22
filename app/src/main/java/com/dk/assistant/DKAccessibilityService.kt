@@ -1428,6 +1428,8 @@ class DKAccessibilityService : AccessibilityService() {
                     com.dk.assistant.connect.ConnectorRunner.run(this@DKAccessibilityService, a.optString("connector"), a.optString("action"),
                         a.opt("args"), a.optBoolean("confirmed", false))
                 }
+                // 22 दिसंबर 2026 (मालिक: "कनेक्ट करो = चैट में आइकन + नाम + '+' वाला कार्ड")
+                com.dk.assistant.connect.ConnectorStatus.TYPE -> com.dk.assistant.connect.ConnectorStatus.offer(this, a.optString("connector"))
                 "open_url" -> AppLauncher.openUrl(this, a.optString("url"))
                 // v3.75: Chrome/ब्राउज़र में सीधे वेबसाइट या Google खोज (पहले सिर्फ़ Chrome खुलता था)
                 "browser_search" -> verifySearch(AppLauncher.browserSearch(this, a.optString("query"), a.optString("browser", "chrome")))

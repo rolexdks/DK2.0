@@ -41,6 +41,7 @@ import java.security.MessageDigest
  */
 class ConnectorsActivity : AppCompatActivity() {
     companion object {
+        const val EXTRA_CONNECT = "connect_id"
         const val RELOGIN_HI = "नई इजाज़तें जुड़ी हैं (जैसे मेल भेजना) - एक बार \"डिस्कनेक्ट\" करके फिर \"खाता जोड़ो\" दबाएँ"
     }
     /** 23 नवंबर 2026 (मालिक): टैबलेट पर पूरा UI स्क्रीन के अनुपात में बड़ा; फ़ोन पर कुछ नहीं बदलता ([UiFit.tablet]) */
@@ -87,6 +88,26 @@ class ConnectorsActivity : AppCompatActivity() {
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<TextView>(R.id.txtTitle).text = "कनेक्टर"
         build()
+        if (savedInstanceState == null) startFromChat(intent?.getStringExtra(EXTRA_CONNECT))
+    }
+
+    /** 22 दिसंबर 2026 (मालिक): चैट के कार्ड का "+" = उसी कनेक्टर का जोड़ना सीधे शुरू ([ConnectCard]) */
+    private var fromChat = false
+
+    private fun startFromChat(id: String?) {
+        val r = id?.let { x -> ConnectorList.rows().firstOrNull { it.id == x } } ?: return
+        fromChat = true; openId = r.section; scrollToOpen = true; build()
+        if (Catalog.byId(r.id)?.let { it in ConnectorStore.connected(this) } == true) {
+            toast(r.title + ": " + UiLang.s("पहले से जुड़ा है"))
+        } else {
+            add(r)
+        }
+    }
+
+    /** जुड़ गया: चैट में "क्या-क्या कर सकता हूँ" + DK लाइव को सूचना; चैट से आए थे तो वापस चैट */
+    private fun connected(d: ConnectorDef, email: String?) {
+        ConnectorStatus.announce(this, d, email)
+        if (fromChat) finish()
     }
 
     private fun build() {
@@ -207,7 +228,10 @@ class ConnectorsActivity : AppCompatActivity() {
             Kind.GOOGLE -> Catalog.ALL.firstOrNull { it.id == r.id }?.let { googleConnect(it) }
             Kind.GITHUB -> if (com.dk.assistant.Prefs.ghToken(this).isBlank()) {
                 toast("पहले GitHub token डालें - सेटिंग्स → कोडिंग एजेंट"); startActivity(Intent(this, SettingsActivity::class.java).putExtra("section", "coder"))
-            } else { getSharedPreferences("dk_connect", MODE_PRIVATE).edit().putBoolean("on_github", true).apply(); openId = r.section; build() }
+            } else {
+                getSharedPreferences("dk_connect", MODE_PRIVATE).edit().putBoolean("on_github", true).apply(); openId = r.section; build()
+                connected(Catalog.GITHUB, null)
+            }
             else -> { openId = r.section; scrollToOpen = true; build(); toast(if (r.kind == Kind.META) "नीचे Facebook Page वाले हिस्से में token डालकर \"पेज जोड़ो\" दबाएँ" else "नीचे server का URL डालें") }
         }
     }
@@ -322,7 +346,8 @@ class ConnectorsActivity : AppCompatActivity() {
 
     private fun done(d: ConnectorDef, email: String?, token: String?) {
         ConnectorStore.setGoogle(this, d.id, email, token); pendingEmail = null; openId = d.id; build()
-        toast(d.title + ": " + UiLang.s("जुड़ गया") + (email?.let { " ($it)" } ?: "") + " - " + UiLang.s("अगली बार DK लाइव शुरू होने पर काम करेगा"))
+        toast(d.title + ": " + UiLang.s("जुड़ गया") + (email?.let { " ($it)" } ?: ""))
+        connected(d, email)
     }
 
     // ------------------------------------------------------------ GitHub
@@ -386,7 +411,10 @@ class ConnectorsActivity : AppCompatActivity() {
                     null
                 }
             } catch (e: Exception) { e.message ?: "जुड़ नहीं पाया" }
-            runOnUiThread { openId = "meta"; build(); toast(res ?: UiLang.s("Facebook Page जुड़ गया")) }
+            runOnUiThread {
+                openId = "meta"; build(); toast(res ?: UiLang.s("Facebook Page जुड़ गया"))
+                if (res == null) connected(Catalog.FB_PAGE, null)
+            }
         }.start()
     }
 

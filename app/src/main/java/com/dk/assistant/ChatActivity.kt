@@ -231,6 +231,8 @@ class ChatActivity : AppCompatActivity() {
                     else -> c.ifBlank { "…" }
                 }
                 DKState.reply(out, emptyList(), b.lastGround)
+                // 22 दिसंबर 2026 (मालिक): Accessibility बंद हो तब भी "Gmail कनेक्ट करो" = चैट में जोड़ने का कार्ड
+                com.dk.assistant.connect.ConnectorStatus.askedCard(full)?.let { id -> com.dk.assistant.connect.ConnectorStatus.offer(this@ChatActivity, id) }
                 // 23 नवंबर 2026 (मालिक): "बोलकर भी" चालू = फ़ोन के बिना भी (Accessibility बंद) जवाब फ़ोन की ऑफ़लाइन आवाज़ में
                 com.dk.assistant.dkai.ChatSpeak.sayIfOn(this@ChatActivity, out)
                 // 15 नवंबर 2026: हर जवाब से DK का अपना दिमाग सीखे (अगली बार बिना नेट / बिना request भी)
@@ -347,6 +349,14 @@ class ChatActivity : AppCompatActivity() {
             placeholder?.let { list.removeView(it); placeholder = null }
             // 23 नवंबर 2026: Chat पर बनी इमेज भी वैसे ही दिखे जैसे पहले होम की चैट में (डाउनलोड बटन के साथ)
             // 9 दिसंबर 2026 (मालिक): चलाया गया टूल = नाम + असली नतीजा कार्ड में ([com.dk.assistant.connect.ToolCard])
+            // 22 दिसंबर 2026 (मालिक): "कनेक्ट करो" = कनेक्टर का आइकन + नाम + "+" वाला कार्ड ([com.dk.assistant.connect.ConnectCard])
+            val cn = if (m.role != "u") com.dk.assistant.connect.ConnectCard.parse(m.text) else null
+            if (cn != null) {
+                inline.drop()
+                list.addView(com.dk.assistant.connect.ConnectCard.build(this, cn, (resources.displayMetrics.widthPixels * 0.86).toInt()),
+                    LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * 0.86).toInt(), -2).apply { gravity = Gravity.START; topMargin = (8 * dp).toInt() })
+                inline.keepLast(); continue
+            }
             val tool = if (m.role != "u") com.dk.assistant.connect.ToolCard.parse(m.text) else null
             if (tool != null) {
                 inline.drop()

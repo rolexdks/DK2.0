@@ -554,6 +554,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 "local_info" -> localInfoTool(args.optString("find"))
                 "reel_stats" -> withContext(Dispatchers.IO) { ReelDaily.liveTool(svc) }   // नवंबर 2026: रील का 7 दिन का हिसाब
                 "connector_task" -> withContext(Dispatchers.IO) { com.dk.assistant.connect.ConnectorTool.run(svc, args) }
+                com.dk.assistant.connect.ConnectorStatus.LIVE_TOOL -> com.dk.assistant.connect.ConnectorStatus.liveRun(svc, args)
                 "notifications" -> notifTool(args.optString("app"))
                 "notification_reply" -> notifReply(args.optString("to"), args.optString("message"))
                 "social_media_task" -> com.dk.assistant.agent.android.SocialAgent.start(svc, args)

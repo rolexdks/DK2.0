@@ -122,7 +122,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         const val LEAK_ID = "dk-leak-"
         const val LEAK_DEDUP_MS = 20_000L
         /** v3.80: इनका नतीजा = यूज़र को जवाब बोलना ज़रूरी */
-        internal val ANSWER_TOOLS = setOf("web_search", "deep_research", "look_photo", "deep_think", "current_time", "local_info", "connector_task", "task_status", "dk_features", "look_screen", "app_studio",
+        internal val ANSWER_TOOLS = setOf("web_search", "deep_research", "look_photo", "deep_think", "current_time", "local_info", "connector_task", "connector_connect", "task_status", "dk_features", "look_screen", "app_studio",
             // 22 नवंबर 2026 (मालिक: "YouTube खोला, सोच रहा हूँ, जवाब नहीं"): फ़ोन का काम हुआ पर Gemini चुप = 8 s में याद दिलाओ
             "phone_task")
         /**
