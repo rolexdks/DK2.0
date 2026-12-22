@@ -565,7 +565,12 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         themeBox.measure(MeasureSpec.makeMeasureSpec(w / 2, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
         themeBox.layout(side, 0, side + themeBox.measuredWidth, tb)
         // दाएँ से: 👻 | ⚙ | सब-मिटाओ (हर एक पट्टी जितना ऊँचा, थोड़ा कम चौड़ा)
-        val iw = (tb * ICON_W).toInt()
+        // 22 दिसंबर 2026: 4 बटन (📋 जुड़ा) - बीच का "DKAI" बीच में ही रहे: जगह कम हो तो बटन थोड़े पतले (ICON_MIN_W तक)
+        brand.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(tb, MeasureSpec.EXACTLY))
+        val room = (w - side - (w + brand.measuredWidth) / 2 - dp(6f).toInt()) / 4
+        val iw = room.coerceIn((tb * ICON_MIN_W).toInt(), (tb * ICON_W).toInt())
+        val pad = minOf(dp(ICON_PAD_DP).toInt(), (iw * 0.27f).toInt())
+        for (v in listOf(ghost, settings, clearAll, clipList)) if (v.paddingLeft != pad) v.setPadding(pad, pad, pad, pad)
         ghost.layout(w - side - iw, 0, w - side, tb)
         settings.layout(w - side - 2 * iw, 0, w - side - iw, tb)
         // 14 दिसंबर 2026 (मालिक: "सब हटें तो कट वाला निशान 👻 के पास हो जाए, बहुत दूर हो जाता है"):
@@ -1329,6 +1334,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         private const val SQUIGGLE_H_DP = 18f
         /** पट्टी के बटन की चौड़ाई = ऊँचाई × */
         const val ICON_W = 0.9f
+        /** 22 दिसंबर 2026: सबसे पतला बटन (4 बटन + बीच में DKAI) */
+        const val ICON_MIN_W = 0.7f
         private const val ICON_PAD_DP = 11f
         const val FADE_MS = 160L
         const val SUG_SLOTS = 3
