@@ -1695,7 +1695,10 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         delay(LiveRecover.RECOVER_MS)
                         if (!ready && !stopped) LiveChime.disconnected(svc, svc.callBusy())
                     }
-                    val (code, reason) = if (closed.isCompleted) closed.await() else 1000 to "goAway"
+                    // 24 दिसंबर 2026 (issue #747): हमने खुद connection बदला (session अटका / नेटवर्क बदला / मॉडल बदला) तब भी रिपोर्ट
+                    // "Google ने 77s पर goAway" लिखती थी - असली वजह गलत दिखती थी. goAway सिर्फ़ तब जब इसी connection पर Google ने भेजा
+                    val (code, reason) = if (closed.isCompleted) closed.await()
+                        else 1000 to LiveToolCarry.selfReason(goAwayAt >= upAt && goAwayAt > 0L, recoverWhy)
                     com.dk.assistant.voicereport.VoiceReport.drop(code, reason, seamless)
                     // user ki baat khatam ho chuki thi par jawab shuru nahi hua aur connection toot gaya -> woh baat
                     // chupchaap kho jaati thi. Dobara judte hi ek baar text me bhejo.
