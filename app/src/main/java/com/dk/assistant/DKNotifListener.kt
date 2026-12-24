@@ -111,7 +111,8 @@ class DKNotifListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn?.let { take(it, push = true) }
         // 18 दिसंबर 2026: DK प्रोटेक्टर का गुप्त कोड वाला मैसेज - DK Island / popup में भी नहीं (पिन न दिखे)
-        if (sbn != null && codeKey == sbn.key) return
+        // 24 दिसंबर 2026: एक बार ही (उसी बातचीत का अगला आम मैसेज फिर दिखे)
+        if (sbn != null && codeKey == sbn.key) { codeKey = null; return }
         // 12 नवंबर 2026: DK Privacy - चुने ऐप का notification popup नहीं (पढ़ना / ऑटो रिप्लाई ऊपर पहले ही हो चुका)
         // 13 नवंबर 2026: DK Privacy ने न छिपाया हो तो DK Island की notification सूची में (टैप = वहीं खुले, स्लाइड = हटे)
         sbn?.let {
@@ -167,6 +168,14 @@ class DKNotifListener : NotificationListenerService() {
             } catch (_: Exception) { sbn.packageName }
             val r = findReply(n)
             if (r != null) replyActions[sbn.key] = r else replyActions.remove(sbn.key)
+            // 24 दिसंबर 2026 (मालिक): DK रिमोट लॉक - WhatsApp पर "DK LOCK <कोड>" / "DK UNLOCK <कोड>" = फ़ोन लॉक / अनलॉक.
+            // आदेश वाला मैसेज = यहीं रुको (न आवाज़ में पढ़ो, न याद रखो, न ऑटो-रिप्लाई - कोड कहीं न दिखे/बोले)
+            if (push) try {
+                if (com.dk.assistant.remotelock.RemoteLock.onWhatsApp(this, sbn.key, sbn.packageName, title.trim(), ex, r != null)) {
+                    codeKey = sbn.key
+                    return
+                }
+            } catch (e: Exception) { DKLog.d("रिमोट लॉक: ${e.message}") }
             // 18 दिसंबर 2026 (मालिक): DK रक्षक / प्रोटेक्टर - WhatsApp / मैसेंजर / SMS ऐप पर गुप्त कोड ("HELP DK <पिन>") आया =
             // वही काम जो SMS पर (जवाब इसी notification के "जवाब दें" से, लॉक पर भी). कोड वाला मैसेज = यहीं रुको:
             // न याद रखो, न ऑटो-रिप्लाई, न आवाज़ में पढ़ो (पिन कहीं न दिखे / बोले); SMS ऐप का notification हटे (लॉक स्क्रीन पर पिन न दिखे)

@@ -22,7 +22,7 @@ object SettingsSearch {
         "theme" to "Theme (थीम)", "profile" to "प्रोफ़ाइल", "lang" to "भाषा / Language", "ui" to "दिखावट (UI कस्टमाइज़ेशन)", "brain" to "AI दिमाग",
         "brain_live" to "AI दिमाग • DK लाइव", "brain_chat" to "AI दिमाग • DK चैट", "brain_coder" to "AI दिमाग • कोडिंग एजेंट",
         "brain_pc" to "AI दिमाग • DK कंप्यूटर", "voice" to "आवाज़", "orb" to "ओर्ब और चेहरा",
-        "access" to "Accessibility", "phonelock" to "फ़ोन लॉक / अनलॉक", "guard" to "टच मोड", "applock" to "ऐप लॉक", "ironlock" to "DK आयरन लॉक", "rakshak" to "DK रक्षक (Find My DK)", "kavach" to "DK कवच", "face" to "चेहरा पहचान", "perms" to "परमिशन", "computer" to "DK कंप्यूटर", "coder" to "कोडिंग एजेंट",
+        "access" to "Accessibility", "phonelock" to "फ़ोन लॉक / अनलॉक", "guard" to "टच मोड", "applock" to "ऐप लॉक", "ironlock" to "DK आयरन लॉक", "rakshak" to "DK रक्षक (Find My DK)", "kavach" to "DK कवच", "remotelock" to "DK रिमोट लॉक", "face" to "चेहरा पहचान", "perms" to "परमिशन", "computer" to "DK कंप्यूटर", "coder" to "कोडिंग एजेंट",
         "social" to "सोशल रिव्यू", "reels" to "रील गिनती और लिमिट", "power" to "DK पावर सेवर",
         ACT_AUTO to "ऑटोनोमस मोड", ACT_TEMPLATES to "टेम्पलेट कमांड", ACT_CONNECTORS to "कनेक्टर", ACT_STORY to "स्टोरी राइटर एजेंट", ACT_BACKUP to "बैकअप",
         // नवंबर 2026: ऑटो रिप्लाई (ऑटोनोमस मोड के बाद - "ऑटो" खोजने पर पहले ऑटोनोमस मोड ही आए)
@@ -74,6 +74,7 @@ object SettingsSearch {
         "access" to "accessibility फ़ोन कंट्रोल control battery बैटरी call कॉल",
         "applock" to "app lock ऐप लॉक एप लॉक applock lock लॉक ताला पिन pin pattern पैटर्न fingerprint फ़िंगरप्रिंट फिंगरप्रिंट face फ़ेस फेस password पासवर्ड locker लॉकर hide छिपाना private",
         "rakshak" to "find my dk find my device फ़ोन ढूँढो चोरी चोर गुम lost stolen help हेल्प मदद sms location लोकेशन सायरन siren rakshak रक्षक protector प्रोटेक्टर help dk stop dk भरोसेमंद नंबर trusted",
+        "remotelock" to "remote lock रिमोट लॉक dk lock डीके लॉक dk unlock अनलॉक whatsapp व्हाट्सऐप message मैसेज कोड code pin पिन दूर से लॉक",
         "kavach" to "kavach कवच ऊर्जा urja energy ऐप किला app fort kila porn पोर्न adult गंदी साइट block ब्लॉक filter फ़िल्टर install इंस्टॉल uninstall अनइंस्टॉल रोक कवच कोड",
         "ironlock" to "iron lock आयरन लॉक आइरन focus फ़ोकस timer टाइमर emergency इमरजेंसी adb device owner पहेली puzzle पढ़ाई study",
         "guard" to "touch mode टच मोड screen guard स्क्रीन गार्ड गार्ड मोड guard गार्ड security सुरक्षा chor चोर चोरी theft anti alarm siren सायरन intruder घुसपैठिया पहरा चौकीदार",
@@ -103,6 +104,8 @@ object SettingsSearch {
     )
 
     val ENTRIES: List<E> = SECTIONS.keys.map { E(it, "", "", SECTION_WORDS[it].orEmpty()) } + listOf(
+        E("remotelock", "रिमोट लॉक कोड", "फ़ोन के PIN से अलग अपना कोड — मैसेज में यही लिखें", "code कोड pin पिन बदलें"),
+        E("remotelock", "रिमोट लॉक के लिए ज़रूरी", "WhatsApp पढ़ना • Accessibility • अनलॉक के लिए फ़ोन का PIN", "notification access accessibility"),
         E("livewall", "लाइव वॉलपेपर • देखें और लगाएँ", "असली समय और जगह से सूरज, चाँद, तारे • डाउनलोड • लगाएँ (होम + लॉक)", "wallpaper वॉलपेपर download डाउनलोड apply लगाएँ preview"),
         E("livewall", "कहाँ लगाना है", "होम स्क्रीन + लॉक स्क्रीन दोनों, या सिर्फ़ होम", "lock लॉक home होम screen स्क्रीन"),
         E("livewall", "वॉलपेपर की बैटरी बचत", "लाइव वॉलपेपर: खुलते समय चलता, फिर रुकी तस्वीर • हमेशा चलता", "battery बैटरी save बचत animation"),

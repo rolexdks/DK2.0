@@ -61,6 +61,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "applock" -> R.drawable.ic_s_applock
     "rakshak" -> R.drawable.ic_s_rakshak   // 18 दिसंबर 2026: DK रक्षक
     "ironlock" -> R.drawable.ic_s_ironlock   // 6 दिसंबर 2026: DK आयरन लॉक
+    "remotelock" -> R.drawable.ic_s_lock   // 24 दिसंबर 2026: DK रिमोट लॉक
     "kavach" -> R.drawable.ic_s_kavach   // 19 दिसंबर 2026: DK कवच
     "face" -> R.drawable.ic_s_face
     "perms" -> R.drawable.ic_s_shield_ok
@@ -104,7 +105,7 @@ internal fun settingsTint(id: String): Int = when (id) {
     "autoreply" -> 0xFF22C55E.toInt()
     "brain", "auto", "coder", "brain_chat", "brain_coder" -> 0xFF6366F1.toInt()
     "ui", "orb", "reels", "theme" -> 0xFFEC4899.toInt()
-    "access", "perms", "phonelock", "guard", "rakshak", "applock", "face", "backup", "kavach" -> 0xFF34D399.toInt()
+    "access", "perms", "phonelock", "guard", "rakshak", "applock", "face", "backup", "kavach", "remotelock" -> 0xFF34D399.toInt()
     "computer", "connectors", "lang", "brain_pc" -> 0xFF38BDF8.toInt()
     "update", "story", "social", "license" -> 0xFFFBBF24.toInt()
     "debug" -> 0xFFF87171.toInt()
