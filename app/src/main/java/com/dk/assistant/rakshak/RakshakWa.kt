@@ -129,7 +129,7 @@ internal object RakshakWa {
 
     /** स्क्रीन जगाओ + खोलो (swipe ताला = Android खुद; PIN = मालिक का सेव किया, [PhoneUnlocker]). true = खुल गया */
     @Suppress("DEPRECATION")
-    private suspend fun open(svc: DKAccessibilityService): Boolean {
+    internal suspend fun open(svc: DKAccessibilityService): Boolean {   // 24 दिसंबर 2026: DK रिमोट लॉक भी यही
         val km = km(svc) ?: return false
         val pm = pm(svc)
         try { pm?.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "dk:rakshak-wa")?.acquire(RakshakRules.OPEN_MAX_MS) }
