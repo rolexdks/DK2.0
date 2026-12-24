@@ -61,7 +61,7 @@ internal fun settingsIcon(id: String): Int = when (id) {
     "applock" -> R.drawable.ic_s_applock
     "rakshak" -> R.drawable.ic_s_rakshak   // 18 दिसंबर 2026: DK रक्षक
     "ironlock" -> R.drawable.ic_s_ironlock   // 6 दिसंबर 2026: DK आयरन लॉक
-    "remotelock" -> R.drawable.ic_s_lock   // 24 दिसंबर 2026: DK रिमोट लॉक
+    "remotelock" -> R.drawable.ic_s_remotelock   // 24 दिसंबर 2026: DK रिमोट लॉक
     "kavach" -> R.drawable.ic_s_kavach   // 19 दिसंबर 2026: DK कवच
     "face" -> R.drawable.ic_s_face
     "perms" -> R.drawable.ic_s_shield_ok
