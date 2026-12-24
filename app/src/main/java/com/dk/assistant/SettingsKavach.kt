@@ -27,7 +27,7 @@ import com.dk.assistant.kavach.KavachRules
 internal fun SettingsActivity.secKavach() {
     fun a11yOk() = DKAccessibilityService.instance != null
 
-    card(KavachRules.NAME, "एक ही टॉगल — चालू होते ही दोनों काम: ${KavachRules.URJA} (गंदी सर्च / साइट रोक) + ${KavachRules.KILA} (कोई ऐप इंस्टॉल / अनइंस्टॉल नहीं — DK AI ख़ुद भी नहीं)") { box ->
+    card(KavachRules.NAME, "एक ही टॉगल — चालू होते ही दोनों काम: ${KavachRules.URJA} (गंदी सर्च / साइट रोक) + ${KavachRules.KILA} (DK की Accessibility बंद करना और DK का अनइंस्टॉल रोक — बाकी ऐप इंस्टॉल / अपडेट / अनइंस्टॉल हो सकें)") { box ->
         val st = status(box)
         fun refresh(v: Boolean) { st.text = UiLang.s(if (v) "✓ चालू — बंद करने के लिए कवच कोड लगेगा" else "✗ बंद") }
         val on = Kavach.enabled(this)
