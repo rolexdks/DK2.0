@@ -25,10 +25,11 @@ import com.dk.assistant.Quiet
 import com.dk.assistant.ironlock.IronAdmin
 
 /**
- * 19 दिसंबर 2026 (मालिक): **DK कवच** = [KavachRules.URJA] (गंदी सर्च / साइट रोक) + [KavachRules.KILA] (इंस्टॉल रोक + सिर्फ़ DK का अनइंस्टॉल रोक).
+ * 19 दिसंबर 2026 (मालिक): **DK कवच** = [KavachRules.URJA] (गंदी सर्च / साइट रोक) + [KavachRules.KILA] (DK की Accessibility बंद करना + DK का अनइंस्टॉल रोक).
+ * 24 दिसंबर 2026 (मालिक): नया ऐप इंस्टॉल / अपडेट (DK का अपना भी) अब नहीं रुकता.
  * DK की Accessibility सेवा हर ऐप की खिड़की / लिखावट / बटन-दबाने का event पहले से पाती है - DK का ऐप खुला हो या बंद, सेवा चलती
  * रहती है, इसलिए पहरा भी. रोकना = वह खिड़की बंद (BACK) + होम + ऊपर छोटा चेतावनी कार्ड.
- * DK Device Owner हो (आयरन लॉक का ADB सेटअप) तो किला और पक्का: Android ख़ुद इंस्टॉल / DK का अनइंस्टॉल / Safe Mode रोकता है.
+ * DK Device Owner हो (आयरन लॉक का ADB सेटअप) तो किला और पक्का: Android ख़ुद DK का अनइंस्टॉल / Safe Mode रोकता है (इंस्टॉल-अपडेट नहीं).
  * 21 दिसंबर 2026: "कोई ऐप अनइंस्टॉल नहीं" वाले Android नियम (no_uninstall_apps / no_control_apps) हटाए - वे हर ऐप का अनइंस्टॉल रोकते थे.
  * बंद करना सिर्फ़ कवच कोड से ([off]); कोड ताले में ([SecretNames] - "kavach_code_v1") + उसका hash.
  */
@@ -106,7 +107,7 @@ object Kavach {
         try { d.setUninstallBlocked(cn, c.packageName, on) } catch (e: Exception) { Quiet.note(e) }   // सिर्फ़ DK
     }
 
-    /** DK Device Owner है = किला Android के अपने नियम से (सबसे पक्का; तब DK का अपना अपडेट भी किला बंद करके) */
+    /** DK Device Owner है = किला Android के अपने नियम से (सबसे पक्का; DK का अपडेट तब भी चलता है) */
     fun ownerStrong(c: Context) = IronAdmin.isOwner(c)
 
     /** यह CONTENT_CHANGED सिर्फ़ कवच के लिए माँगा था (बाकी DK के हिस्सों तक न जाए - रफ़्तार) */
@@ -199,7 +200,7 @@ object Kavach {
                     val screen = ArrayList<String>()
                     try { (svc.rootInActiveWindow ?: e.source)?.let { collect(it, screen, 0) } } catch (ex: Exception) { Quiet.note(ex) }
                     if (KavachRules.blockClick(pkg, l, screen, label)) block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
-                } else if (KavachRules.blockClick(pkg, l)) block(svc, pkg, KavachRules.KILA, KavachRules.KILA_WARN)
+                }   // 24 दिसंबर 2026: "Install" / "Update" दबाना अब नहीं रुकता (DK का अपडेट भी)
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED, AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 val inst = pkg in KavachRules.INSTALLERS
@@ -212,7 +213,7 @@ object Kavach {
                 e.text?.forEach { it?.toString()?.let(texts::add) }
                 try { (svc.rootInActiveWindow ?: e.source)?.let { collect(it, texts, 0) } } catch (ex: Exception) { Quiet.note(ex) }
                 if (inst && KavachRules.blockInstaller(pkg, texts, label))
-                    block(svc, pkg, KavachRules.KILA, if (KavachRules.onDk(texts, label)) KavachRules.SELF_WARN else KavachRules.KILA_WARN)
+                    block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
                 else if (set && KavachRules.dkDanger(texts, label)) block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
             }
         }

@@ -5,8 +5,10 @@ package com.dk.assistant.kavach
  *
  *  1. **DK ऊर्जा कवच** - Chrome / कोई भी ब्राउज़र / YouTube / कोई ऐप: गंदी (अश्लील) चीज़ लिखना शुरू करते ही या ऐसी साइट खुलते ही
  *     वह ऐप बंद (होम) + चेतावनी "मैं आपको यह नहीं करने दूँगा - आपकी ऊर्जा बहुत कीमती है".
- *  2. **DK ऐप किला** - कोई भी नया ऐप इंस्टॉल नहीं; अनइंस्टॉल सिर्फ़ DK का रोका जाता है (बाकी ऐप आराम से अनइंस्टॉल हों).
+ *  2. **DK ऐप किला** - सिर्फ़ दो चीज़ें रोकता है: DK की Accessibility बंद करना और DK को अनइंस्टॉल करना.
  *     21 दिसंबर 2026 (मालिक: "कोई भी ऐप अनइंस्टॉल नहीं होने देता - यह सिर्फ़ DK के लिए हो, बाकी ऐप अनइंस्टॉल हो सकें").
+ *     24 दिसंबर 2026 (मालिक: "DK का अपडेट भी नहीं करने देता - सिर्फ़ Accessibility बंद न करने दे और DK अनइंस्टॉल न करने दे"):
+ *     नया ऐप इंस्टॉल / कोई भी अपडेट (DK का अपना भी) अब नहीं रुकता. Device Owner वाले इंस्टॉल-नियम भी हटे.
  *
  * दोनों बंद करने के लिए **कवच कोड** (4-8 अंक). कोड एक बार डालो = DK के अंदर ताले में; देखना हो तो फ़ोन का फ़िंगरप्रिंट / फ़ेस /
  * स्क्रीन लॉक ([KavachActivity]). DK खुला हो या बंद - DK की Accessibility सेवा चलती रहे तब तक दोनों पहरे चलते हैं.
@@ -191,15 +193,18 @@ object KavachRules {
         "com.android.packageinstaller", "com.google.android.packageinstaller", "com.samsung.android.packageinstaller",
         "com.miui.packageinstaller", "com.oplus.appdetail", "com.coloros.packageinstaller", "com.vivo.packageinstaller",
     )
-    /** ऐप स्टोर: यहाँ "Install" / "Uninstall" बटन दबाना = रोक ("Update" / "Open" चलते रहें) */
+    /** ऐप स्टोर: यहाँ सिर्फ़ DK का "Uninstall" दबाना = रोक ("Install" / "Update" / "Open" चलते रहें) */
     val STORES = setOf(
         "com.android.vending", "com.sec.android.app.samsungapps", "com.xiaomi.mipicks", "com.xiaomi.market", "com.heytap.market",
         "com.oppo.market", "com.vivo.appstore", "com.huawei.appmarket", "com.amazon.venezia",
     )
-    /** Device Owner पर कवच चालू = ये Android नियम (नया ऐप इंस्टॉल नहीं, Safe Mode नहीं). अनइंस्टॉल सिर्फ़ DK का - setUninstallBlocked से */
-    val OWNER_RULES = listOf("no_install_apps", "no_install_unknown_sources", "no_safe_boot")
-    /** पुराने वर्शन के नियम जो हर ऐप का अनइंस्टॉल रोकते थे - अब हमेशा साफ़ */
-    val OWNER_OLD_RULES = listOf("no_uninstall_apps", "no_control_apps")
+    /**
+     * Device Owner पर कवच चालू = सिर्फ़ Safe Mode रोक (Safe Mode में DK की Accessibility बंद हो जाती है). अनइंस्टॉल सिर्फ़ DK का - setUninstallBlocked से.
+     * 24 दिसंबर 2026 जड़: "no_install_apps" Android में हर इंस्टॉल के साथ हर **अपडेट** भी रोकता है (DK का अपना, Play Store वाले भी) - हटाया.
+     */
+    val OWNER_RULES = listOf("no_safe_boot")
+    /** पुराने वर्शन के नियम (हर ऐप का अनइंस्टॉल / हर इंस्टॉल-अपडेट रोकते थे) - अब हमेशा साफ़ */
+    val OWNER_OLD_RULES = listOf("no_uninstall_apps", "no_control_apps", "no_install_apps", "no_install_unknown_sources")
     /** सेटिंग्स / ऐप की जानकारी वाले ऐप */
     val SETTINGS = setOf("com.android.settings", "com.miui.securitycenter", "com.samsung.android.lool", "com.coloros.safecenter", "com.oplus.safecenter",
         // 22 दिसंबर 2026 (मालिक: "कवच चालू पर Accessibility बंद हो जा रही"): Samsung की Accessibility अलग ऐप में है, Settings की खोज भी
@@ -229,26 +234,29 @@ object KavachRules {
 
     /**
      * स्टोर / सेटिंग्स / इंस्टॉलर / लॉन्चर में दबाया = रोकें?
-     * इंस्टॉल = हमेशा रोक. अनइंस्टॉल = सिर्फ़ तब जब स्क्रीन DK की हो ([screen] में DK का नाम) - बाकी ऐप अनइंस्टॉल हो सकें.
+     * 24 दिसंबर 2026: "Install" / "Update" कभी नहीं रुकता (DK का अपडेट भी). अनइंस्टॉल = सिर्फ़ तब जब स्क्रीन DK की हो
+     * ([screen] में DK का नाम) - बाकी ऐप अनइंस्टॉल हो सकें.
      */
     fun blockClick(pkg: String?, label: String?, screen: List<String> = emptyList(), dkLabel: String = ""): Boolean {
-        if (pkg == null || !guarded(pkg) || !installButton(label)) return false
-        return !uninstallButton(label) || onDk(screen, dkLabel)
+        if (pkg == null || !guarded(pkg) || !uninstallButton(label)) return false
+        return onDk(screen, dkLabel)
     }
 
     /**
-     * इंस्टॉलर का खाना खुला. DK का अपना अपडेट (DK AI का नाम + "update"/"अपडेट") चलने दें - वरना DK कभी नया नहीं होगा.
-     * अनइंस्टॉल का खाना: सिर्फ़ DK का हो तो रोक; दूसरे ऐप का अनइंस्टॉल चलने दें.
+     * इंस्टॉलर का खाना खुला. 24 दिसंबर 2026: इंस्टॉल / अपडेट का खाना (DK का अपना अपडेट भी) कभी नहीं रुकता.
+     * सिर्फ़ DK के अनइंस्टॉल का खाना रोको; दूसरे ऐप का अनइंस्टॉल चलने दें.
      * @return true = रोकें
      */
     fun blockInstaller(pkg: String?, texts: List<String>, dkLabel: String): Boolean {
         if (pkg == null || pkg !in INSTALLERS) return false
         val low = texts.map { it.lowercase() }
-        val dk = low.any { it.trim() == dkLabel.lowercase() }
+        val uninstall = low.any { t -> t.contains("uninstall") || t.contains("अनइंस्टॉल") }
+        // अपडेट वाले खाने में कुछ फ़ोन "delete" / "हटाएँ" जैसा लिखते हैं - वह अनइंस्टॉल नहीं
         val update = low.any { it.contains("update") || it.contains("अपडेट") }
-        val uninstall = low.any { t -> t.contains("uninstall") || t.contains("अनइंस्टॉल") || t.contains("delete") }
-        if (uninstall) return dk || onDk(texts, dkLabel)
-        return !(dk && update)
+        val delete = !update && low.any { it.contains("delete") }
+        if (!uninstall && !delete) return false
+        val dk = low.any { it.trim() == dkLabel.lowercase() }
+        return dk || onDk(texts, dkLabel)
     }
 
     /** सेटिंग्स में DK का ही पन्ना है और उसमें बंद / अनइंस्टॉल / डेटा मिटाने / Accessibility बंद करने का रास्ता है */

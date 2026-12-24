@@ -36,9 +36,9 @@ class KavachSelfOnlyDec21Test {
         assertFalse(KavachRules.dkDanger(listOf("App info", "WhatsApp", "Uninstall", "Force stop"), "DK AI"))
     }
 
-    @Test fun installStillBlocked_dkUpdateStillAllowed() {
-        assertTrue(KavachRules.blockClick("com.android.vending", "Install"))
-        assertTrue(KavachRules.blockInstaller(inst, listOf("Ludo", "Do you want to install this app?"), "DK AI"))
+    @Test fun installAllowed_dkUpdateStillAllowed() {   // 24 दिसंबर 2026: इंस्टॉल अब नहीं रुकता
+        assertFalse(KavachRules.blockClick("com.android.vending", "Install"))
+        assertFalse(KavachRules.blockInstaller(inst, listOf("Ludo", "Do you want to install this app?"), "DK AI"))
         assertFalse(KavachRules.blockInstaller(inst, listOf("DK AI", "Do you want to update this app?"), "DK AI"))
     }
 

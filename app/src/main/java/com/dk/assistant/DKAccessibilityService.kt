@@ -200,7 +200,7 @@ class DKAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // 16 दिसंबर 2026: दूसरे ऐप में माइक बटन = वेक वर्ड का माइक पहले ही खाली ([MicShare])
         if (event != null) try { com.dk.assistant.wake.MicShare.onEvent(this, event) } catch (e: Exception) { Quiet.note(e) }
-        // 19 दिसंबर 2026 (मालिक): DK कवच - गंदी सर्च / साइट (ऊर्जा कवच) + इंस्टॉल / अनइंस्टॉल (ऐप किला); DK खुला हो या बंद
+        // 19 दिसंबर 2026 (मालिक): DK कवच - गंदी सर्च / साइट (ऊर्जा कवच) + DK की Accessibility बंद करना / DK का अनइंस्टॉल (ऐप किला); DK खुला हो या बंद
         if (event != null) try { com.dk.assistant.kavach.Kavach.onEvent(this, event) } catch (e: Exception) { DKLog.d("कवच: ${e.message}") }
         // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
         // 22 दिसंबर 2026 (बैटरी): रील गिनती अब बिना रील वाले ऐप में धीमी - इंस्टाग्राम / YouTube / फेसबुक खुलते ही तुरंत
