@@ -197,8 +197,11 @@ object Kavach {
                 if (!KavachRules.installButton(l)) return
                 if (KavachRules.uninstallButton(l)) {
                     // अनइंस्टॉल: सिर्फ़ DK का रोकें - स्क्रीन पर किसका नाम है देखो
-                    val screen = ArrayList<String>()
-                    try { (svc.rootInActiveWindow ?: e.source)?.let { collect(it, screen, 0) } } catch (ex: Exception) { Quiet.note(ex) }
+                    // 24 दिसंबर 2026 (मालिक: "कवच किसी भी ऐप को अनइंस्टॉल नहीं करने दे रहा"): जड़ - पूरी स्क्रीन पढ़ी जाती थी,
+                    // और होम स्क्रीन / ऐप-सूची पर DK AI का आइकन हमेशा दिखता है = हर ऐप का अनइंस्टॉल रुकता था.
+                    // अब सिर्फ़ दबाए बटन के आस-पास का छोटा डिब्बा (पॉप-अप / खाना) - उसमें DK का नाम हो तभी रोक.
+                    // (DK का नाम न दिखे तो Android का "अनइंस्टॉल करें?" खाना आता है - वहाँ [KavachRules.blockInstaller] रोकता है)
+                    val screen = try { near(e.source) } catch (ex: Exception) { Quiet.note(ex); emptyList() }
                     if (KavachRules.blockClick(pkg, l, screen, label)) block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
                 }   // 24 दिसंबर 2026: "Install" / "Update" दबाना अब नहीं रुकता (DK का अपडेट भी)
             }
@@ -217,6 +220,22 @@ object Kavach {
                 else if (set && KavachRules.dkDanger(texts, label)) block(svc, pkg, KavachRules.KILA, KavachRules.SELF_WARN)
             }
         }
+    }
+
+    /**
+     * दबाए बटन से ऊपर चढ़ो, जब तक डिब्बा छोटा रहे (पॉप-अप / खाना) - [KavachRules.NEAR_MAX] से ज़्यादा लिखावट = पूरी स्क्रीन
+     * (होम स्क्रीन / ऐप-सूची), वहाँ रुको. लौटाता है सबसे बड़े छोटे डिब्बे की लिखावट.
+     */
+    private fun near(src: AccessibilityNodeInfo?): List<String> {
+        var n = src ?: return emptyList()
+        var best: List<String> = ArrayList<String>().also { collect(n, it, 0) }
+        repeat(KavachRules.NEAR_UP) {
+            val p = n.parent ?: return best
+            val t = ArrayList<String>(); collect(p, t, 0)
+            if (!KavachRules.small(t)) return best
+            best = t; n = p
+        }
+        return best
     }
 
     private fun collect(n: AccessibilityNodeInfo, out: MutableList<String>, depth: Int) {

@@ -229,8 +229,20 @@ object KavachRules {
     /** स्क्रीन पर DK का ही नाम है (पूरी पंक्ति = DK का नाम) - यानी जो ऐप हटाया जा रहा है वह DK है */
     fun onDk(screen: List<String>, dkLabel: String): Boolean {
         val l = dkLabel.trim().lowercase()
-        return l.isNotEmpty() && screen.any { val t = it.trim().lowercase(); t == l || t == "uninstall $l" || t == "uninstall $l?" || t == "$l अनइंस्टॉल करें?" }
+        if (l.isEmpty()) return false
+        return screen.any {
+            val t = it.trim().lowercase().replace(QUOTES, "")
+            t == l || t == "uninstall $l" || t == "uninstall $l?" || t == "$l अनइंस्टॉल करें?" ||
+                (t.contains(l) && UNINSTALL_WORDS.any { w -> t.contains(w) })
+        }
     }
+    private val QUOTES = Regex("[\"'“”‘’«»]")
+
+    /** बटन के आस-पास का डिब्बा इससे ज़्यादा लिखावट वाला = पूरी स्क्रीन (होम / ऐप-सूची), डिब्बा नहीं */
+    const val NEAR_MAX = 12
+    /** बटन से कितने ऊपर तक चढ़ें */
+    const val NEAR_UP = 5
+    fun small(texts: List<String>) = texts.size <= NEAR_MAX
 
     /**
      * स्टोर / सेटिंग्स / इंस्टॉलर / लॉन्चर में दबाया = रोकें?
@@ -271,7 +283,9 @@ object KavachRules {
         if (!onDk) return false
         if (low.any { it == "शॉर्टकट" || it == "shortcut" } && low.any { it == l }) return true
         if (low.any { useDk(it, l) || offDk(it, l) }) return true
-        return low.any { t -> DANGER.any { t == it || t.startsWith("$it ") || t.startsWith("$it?") } }
+        // 24 दिसंबर 2026: "Uninstall apps" / "Disable apps" / "ऐप्स अनइंस्टॉल करें" जैसी
+        // ऐप-सूची की पंक्ति नहीं (उस सूची में DK AI भी दिखता था = दूसरे ऐप हटाने वाला पन्ना ही बंद हो जाता था)
+        return low.any { t -> !t.contains("apps") && !t.contains("ऐप्स") && DANGER.any { t == it || t.startsWith("$it ") || t.startsWith("$it?") || t == "$it…" } }
     }
 
     /** DK की Accessibility वाले पन्ने का स्विच / शॉर्टकट (अंग्रेज़ी + हिंदी फ़ोन) */
