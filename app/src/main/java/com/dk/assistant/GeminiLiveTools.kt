@@ -701,13 +701,29 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
             }
             else {
                 log("tool $name का जवाब पुराने जुड़ाव का - नए जुड़ाव पर tool जवाब नहीं भेजा (1007 से बचाव)")
-                if (cur != null && ready && name != "task_status" && name != "remember_fact") lastEvidenceAt = System.currentTimeMillis()
-                if (cur != null && ready && name != "task_status" && name != "remember_fact") try {
-                    cur.tx(JSONObject().put("realtimeInput", JSONObject().put("text",
-                        "SYSTEM NOTE: the connection was renewed while the user's earlier request ($name) was running. Its result: \"" +
-                            result.take(600) + "\". Tell the user briefly only if it is still relevant. Do not invent details.")).toString())
-                } catch (e: Exception) { Quiet.note(e) }
+                // 24 दिसंबर 2026 (issue #747: "न्यूज़ बताओ" के बाद 5 बार सुना पर जवाब नहीं): जड़ - नतीजा ठीक उस पल आया जब नया
+                // जुड़ाव अभी तैयार नहीं था (ready=false) = नतीजा चुपचाप फेंका जाता था, DK कभी नहीं बोलता था. अब नया जुड़ाव
+                // तैयार होने तक ([LiveToolCarry.WAIT_MS]) रुको, फिर नतीजा उसी पर SYSTEM NOTE में.
+                val wait = LiveToolCarry.waitMs(ready && ws != null)
+                if (wait > 0) withTimeoutOrNull(wait) { while (!stopped && !(ready && ws != null)) delay(LiveToolCarry.POLL_MS) }
+                val now2 = ws
+                val carry = LiveToolCarry.carry(name, now2 != null && ready && !stopped)
+                if (carry) lastEvidenceAt = System.currentTimeMillis()
+                if (carry && now2 != null) {
+                    try {
+                        if (now2.tx(JSONObject().put("realtimeInput", JSONObject().put("text", LiveToolCarry.note(name, result))).toString())) {
+                            com.dk.assistant.voicereport.VoiceReport.event("tool $name का नतीजा नए connection पर भेजा")
+                            if (name in ANSWER_TOOLS) watchToolAnswer(name, result, now2)
+                        }
+                    } catch (e: Exception) { Quiet.note(e) }
+                } else if (LiveToolCarry.matters(name)) {
+                    log("tool $name का नतीजा नया connection ${LiveToolCarry.WAIT_MS / 1000}s में तैयार न होने से नहीं भेज पाया")
+                    com.dk.assistant.voicereport.VoiceReport.event("tool $name का नतीजा खोया (नया connection तैयार नहीं)")
+                }
             }
+            // 24 दिसंबर 2026 (#747): धीमे tool रिपोर्ट की घटनाओं में - अगली बार "सुना पर जवाब नहीं" की जड़ सीधे दिखे
+            val took = System.currentTimeMillis() - tStart
+            if (LiveToolCarry.slow(took)) com.dk.assistant.voicereport.VoiceReport.event("tool $name ${took / 100 / 10.0}s लगा")
           } finally {
             if (held) com.dk.assistant.insights.InsightsAgent.releaseHold()
             // hamesha hatao (fail/cancel par bhi) - warna idle-exit aur watchdog band rehte
