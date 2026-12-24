@@ -43,7 +43,7 @@ class KavachDec19Test {
     }
 
     @Test fun installUninstall() {
-        assertTrue(KavachRules.blockClick("com.android.vending", "Install"))
+        assertFalse(KavachRules.blockClick("com.android.vending", "Install"))   // 24 दिसंबर 2026: इंस्टॉल अब नहीं रुकता
         // 21 दिसंबर 2026 (मालिक): अनइंस्टॉल सिर्फ़ DK का रुके - बाकी ऐप का चले
         assertFalse(KavachRules.blockClick("com.android.vending", "Uninstall", listOf("Instagram", "Uninstall", "Open"), "DK AI"))
         assertTrue(KavachRules.blockClick("com.android.vending", "Uninstall", listOf("DK AI", "Uninstall", "Open"), "DK AI"))
@@ -56,7 +56,7 @@ class KavachDec19Test {
         assertFalse(KavachRules.blockClick("com.whatsapp", "Install"))
         // इंस्टॉलर का खाना
         assertFalse(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("Instagram", "Do you want to uninstall this app?"), "DK AI"))
-        assertTrue(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("Ludo", "Do you want to install this app?"), "DK AI"))
+        assertFalse(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("Ludo", "Do you want to install this app?"), "DK AI"))
         assertTrue(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("DK AI", "Do you want to uninstall this app?"), "DK AI"))
         // DK का अपना अपडेट चले
         assertFalse(KavachRules.blockInstaller("com.google.android.packageinstaller", listOf("DK AI", "Do you want to update this app?"), "DK AI"))
