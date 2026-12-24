@@ -289,9 +289,6 @@
             android:exported="false"
             android:screenOrientation="portrait" />
 
-        <!-- 22 दिसंबर 2026: DK 2.0 (Settings → DK 2.0) -->
-        <activity android:name=".dk20.Dk20Activity" android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <!-- 17 दिसंबर 2026 (MASTER PROMPT): डैशबोर्ड, 3D मेमोरी ब्रेन, बिज़नेस डैशबोर्ड (सब ऐप के अंदर) -->
         <activity android:name=".DkDashboardActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
