@@ -98,6 +98,9 @@ object VoiceReportCore {
     fun closeWhy(code: Int, reason: String, ageMs: Long = -1L): String {
         val r = reason.lowercase()
         return when {
+            // 24 दिसंबर 2026 (issue #747): DK ने खुद नया connection लिया - Google का goAway नहीं
+            reason.startsWith(com.dk.assistant.LiveToolCarry.SELF) ->
+                "DK ने खुद नया connection लिया (${reason.substringAfter(":").trim().ifBlank { "-" }}) - Google ने नहीं काटा"
             // 21 दिसंबर 2026 (issue #724): goAway 45s पर आया पर रिपोर्ट "सामान्य, ~10 मिनट पर" लिखती थी - असली समय लिखो
             r.contains("goaway") && ageMs in 0 until 5 * 60_000L ->
                 "Google ने ${ageMs / 1000}s पर ही connection बदलने को कहा (goAway - आम तौर पर कई मिनट बाद आता है)"
