@@ -30,12 +30,19 @@ object DkaiOrbs {
      * platform, ऊपर जाती ऊर्जा की धाराएँ, अपने रंग ([com.dk.assistant.dkai.core.EnergyCore]). होम कैरेक्टर की सूची में भी.
      */
     const val ENERGY = "energy"
+    /**
+     * 26 दिसंबर 2026 (मालिक: "DK दोस्त 3D - Filament, पारदर्शी पृष्ठभूमि"): सफ़ेद गोल-मटोल असली 3D दोस्त
+     * ([com.dk.assistant.mascot.MascotView]) - साँस, पलक, इधर-उधर देखना / चलना, बोलते समय मुँह + हाथ, सुनते समय सामने,
+     * छूने पर हँसी, बार-बार छेड़ो तो रूठे. मॉडल + Filament पहली बार इंटरनेट से (APK में नहीं). छोटी पट्टी में 2D orb.
+     */
+    const val MASCOT = "mascot"
 
     /** key to नाम (मेनू में यही दिखता) */
     val ORBS: List<Pair<String, String>> = listOf(
         FLUID to "Fluid (नीला-बैंगनी)",
         CORE to "DK Core (3D कण, GPU) — डिफ़ॉल्ट",
         ENERGY to "DK Energy Core (3D कण, DK अक्षर, platform)",
+        MASCOT to "DK दोस्त 3D (सफ़ेद गोल-मटोल, छूने पर हँसे)",
         AURORA to "Aurora (हरा-फ़िरोज़ी)",
         SUNSET to "Sunset (नारंगी-गुलाबी)",
         REACTOR to "Arc Reactor (घूमते छल्ले)",
@@ -77,6 +84,7 @@ object DkaiOrbs {
         SWARM -> intArrayOf(0xFF22D3EE.toInt(), 0xFF8B5CF6.toInt(), 0xFFF472B6.toInt())
         CORE -> intArrayOf(0xFF22D3EE.toInt(), 0xFF1E3A8A.toInt(), 0xFFE8B54A.toInt())       // Core की IDLE हालत के रंग
         ENERGY -> intArrayOf(0xFF2563EB.toInt(), 0xFF22D3EE.toInt(), 0xFFA855F7.toInt())     // Energy Core: नीला, फ़िरोज़ी, बैंगनी
+        MASCOT -> intArrayOf(0xFFC4B5FD.toInt(), 0xFFF9A8D4.toInt(), 0xFFEDE9FE.toInt())     // DK दोस्त: लैवेंडर, गुलाबी गाल, सफ़ेद
         SPIRIT_FEMALE, SPIRIT_MALE -> intArrayOf(0xFF8CE8F5.toInt(), 0xFF38BDF8.toInt(), 0xFFE0FAFF.toInt())   // छोटी पट्टी का orb उन्हीं रंगों में
         else -> intArrayOf(0xFF00E5FF.toInt(), 0xFF3B82F6.toInt(), 0xFFA855F7.toInt())
     }

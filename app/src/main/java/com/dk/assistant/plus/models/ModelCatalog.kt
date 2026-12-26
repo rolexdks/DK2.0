@@ -15,7 +15,9 @@ object ModelCatalog {
         /** 19 नवंबर 2026: Supertonic 3 - फ़ोन पर बनने वाली आवाज़ ([com.dk.assistant.voice.st3.St3Config]) */
         TTS("बोलने वाली आवाज़ (Supertonic 3)"),
         /** 25 नवंबर 2026: DK ट्रांसलेटर का ऑफ़लाइन अनुवाद (IndicTrans2) */
-        MT("ऑफ़लाइन अनुवाद (IndicTrans2)") }
+        MT("ऑफ़लाइन अनुवाद (IndicTrans2)"),
+        /** 26 दिसंबर 2026: होम का DK दोस्त 3D ([com.dk.assistant.mascot.MascotFiles] - [ALL] में नहीं) */
+        MASCOT("DK दोस्त 3D (Filament)") }
 
     data class Asset(
         val id: String,

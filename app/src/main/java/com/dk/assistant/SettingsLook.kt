@@ -49,7 +49,7 @@ internal fun SettingsActivity.secUi() {
         val orbs = com.dk.assistant.dkai.DkaiOrbs.ORBS
         val g = radios(box, orbs, com.dk.assistant.dkai.DkaiOrbs.get(this), 6600)
         g.setOnCheckedChangeListener { _, id -> orbs.getOrNull(id - 6600)?.let { com.dk.assistant.dkai.DkaiOrbs.set(this, it.first) } }
-        hint(box, "पुराना DK orb चुना = उसका आकार \"ओर्ब और चेहरा\" वाले हिस्से से। orb सिर्फ़ यहीं से बदलता है — DKAI में orb पर टैप करने से कुछ नहीं खुलता।")
+        hint(box, "पुराना DK orb चुना = उसका आकार \"ओर्ब और चेहरा\" वाले हिस्से से। orb सिर्फ़ यहीं से बदलता है — DKAI में orb पर टैप करने से कुछ नहीं खुलता। \"DK दोस्त 3D\" पहली बार इंटरनेट से ~${com.dk.assistant.mascot.MascotFiles.totalMb} उतारता है (APK में नहीं), तब तक यही orb।")
     }
     // 29 नवंबर 2026 (मालिक: "3D Core की ये सारी सेटिंग पूरे हटा दो, लोड बढ़ रहा है"): DK Core की अपनी सेटिंग अब नहीं -
     // Core ORB अब "ओर्ब और चेहरा › ओर्ब का आकार" की सूची में
