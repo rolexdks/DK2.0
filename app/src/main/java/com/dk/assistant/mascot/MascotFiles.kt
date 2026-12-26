@@ -26,7 +26,7 @@ object MascotFiles {
     /** merge से पहले (PR वाला APK) भी चले - वही फ़ाइल commit-pinned (बदल न सके) */
     private const val REPO_PIN = "https://raw.githubusercontent.com/rolexdks/DK2.0/dd92b7917e8f8b074550de51df5f6593b3595e67/mascot/"
     /** चंदू की GLB वाला commit (merge से पहले भी चले) */
-    private const val CHANDU_PIN = "https://raw.githubusercontent.com/rolexdks/DK2.0/CHANDU_COMMIT/mascot/"
+    private const val CHANDU_PIN = "https://raw.githubusercontent.com/rolexdks/DK2.0/4b237649a98cff44c4a2ab80575848de02f67cb0/mascot/"
     private const val MAVEN = "https://repo1.maven.org/maven2/com/google/android/filament/"
     private const val MAVEN2 = "https://repo.maven.apache.org/maven2/com/google/android/filament/"
 
