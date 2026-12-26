@@ -17,14 +17,18 @@ internal fun SettingsActivity.secPersonaVoices() {
         for (p in PersonaType.values()) {
             label(box, "${p.displayName} — ${personaLine(p)}")
             val pick = button("आवाज़: ${PersonaVoices.get(this, p)}") {}
-            pick.setOnClickListener {
+            pick.setOnClickListener { anchor ->
+                // 26 दिसंबर 2026 (मालिक): "${p.displayName} की आवाज़" = बटन के पास तैरता डिब्बा, चुनते ही सेव, ✓ = अभी वाली
                 val list = PersonaVoices.all
-                val cur = list.indexOf(PersonaVoices.get(this, p)).coerceAtLeast(0)
-                androidx.appcompat.app.AlertDialog.Builder(this).setTitle(UiLang.s("${p.displayName} की आवाज़"))
-                    .setSingleChoiceItems(list.map { v -> "$v — ${VoiceCatalog.GEMINI_INFO[v] ?: ""}" }.toTypedArray(), cur) { d, i ->
-                        PersonaVoices.set(this, p, list[i]); pick.text = UiLang.s("आवाज़: ${list[i]}"); d.dismiss()
-                        toast("${p.displayName}: ${list[i]} — DK चुप होते ही नई आवाज़")
-                    }.setNegativeButton(UiLang.s("रद्द")) { d, _ -> d.dismiss() }.show()
+                val cur = PersonaVoices.get(this, p)
+                com.dk.assistant.ui.PickBox.show(anchor, {
+                    listOf(com.dk.assistant.ui.PickBox.Item(UiLang.s("${p.displayName} की आवाज़"), header = true)) +
+                        list.map { v -> com.dk.assistant.ui.PickBox.Item(v, VoiceCatalog.GEMINI_INFO[v] ?: "", v == cur) }
+                }) { pos ->
+                    val v = list.getOrNull(pos - 1) ?: return@show
+                    PersonaVoices.set(this, p, v); pick.text = UiLang.s("आवाज़: $v")
+                    toast("${p.displayName}: $v — DK चुप होते ही नई आवाज़")
+                }
             }
             val hear = button("▶ सुनो") {
                 status.text = UiLang.s("बज रहा है: ${p.displayName} (${PersonaVoices.get(this, p)}) …")

@@ -10,15 +10,12 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -168,24 +165,25 @@ class CustomProviderActivity : AppCompatActivity() {
     }
 
     private fun apiSpinner() {
+        // 26 दिसंबर 2026 (मालिक): API का प्रकार = तैरता डिब्बा (पहले सूची-बटन) - चुनते ही वही काम (सेव + मॉडल लाना)
         val types = CustomProvider.ApiType.values()
-        val sp = Spinner(this)
-        sp.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, types.map { UiLang.s(it.title) }) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
-                super.getView(position, convertView, parent).also { (it as? TextView)?.apply { setTextColor(t.text); textSize = 15f } }
-        }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        sp.background = com.dk.assistant.ui.Clay.inset(this, 18f, 3f)
-        val p = (8 * dp).toInt(); sp.setPadding(p, p, p, p)
-        sp.setSelection(types.indexOf(CustomProvider.ApiType.of(d().api)).coerceAtLeast(0), false)
-        sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
+        lateinit var f: TextView
+        fun show() { f.text = UiLang.s(CustomProvider.ApiType.of(d().api).title) }
+        f = com.dk.assistant.ui.PickBox.field(this) { anchor ->
+            com.dk.assistant.ui.PickBox.show(anchor, {
+                val now = CustomProvider.ApiType.of(d().api)
+                types.map { com.dk.assistant.ui.PickBox.Item(UiLang.s(it.title), checked = it == now) }
+            }) { pos ->
                 val ty = types[pos]
                 if (ty.id != d().api) { set { it.copy(api = ty.id) }; autoFetch() }
                 if (::baseEd.isInitialized) baseEd.hint = ty.example
+                show()
             }
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
-        col.addView(sp, fullLp())
+        show()
+        // पहले सूची-बटन पहली बार दिखते ही hint भरता था - वही
+        f.post { if (::baseEd.isInitialized) baseEd.hint = CustomProvider.ApiType.of(d().api).example }
+        col.addView(f, fullLp())
     }
 
     private fun keyRow() {

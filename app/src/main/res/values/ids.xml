@@ -13,6 +13,8 @@
     <item name="clay_done" type="id" />
     <item name="plain_look_installed" type="id" />
     <item name="plain_look_skip" type="id" />
+    <!-- 26 दिसंबर 2026: सेटिंग का तैरता चुनाव-डिब्बा (PickBox) -->
+    <item name="pick_box_field" type="id" />
     <!-- 12 दिसंबर 2026: DK कीबोर्ड 1 फ़ोटो परतें - हर view की तय जगह -->
     <item name="tw_photo_rect" type="id" />
 </resources>

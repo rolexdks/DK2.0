@@ -121,6 +121,7 @@ internal fun SettingsActivity.askPhoneSecret(done: (Boolean) -> Unit) {
     kinds.forEachIndexed { i, k -> rg.addView(RadioButton(this).apply { id = 7100 + i; text = k.hi }) }
     rg.check(7100 + kinds.indexOf(PhoneLockStore.kind(this) ?: PhoneLockVoice.Kind.PIN))
     root.addView(rg)
+    com.dk.assistant.ui.PickBox.adoptNow(root)   // 26 दिसंबर 2026 (मालिक): PIN / पैटर्न / पासवर्ड = तैरता डिब्बा
     val info = TextView(this).apply { textSize = 13f; setPadding(0, pad / 2, 0, pad / 2) }
     root.addView(info)
     val e1 = EditText(this).apply { isSingleLine = true }

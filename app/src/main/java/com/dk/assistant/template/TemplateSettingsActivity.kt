@@ -15,6 +15,7 @@ import androidx.appcompat.widget.SwitchCompat
 import com.dk.assistant.AuroraView
 import com.dk.assistant.R
 import com.dk.assistant.UiDialog
+import com.dk.assistant.UiLang
 
 /**
  * Settings → टेम्पलेट कमांड: अंदर वाले साँचे (हर एक का चालू/बंद) + अपने साँचे (जोड़ो / बदलो / हटाओ / चालू-बंद).
@@ -86,14 +87,19 @@ class TemplateSettingsActivity : AppCompatActivity() {
         var app = t?.app.orEmpty()
         val actBtn = small("काम: ${TemplateStore.USER_ACTIONS[action]}") {}
         val appBtn = small("ऐप: ${app.ifBlank { "चुनें" }}") {}
-        actBtn.setOnClickListener {
-            UiDialog(this).setTitle("क्या करना है").setItems(keys.map { TemplateStore.USER_ACTIONS[it] }.toTypedArray()) { _, i ->
-                action = keys[i]; actBtn.text = "काम: ${TemplateStore.USER_ACTIONS[action]}"
-            }.show()
+        // 26 दिसंबर 2026 (मालिक): "क्या करना है" / "ऐप चुनें" = बटन के पास तैरता डिब्बा (✓ = अभी चुना)
+        actBtn.setOnClickListener { anchor ->
+            com.dk.assistant.ui.PickBox.show(anchor, {
+                keys.map { com.dk.assistant.ui.PickBox.Item(UiLang.s(TemplateStore.USER_ACTIONS[it].orEmpty()), checked = it == action) }
+            }) { i ->
+                action = keys[i]; actBtn.text = UiLang.s("काम: ${TemplateStore.USER_ACTIONS[action]}")
+            }
         }
-        appBtn.setOnClickListener {
+        appBtn.setOnClickListener { anchor ->
             val apps = launcherApps()
-            UiDialog(this).setTitle("ऐप चुनें").setItems(apps.toTypedArray()) { _, i -> app = apps[i]; appBtn.text = "ऐप: $app" }.show()
+            com.dk.assistant.ui.PickBox.show(anchor, { apps.map { com.dk.assistant.ui.PickBox.Item(it, checked = it == app) } }) { i ->
+                app = apps[i]; appBtn.text = UiLang.s("ऐप: $app")
+            }
         }
         listOf(name, pat, slots).forEach { box.addView(it) }
         box.addView(actBtn); box.addView(appBtn)

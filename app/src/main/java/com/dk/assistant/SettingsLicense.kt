@@ -184,10 +184,11 @@ private fun SettingsActivity.adminBody(box: LinearLayout) {
     val levels = arrayOf("basic", "premium")
     var level = "premium"
     val lvBtn = button("स्तर: प्रीमियम") { }
-    lvBtn.setOnClickListener {
-        UiDialog(this, Glass.DIALOG).setTitle("स्तर चुनें").setItems(levels.map { BackendWire.levelHi(it) }.toTypedArray()) { _, i ->
-            level = levels[i]; lvBtn.text = "स्तर: " + if (level == "basic") "बेसिक" else "प्रीमियम"
-        }.show()
+    lvBtn.setOnClickListener { anchor ->
+        // 26 दिसंबर 2026 (मालिक): "स्तर चुनें" = बटन के पास तैरता डिब्बा
+        com.dk.assistant.ui.PickBox.show(anchor, { levels.map { com.dk.assistant.ui.PickBox.Item(UiLang.s(BackendWire.levelHi(it)), checked = it == level) } }) { i ->
+            level = levels[i]; lvBtn.text = UiLang.s("स्तर: " + if (level == "basic") "बेसिक" else "प्रीमियम")
+        }
     }
     row(box, lvBtn)
     fun num(t: String, def: String) = EditText(this).apply {

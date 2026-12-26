@@ -111,7 +111,7 @@ internal fun SettingsActivity.secCoder() {
                     } catch (e: Exception) { "✗ " + (e.message ?: "गलती").take(160) }
                 }
             },
-            button("रिपो चुनें") {
+            button("रिपो चुनें") { anchor ->
                 save(false)
                 val gh = GitHub.fromPrefs(this) ?: run { res.text = "पहले token डालें"; return@button }
                 res.text = "Repos ला रहा हूँ…"
@@ -120,12 +120,13 @@ internal fun SettingsActivity.secCoder() {
                         val repos = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { gh.repos() }
                         res.text = "${repos.size} repo मिले"
                         if (isFinishing || isDestroyed || repos.isEmpty()) return@launch
-                        UiDialog(this@secCoder, Glass.DIALOG)
-                            .setTitle("Repo चुनें")
-                            .setItems(repos.map { it.fullName + if (it.private) "  (private)" else "" }.toTypedArray()) { _, i ->
-                                edGhRepo.setText(repos[i].fullName); edGhBranch.setText(repos[i].branch); save(false)
-                            }
-                            .setNegativeButton("बंद करें", null).show()
+                        // 26 दिसंबर 2026 (मालिक): बटन के पास तैरता डिब्बा (खोज के साथ), चुनते ही सेव
+                        val now = edGhRepo.text.toString().trim()
+                        com.dk.assistant.ui.PickBox.show(anchor, {
+                            repos.map { com.dk.assistant.ui.PickBox.Item(it.fullName + if (it.private) "  (private)" else "", checked = it.fullName == now) }
+                        }) { i ->
+                            edGhRepo.setText(repos[i].fullName); edGhBranch.setText(repos[i].branch); save(false)
+                        }
                     } catch (e: Exception) { res.text = "✗ " + (e.message ?: "गलती").take(160) }
                 }
             },
