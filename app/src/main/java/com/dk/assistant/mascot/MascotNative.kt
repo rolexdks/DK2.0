@@ -50,8 +50,7 @@ object MascotNative {
         if (fetching) return
         fetching = true
         io.launch {
-            val r = try { prepare(app) } catch (e: Exception) { e.message ?: e.javaClass.simpleName }
-            fetching = false
+            val r = try { prepare(app) } catch (e: Exception) { e.message ?: e.javaClass.simpleName } finally { fetching = false }
             if (r != null) { why = r; DKLog.d("DK दोस्त 3D: तैयार नहीं - $r") }
             main.post { done(r == null) }
         }
@@ -95,6 +94,8 @@ object MascotNative {
         } catch (t: Throwable) {
             why = "${t.javaClass.simpleName}: ${t.message}"
             DKLog.d("DK दोस्त 3D: .so नहीं जुड़ी - $why")
+            // ख़राब / अधूरी .so = मिटा दो, अगली बार ऐप खुलने पर फिर से उतरे (हमेशा के लिए orb पर न अटके)
+            try { libDir(c, a).deleteRecursively() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
             false
         }
         loaded = ok
