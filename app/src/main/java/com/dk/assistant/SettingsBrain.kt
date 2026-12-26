@@ -1,6 +1,5 @@
 package com.dk.assistant
 
-import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
 import android.text.InputType
@@ -97,10 +96,10 @@ internal fun SettingsActivity.secBrainMenu() {
         val mLine = TextView(this).apply { setTextColor(0xFFFFFFFF.toInt()); textSize = 14f; setPadding((4 * dp).toInt(), (8 * dp).toInt(), 0, (2 * dp).toInt()) }
         fun showModel() { val id = Prefs.scopeModel(this, ApiScopes.CHAT, "gemini"); mLine.text = "मॉडल: " + modelLabel(gem, id) + " — " + ModelNames.desc(id) }
         showModel(); box.addView(mLine)
-        row(box, button("मॉडल चुनें") {
+        row(box, button("मॉडल चुनें") { anchor ->
             val k = Prefs.oneKey(this)
             val pick: (List<String>) -> Unit = { list ->
-                pickModelThen(gem, Prefs.scopeModel(this, ApiScopes.CHAT, "gemini"), freeList(gem, list), ThinkLevel.ONE) { id ->
+                pickModelThen(anchor, gem, Prefs.scopeModel(this, ApiScopes.CHAT, "gemini"), freeList(gem, list), ThinkLevel.ONE) { id ->
                     Prefs.edit(this) { putString(chatModel, id) }; showModel()
                 }
             }
@@ -431,7 +430,7 @@ internal fun SettingsActivity.providerCard(p: Provider, scope: String = ApiScope
 
 /** मॉडल चुनने का खाना: [target] में चुना id + सेव ([scope] = किस हिस्से का सोचने का स्तर साथ में दिखे) */
 internal fun SettingsActivity.pickModel(p: Provider, target: EditText, list: List<String>, scope: String = ApiScopes.CHAT) {
-    pickModelThen(p, target.text.toString().trim(), freeList(p, list), if (Prefs.oneKeyOn(this)) ThinkLevel.ONE else scope) { id ->
+    pickModelThen(target, p, target.text.toString().trim(), freeList(p, list), if (Prefs.oneKeyOn(this)) ThinkLevel.ONE else scope) { id ->
         target.setText(id); save(false)
     }
 }
@@ -460,17 +459,15 @@ internal fun SettingsActivity.thinkRow(box: LinearLayout, scope: String, withHin
     val t = TextView(this).apply { setTextColor(0xFFFFFFFF.toInt()); textSize = 14f; setPadding((4 * dp).toInt(), (8 * dp).toInt(), 0, (2 * dp).toInt()) }
     fun show() { val l = ThinkLevel.norm(Prefs.str(this, ThinkLevel.pref(scope), ThinkLevel.AUTO)); t.text = "सोचने का स्तर (Thinking level): " + ThinkLevel.title(l) + " — " + ThinkLevel.desc(l) }
     show(); box.addView(t)
-    row(box, button("सोचने का स्तर बदलें") {
+    row(box, button("सोचने का स्तर बदलें") { anchor ->
+        // 26 दिसंबर 2026 (मालिक): अलग dialog नहीं - बटन के पास तैरता डिब्बा, चुनते ही सेव
         val cur = ThinkLevel.norm(Prefs.str(this, ThinkLevel.pref(scope), ThinkLevel.AUTO))
-        val items = ThinkLevel.ALL.map { ThinkLevel.title(it) + "\n" + ThinkLevel.desc(it) }.toTypedArray()
-        UiDialog(this, Glass.DIALOG)
-            .setTitle("सोचने का स्तर (Thinking level)")
-            .setSingleChoiceItems(items, ThinkLevel.ALL.indexOf(cur)) { d, which ->
-                ThinkLevel.set(this, scope, ThinkLevel.ALL[which]); show(); d.dismiss()
-                toast("सोचने का स्तर: " + ThinkLevel.title(ThinkLevel.ALL[which]))
-            }
-            .setNegativeButton("बंद करें", null)
-            .show()
+        com.dk.assistant.ui.PickBox.show(anchor, {
+            ThinkLevel.ALL.map { com.dk.assistant.ui.PickBox.Item(UiLang.s(ThinkLevel.title(it)), UiLang.s(ThinkLevel.desc(it)), it == cur) }
+        }) { which ->
+            ThinkLevel.set(this, scope, ThinkLevel.ALL[which]); show()
+            toast("सोचने का स्तर: " + ThinkLevel.title(ThinkLevel.ALL[which]))
+        }
     })
     if (withHint) hint(box, "Low = जल्दी जवाब, Medium = संतुलित, High = मुश्किल सवाल/कोडिंग में ज़्यादा सोच (थोड़ा धीमा, limit जल्दी खर्च)। Auto = पहले जैसा। जो मॉडल सोचने का स्तर न समझे, वह अपने-आप बिना इसके चलता है।")
 }
@@ -479,69 +476,27 @@ internal fun SettingsActivity.thinkRow(box: LinearLayout, scope: String, withHin
  * नवंबर 2026 (मालिक, Gemini ऐप जैसा): ऊपर मॉडलों की list - हर एक का साफ़ नाम + छोटा विवरण (✓ = चुना हुआ),
  * नीचे "सोचने का स्तर" - Auto / Low / Medium / High. [thinkScope] = किस हिस्से का स्तर. [onPick] = मॉडल चुना.
  */
-internal fun SettingsActivity.pickModelThen(p: Provider, current: String, list: List<String>, thinkScope: String, onPick: (String) -> Unit) {
+internal fun SettingsActivity.pickModelThen(anchor: View, p: Provider, current: String, list: List<String>, thinkScope: String, onPick: (String) -> Unit) {
+    // 26 दिसंबर 2026 (मालिक): अलग dialog नहीं - खाने के पास तैरता डिब्बा (पूरी चौड़ाई, 4 पंक्तियाँ, अंदर सरके, खोज).
+    // ऊपर मॉडल, नीचे सोचने का स्तर - दोनों एक ही डिब्बे में, इसलिए दबाने के बाद भी खुला रहता है (बाहर दबाओ = बंद).
     val saved = ModelNames.decode(Prefs.str(this, "model_names_${p.id}", ""))
     var chosen = current
-    val pad = (12 * dp).toInt()
-    val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, (4 * dp).toInt(), pad, 0) }
-    val search = EditText(this).apply {
-        hint = "मॉडल खोजें…"; textSize = 14f; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x99FFFFFF.toInt()); isSingleLine = true
-    }
-    if (list.size > 10) outer.addView(search)
-    val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    val scroll = android.widget.ScrollView(this).apply { addView(inner) }
-    outer.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * 0.6).toInt()))
-
-    fun item(name: String, desc: String, on: Boolean, click: () -> Unit) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt()); isClickable = true; isFocusable = true
-        addView(TextView(this@pickModelThen).apply {
-            text = if (on) "✓" else ""; textSize = 16f; setTextColor(0xFFD6EEFF.toInt()); width = (28 * dp).toInt()
-        })
-        addView(LinearLayout(this@pickModelThen).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(this@pickModelThen).apply { text = name; textSize = 17f; setTextColor(0xFFFFFFFF.toInt()); if (on) setTypeface(typeface, Typeface.BOLD) })
-            addView(TextView(this@pickModelThen).apply { text = desc; textSize = 13f; setTextColor(0xA6FFFFFF.toInt()) })
-        })
-        setOnClickListener { click() }
-    }
-
-    lateinit var render: () -> Unit
-    render = {
-        inner.removeAllViews()
-        val q = search.text.toString().trim().lowercase()
-        val shown = list.filter { id -> q.isBlank() || id.lowercase().contains(q) || ModelNames.label(id, ModelLister.names[id] ?: saved[id]).lowercase().contains(q) }
-        shown.forEach { id ->
-            val name = ModelNames.label(id, ModelLister.names[id] ?: saved[id])
-            inner.addView(item(name, ModelNames.desc(id) + "\n" + id, id == chosen) {
-                chosen = id; onPick(id); toast("मॉडल: $name"); render()
-            })
-        }
-        if (shown.isEmpty()) inner.addView(TextView(this).apply { text = "कोई मॉडल नहीं मिला"; setTextColor(0xA6FFFFFF.toInt()); setPadding(0, pad, 0, pad) })
-        inner.addView(View(this).apply { setBackgroundColor(0x33FFFFFF) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * dp).toInt().coerceAtLeast(1)).apply { topMargin = pad; bottomMargin = (4 * dp).toInt() })
-        inner.addView(TextView(this).apply {
-            text = "सोचने का स्तर (Thinking level)"; textSize = 17f; setTextColor(0xFFFFFFFF.toInt()); setTypeface(typeface, Typeface.BOLD)
-            setPadding(0, (8 * dp).toInt(), 0, (4 * dp).toInt())
-        })
+    com.dk.assistant.ui.PickBox.show(anchor, {
         val cur = ThinkLevel.norm(Prefs.str(this, ThinkLevel.pref(thinkScope), ThinkLevel.AUTO))
-        ThinkLevel.ALL.forEach { l ->
-            inner.addView(item(ThinkLevel.title(l), ThinkLevel.desc(l), l == cur) {
-                ThinkLevel.set(this, thinkScope, l); toast("सोचने का स्तर: " + ThinkLevel.title(l)); render()
-            })
+        listOf(com.dk.assistant.ui.PickBox.Item(UiLang.s("${p.name} — मॉडल चुनें (${list.size})"), header = true)) +
+            list.map { id -> com.dk.assistant.ui.PickBox.Item(ModelNames.label(id, ModelLister.names[id] ?: saved[id]), ModelNames.desc(id) + " • " + id, id == chosen) } +
+            com.dk.assistant.ui.PickBox.Item(UiLang.s("सोचने का स्तर (Thinking level)"), header = true) +
+            ThinkLevel.ALL.map { l -> com.dk.assistant.ui.PickBox.Item(UiLang.s(ThinkLevel.title(l)), UiLang.s(ThinkLevel.desc(l)), l == cur) }
+    }, multi = true) { i ->
+        val m = i - 1
+        if (m in list.indices) {
+            val id = list[m]
+            chosen = id; onPick(id); toast("मॉडल: " + ModelNames.label(id, ModelLister.names[id] ?: saved[id]))
+        } else {
+            val l = ThinkLevel.ALL.getOrNull(i - list.size - 2) ?: return@show
+            ThinkLevel.set(this, thinkScope, l); toast("सोचने का स्तर: " + ThinkLevel.title(l))
         }
     }
-    search.addTextChangedListener(object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        override fun afterTextChanged(s: Editable?) { render() }
-    })
-    render()
-    UiDialog(this, Glass.DIALOG)
-        .setTitle("${p.name} — मॉडल चुनें (${list.size})")
-        .setView(outer)
-        .setPositiveButton("हो गया", null)
-        .show()
 }
 
 /** कोडिंग / कंप्यूटर स्क्रीन पर: उनकी API अब AI दिमाग में उनके अपने विकल्प में */
@@ -601,7 +556,7 @@ internal fun SettingsActivity.brainPinCard(features: List<String>) {
                 line.text = BrainPin.line(f, pin, opt?.label)
             }
             show(); box.addView(line)
-            row(box, button("चुनें") { pickPin(f) { show() } }, button("हटाओ") {
+            row(box, button("चुनें") { v -> pickPin(f, v) { show() } }, button("हटाओ") {
                 BrainPin.set(this, f, null); show(); toast("✓ ${BrainPin.title(f)}: अपने-आप (fallback) चालू")
             })
         }
@@ -610,14 +565,18 @@ internal fun SettingsActivity.brainPinCard(features: List<String>) {
 
 internal const val PIN_CARD = "इस हिस्से का मॉडल — खुद चुनें"
 
-private fun SettingsActivity.pickPin(f: String, done: () -> Unit) {
+private fun SettingsActivity.pickPin(f: String, anchor: View, done: () -> Unit) {
     save(false)   // अभी डाली key भी सूची में आए
     val opts = BrainPin.allowed(f, BrainPin.keyOptions(this))
     if (opts.isEmpty()) { toast(if (BrainPin.geminiOnly(f)) "पहले AI दिमाग में कोई Gemini key डालें" else "पहले AI दिमाग में कोई API key डालें"); return }
-    androidx.appcompat.app.AlertDialog.Builder(this).setTitle(UiLang.s("${BrainPin.title(f)} — कौन-सी key?"))
-        .setItems(opts.map { it.label }.toTypedArray()) { _, i ->
-            val o = opts[i]
-            val p = Providers.byId(o.provider) ?: return@setItems
+    // 26 दिसंबर 2026 (मालिक): दोनों कदम (कौन-सी key? → कौन-सा मॉडल?) बटन के पास तैरते डिब्बे में, ✓ = अभी चुना
+    val pin = BrainPin.get(this, f)
+    com.dk.assistant.ui.PickBox.show(anchor, {
+        listOf(com.dk.assistant.ui.PickBox.Item(UiLang.s("${BrainPin.title(f)} — कौन-सी key?"), header = true)) +
+            opts.map { com.dk.assistant.ui.PickBox.Item(it.label, checked = pin != null && pin.ref == it.ref && pin.provider == it.provider) }
+    }) { pos ->
+            val o = opts.getOrNull(pos - 1) ?: return@show
+            val p = Providers.byId(o.provider) ?: return@show
             val (sc, _) = BrainPin.split(o.ref)
             val base = if (p.isGemini) "" else (if (sc in ApiScopes.ALL) Prefs.scopeBase(this, sc, p.id) else "").ifBlank { p.baseUrl }
             toast("${p.name} के मॉडल ला रहा हूँ…")
@@ -625,13 +584,20 @@ private fun SettingsActivity.pickPin(f: String, done: () -> Unit) {
                 val list = try { if (f == BrainPin.LIVE) ModelLister.liveModels(o.key) else ModelLister.fetch(p, o.key, base) }
                     catch (e: Exception) { toast("मॉडल नहीं आए: " + BrainManager(this@pickPin).explain(e).take(120)); return@launch }
                 if (list.isEmpty()) { toast("इस key पर कोई मॉडल नहीं मिला"); return@launch }
-                androidx.appcompat.app.AlertDialog.Builder(this@pickPin).setTitle(UiLang.s("${p.name} — कौन-सा मॉडल?"))
-                    .setItems(list.map { m -> ModelLister.names[m]?.takeIf { it != m }?.let { "$it  ($m)" } ?: m }.toTypedArray()) { _, j ->
-                        BrainPin.set(this@pickPin, f, BrainPin.Pin(p.id, o.ref, list[j]))
-                        done(); toast("✓ ${BrainPin.title(f)}: सिर्फ़ ${list[j]} (fallback बंद)")
-                    }.setNegativeButton(UiLang.s("रद्द"), null).show()
+                if (isFinishing || isDestroyed) return@launch
+                com.dk.assistant.ui.PickBox.show(anchor, {
+                    listOf(com.dk.assistant.ui.PickBox.Item(UiLang.s("${p.name} — कौन-सा मॉडल?"), header = true)) +
+                        list.map { m ->
+                            com.dk.assistant.ui.PickBox.Item(ModelLister.names[m]?.takeIf { it != m }?.let { "$it  ($m)" } ?: m,
+                                checked = pin != null && pin.ref == o.ref && pin.model == m)
+                        }
+                }) { j ->
+                    val m = list.getOrNull(j - 1) ?: return@show
+                    BrainPin.set(this@pickPin, f, BrainPin.Pin(p.id, o.ref, m))
+                    done(); toast("✓ ${BrainPin.title(f)}: सिर्फ़ $m (fallback बंद)")
+                }
             }
-        }.setNegativeButton(UiLang.s("रद्द"), null).show()
+    }
 }
 
 /** 15 नवंबर 2026 (मालिक, हिस्सा 1): टूल एजेंट (Retry Loop) - चालू/बंद, शुरू में बंद */

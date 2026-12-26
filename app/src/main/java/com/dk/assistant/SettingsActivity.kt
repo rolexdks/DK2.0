@@ -78,6 +78,8 @@ class SettingsActivity : AppCompatActivity() {
         Glass.install(this)
         PlainLook.install(this)   // 14 नवंबर 2026 (मालिक): सेटिंग पैनल होम जैसा साधारण (काँच/ग्लासी नहीं)
         container = findViewById(R.id.container)
+        // 26 दिसंबर 2026 (मालिक): हर चुनाव-सूची (RadioGroup) = तैरता डिब्बा; चुनते ही अपने-आप सेव
+        com.dk.assistant.ui.PickBox.adoptRadios(container) { save(false) }
         findViewById<OrbView>(R.id.miniOrb).mini = true
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { save(false); finish() }
         build()

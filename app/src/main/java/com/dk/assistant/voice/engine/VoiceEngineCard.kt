@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
@@ -20,7 +19,7 @@ import java.util.concurrent.Executors
 
 /**
  * v3.68: सेटिंग्स -> "आवाज़" के अंदर "बोलने वाला इंजन (DK लाइव)".
- * तीन स्विच (एक समय में एक), हर इंजन की आवाज़ों की सूची + हर आवाज़ के आगे "▶ सुनो",
+ * तीन स्विच (एक समय में एक), हर इंजन की आवाज़ों की सूची + हर आवाज़ के आगे "▶ सुनो" (26 दिसंबर 2026: अब सब तैरते डिब्बे में),
  * हर इंजन का अपना भावना/स्टाइल डिब्बा (v3.69), v3.80: ऊपर "अभी कौन बोल रहा" (इंजन/आवाज़/मॉडल + मॉडल बदलो)
  * और सब इंजनों के लिए एक ही गति/पिच ([VoiceTune])
  * और हर इंजन के आगे पिछली बार नापा समय. ▶ सुनो सहेजा नमूना-वाक्य बोलता है. ये बदलाव तुरंत सेव होते हैं (सेव बटन की ज़रूरत नहीं).
@@ -35,7 +34,9 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
 
     private val switches = LinkedHashMap<String, SwitchCompat>()
     private val latency = HashMap<String, TextView>()
-    private val radios = HashMap<String, MutableList<Pair<String, RadioButton>>>()
+    /** 26 दिसंबर 2026: हर इंजन की आवाज़ वाला डिब्बा-खाना (चुना नाम ताज़ा रखने को) */
+    private val voiceFields = HashMap<String, TextView>()
+    private var engineField: TextView? = null
     private val status = HashMap<String, TextView>()
     private var muteSwitch = false
 
@@ -46,6 +47,21 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
             "समय हर इंजन के नीचे दिखता है (पिछली बार नापा). डिफ़ॉल्ट: Gemini TTS (ज़्यादा भावना के साथ बोलता है). \"DK लाइव\" का स्विच = Direct Gemini Live Voice (Gemini की अपनी आवाज़ सीधे). Live या Gemini TTS में दिक़्क़त आए तो ऐप अपने-आप दूसरी आवाज़ पर (आख़िर में फ़ोन की अपनी आवाज़) लौटता है. ये बदलाव तुरंत सेव होते हैं.")
         nowBlock(box)            // v3.80: अभी कौन बोल रहा (इंजन / आवाज़ / मॉडल) + मॉडल बदलो + गति-पिच
         divider(box)
+        // 26 दिसंबर 2026 (मालिक): बोलने वाला इंजन = एक तैरता डिब्बा (DK लाइव / Gemini TTS / DK ऑफ़लाइन आवाज़). चुनते ही
+        // वही काम जो पहले उसका स्विच चालू करने पर होता था (VoiceModeController.switch); स्विच छुपे रहकर सही हालत दिखाते रहते हैं
+        if (engines.isNotEmpty()) {
+            label(box, "बोलने वाला इंजन")
+            val f = com.dk.assistant.ui.PickBox.field(a) { anchor ->
+                val cur = VoiceModeController.currentId(a)
+                com.dk.assistant.ui.PickBox.show(anchor, { engines.map { e -> com.dk.assistant.ui.PickBox.Item(e.title, e.note, e.id == cur) } }) { i ->
+                    val e = engines[i]
+                    if (e.id != VoiceModeController.currentId(a)) onSwitch(e.id, true)
+                }
+            }
+            box.addView(f, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            engineField = f
+            showEngine()
+        }
         val activeId = VoiceModeController.currentId(a)
         engines.forEachIndexed { i, e -> if (i > 0) divider(box); engineBlock(box, e, e.id == activeId) }
         if (engines.isEmpty()) hint(box, "कोई आवाज़ इंजन नहीं मिला - DK लाइव अपनी आवाज़ में बोलेगा")
@@ -59,29 +75,42 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
         }
         box.addView(sw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         switches[e.id] = sw
+        // 26 दिसंबर 2026: इंजन ऊपर वाले डिब्बे से चुना जाता है - यहाँ सिर्फ़ नाम (स्विच छुपा, हालत के लिए रहता है)
+        sw.visibility = View.GONE
+        box.addView(TextView(a).apply {
+            text = e.title; textSize = 15f; setTypeface(typeface, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+            setPadding((4 * dp).toInt(), (14 * dp).toInt(), 0, (2 * dp).toInt())
+        })
         small(box, e.note, 0x99FFFFFF.toInt())
         // नवंबर 2026 (मालिक: "बैक एंड वाली चीज़ फ्रंटेंड में नहीं"): देरी का नाप पीछे चलता रहे, कार्ड पर न दिखे
         latency[e.id] = small(box, VoiceEngines.latencyLine(a, e.id), 0xFF8FD3FF.toInt()).apply { visibility = View.GONE }
         status[e.id] = small(box, "", 0xCCFFFFFF.toInt()).apply { visibility = View.GONE }
         e.notReady(a)?.let { small(box, "अभी नहीं चलेगा: $it", 0xFFFFC46B.toInt()) }
-        // आवाज़ें: हर एक के आगे ▶ सुनो
-        val list = mutableListOf<Pair<String, RadioButton>>()
-        val cur = e.voice(a)
-        var group: String? = null
-        for ((name, label) in e.voices()) {
-            // समूह का शीर्षक (जिस इंजन की आवाज़ों के समूह हों) - "Female voices: Alpha, Beta" | "Male voices: Omega, Psi"
-            e.voiceGroup(name)?.takeIf { it != group }?.let { g -> group = g; small(box, g, 0xFF8FD3FF.toInt()) }
-            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val rb = RadioButton(a).apply {
-                text = label; isChecked = name == cur; textSize = 13f; setTextColor(0xFFFFFFFF.toInt())
-                setOnClickListener { e.setVoice(a, name); radios[e.id]?.forEach { (n, b) -> b.isChecked = n == name }; refreshNow() }
+        // 26 दिसंबर 2026 (मालिक): आवाज़ें = एक तैरता डिब्बा (समूह के शीर्षक के साथ) + "▶ सुनो" = चुनी हुई आवाज़ सुनो
+        val voices = e.voices()
+        if (voices.isNotEmpty()) {
+            val f = com.dk.assistant.ui.PickBox.field(a) { anchor ->
+                val cur = e.voice(a)
+                val rows = mutableListOf<com.dk.assistant.ui.PickBox.Item>()
+                val names = mutableListOf<String?>()
+                var group: String? = null
+                for ((name, label) in voices) {
+                    // समूह का शीर्षक (जिस इंजन की आवाज़ों के समूह हों) - "Female voices: Alpha, Beta" | "Male voices: Omega, Psi"
+                    e.voiceGroup(name)?.takeIf { it != group }?.let { g -> group = g; rows.add(com.dk.assistant.ui.PickBox.Item(g, header = true)); names.add(null) }
+                    rows.add(com.dk.assistant.ui.PickBox.Item(label, checked = name == cur)); names.add(name)
+                }
+                com.dk.assistant.ui.PickBox.show(anchor, { rows.mapIndexed { i, r -> if (names[i] == null) r else com.dk.assistant.ui.PickBox.Item(r.label, checked = names[i] == e.voice(a)) } }) { i ->
+                    val name = names.getOrNull(i) ?: return@show
+                    e.setVoice(a, name); showVoice(e); refreshNow()
+                }
             }
-            row.addView(rb, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(pill("▶ सुनो") { preview(e, name) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (36 * dp).toInt()))
+            voiceFields[e.id] = f
+            showVoice(e)
+            val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(f, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(pill("▶ सुनो") { preview(e, e.voice(a)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (36 * dp).toInt()).apply { marginStart = (8 * dp).toInt() })
             box.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * dp).toInt() })
-            list.add(name to rb)
         }
-        radios[e.id] = list
         e.settings(a, box, this)
     }
 
@@ -128,7 +157,22 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
         }
     }
 
-    private fun refreshNow() { nowText?.text = nowLine(); syncSwitches() }
+    private fun refreshNow() { nowText?.text = nowLine(); syncSwitches(); showEngine() }
+
+    /** डिब्बे-खाने में अभी का इंजन */
+    private fun showEngine() {
+        val f = engineField ?: return
+        val t = VoiceEngines.byId(VoiceModeController.currentId(a))?.title ?: VoiceModeController.currentId(a)
+        if (f.text.toString() != t) f.text = t
+    }
+
+    /** डिब्बे-खाने में इंजन की अभी वाली आवाज़ (समूह के नाम के साथ) */
+    private fun showVoice(e: VoiceEngine) {
+        val f = voiceFields[e.id] ?: return
+        val v = e.voice(a)
+        val label = e.voices().firstOrNull { it.first == v }?.second ?: v
+        f.text = e.voiceGroup(v)?.let { g -> "$g — $label" } ?: label
+    }
 
     private fun nowBlock(box: LinearLayout) {
         VoiceTune.load(a)
@@ -165,17 +209,19 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
         // 26 नवंबर 2026 (मालिक): temperature का slider Settings में नहीं दिखेगा - बातचीत हमेशा 0.75 पर ([VoiceTune.temperature])
     }
 
+    /** 26 दिसंबर 2026 (मालिक): पहले RadioButton की सूची - अब एक तैरता डिब्बा, चुनते ही [onPick] (तुरंत सेव) */
     private fun radioList(box: LinearLayout, items: List<Pair<String, String>>, cur: String, onPick: (String) -> Unit) {
-        val group = mutableListOf<Pair<String, RadioButton>>()
-        val selected = if (items.any { it.first == cur }) cur else ""
-        for ((value, text) in items) {
-            val rb = RadioButton(a).apply {
-                this.text = text; isChecked = value == selected; textSize = 13f; setTextColor(0xFFFFFFFF.toInt())
-                setOnClickListener { group.forEach { (v, b) -> b.isChecked = v == value }; onPick(value) }
+        var selected = if (items.any { it.first == cur }) cur else ""
+        lateinit var f: TextView
+        fun show() { f.text = items.firstOrNull { it.first == selected }?.second ?: items.firstOrNull()?.second.orEmpty() }
+        f = com.dk.assistant.ui.PickBox.field(a) { anchor ->
+            com.dk.assistant.ui.PickBox.show(anchor, { items.map { (v, t) -> com.dk.assistant.ui.PickBox.Item(t, checked = v == selected) } }) { i ->
+                val value = items[i].first
+                selected = value; show(); onPick(value)
             }
-            box.addView(rb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            group.add(value to rb)
         }
+        show()
+        box.addView(f, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     // ------------------------------------------------------------------ सुनना / तुलना

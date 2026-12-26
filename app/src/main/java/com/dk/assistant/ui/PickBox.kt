@@ -1,0 +1,303 @@
+package com.dk.assistant.ui
+
+import android.content.res.ColorStateList
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.PopupWindow
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.TextView
+import android.widget.Toast
+import com.dk.assistant.Quiet
+import com.dk.assistant.R
+import com.dk.assistant.UiLang
+import java.util.WeakHashMap
+
+/**
+ * 26 दिसंबर 2026 (मालिक: "सेटिंग में जहाँ भी सूची में से कुछ चुनना होता है, वहाँ यही डिब्बा"):
+ * दबाने पर उसी जगह के पास तैरता डिब्बा - चौड़ाई पूरी स्क्रीन, ऊँचाई ~एक चौथाई, एक बार में 4 पंक्तियाँ,
+ * बाकी अंदर सरकें; पीछे का पन्ना नहीं हिलता (डिब्बा अपनी खिड़की में, बाहर का छूना सिर्फ़ उसे बंद करता है).
+ * विकल्प दबाते ही चुना + सहेजा (बुलाने वाले का काम); चुने पर ✓. एक से ज़्यादा चुनने वाली सूची में डिब्बा खुला रहे.
+ * एक समय में एक ही डिब्बा; नीचे जगह कम हो तो ऊपर खुले. हिसाब [PickRules] में.
+ */
+object PickBox {
+    class Item(
+        val label: CharSequence,
+        val sub: CharSequence? = null,
+        val checked: Boolean = false,
+        val enabled: Boolean = true,
+        /** सिर्फ़ शीर्षक पंक्ति (दबती नहीं) */
+        val header: Boolean = false
+    )
+
+    private var cur: PopupWindow? = null
+
+    fun dismiss() {
+        val p = cur ?: return
+        cur = null
+        try { p.dismiss() } catch (e: Exception) { Quiet.note(e) }
+    }
+
+    val showing: Boolean get() = cur?.isShowing == true
+
+    private fun dp(v: View, x: Float) = (x * v.resources.displayMetrics.density + 0.5f).toInt()
+
+    /** सीधी सूची: labels में से एक चुनो (checked = अभी चुना हुआ, -1 = कोई नहीं) */
+    fun single(anchor: View, labels: List<CharSequence>, checked: Int, onPick: (Int) -> Unit) =
+        show(anchor, { labels.mapIndexed { i, l -> Item(l, checked = i == checked) } }) { onPick(it) }
+
+    /**
+     * डिब्बा खोलो. [items] हर चुनाव के बाद दोबारा पूछा जाता है (✓ ताज़ा रहे).
+     * [onPick] को [items] की गिनती वाला क्रमांक मिलता है. [multi] = चुनने के बाद भी खुला रहे.
+     */
+    fun show(anchor: View, items: () -> List<Item>, multi: Boolean = false, onPick: (Int) -> Unit) {
+        dismiss()
+        if (anchor.windowToken == null) return
+        val c = anchor.context
+        val k = ClayTheme.t
+        val root = anchor.rootView
+        val frame = Rect().also { anchor.getWindowVisibleDisplayFrame(it) }
+        val win = IntArray(2).also { root.getLocationOnScreen(it) }
+        val at = IntArray(2).also { anchor.getLocationOnScreen(it) }
+        val screenH = anchor.resources.displayMetrics.heightPixels
+        val rowH = PickRules.rowPx(screenH, dp(anchor, 48f))
+        var list = items()
+        val real = list.count { !it.header }
+        val search = PickRules.showSearch(real)
+        val headH = if (search) rowH else 0
+        val h = PickRules.heightPx(list.size, rowH, headH) + dp(anchor, 8f)
+        val width = root.width.takeIf { it > 0 } ?: anchor.resources.displayMetrics.widthPixels
+
+        var shown: List<Int> = list.indices.toList()
+        val box = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = dp(anchor, 4f); setPadding(0, p, 0, p)
+            background = GradientDrawable().apply {
+                setColor(k.surface); cornerRadius = dp(anchor, 18f).toFloat(); setStroke(dp(anchor, 1f), k.rim)
+            }
+            elevation = dp(anchor, 12f).toFloat()
+            setTag(R.id.plain_look_skip, true)
+        }
+        val lv = ListView(c).apply {
+            divider = null; dividerHeight = 0; isVerticalScrollBarEnabled = true; overScrollMode = View.OVER_SCROLL_NEVER
+            selector = ColorDrawable(k.press)
+        }
+        val adapter = object : BaseAdapter() {
+            override fun getCount() = shown.size
+            override fun getItem(position: Int) = list[shown[position]]
+            override fun getItemId(position: Int) = shown[position].toLong()
+            override fun isEnabled(position: Int) = getItem(position).let { !it.header && it.enabled }
+            override fun areAllItemsEnabled() = false
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val it = getItem(position)
+                return row(parent, it, rowH)
+            }
+        }
+        lv.adapter = adapter
+        if (search) {
+            val ed = EditText(c).apply {
+                hint = UiLang.s("खोजो"); setSingleLine(); textSize = 14f
+                setTextColor(k.text); setHintTextColor(k.hint)
+                background = Clay.inset(c, 16f, 2f)
+                val p = dp(anchor, 12f); setPadding(p, 0, p, 0)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) = Unit
+                    override fun afterTextChanged(s: Editable?) {
+                        shown = PickRules.filter(list.map { x -> x.label.toString() + " " + (x.sub ?: "") }, list.map { x -> x.header }, s?.toString().orEmpty())
+                        adapter.notifyDataSetChanged()
+                    }
+                })
+            }
+            box.addView(ed, LinearLayout.LayoutParams(-1, rowH - dp(anchor, 8f)).apply {
+                val m = dp(anchor, 10f); setMargins(m, dp(anchor, 2f), m, dp(anchor, 6f))
+            })
+        }
+        box.addView(lv, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val pw = PopupWindow(box, width, h, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(ColorDrawable(0))
+            elevation = dp(anchor, 12f).toFloat()
+            inputMethodMode = if (search) PopupWindow.INPUT_METHOD_NEEDED else PopupWindow.INPUT_METHOD_NOT_NEEDED
+        }
+        lv.setOnItemClickListener { _, _, pos, _ ->
+            val idx = shown.getOrNull(pos) ?: return@setOnItemClickListener
+            val item = list[idx]
+            if (item.header || !item.enabled) return@setOnItemClickListener
+            try { onPick(idx) } catch (e: Exception) { Quiet.note(e) }
+            if (multi) {
+                list = items()
+                adapter.notifyDataSetChanged()
+            } else dismiss()
+        }
+        lv.setOnItemLongClickListener { _, _, pos, _ ->
+            val it = shown.getOrNull(pos)?.let { i -> list[i] } ?: return@setOnItemLongClickListener false
+            Toast.makeText(c, if (it.sub.isNullOrBlank()) it.label else "${it.label}\n${it.sub}", Toast.LENGTH_LONG).show()
+            true
+        }
+        val detach = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) { if (cur === pw) dismiss() }
+        }
+        anchor.addOnAttachStateChangeListener(detach)
+        pw.setOnDismissListener {
+            anchor.removeOnAttachStateChangeListener(detach)
+            if (cur === pw) cur = null
+        }
+        // सब खिड़की के हिसाब से (dialog में भी सही जगह)
+        val y = PickRules.top(at[1] - win[1], at[1] - win[1] + anchor.height, h, frame.top - win[1], frame.bottom - win[1])
+        cur = pw
+        try {
+            pw.showAtLocation(root, Gravity.TOP or Gravity.START, 0, y)
+        } catch (e: Exception) { Quiet.note(e); cur = null; return }
+        lv.setSelection(PickRules.scrollTo(list.map { it.checked }))
+    }
+
+    private fun row(parent: ViewGroup, it: Item, rowH: Int): View {
+        val c = parent.context
+        val k = ClayTheme.t
+        val r = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = ViewGroup.LayoutParams(-1, rowH)
+            val p = dp(parent, 18f); setPadding(p, 0, dp(parent, 14f), 0)
+            if (it.checked) background = ColorDrawable(k.sel)
+            alpha = if (it.enabled || it.header) 1f else 0.45f
+            setTag(R.id.plain_look_skip, true)
+        }
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(TextView(c).apply {
+            text = it.label
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (it.header) 12.5f else 14.5f)
+            setTextColor(if (it.header) k.accent else k.text)
+            if (it.checked || it.header) setTypeface(typeface, Typeface.BOLD)
+            maxLines = if (it.sub.isNullOrBlank()) 2 else 1; ellipsize = TextUtils.TruncateAt.END
+            UiLang.keep(this)
+        })
+        if (!it.sub.isNullOrBlank()) col.addView(TextView(c).apply {
+            text = it.sub; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(k.sub)
+            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            UiLang.keep(this)
+        })
+        r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(TextView(c).apply {
+            text = if (it.checked) "✓" else ""
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(k.accent); setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(parent, 30f), -2))
+        return r
+    }
+
+    // ------------------------------------------------------------------ चुनने वाला खाना (बंद रूप)
+    /** उभरा खाना: अभी चुना हुआ नाम + नीचे का छोटा तीर. दबाओ = [onClick] */
+    fun field(anchorCtx: android.content.Context, onClick: (View) -> Unit): TextView = TextView(anchorCtx).apply {
+        val k = ClayTheme.t
+        val d = resources.displayMetrics.density
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(k.text)
+        maxLines = 2; ellipsize = TextUtils.TruncateAt.END
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = (52 * d).toInt()
+        val p = (16 * d).toInt(); setPadding(p, (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+        background = Clay.chip(anchorCtx, 18f, 4f, selectable = true)   // बटन जैसा उभरा, दबाने पर धँसे
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, android.R.drawable.arrow_down_float, 0)
+        compoundDrawableTintList = ColorStateList.valueOf(k.sub)
+        compoundDrawablePadding = (8 * d).toInt()
+        isClickable = true; isFocusable = true
+        setTag(R.id.pick_box_field, true)
+        UiLang.keep(this)
+        setOnClickListener { v -> onClick(v) }
+    }
+
+    // ------------------------------------------------------------------ पुराने RadioGroup को डिब्बे में बदलो
+    private class Adopted(val field: TextView, val want: WeakHashMap<RadioButton, Boolean>)
+    private val adopted = WeakHashMap<RadioGroup, Adopted>()
+
+    /**
+     * [root] के नीचे के हर RadioGroup (अभी के और बाद में जुड़ने वाले) को डिब्बे वाले खाने में बदलो.
+     * RadioButton रहते हैं (छुपे), उनका listener / id / सहेजना वही - चुनाव = उसी बटन का दबना.
+     * [afterPick] = चुनाव के बाद अपने-आप सहेजना (जैसे SettingsActivity.save(false)).
+     */
+    fun adoptRadios(root: View, afterPick: (() -> Unit)? = null) {
+        val pass = Runnable { try { scan(root, afterPick) } catch (e: Exception) { Quiet.note(e) } }
+        var queued = false
+        val tick = Runnable { queued = false; pass.run() }
+        root.viewTreeObserver.addOnGlobalLayoutListener { if (!queued) { queued = true; root.post(tick) } }
+        root.post(pass)
+    }
+
+    /** एक बार, अभी (जैसे dialog का view) */
+    fun adoptNow(root: View, afterPick: (() -> Unit)? = null) {
+        try { scan(root, afterPick) } catch (e: Exception) { Quiet.note(e) }
+    }
+
+    private fun scan(v: View, afterPick: (() -> Unit)?) {
+        if (v is RadioGroup) { adopt(v, afterPick); return }
+        if (v is ViewGroup) for (i in 0 until v.childCount) scan(v.getChildAt(i), afterPick)
+    }
+
+    private fun radiosOf(g: RadioGroup) = (0 until g.childCount).mapNotNull { g.getChildAt(it) as? RadioButton }
+
+    private fun adopt(g: RadioGroup, afterPick: (() -> Unit)?) {
+        val rbs = radiosOf(g)
+        var a = adopted[g]
+        if (a != null && a.field.parent !== g) { adopted.remove(g); a = null }   // removeAllViews से खाना हटा = फिर से बनाओ
+        if (a == null) {
+            if (rbs.size < 2) return
+            val want = WeakHashMap<RadioButton, Boolean>()
+            lateinit var made: Adopted
+            val f = field(g.context) { anchor -> open(anchor, g, made, afterPick) }
+            made = Adopted(f, want)
+            g.background = null
+            g.addView(f, 0, RadioGroup.LayoutParams(-1, -2))
+            adopted[g] = made
+            a = made
+        }
+        // कोड ने कोई बटन दिखाया/नया जोड़ा = सूची में रहे, पर खुद छुपा रहे
+        for (rb in rbs) {
+            if (rb.visibility != View.GONE) { a.want[rb] = rb.visibility == View.VISIBLE; rb.visibility = View.GONE }
+            else if (!a.want.containsKey(rb)) a.want[rb] = false
+        }
+        label(g, a)
+        a.field.isEnabled = g.isEnabled
+        a.field.alpha = if (g.isEnabled) 1f else 0.5f
+    }
+
+    private fun visibleRadios(g: RadioGroup, a: Adopted) = radiosOf(g).filter { a.want[it] == true }
+
+    private fun label(g: RadioGroup, a: Adopted) {
+        val on = radiosOf(g).firstOrNull { it.isChecked }
+        val txt: CharSequence = on?.text?.toString()?.replace('\n', ' ') ?: UiLang.s("चुनें")
+        if (a.field.text.toString() != txt.toString()) a.field.text = txt
+    }
+
+    private fun open(anchor: View, g: RadioGroup, a: Adopted, afterPick: (() -> Unit)?) {
+        val rbs = visibleRadios(g, a)
+        if (rbs.isEmpty()) return
+        show(anchor, {
+            rbs.map { rb ->
+                val t = rb.text?.toString().orEmpty()
+                val cut = t.indexOf('\n')
+                if (cut > 0) Item(t.substring(0, cut), t.substring(cut + 1).replace('\n', ' '), rb.isChecked, rb.isEnabled && g.isEnabled)
+                else Item(t, null, rb.isChecked, rb.isEnabled && g.isEnabled)
+            }
+        }) { i ->
+            val rb = rbs[i]
+            rb.performClick()   // जैसे उँगली से दबा: toggle + उसका listener
+            label(g, a)
+            afterPick?.invoke()
+        }
+    }
+}
