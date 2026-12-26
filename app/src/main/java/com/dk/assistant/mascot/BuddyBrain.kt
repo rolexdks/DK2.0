@@ -392,7 +392,8 @@ class BuddyBrain(private val random: java.util.Random = java.util.Random()) {
         val fast = act == Act.TALK
         for (i in w.indices) {
             val rate = if (fast && i in 11..16) 22f else if (i == 0) 30f else 9f
-            w[i] = ease(w[i], wt[i], rate, dt)
+            // पलक का sine ख़ुद मुलायम है - उस पर ease लगाया तो पलक पूरी बंद ही नहीं होती थी
+            w[i] = if (i == 0 && eyesFree && blinkT >= 0f) wt[i] else ease(w[i], wt[i], rate, dt)
         }
         for (i in p.indices) p[i] = ease(p[i], pt[i], if (pt[i] > p[i]) 9f else 6f, dt)
     }

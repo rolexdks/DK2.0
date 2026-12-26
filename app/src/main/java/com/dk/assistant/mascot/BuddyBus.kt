@@ -6,5 +6,5 @@ package com.dk.assistant.mascot
  */
 object BuddyBus {
     @Volatile var onStar: (() -> Unit)? = null
-    fun star() { try { onStar?.invoke() } catch (_: Exception) { } }
+    fun star() { try { onStar?.invoke() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) } }
 }
