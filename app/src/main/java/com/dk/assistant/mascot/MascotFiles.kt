@@ -25,6 +25,8 @@ object MascotFiles {
     private const val REPO_MAIN = "https://raw.githubusercontent.com/rolexdks/DK2.0/main/mascot/"
     /** merge से पहले (PR वाला APK) भी चले - वही फ़ाइल commit-pinned (बदल न सके) */
     private const val REPO_PIN = "https://raw.githubusercontent.com/rolexdks/DK2.0/dd92b7917e8f8b074550de51df5f6593b3595e67/mascot/"
+    /** चंदू की GLB वाला commit (merge से पहले भी चले) */
+    private const val CHANDU_PIN = "https://raw.githubusercontent.com/rolexdks/DK2.0/4b237649a98cff44c4a2ab80575848de02f67cb0/mascot/"
     private const val MAVEN = "https://repo1.maven.org/maven2/com/google/android/filament/"
     private const val MAVEN2 = "https://repo.maven.apache.org/maven2/com/google/android/filament/"
 
@@ -44,6 +46,20 @@ object MascotFiles {
         "1db729e7e3b372eb00f09cf20a03e6a6ea539a74f640faeb15e3ecaeeba25dc3", 6_081_008L, "Apache-2.0",
     )
     val ASSETS: List<ModelCatalog.Asset> = listOf(GLB, FILAMENT, GLTFIO)
+
+    /**
+     * 26 दिसंबर 2026 (मालिक: "तस्वीर वाला गहरा नीला रोएँदार पात्र हूबहू, असली 3D"): DK चंदू - तैरता होम-स्क्रीन पात्र.
+     * रोएँ = 12 परत (shell fur) + धागे वाली texture, इसलिए 2 MB से बड़ा (~8 MB) - APK में नहीं, पहली बार चुनने पर
+     * एक बार उतरता है (SHA-256 pinned). Blender स्क्रिप्ट: रिपो की `mascot/build_dk_chandu.py`.
+     */
+    val CHANDU = ModelCatalog.Asset(
+        "dk_chandu_v1", ModelCatalog.Kind.MASCOT, "DK चंदू 3D मॉडल",
+        "रोएँदार शरीर (12 परत), रिग, 19 shape key, 26 हलचल, 10 चिह्न (Zzz ? !! 💢 दिल आँसू तारा V)",
+        "dk_chandu_v1.glb", listOf(REPO_MAIN + "dk_chandu.glb", CHANDU_PIN + "dk_chandu.glb"),
+        "2cf85fd9e9be7f646ed81c1059d62ed01a20039e259a4e113eda3c3470aac336", 8_413_984L, "DK2.0 (अपना)",
+    )
+    /** चंदू के लिए कुल फ़ाइलें (.so पुराने दोस्त वाली ही) */
+    val CHANDU_ASSETS: List<ModelCatalog.Asset> = listOf(CHANDU, FILAMENT, GLTFIO)
 
     private fun aar(name: String) = listOf(MAVEN, MAVEN2).map { "$it$name/$FILAMENT_VERSION/$name-$FILAMENT_VERSION.aar" }
 

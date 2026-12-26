@@ -146,6 +146,8 @@ class FloatOrb(private val c: Context, private val onTap: () -> Unit) {
 
     /** Prefs + ऐप सामने है या नहीं + popup के हिसाब से दिखाओ / हटाओ / आकार ठीक करो (सब यहीं से) */
     fun sync() {
+        // 26 दिसंबर 2026: तैरने वाला पात्र = DK चंदू (3D) चुना और तैयार = ORB नहीं ([FloatBuddy])
+        if (DKAccessibilityService.instance?.buddyReplacesOrb() == true) { remove(animated = true); return }
         if (!OrbRules.floatWanted(Prefs.floatOrbOn(c), AppVisible.visible, OrbRules.popupShowing)) { remove(animated = true); return }
         // बोलना-सुनना नहीं हो रहा = छिपा रहे (मालिक, 02 नवंबर 2026)
         if (!OrbRules.talkWanted(DKState.shownMode(), DKState.live, SystemClock.uptimeMillis() - lastTalkAt)) { remove(animated = true); return }

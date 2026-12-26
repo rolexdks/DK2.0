@@ -114,13 +114,43 @@ internal fun SettingsActivity.secUi() {
         val on = SwitchCompat(this).apply {
             text = UiLang.s("ORB दिखाओ"); isChecked = Prefs.floatOrbOn(this@secUi); textSize = 14f
             setTextColor(0xFFFFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (6 * dp).toInt())
-            setOnCheckedChangeListener { _, v ->
+            setOnCheckedChangeListener { sw, v ->
                 Prefs.setFloatOrbOn(this@secUi, v)
                 if (v) OrbNotify.cancel(this@secUi)
                 DKAccessibilityService.instance?.refreshOrb()
+                // 26 दिसंबर 2026 (मालिक): "तैरने वाला विकल्प चालू करते ही पात्र चुनने की सूची खुले"
+                if (v && sw.isPressed) sw.post { pickFloatChar(sw) }
             }
         }
         box.addView(on, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val charBtn = Button(this).apply {
+            isAllCaps = false; textSize = 13f
+            fun label() { text = UiLang.s("तैरने वाला पात्र") + ": " + UiLang.s(FloatChar.label(Prefs.floatChar(this@secUi))) }
+            label()
+            setOnClickListener { v -> pickFloatChar(v) { label() } }
+        }
+        box.addView(charBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        // चंदू का आकार (ORB से अलग) - दो उँगलियों से pinch भी
+        val blab = TextView(this).apply {
+            textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
+        }
+        fun showB(v: Int) { blab.text = UiLang.s("DK चंदू का आकार") + ": $v dp" + (if (v == FloatChar.DEFAULT_DP) " (" + UiLang.s("शुरुआती") + ")" else "") }
+        val bcur = Prefs.floatBuddyDp(this)
+        showB(bcur); box.addView(blab)
+        val bsb = SeekBar(this).apply {
+            max = FloatChar.MAX_DP - FloatChar.MIN_DP; progress = bcur - FloatChar.MIN_DP
+            minimumHeight = (48 * dp).toInt(); contentDescription = UiLang.s("DK चंदू का आकार")
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) {
+                    val v = FloatChar.MIN_DP + p
+                    showB(v)
+                    if (fromUser) { Prefs.setFloatBuddyDp(this@secUi, v); DKAccessibilityService.instance?.refreshOrb() }
+                }
+                override fun onStartTrackingTouch(b: SeekBar?) {}
+                override fun onStopTrackingTouch(b: SeekBar?) {}
+            })
+        }
+        box.addView(bsb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
         val lab = TextView(this).apply {
             textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
         }
@@ -141,6 +171,8 @@ internal fun SettingsActivity.secUi() {
             })
         }
         box.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
+        hint(box, "DK चंदू चुनें तो वह होम स्क्रीन पर घूमता, बैठता, सोता है — छूने पर हँसता है, खींचकर कहीं भी रखें। " +
+            "पहली बार चुनने पर उसका 3D मॉडल (~${MascotFilesInfo.chanduMb}) एक बार उतरता है। स्क्रीन बंद या होम से बाहर = हरकत रुकी (बैटरी)।")
         hint(box, "DK ऐप खुला हो तब छोटा ORB नहीं दिखता। ऐप से बाहर जाते ही ORB छोटा होकर नीचे बीच में आता है और वहीं रहता है। " +
             "उस पर ✕ नहीं है — छिपाना हो तो यहाँ का स्विच बंद करें (DK का माइक, \"हे डीके\" और सेवा चलते रहते हैं)। " +
             "दो उंगलियों से फैलाएँ/सिकोड़ें तो आकार बदलता है।" +
@@ -580,4 +612,40 @@ internal fun SettingsActivity.edgeGlowCard(box: LinearLayout) {
         if (DKAccessibilityService.instance == null) android.widget.Toast.makeText(this, UiLang.s("चमक के लिए DK की Accessibility सेवा चालू होनी चाहिए"), android.widget.Toast.LENGTH_SHORT).show()
     })
     hint(box, "DK बंद = कोई चमक नहीं। तैयार = धीमी हल्की चमक, सुन रहा = नीली/सियान, सोच रहा = इंद्रधनुष, बोल रहा = आवाज़ के साथ, काम कर रहा = लगातार इंद्रधनुष, गड़बड़ = छोटी लाल झलक। चमक छूने पर कुछ नहीं करती — नीचे का ऐप वैसे ही चलता है। फ़ोन में animation बंद हों तो चमक स्थिर रहती है; बैटरी सेवर में हल्की।")
+}
+
+/** 26 दिसंबर 2026: Settings के संदेश के लिए चंदू कितने MB (पहली बार) */
+internal object MascotFilesInfo {
+    val chanduMb: String get() = String.format(java.util.Locale.US, "%.0f MB",
+        com.dk.assistant.mascot.MascotFiles.CHANDU_ASSETS.sumOf { it.bytes } / 1_048_576.0)
+}
+
+/** 26 दिसंबर 2026 (मालिक): तैरने वाला पात्र चुनने की सूची - ORB / DK चंदू (3D). चंदू की फ़ाइलें न हों तो उतारो */
+internal fun SettingsActivity.pickFloatChar(anchor: View, after: () -> Unit = {}) {
+    val ids = FloatChar.ALL
+    com.dk.assistant.ui.PickBox.show(anchor, {
+        val cur = Prefs.floatChar(this)
+        listOf(com.dk.assistant.ui.PickBox.Item(UiLang.s("तैरने वाला पात्र चुनें"), header = true)) +
+            ids.map { id ->
+                val sub = when (id) {
+                    FloatChar.CHANDU -> UiLang.s("होम स्क्रीन पर चलता-फिरता 3D पात्र") +
+                        (if (com.dk.assistant.mascot.MascotNative.ready(this, com.dk.assistant.mascot.MascotFiles.CHANDU)) "" else " • " + UiLang.s("पहली बार ~${MascotFilesInfo.chanduMb} उतरेगा"))
+                    else -> UiLang.s("DK सुने या बोले तभी दिखे")
+                }
+                com.dk.assistant.ui.PickBox.Item(UiLang.s(FloatChar.label(id)), sub, id == cur)
+            }
+    }) { i ->
+        val id = ids.getOrNull(i - 1) ?: return@show
+        Prefs.setFloatChar(this, id)
+        if (!Prefs.floatOrbOn(this)) Prefs.setFloatOrbOn(this, true)
+        if (id == FloatChar.CHANDU && !com.dk.assistant.mascot.MascotNative.ready(this, com.dk.assistant.mascot.MascotFiles.CHANDU)) {
+            toast("DK चंदू का 3D मॉडल उतर रहा है (~${MascotFilesInfo.chanduMb}) — तैयार होते ही होम स्क्रीन पर आएगा")
+            com.dk.assistant.mascot.MascotNative.fetch(this, com.dk.assistant.mascot.MascotFiles.CHANDU) { ok ->
+                if (!ok) toast("DK चंदू नहीं उतरा: " + com.dk.assistant.mascot.MascotNative.why.take(80))
+                DKAccessibilityService.instance?.refreshOrb()
+            }
+        } else toast(UiLang.s(FloatChar.label(id)) + " " + UiLang.s("चुना"))
+        DKAccessibilityService.instance?.refreshOrb()
+        after()
+    }
 }

@@ -278,6 +278,17 @@ object Prefs {
     fun setFloatOrbPos(c: Context, fx: Float, fy: Float) = edit(c) {
         putFloat("float_orb_fx", fx.coerceIn(0f, 1f)); putFloat("float_orb_fy", fy.coerceIn(0f, 1f))
     }
+    // ---- 26 दिसंबर 2026 (मालिक): तैरने वाला पात्र चुनो - ORB या DK चंदू (3D). अलग आकार / जगह
+    fun floatChar(c: Context): String = FloatChar.clean(sp(c).getString("float_char", FloatChar.ORB))
+    fun setFloatChar(c: Context, id: String) = edit(c) { putString("float_char", FloatChar.clean(id)) }
+    fun floatBuddyDp(c: Context) = FloatChar.clampDp(sp(c).getInt("float_buddy_dp", FloatChar.DEFAULT_DP))
+    fun setFloatBuddyDp(c: Context, dp: Int) = edit(c) { putInt("float_buddy_dp", FloatChar.clampDp(dp)) }
+    /** fx = चलने की पट्टी में जगह (0..1), fy = बीच की ऊँचाई (स्क्रीन का हिस्सा); -1 = कभी नहीं खिसकाया */
+    fun floatBuddyFx(c: Context) = sp(c).getFloat("float_buddy_fx", -1f)
+    fun floatBuddyFy(c: Context) = sp(c).getFloat("float_buddy_fy", -1f)
+    fun setFloatBuddyPos(c: Context, fx: Float, fy: Float) = edit(c) {
+        putFloat("float_buddy_fx", fx.coerceIn(0f, 1f)); putFloat("float_buddy_fy", fy.coerceIn(0f, 1f))
+    }
     /** v3.88: हर बातचीत फ़ोन की लोकल याददाश्त (SQLite) में - नवंबर 2026: हमेशा (अपने-आप कभी नहीं मिटती) + सार */
     fun localMemoryOn(c: Context) = sp(c).getBoolean("local_memory_on", true)
     /** 20 नवंबर 2026: "पुरानी बातचीत सिर्फ़ माँगने पर" ([HistoryOnDemand]) - शुरू में चालू. बंद = पहले जैसा (पूरी याद + recall_conversation) */

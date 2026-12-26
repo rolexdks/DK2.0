@@ -1,0 +1,199 @@
+"""DK चंदू ke review renders (Cycles).
+python render_chandu.py <blend> <out.png> [samples] [--expr]
+Fur parat ka alphaCutoff (GLB jaisa) yahan Math node se - taaki render = phone (Filament) jaisa.
+"""
+import math
+import sys
+
+import bpy
+from mathutils import Vector
+
+blend, out = sys.argv[1], sys.argv[2]
+samples = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].isdigit() else 48
+EXPR = "--expr" in sys.argv
+POSES = "--poses" in sys.argv
+FACE = "--face" in sys.argv
+bpy.ops.wm.open_mainfile(filepath=blend)
+sc = bpy.context.scene
+sc.render.engine = "CYCLES"
+sc.cycles.device = "CPU"
+sc.cycles.samples = samples
+sc.cycles.use_denoising = True
+sc.cycles.transparent_max_bounces = 24
+sc.render.film_transparent = False
+sc.view_settings.view_transform = "AgX"
+
+SHELLS = len([m for m in bpy.data.materials if m.name.startswith("Fur_L")])
+for m in bpy.data.materials:
+    if not m.name.startswith("Fur_"):
+        continue
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    tex = [n for n in nt.nodes if n.type == "TEX_IMAGE"][0]
+    if m.name == "Fur_Base":
+        k = 0.42
+    else:
+        i = int(m.name[5:])
+        t = i / SHELLS
+        k = 0.40 + 0.60 * t
+        cut = 0.04 + 0.86 * t
+        g = nt.nodes.new("ShaderNodeMath")
+        g.operation = "GREATER_THAN"
+        g.inputs[1].default_value = cut
+        nt.links.new(tex.outputs["Alpha"], g.inputs[0])
+        nt.links.new(g.outputs[0], b.inputs["Alpha"])
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    mul.inputs["B"].default_value = (k, k, min(1, k * 1.04), 1)
+    nt.links.new(tex.outputs["Color"], mul.inputs["A"])
+    nt.links.new(mul.outputs["Result"], b.inputs["Base Color"])
+
+w = bpy.data.worlds.new("W")
+sc.world = w
+w.use_nodes = True
+w.node_tree.nodes["Background"].inputs["Color"].default_value = (1, 1, 1, 1)
+w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.45
+
+pivot = bpy.data.objects.new("pivot", None)
+sc.collection.objects.link(pivot)
+
+
+def area(name, loc, energy, size, color, target=(0, 0, 1.0)):
+    l = bpy.data.lights.new(name, "AREA")
+    l.energy, l.size, l.color = energy, size, color
+    o = bpy.data.objects.new(name, l)
+    sc.collection.objects.link(o)
+    o.location = loc
+    d = Vector(target) - Vector(loc)
+    o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    o.parent = pivot
+    return o
+
+
+area("key", (-1.8, -3.4, 3.2), 300, 3.0, (1.0, 0.98, 0.95))
+area("fill", (2.8, -2.6, 1.2), 120, 3.5, (0.92, 0.94, 1.0))
+area("rim", (1.8, 2.8, 2.4), 420, 2.0, (0.85, 0.88, 1.0))
+area("rim2", (-2.2, 2.4, 1.6), 260, 2.0, (0.85, 0.88, 1.0))
+
+cam_d = bpy.data.cameras.new("cam")
+cam = bpy.data.objects.new("cam", cam_d)
+sc.collection.objects.link(cam)
+cam.parent = pivot
+sc.camera = cam
+rig = bpy.data.objects["DK_Rig"]
+
+
+def set_view(yaw, pitch=4.0, dist=8.0, tz=0.98, lens=75):
+    cam_d.lens = lens
+    pivot.rotation_euler = (0, 0, math.radians(yaw))
+    p = math.radians(pitch)
+    cam.location = (0, -dist * math.cos(p), tz + dist * math.sin(p))
+    d = Vector((0, 0, tz)) - cam.location
+    cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+
+
+def keys(vals):
+    for ob in bpy.data.objects:
+        if ob.type == "MESH" and ob.data.shape_keys:
+            for kb in ob.data.shape_keys.key_blocks[1:]:
+                kb.value = vals.get(kb.name, 0.0)
+
+
+def props(on):
+    for pb in rig.pose.bones:
+        if pb.name.startswith("prop_"):
+            s = 1.0 if pb.name in on else 0.0001
+            pb.scale = (s, s, s)
+
+
+def pose(action=None, frame=1):
+    rig.animation_data_create()
+    rig.animation_data.action = bpy.data.actions.get(action) if action else None
+    if not action:
+        for pb in rig.pose.bones:
+            if not pb.name.startswith("prop_"):
+                pb.rotation_quaternion = (1, 0, 0, 0)
+                pb.location = (0, 0, 0)
+                pb.scale = (1, 1, 1)
+    sc.frame_set(frame)
+
+
+tiles = []
+if EXPR:
+    sc.render.resolution_x, sc.render.resolution_y = 420, 470
+    E = [
+        ("Normal", {}, [], None, 1),
+        ("Hansi", {"EyesHappy": 1, "MouthOpen": 1}, [], "Happy", 10),
+        ("Aankh maarna", {"WinkL": 1}, [], "Wink", 20),
+        ("Taara", {"EyesHappy": 1}, ["prop_star", "prop_sparkle"], "StarHold", 15),
+        ("Pyaar", {"MouthOpen": 0.7}, ["prop_hearteyes"], "Love", 18),
+        ("Gussa", {"EyesAngry": 1, "BrowAngry": 1, "MouthFrown": 1}, ["prop_anger"], "Angry", 15),
+        ("Bahut gussa", {"EyesAngry": 1, "BrowAngry": 1, "MouthShout": 1}, ["prop_anger"], "Furious", 12),
+        ("Rona", {"EyesSad": 1, "BrowSad": 1, "MouthO": 0.6}, ["prop_tears"], "Sad", 20),
+        ("Jamhaai", {"Blink": 1, "MouthO": 1}, ["prop_zzz"], "Yawn", 40),
+        ("Hairaani", {"EyesWide": 1, "MouthO": 1}, ["prop_excl"], "Surprise", 10),
+        ("Sochna", {"LookUp": 1, "MouthFlat": 1}, ["prop_q"], "Think", 20),
+        ("Sharmana", {"EyesHappy": 1}, ["prop_hearts"], "Shy", 20),
+        ("Haath hilana", {}, [], "Wave", 28),
+        ("V", {"WinkL": 1}, ["prop_vsign"], "Victory", 33),
+        ("Baithna", {"EyesHappy": 1}, [], "Sit", 1),
+        ("Sona", {"Blink": 1}, ["prop_zzz"], "Sleep", 1),
+        ("Letna", {}, [], "LieAwake", 1),
+        ("Jhaankna", {"LookRight": 0.6}, [], "PeekR", 20),
+    ]
+    for i, (lab, k, pr, act, fr) in enumerate(E):
+        pose(act, fr)
+        keys(k)
+        props(pr)
+        yaw = 0
+        if act == "Sleep":
+            yaw = -35
+        if act == "LieAwake":
+            yaw = -25
+        set_view(yaw, 6, 8.4, 1.05 if act not in ("Sleep", "LieAwake", "Sit") else 0.6, 120 if act not in ("Sleep", "LieAwake") else 95)
+        p = "/tmp/ex_%02d.png" % i
+        sc.render.filepath = p
+        bpy.ops.render.render(write_still=True)
+        tiles.append((p, lab))
+elif FACE:
+    sc.render.resolution_x, sc.render.resolution_y = 700, 600
+    pose(); keys({}); props([])
+    set_view(0, 2, 8.0, 1.24, 220)
+    sc.render.filepath = "/tmp/face.png"
+    bpy.ops.render.render(write_still=True)
+    tiles.append(("/tmp/face.png", "face"))
+else:
+    sc.render.resolution_x, sc.render.resolution_y = 520, 600
+    pose()
+    keys({})
+    props([])
+    for i, (lab, yaw, pitch) in enumerate([("Saamne", 0, 4), ("Tirchha", 30, 4), ("Bagal", 90, 4),
+                                           ("Peeche", 180, 4), ("Tirchha peeche", 225, 4), ("Upar", 0, 72)]):
+        set_view(yaw, pitch, 8.0, 1.0)
+        p = "/tmp/tv_%02d.png" % i
+        sc.render.filepath = p
+        bpy.ops.render.render(write_still=True)
+        tiles.append((p, lab))
+
+import numpy as np  # noqa: E402
+imgs = []
+for p, lab in tiles:
+    im = bpy.data.images.load(p)
+    w_, h_ = im.size
+    a = np.array(im.pixels[:]).reshape(h_, w_, 4)
+    imgs.append(a)
+cols = 6
+rows = math.ceil(len(imgs) / cols)
+h_, w_ = imgs[0].shape[:2]
+sheet = np.ones((rows * h_, cols * w_, 4))
+for i, a in enumerate(imgs):
+    r, c = divmod(i, cols)
+    sheet[(rows - 1 - r) * h_:(rows - r) * h_, c * w_:(c + 1) * w_] = a
+o = bpy.data.images.new("sheet", cols * w_, rows * h_, alpha=True)
+o.pixels.foreach_set(sheet.astype(np.float32).ravel())
+o.filepath_raw = out
+o.file_format = "PNG"
+o.save()
+print("SHEET", out, [t[1] for t in tiles])
