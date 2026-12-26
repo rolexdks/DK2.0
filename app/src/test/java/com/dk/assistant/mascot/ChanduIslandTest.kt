@@ -69,13 +69,13 @@ class ChanduIslandTest {
 
     @Test fun island_strip_follows_work_state_and_star() {
         val P = ChanduIconPlan
-        assertEquals(P.Strip.IDLE, P.strip(WorkState.IDLE, 0L, 10_000L))
-        assertEquals(P.Strip.LISTEN, P.strip(WorkState.LISTENING, 0L, 10_000L))
-        assertEquals(P.Strip.THINK, P.strip(WorkState.THINKING, 0L, 10_000L))
-        assertEquals(P.Strip.SPEAK, P.strip(WorkState.SPEAKING, 0L, 10_000L))
-        assertEquals(P.Strip.WORK, P.strip(WorkState.WORKING, 0L, 10_000L))
-        assertEquals(P.Strip.STAR, P.strip(WorkState.IDLE, 9_000L, 10_000L))            // काम पूरा = तारा
-        assertEquals(P.Strip.IDLE, P.strip(WorkState.IDLE, 9_000L, 9_000L + P.STAR_MS)) // फिर सामान्य
+        assertEquals(ChanduIconPlan.Strip.IDLE, P.strip(WorkState.IDLE, 0L, 10_000L))
+        assertEquals(ChanduIconPlan.Strip.LISTEN, P.strip(WorkState.LISTENING, 0L, 10_000L))
+        assertEquals(ChanduIconPlan.Strip.THINK, P.strip(WorkState.THINKING, 0L, 10_000L))
+        assertEquals(ChanduIconPlan.Strip.SPEAK, P.strip(WorkState.SPEAKING, 0L, 10_000L))
+        assertEquals(ChanduIconPlan.Strip.WORK, P.strip(WorkState.WORKING, 0L, 10_000L))
+        assertEquals(ChanduIconPlan.Strip.STAR, P.strip(WorkState.IDLE, 9_000L, 10_000L))            // काम पूरा = तारा
+        assertEquals(ChanduIconPlan.Strip.IDLE, P.strip(WorkState.IDLE, 9_000L, 9_000L + P.STAR_MS)) // फिर सामान्य
         assertEquals(0, P.frameAt(0L)); assertEquals(1, P.frameAt(100L)); assertEquals(0, P.frameAt(1200L))
         for (ms in 0L..5000L step 37) assertTrue(P.frameAt(ms) in 0 until P.FRAMES)
     }
