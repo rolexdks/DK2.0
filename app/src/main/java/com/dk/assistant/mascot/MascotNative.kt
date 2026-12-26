@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.dk.assistant.DKLog
+import com.dk.assistant.plus.models.ModelCatalog
 import com.dk.assistant.plus.models.ModelManager
 import java.io.File
 import java.io.FileOutputStream
@@ -37,29 +38,35 @@ object MascotNative {
     private fun lib(c: Context, abi: String, name: String) = File(libDir(c, abi), name)
 
     fun glb(c: Context): File = ModelManager.file(c, MascotFiles.GLB)
+    /** 26 दिसंबर 2026: कौन सा पात्र (पुराना सफ़ेद दोस्त / DK चंदू) - .so दोनों की एक ही */
+    fun glb(c: Context, model: ModelCatalog.Asset): File = ModelManager.file(c, model)
 
     /** सब फ़ोन में: GLB + दोनों .so निकली हुई (AAR बाद में मिटा भी दें तो भी चले) */
-    fun ready(c: Context): Boolean {
+    fun ready(c: Context): Boolean = ready(c, MascotFiles.GLB)
+
+    fun ready(c: Context, model: ModelCatalog.Asset): Boolean {
         val a = abi() ?: return false
-        return ModelManager.ready(c, MascotFiles.GLB) && MascotFiles.LOAD_ORDER.all { lib(c, a, it.second).let { f -> f.isFile && f.length() > 0 } }
+        return ModelManager.ready(c, model) && MascotFiles.LOAD_ORDER.all { lib(c, a, it.second).let { f -> f.isFile && f.length() > 0 } }
     }
 
     /** पीछे से उतारो + निकालो; [done] main thread पर (true = तैयार) */
-    fun fetch(c: Context, done: (Boolean) -> Unit) {
+    fun fetch(c: Context, done: (Boolean) -> Unit) = fetch(c, MascotFiles.GLB, done)
+
+    fun fetch(c: Context, model: ModelCatalog.Asset, done: (Boolean) -> Unit) {
         val app = c.applicationContext
         if (fetching) return
         fetching = true
         io.launch {
-            val r = try { prepare(app) } catch (e: Exception) { e.message ?: e.javaClass.simpleName } finally { fetching = false }
+            val r = try { prepare(app, model) } catch (e: Exception) { e.message ?: e.javaClass.simpleName } finally { fetching = false }
             if (r != null) { why = r; DKLog.d("DK दोस्त 3D: तैयार नहीं - $r") }
             main.post { done(r == null) }
         }
     }
 
     /** null = सफल, नहीं तो कारण */
-    private suspend fun prepare(c: Context): String? {
+    private suspend fun prepare(c: Context, model: ModelCatalog.Asset): String? {
         val a = abi() ?: return "इस फ़ोन का ABI (${android.os.Build.SUPPORTED_ABIS.joinToString()}) Filament में नहीं"
-        ModelManager.download(c, MascotFiles.GLB)?.let { return "${MascotFiles.GLB.id}: $it" }
+        ModelManager.download(c, model)?.let { return "${model.id}: $it" }
         for ((asset, name) in MascotFiles.LOAD_ORDER) {
             val out = lib(c, a, name)
             if (out.isFile && out.length() > 0) continue

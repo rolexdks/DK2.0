@@ -79,6 +79,8 @@ class DKAccessibilityService : AccessibilityService() {
 
     /** नवंबर 2026: सिर्फ़ एक तैरता ORB (नीचे बीच में) - पुराना किनारे वाला bubble हटाया */
     private var floatOrb: FloatOrb? = null
+    /** 26 दिसंबर 2026: होम स्क्रीन पर तैरता 3D पात्र (DK चंदू) - चुना हो तो ORB की जगह */
+    private var floatBuddy: FloatBuddy? = null
     /** नवंबर 2026: DK काम करे तो हर ऐप के ऊपर "DK क्या कर रहा है" पट्टी + स्क्रीन जगी ([WorkAwake]) */
     private var workAwake: WorkAwake? = null
     /** नवंबर 2026: रील गिनती + ऊपर छोटी पट्टी + रोज़ की लिमिट (ReelRules) */
@@ -151,7 +153,9 @@ class DKAccessibilityService : AccessibilityService() {
         // एक ही छोटा ORB - सिर्फ़ ऐप से बाहर (ऐप खुला = नहीं, OrbRules). ऐप खुलने/बंद होने पर sync
         // ✕ अब नहीं: पुराने ✕ से छिपा ORB सिर्फ़ एक बार वापस. उसके बाद Settings का switch ही मालिक - ऐप खुलने पर ज़बरदस्ती चालू नहीं
         if (!Prefs.orbNoXMigrated(this)) { Prefs.setFloatOrbOn(this, true); Prefs.setOrbNoXMigrated(this) }
+        floatBuddy = try { FloatBuddy(this) } catch (e: Exception) { Quiet.note(e); null }
         floatOrb = FloatOrb(this) { onOrbTap() }.also { it.sync() }
+        floatBuddy?.sync()
         // 12 नवंबर 2026 (मालिक): DK Island (ऊपर), DK Privacy, Live की notification में कॉल काटें / म्यूट
         try { DKIsland.start(this) } catch (e: Exception) { DKLog.d("island: ${e.message}") }
         try { TaskPad.start(this) } catch (e: Exception) { DKLog.d("काम पॉपअप: ${e.message}") }   // 15 दिसंबर 2026: छोटा काम-नोटबुक पॉपअप
@@ -205,6 +209,8 @@ class DKAccessibilityService : AccessibilityService() {
         // 7 दिसंबर 2026 (स्पीड): "स्क्रीन बदली" = इंतज़ार ख़त्म ([UiPulse]); सिर्फ़ इंतज़ार के लिए माँगा event आगे नहीं जाता
         // 22 दिसंबर 2026 (बैटरी): रील गिनती अब बिना रील वाले ऐप में धीमी - इंस्टाग्राम / YouTube / फेसबुक खुलते ही तुरंत
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && ReelRules.appOf(event.packageName?.toString()) != null) reelPoke()
+        // 26 दिसंबर 2026: होम स्क्रीन पर आए / गए = तैरता चंदू दिखे / रुके
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) try { floatBuddy?.onWindow(event.packageName?.toString()) } catch (e: Exception) { Quiet.note(e) }
         if (event != null && try { UiPulse.onEvent(event.eventType) } catch (_: Exception) { false }) return
         if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && com.dk.assistant.kavach.Kavach.contentOnly()) return
         // बाकी सब on-demand पढ़ते हैं. नवंबर 2026: पेमेंट ऐप खुला = फ़ोन कंट्रोल अपने-आप बंद (PayGuard)
@@ -236,6 +242,8 @@ class DKAccessibilityService : AccessibilityService() {
         DKState.earUp = { true }
         AppVisible.onChange = null
         floatOrb?.release(); floatOrb = null
+        try { floatBuddy?.release() } catch (e: Exception) { Quiet.note(e) }
+        floatBuddy = null
         try { TaskPad.stop() } catch (e: Exception) { Quiet.note(e) }
         try { DKIsland.stop(); PrivacyScreen.stop(); LiveNotify.release(this) } catch (e: Exception) { Quiet.note(e) }
         try { AppLock.stop(this) } catch (e: Exception) { Quiet.note(e) }
@@ -1636,8 +1644,11 @@ class DKAccessibilityService : AccessibilityService() {
     // ---------------------------------------------------------------- तैरता ORB (FloatOrb.kt)
     /** Settings switch / slider, notification बटन, ऐप खुलना - सब यहीं से ORB ठीक करते हैं */
     fun refreshOrb() {
-        android.os.Handler(android.os.Looper.getMainLooper()).post { floatOrb?.sync(); DKIsland.poke(); LiveNotify.sync(this) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { floatBuddy?.sync(); floatOrb?.sync(); DKIsland.poke(); LiveNotify.sync(this) }
     }
+
+    /** DK चंदू चुना और तैयार = ORB नहीं (दो तैरती चीज़ें एक साथ नहीं) */
+    fun buddyReplacesOrb(): Boolean = try { floatBuddy?.replacesOrb() == true } catch (_: Exception) { false }
 
     /** ORB टैप = पहले वाले किनारे के ORB जैसा */
     private fun onOrbTap() {

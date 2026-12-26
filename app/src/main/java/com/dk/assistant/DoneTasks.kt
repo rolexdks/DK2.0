@@ -34,6 +34,7 @@ object DoneTasks {
         cache = now
         DoneTasksDb.add(c, t)
         sp(c).edit().putString(KEY, DoneRules.encode(now)).apply()
+        if (t.ok) com.dk.assistant.mascot.BuddyBus.star()   // 26 दिसंबर 2026: अच्छा काम पूरा = चंदू के हाथ में तारा
         DKLog.d("काम की सूची: #${t.seq} ${t.kind.name} \"${DoneRules.describe(t).take(60)}\" (${now.size} याद)")
     }
 
