@@ -6,6 +6,7 @@ import android.view.Surface
 import android.view.TextureView
 import com.dk.assistant.DKLog
 import com.google.android.filament.Camera
+import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
@@ -13,6 +14,7 @@ import com.google.android.filament.LightManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
+import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.UiHelper
@@ -60,6 +62,7 @@ class BuddyView(c: Context, private val glb: File, val brain: BuddyBrain = Buddy
     private var camEnt = 0
     private var swap: SwapChain? = null
     private var light: IndirectLight? = null
+    private var grading: ColorGrading? = null
     private val lights = ArrayList<Int>()
     private var materials: UbershaderProvider? = null
     private var loader: AssetLoader? = null
@@ -135,6 +138,8 @@ class BuddyView(c: Context, private val glb: File, val brain: BuddyBrain = Buddy
                 multiSampleAntiAliasingOptions = multiSampleAntiAliasingOptions.apply { enabled = true; sampleCount = 4 }
                 setShadowingEnabled(false)
             }
+            // रंग जैसा है वैसा (ACES क्रीम को सफ़ेद कर देता था) - हिसाब BuddyLight में
+            grading = ColorGrading.Builder().toneMapper(ToneMapper.Linear()).build(e).also { fview?.colorGrading = it }
             lightUp(e, sc)
             loadModel(e, sc)
             ui = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
@@ -162,23 +167,24 @@ class BuddyView(c: Context, private val glb: File, val brain: BuddyBrain = Buddy
     private fun lightUp(e: Engine, sc: Scene) {
         val em = EntityManager.get()
         val key = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(1.0f, 0.98f, 0.95f).intensity(85_000f)
-            .direction(0.30f, -0.50f, -0.80f).castShadows(false).build(e, key)
+        val kd = BuddyLight.KEY_DIR; val fd = BuddyLight.FILL_DIR; val rd = BuddyLight.RIM_DIR
+        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(1.0f, 0.98f, 0.95f).intensity(BuddyLight.KEY_LUX)
+            .direction(kd[0], kd[1], kd[2]).castShadows(false).build(e, key)
         val fill = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(0.92f, 0.94f, 1.0f).intensity(28_000f)
-            .direction(-0.7f, -0.2f, -0.65f).castShadows(false).build(e, fill)
+        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(0.92f, 0.94f, 1.0f).intensity(BuddyLight.FILL_LUX)
+            .direction(fd[0], fd[1], fd[2]).castShadows(false).build(e, fill)
         val rim = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(0.82f, 0.87f, 1.0f).intensity(60_000f)
-            .direction(-0.35f, -0.35f, 0.87f).castShadows(false).build(e, rim)
+        LightManager.Builder(LightManager.Type.DIRECTIONAL).color(0.82f, 0.87f, 1.0f).intensity(BuddyLight.RIM_LUX)
+            .direction(rd[0], rd[1], rd[2]).castShadows(false).build(e, rim)
         lights += key; lights += fill; lights += rim
         sc.addEntity(key); sc.addEntity(fill); sc.addEntity(rim)
         val sh = floatArrayOf(
-            0.95f, 0.95f, 1.00f,
+            BuddyLight.SH0, BuddyLight.SH0, BuddyLight.SH0,
             0.10f, 0.10f, 0.10f,
             0.00f, 0.00f, 0.00f,
             0.00f, 0.00f, 0.00f,
         )
-        light = IndirectLight.Builder().irradiance(2, sh).intensity(30_000f).build(e).also { sc.indirectLight = it }
+        light = IndirectLight.Builder().irradiance(2, sh).intensity(BuddyLight.IBL).build(e).also { sc.indirectLight = it }
     }
 
     private fun loadModel(e: Engine, sc: Scene) {
@@ -341,6 +347,7 @@ class BuddyView(c: Context, private val glb: File, val brain: BuddyBrain = Buddy
             lights.clear()
             renderer?.let { e.destroyRenderer(it) }; renderer = null
             fview?.let { e.destroyView(it) }; fview = null
+            grading?.let { e.destroyColorGrading(it) }; grading = null
             scene?.let { e.destroyScene(it) }; scene = null
             if (camEnt != 0) { e.destroyCameraComponent(camEnt); EntityManager.get().destroy(camEnt); camEnt = 0 }
             camera = null
