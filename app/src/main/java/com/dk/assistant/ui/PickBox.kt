@@ -211,7 +211,7 @@ object PickBox {
         gravity = Gravity.CENTER_VERTICAL
         minHeight = (52 * d).toInt()
         val p = (16 * d).toInt(); setPadding(p, (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
-        background = Clay.raised(anchorCtx, 18f, 4f, selectable = true)
+        background = Clay.chip(anchorCtx, 18f, 4f, selectable = true)   // बटन जैसा उभरा, दबाने पर धँसे
         setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, android.R.drawable.arrow_down_float, 0)
         compoundDrawableTintList = ColorStateList.valueOf(k.sub)
         compoundDrawablePadding = (8 * d).toInt()
