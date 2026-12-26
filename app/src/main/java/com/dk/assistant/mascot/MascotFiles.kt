@@ -51,12 +51,14 @@ object MascotFiles {
      * 26 दिसंबर 2026 (मालिक: "तस्वीर वाला गहरा नीला रोएँदार पात्र हूबहू, असली 3D"): DK चंदू - तैरता होम-स्क्रीन पात्र.
      * रोएँ = 12 परत (shell fur) + धागे वाली texture, इसलिए 2 MB से बड़ा (~8 MB) - APK में नहीं, पहली बार चुनने पर
      * एक बार उतरता है (SHA-256 pinned). Blender स्क्रिप्ट: रिपो की `mascot/build_dk_chandu.py`.
+     * 27 दिसंबर 2026 (v2): मुँह की परत उल्टी थी (पीछे की ओर) - Filament पीछे वाली सतह नहीं बनाता, इसलिए फ़ोन पर मुँह
+     * नहीं दिखता था. v2 में मुँह सामने की ओर + रोएँ का नीला तस्वीर से मिलाया. पुरानी v1 फ़ाइल [ModelCatalog.REMOVED_FILES] से मिटती है.
      */
     val CHANDU = ModelCatalog.Asset(
-        "dk_chandu_v1", ModelCatalog.Kind.MASCOT, "DK चंदू 3D मॉडल",
+        "dk_chandu_v2", ModelCatalog.Kind.MASCOT, "DK चंदू 3D मॉडल",
         "रोएँदार शरीर (12 परत), रिग, 19 shape key, 26 हलचल, 10 चिह्न (Zzz ? !! 💢 दिल आँसू तारा V)",
-        "dk_chandu_v1.glb", listOf(REPO_MAIN + "dk_chandu.glb", CHANDU_PIN + "dk_chandu.glb"),
-        "2cf85fd9e9be7f646ed81c1059d62ed01a20039e259a4e113eda3c3470aac336", 8_413_984L, "DK2.0 (अपना)",
+        "dk_chandu_v2.glb", listOf(REPO_MAIN + "dk_chandu.glb", CHANDU_PIN + "dk_chandu.glb"),
+        "ba9dce699d0b61ec37a0d7d8b673ec7a0e520f63c5ef0ffb2b69365930e01082", 8_416_904L, "DK2.0 (अपना)",
     )
     /** चंदू के लिए कुल फ़ाइलें (.so पुराने दोस्त वाली ही) */
     val CHANDU_ASSETS: List<ModelCatalog.Asset> = listOf(CHANDU, FILAMENT, GLTFIO)

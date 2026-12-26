@@ -18,6 +18,9 @@ internal fun SettingsActivity.islandLook(box: LinearLayout) {
         { v -> UiLang.s("ऊपर से दूरी") + ": $v dp" }) { DKIsland.setTopDp(this, it) }
     val side = islandSlider(box, IslandCore.SIDE_MIN, IslandCore.SIDE_MAX, DKIsland.sideDp(this),
         { v -> UiLang.s("बाएँ / दाएँ") + ": " + (if (v == 0) UiLang.s("बीच में") else "$v dp") }) { DKIsland.setSideDp(this, it) }
+    // 27 दिसंबर 2026 (मालिक): island में DK के निशान की जगह चंदू (सुनना / सोचना / बोलना / काम / तारा)
+    val chandu = switch(box, "island में DK चंदू दिखे (DK के निशान की जगह — सुनते, सोचते, बोलते, काम करते समय अलग हरकत)", Prefs.islandChandu(this))
+    chandu.setOnCheckedChangeListener { _, v -> Prefs.setIslandChandu(this, v); DKIsland.preview() }
     // 15 नवंबर 2026 (मालिक): "नोज को राउंड भी, स्क्वायर भी, जितना छोटा-बड़ा - फ्रंट कैमरे पर सेट; नोटिफिकेशन पर अपने-आप बड़ा, फिर छोटा"
     label(box, "नॉच (कैमरे पर छोटा island)")
     val notch = switch(box, "नॉच चालू: कुछ न चले तब भी कैमरे जितना छोटा island — सूचना आते ही पूरा चौड़ा, जाते ही फिर छोटा", DKIsland.notchOn(this))
