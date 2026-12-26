@@ -125,6 +125,11 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private var centerCore: com.dk.assistant.dkai.core.DKCoreView? = null
     /** इस फ़ोन पर GLES 3 वाला Core नहीं चला = 2D orb (Particle Swarm) */
     private var coreFailed = false
+    /** 26 दिसंबर 2026: DK दोस्त 3D (Filament) - orb में "DK दोस्त 3D" चुना + फ़ाइलें फ़ोन में हों तभी बनता है */
+    private var centerMascot: com.dk.assistant.mascot.MascotView? = null
+    /** इस फ़ोन पर दोस्त नहीं चला (.so / GPU / डाउनलोड) = पहले वाला orb */
+    private var mascotFailed = false
+    private var mascotAsked = false
     private lateinit var centerClassic: com.dk.assistant.OrbView
     /** 26 नवंबर 2026: ethereal महिला / पुरुष कैरेक्टर (ORB की जगह) - सिर्फ़ चुनने पर बनता */
     private var centerSpirit: SpiritCharacterHost? = null
@@ -594,6 +599,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             contentDescription = "DK - टैप: आवाज़ से बात, लंबा दबाएँ: पूरी आवाज़ स्क्रीन"
             setOnClickListener {
                 if (::centerLogo.isInitialized && centerLogo.visibility == View.VISIBLE) { centerLogo.spin() }
+                centerMascot?.poke()          // DK दोस्त 3D: छूने पर हँसी (बार-बार = रूठना), बात वाला टैप भी वैसा ही
                 centerTap()
             }
             setOnLongClickListener { if (DKState.live) setState(VoiceSessionState.ACTIVE_FULL) else micTap(); true }
@@ -1350,6 +1356,17 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // 7 दिसंबर 2026: Energy Core = वही GPU Core view, साथ में DK अक्षर / platform / धाराएँ (रंग Settings से)
         val energy = DkaiOrbs.get(c) == DkaiOrbs.ENERGY && !coreFailed
         val energyLook = if (energy) com.dk.assistant.dkai.core.EnergyPrefs.sig(c) else ""
+        // 26 दिसंबर 2026 (मालिक: "DK दोस्त 3D - Filament, पारदर्शी"): चुना + फ़ाइलें फ़ोन में = 3D दोस्त; नहीं = पहले पीछे से
+        // उतारो (तब तक 2D orb), आते ही बदलो. न उतरे / न चले = इस बार orb ही
+        val mascotPick = DkaiOrbs.get(c) == DkaiOrbs.MASCOT && !mascotFailed
+        val mascotReady = mascotPick && com.dk.assistant.mascot.MascotNative.ready(c)
+        if (mascotPick && !mascotReady && !mascotAsked) {
+            mascotAsked = true
+            com.dk.assistant.mascot.MascotNative.fetch(c) { ok ->
+                if (!ok) mascotFailed = true
+                if (!activity.isDestroyed) { centerSig = ""; renderCenter() }
+            }
+        }
         // 14 दिसंबर 2026 (मालिक, "Dynamic Multi-Agent Home Orb"): DK = Settings में चुना ORB (पहले जैसा); दूसरा किरदार = उसका अपना
         // orb (रंग + बनावट). बदलते समय ~500ms घुलकर बदलता ([DynamicAgentOrb]), फिर DK पर लौटे तो वापस चुना ORB
         val who = com.dk.assistant.AgentState.activeAgentState.value
@@ -1357,7 +1374,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         centerAgent.sync()
         val agentOn = com.dk.assistant.Prefs.bool(c, com.dk.assistant.PersonaCore.ORB_PREF, true) && bmp == null && spirit == null && !full &&
             (who != com.dk.assistant.PersonaType.DK || centerAgent.morphing)
-        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core|$energyLook|$who|$agentOn"
+        val sig = "${av?.id}|${bmp != null}|${bmp?.width}|$classic|${DkaiOrbs.get(c)}|$spirit|${com.dk.assistant.ui.ClayTheme.t.light}|$full|$wide|${landBmp?.width}|$core|$energyLook|$who|$agentOn|$mascotReady"
         val look = OrbLook.sig(c)                              // Settings › ORB / कैरेक्टर का साइज़ और रंग
         if (sig == centerSig && look == centerLook) return
         centerSig = sig; centerLook = look
@@ -1406,12 +1423,14 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // 7 दिसंबर 2026 (मालिक: "Energy Core छोटा - 3D कैरेक्टर जैसा पूरी स्क्रीन"): Energy Core = वही पूरी जगह (ऊपर से माइक वाली
         // पट्टी तक); अंदर गोला + platform हर फ़ोन / टैबलेट के हिसाब से अपने आप बड़ा ([com.dk.assistant.dkai.core.EnergyCore.scene])
         val energyFull = energy && !showAv && !classic && !showSpirit && !full
+        val showMascot = mascotReady && !showAv && !classic && !showSpirit && !full && !agentOn
         centerGlow?.layoutParams = avatarArea(showAv || showSpirit || full || energyFull, k)
+        if (showMascot) centerGlow?.layoutParams = avatarArea(true, k)      // DK दोस्त 3D = पूरी बीच वाली जगह (पैर / चलना न कटे)
         // चलता ORB भी उसी साइज़ में (स्क्रीन की चौड़ाई से बड़ा नहीं)
         val orbPx = minOf(d(200f * k), (c.resources.displayMetrics.widthPixels * 0.72f).toInt())
         for (v in listOf<View>(centerOrb, centerClassic, centerAgent)) v.layoutParams = (v.layoutParams as FrameLayout.LayoutParams).apply { width = orbPx; height = orbPx }
         centerLogo.layoutParams = (centerLogo.layoutParams as FrameLayout.LayoutParams).apply { width = d(92f * k); height = d(92f * k) }
-        centerGlow?.background?.alpha = if (showAv || showSpirit || full || energyFull) 0 else 255
+        centerGlow?.background?.alpha = if (showAv || showSpirit || full || energyFull || showMascot) 0 else 255
         // पीछे की गोल चमक भी ORB के साइज़ के साथ (छोटे डिब्बे में बड़ी चमक = चौकोर किनारे)
         (centerGlow?.background as? android.graphics.drawable.GradientDrawable)?.gradientRadius = minOf(d(130f * k), c.resources.displayMetrics.widthPixels / 2).toFloat()
         liveBox.background = if (full) glassCard(0x9A, 0x8C) else if (showAv) glassCard() else com.dk.assistant.ui.Clay.card(c)
@@ -1450,6 +1469,19 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         centerLogo.visibility = if (showAv || showSpirit || full) View.GONE else View.VISIBLE
         if (showCore) centerLogo.visibility = View.GONE
         centerAgent.visibility = if (agentOn) View.VISIBLE else View.GONE
+        // DK दोस्त 3D = पूरी बीच वाली जगह, पारदर्शी (पीछे ऐप का रंग). न दिखाना = view पूरा हटाओ (GPU / Filament engine छूटे)
+        if (showMascot && centerMascot == null) {
+            centerMascot = com.dk.assistant.mascot.MascotView(c).apply {
+                level = homeLevel
+                call = homeCall
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                onFail = { why -> mascotFailed = true; centerSig = ""; DKLog.d("DK दोस्त 3D: orb पर लौटा - $why"); renderCenter() }
+            }
+            (centerGlow as? FrameLayout)?.addView(centerMascot, 0, FrameLayout.LayoutParams(-1, -1))
+            if (!resumed) centerMascot?.pause()
+        }
+        if (!showMascot) centerMascot?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerMascot = null }
+        if (showMascot) { centerOrb.visibility = View.GONE; centerLogo.visibility = View.GONE }
         if (agentOn) { centerOrb.visibility = View.GONE; centerClassic.visibility = View.GONE; centerLogo.visibility = View.GONE }
         // 26 नवंबर 2026 (मालिक): ethereal महिला / पुरुष = ORB वाली जगह पर, आवाज़ की हालत के साथ चमक
         if (showSpirit && centerSpirit == null) {
@@ -1534,10 +1566,12 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         DKState.listen(stateL); com.dk.assistant.LiveVision.listen(visionL)
         renderModel(); render()
         centerCore?.resume()
+        centerMascot?.resume()
     }
 
     fun onPause() {
         resumed = false
+        centerMascot?.pause()        // DK दोस्त 3D के frame भी बंद
         centerCore?.pause()          // ऐप पीछे = Core के frame बंद (GPU / बैटरी का कोई काम नहीं)
         scanPanel?.hide()           // ऐप पीछे = कैमरा बंद (टैब वही रहता है, लौटते ही फिर)
         DKState.unlisten(stateL); com.dk.assistant.LiveVision.unlisten(visionL)

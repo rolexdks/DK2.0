@@ -97,6 +97,9 @@ android {
                 "lib/x86/libonnxruntime.so", "lib/x86/libonnxruntime4j_jni.so",
                 "lib/x86_64/libonnxruntime.so", "lib/x86_64/libonnxruntime4j_jni.so",
                 "lib/armeabi-v7a/libonnxruntime.so", "lib/armeabi-v7a/libonnxruntime4j_jni.so",
+                // 26 दिसंबर 2026: DK दोस्त 3D - Filament की .so (~6 MB हर ABI) APK में नहीं; फ़ोन Maven Central की AAR से
+                // अपने ABI वाली उतारता है (mascot/MascotNative.kt). APK में सिर्फ़ Java classes
+                "**/libfilament-jni.so", "**/libgltfio-jni.so",
             )
         }
     }
@@ -106,6 +109,9 @@ dependencies {
     // APK साइज़ नियम (AGENTS.md §8): भारी चीज़ (मॉडल, .so वाली SDK, फ़ॉन्ट/वीडियो) APK में नहीं - internet से download.
     // 25 नवंबर 2026: ML Kit translate (+7 MB) इसी नियम से हटाया - UI अनुवाद अब internet से (UiMt.kt)
     implementation("androidx.core:core-ktx:1.13.1")
+    // 26 दिसंबर 2026: DK दोस्त 3D (Filament) - .so ऊपर packaging.excludes से बाहर, संस्करण = MascotFiles.FILAMENT_VERSION
+    implementation("com.google.android.filament:filament-android:1.75.0")
+    implementation("com.google.android.filament:gltfio-android:1.75.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
