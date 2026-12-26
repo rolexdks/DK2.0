@@ -21,7 +21,10 @@ sc.cycles.samples = samples
 sc.cycles.use_denoising = True
 sc.cycles.transparent_max_bounces = 24
 sc.render.film_transparent = False
-sc.view_settings.view_transform = "AgX"
+# फ़ोन (Filament, Linear tone mapper) जैसा: Standard = रंग जैसा है वैसा
+sc.view_settings.view_transform = "Standard"
+sc.view_settings.look = "None"
+sc.view_settings.exposure = 0.0
 
 SHELLS = len([m for m in bpy.data.materials if m.name.startswith("Fur_L")])
 for m in bpy.data.materials:
@@ -53,29 +56,29 @@ for m in bpy.data.materials:
 w = bpy.data.worlds.new("W")
 sc.world = w
 w.use_nodes = True
+# BuddyLight.kt वाली रोशनी (Filament exposure f/16 1/125 ISO100): sun strength = lux × exposure
+EXPO = 1.0 / (1.2 * 2 ** math.log2(16 * 16 * 125))
 w.node_tree.nodes["Background"].inputs["Color"].default_value = (1, 1, 1, 1)
-w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.45
+w.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.95 * 20700 * EXPO
 
 pivot = bpy.data.objects.new("pivot", None)
 sc.collection.objects.link(pivot)
 
 
-def area(name, loc, energy, size, color, target=(0, 0, 1.0)):
-    l = bpy.data.lights.new(name, "AREA")
-    l.energy, l.size, l.color = energy, size, color
+def sun(name, fdir, lux, color):
+    l = bpy.data.lights.new(name, "SUN")
+    l.energy, l.color, l.angle = lux * EXPO, color, math.radians(8)
     o = bpy.data.objects.new(name, l)
     sc.collection.objects.link(o)
-    o.location = loc
-    d = Vector(target) - Vector(loc)
+    d = Vector((fdir[0], -fdir[2], fdir[1]))        # Filament (y ऊपर, +z सामने) -> Blender (z ऊपर, -y सामने)
     o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
     o.parent = pivot
     return o
 
 
-area("key", (-1.8, -3.4, 3.2), 300, 3.0, (1.0, 0.98, 0.95))
-area("fill", (2.8, -2.6, 1.2), 120, 3.5, (0.92, 0.94, 1.0))
-area("rim", (1.8, 2.8, 2.4), 420, 2.0, (0.85, 0.88, 1.0))
-area("rim2", (-2.2, 2.4, 1.6), 260, 2.0, (0.85, 0.88, 1.0))
+sun("key", (0.30, -0.50, -0.80), 58500, (1.0, 0.98, 0.95))
+sun("fill", (-0.70, -0.20, -0.65), 19300, (0.92, 0.94, 1.0))
+sun("rim", (-0.35, -0.35, 0.87), 41000, (0.82, 0.87, 1.0))
 
 cam_d = bpy.data.cameras.new("cam")
 cam = bpy.data.objects.new("cam", cam_d)

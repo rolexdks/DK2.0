@@ -198,4 +198,32 @@ class BuddyBrainTest {
         assertTrue(FloatChar.isPetting(4, 20f, 400)); assertFalse(FloatChar.isPetting(1, 20f, 400))
         assertFalse(FloatChar.isPetting(4, 300f, 400))
     }
+
+    // ---------------------------------------------------------------- चेहरे का रंग (मालिक: "तस्वीर जैसा क्रीम")
+    @Test fun face_shows_true_cream_not_washed_white() {
+        // सामने की सतह पर मूल रंग ×1 (पहले ~1.46 + ACES = सफ़ेद-सा)
+        assertEquals(1.0, BuddyLight.frontGain(), 0.05)
+        val v = listOf(File("src/main/java/com/dk/assistant/mascot/BuddyView.kt"), File("app/src/main/java/com/dk/assistant/mascot/BuddyView.kt"))
+            .first { it.exists() }.readText()
+        assertTrue(v.contains("ToneMapper.Linear()"))
+        assertTrue(v.contains("destroyColorGrading"))
+        assertFalse(v.contains("intensity(85_000f)"))
+        // GLB में चेहरे का रंग = तस्वीर का क्रीम (sRGB ~252,226,196)
+        val b = File(root("mascot"), "dk_chandu.glb").readBytes()
+        val len = (b[12].toInt() and 255) or ((b[13].toInt() and 255) shl 8) or ((b[14].toInt() and 255) shl 16) or ((b[15].toInt() and 255) shl 24)
+        val json = org.json.JSONObject(String(b, 20, len, Charsets.UTF_8))
+        val bin = 20 + len + 8
+        val meshes = json.getJSONArray("meshes")
+        val face = (0 until meshes.length()).map { meshes.getJSONObject(it) }.first { it.getString("name") == "DK_Face" }
+        val acc = json.getJSONArray("accessors").getJSONObject(face.getJSONArray("primitives").getJSONObject(0).getJSONObject("attributes").getInt("COLOR_0"))
+        val view = json.getJSONArray("bufferViews").getJSONObject(acc.getInt("bufferView"))
+        assertEquals(5126, acc.getInt("componentType"))
+        val n = if (acc.getString("type") == "VEC4") 4 else 3
+        val bb = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val off = bin + view.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        val mx = FloatArray(3)
+        for (i in 0 until acc.getInt("count")) for (k in 0 until 3) mx[k] = maxOf(mx[k], bb.getFloat(off + (i * n + k) * 4))
+        fun srgb(x: Float) = 255.0 * (if (x <= 0.0031308f) x * 12.92 else 1.055 * Math.pow(x.toDouble(), 1 / 2.4) - 0.055)
+        assertEquals(252.0, srgb(mx[0]), 4.0); assertEquals(226.0, srgb(mx[1]), 4.0); assertEquals(196.0, srgb(mx[2]), 6.0)
+    }
 }
