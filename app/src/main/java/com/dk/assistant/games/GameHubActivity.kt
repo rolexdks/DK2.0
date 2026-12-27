@@ -46,14 +46,38 @@ class GameHubActivity : AppCompatActivity() {
         })
         setContentView(root)
         openKind = GameKind.of(intent.getStringExtra(EXTRA_OPEN))
+        voice = GameVoice(this)
     }
 
     override fun onResume() { super.onResume(); render() }
+
+    override fun onDestroy() { voice?.shutdown(); voice = null; super.onDestroy() }
+
+    /** बनाने वाले कार्ड को फिर से बनाओ (लिखा हुआ बचा रहे) */
+    fun refresh() { if (!isFinishing && !isDestroyed) render() }
+
+    internal var voice: GameVoice? = null
+    internal var heardInto: android.widget.EditText? = null
+    private val speech = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return@registerForActivityResult
+        heardInto?.setText(t); heardInto?.setSelection(t.length)
+    }
+
+    /** 🎤: फ़ोन की अपनी बोली-पहचान (हिंदी) - जो बोला वही खाने में */
+    internal fun listen() {
+        try {
+            speech.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, UiLang.s("कैसा खेल चाहिए?")))
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); android.widget.Toast.makeText(this, UiLang.s("इस फ़ोन पर बोलकर लिखना नहीं मिला"), android.widget.Toast.LENGTH_SHORT).show() }
+    }
 
     private fun render() {
         list.removeAllViews()
         list.addView(GameUi.text(this, "तैयार खेल", 13f, bold = true, color = ClayTheme.t.sub).apply { setPadding(4, GameUi.dp(this@GameHubActivity, 10f), 0, 0) })
         for (g in GameKind.values()) list.addView(gameCard(g), LinearLayout.LayoutParams(-1, -2).apply { topMargin = GameUi.dp(this@GameHubActivity, 12f) })
+        GameMaking.cards(this, list)
     }
 
     private fun gameCard(g: GameKind): View {

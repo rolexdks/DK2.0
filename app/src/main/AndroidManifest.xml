@@ -247,6 +247,11 @@
             android:name=".games.GamePlayActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <!-- 27 दिसंबर 2026: DK के बनाए HTML5 खेल - बंद WebView (कोई फ़ाइल / नेटवर्क / निजी जानकारी नहीं) -->
+        <activity
+            android:name=".games.MadeGameActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity
             android:name=".TeacherActivity"
             android:exported="false"
