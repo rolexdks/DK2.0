@@ -99,7 +99,7 @@ window.DKGame = {
             !h.contains("DKGame") -> "DK के साथ खेलने वाला DKGame पुल नहीं है"
             Regex("""(src|href)\s*=\s*["']?\s*(https?:)?//""", RegexOption.IGNORE_CASE).containsMatchIn(h) ||
                 Regex("""url\(\s*["']?\s*(https?:)?//""", RegexOption.IGNORE_CASE).containsMatchIn(h) -> "बाहर का लिंक है (offline नहीं)"
-            Regex("""\b(fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|navigator\.(geolocation|mediaDevices|clipboard)|<iframe|import\s*\()""", RegexOption.IGNORE_CASE).containsMatchIn(h) ->
+            Regex("""\b(fetch\s*\(|XMLHttpRequest|WebSocket|EventSource|navigator\.(geolocation|mediaDevices|clipboard)|import\s*\()|<(iframe|frame|object|embed)\b""", RegexOption.IGNORE_CASE).containsMatchIn(h) ->
                 "इंटरनेट / फ़ोन की चीज़ें छूने वाला code है"
             else -> null
         }

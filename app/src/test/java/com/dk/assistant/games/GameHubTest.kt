@@ -64,11 +64,14 @@ class GameHubTest {
         assertEquals(52, LudoBoard.TRACK.toSet().size)
         assertEquals(1 to 6, LudoBoard.TRACK[0]); assertEquals(8 to 1, LudoBoard.TRACK[13])
         assertEquals(13 to 8, LudoBoard.TRACK[26]); assertEquals(6 to 13, LudoBoard.TRACK[39])
-        // पास-पास के खाने सटे हुए
+        // पास-पास के खाने सटे हुए - असली Ludo की तरह बीच के चौकोर के 4 कोनों पर ही तिरछा कदम
+        var diagonal = 0
         for (i in 0 until 52) {
             val (a, b) = LudoBoard.TRACK[i]; val (c, d) = LudoBoard.TRACK[(i + 1) % 52]
-            assertEquals(1, Math.abs(a - c) + Math.abs(b - d))
+            assertEquals("खाना $i", 1, maxOf(Math.abs(a - c), Math.abs(b - d)))
+            if (Math.abs(a - c) + Math.abs(b - d) == 2) diagonal++
         }
+        assertEquals(4, diagonal)
         // हर रंग का आख़िरी खाना उसके रंगीन रास्ते से सटा
         for (col in 0 until 4) {
             val (a, b) = LudoBoard.TRACK[Ludo.abs(col, Ludo.LAST_MAIN)!!]; val (c, d) = LudoBoard.lane(col, 1)
