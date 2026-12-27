@@ -134,6 +134,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     /** 26 नवंबर 2026: ethereal महिला / पुरुष कैरेक्टर (ORB की जगह) - सिर्फ़ चुनने पर बनता */
     private var centerSpirit: SpiritCharacterHost? = null
     private lateinit var centerAvatar: HomeAvatarView
+    /** 27 दिसंबर 2026 (मालिक): 10 नए होम कैरेक्टर - सब पर एक ही साझा चलन ([HomeCharacterView]) */
+    private lateinit var centerChar: HomeCharacterView
     private var centerLook = ""
     /** ऑर्ब आर्टवर्क की रंग बदली कॉपी (रंग / तस्वीर वही तो दोबारा नहीं बनती) */
     private var tintKey = ""
@@ -600,6 +602,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             setOnClickListener {
                 if (::centerLogo.isInitialized && centerLogo.visibility == View.VISIBLE) { centerLogo.spin() }
                 centerMascot?.poke()          // DK दोस्त 3D: छूने पर हँसी (बार-बार = रूठना), बात वाला टैप भी वैसा ही
+                if (::centerChar.isInitialized && centerChar.visibility == View.VISIBLE) centerChar.hop()   // होम कैरेक्टर: प्यारी छलांग
                 centerTap()
             }
             setOnLongClickListener { if (DKState.live) setState(VoiceSessionState.ACTIVE_FULL) else micTap(); true }
@@ -616,6 +619,9 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
             onSettled = { if (!activity.isDestroyed) { centerSig = ""; renderCenter() } } }
         glow.addView(centerAgent, FrameLayout.LayoutParams(d(200f), d(200f), Gravity.CENTER))
         glow.addView(centerAvatar, FrameLayout.LayoutParams(-1, -1))
+        centerChar = HomeCharacterView(c).apply { level = homeLevel; call = homeCall
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; visibility = View.GONE }
+        glow.addView(centerChar, FrameLayout.LayoutParams(-1, -1))
         // पहले वाला DK लोगो (3D) ORB के बीच में ही रहता है - अवतार चुनने पर छिपता है
         centerLogo = Logo3D(c, R.drawable.ic_dk).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; isClickable = false }
         glow.addView(centerLogo, FrameLayout.LayoutParams(d(92f), d(92f), Gravity.CENTER))
@@ -1329,6 +1335,10 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private fun renderCenter() {
         if (chatPage || !::centerOrb.isInitialized) return
         val av = HomeAvatars.chosenId(c)?.let { HomeAvatars.byId(c, it) }
+        // 27 दिसंबर 2026 (मालिक: "होम पर सिर्फ़ 10 नए कैरेक्टर"): नया कैरेक्टर = अपनी असली तस्वीर, साझा चलन; तस्वीर न खुले = पहले जैसा रास्ता
+        HomeAvatars.purgeOld(c)
+        if (av != null && av.char && renderChar(av)) return
+        if (centerChar.visibility != View.GONE) { centerChar.visibility = View.GONE; centerSig = "" }
         // पूरी स्क्रीन के लिए बड़ी तस्वीर (स्क्रीन की लंबाई तक)
         val bmp = av?.let { HomeAvatars.bitmap(c, it, maxOf(c.resources.displayMetrics.heightPixels, d(320f))) }
         if (av != null && bmp == null && avatarTried != av.id) {
@@ -1500,6 +1510,38 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         }
     }
 
+    /**
+     * 27 दिसंबर 2026: होम का नया कैरेक्टर - बीच वाली पूरी जगह (संदेश डिब्बे के ऊपर). बाकी सब (ORB / Core / दोस्त 3D /
+     * AI महिला-पुरुष / पुराना अवतार / फुल-स्क्रीन फोटो) छुपे या हटे. false = तस्वीर नहीं खुली.
+     */
+    private fun renderChar(av: HomeAvatars.Avatar): Boolean {
+        val reserve = if (::stage.isInitialized) stage.reservePx else 0
+        val sig = "char|${av.id}|${com.dk.assistant.ui.ClayTheme.t.light}|$reserve"
+        if (sig == centerSig && centerChar.visibility == View.VISIBLE) return true
+        if (!centerChar.show(av)) return false
+        centerSig = sig; centerLook = ""
+        fullOn = false
+        fullBg?.show(null, CharacterFrame.DEFAULT_FOCUS, CharacterFrame.DEFAULT_FACE)
+        liveWave?.visibility = View.GONE
+        bgAvatar.bitmap = null
+        centerAvatar.bitmap = null; centerAvatar.visibility = View.GONE
+        for (v in listOf<View>(centerOrb, centerClassic, centerAgent, centerLogo)) v.visibility = View.GONE
+        centerCore?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerCore = null }
+        centerMascot?.let { v -> (v.parent as? ViewGroup)?.removeView(v); centerMascot = null }
+        centerSpirit?.let { h -> h.hideAll(); h.visibility = View.GONE }
+        centerGlow?.layoutParams = avatarArea(true)
+        centerGlow?.background?.alpha = 0
+        heroBox.setPadding(0, 0, 0, 0)
+        liveBox.background = glassCard()
+        liveBox.setTag(com.dk.assistant.PlainLook.SKIP, true)
+        for (tv in listOf(greetTxt, nameTxt)) tv.setShadowLayer(0f, 0f, 0f, 0)
+        centerChar.reserveBottom = reserve
+        centerChar.visibility = View.VISIBLE
+        if (resumed) centerChar.resume() else centerChar.pause()
+        renderBack()
+        return true
+    }
+
     /** लाइव टेक्स्ट बॉक्स: हालत + यूज़र की पूरी लाइव बात, फिर उसी डिब्बे में DK की लाइव बात */
     private fun renderLive(st: DkaiCore.Status) {
         if (chatPage || !::liveBox.isInitialized) return
@@ -1567,11 +1609,13 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         renderModel(); render()
         centerCore?.resume()
         centerMascot?.resume()
+        if (::centerChar.isInitialized) centerChar.resume()
     }
 
     fun onPause() {
         resumed = false
         centerMascot?.pause()        // DK दोस्त 3D के frame भी बंद
+        if (::centerChar.isInitialized) centerChar.pause()       // होम कैरेक्टर का चलन भी रुका (स्क्रीन बंद / ऐप पीछे)
         centerCore?.pause()          // ऐप पीछे = Core के frame बंद (GPU / बैटरी का कोई काम नहीं)
         scanPanel?.hide()           // ऐप पीछे = कैमरा बंद (टैब वही रहता है, लौटते ही फिर)
         DKState.unlisten(stateL); com.dk.assistant.LiveVision.unlisten(visionL)

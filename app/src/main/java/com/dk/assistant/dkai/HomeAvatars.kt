@@ -35,7 +35,9 @@ object HomeAvatars {
                        */
                       val focus: List<Float>? = null, val face: List<Float>? = null,
                       val hqFocus: List<Float>? = null, val hqFace: List<Float>? = null,
-                      val land: String? = null, val landFocus: List<Float>? = null, val landFace: List<Float>? = null)
+                      val land: String? = null, val landFocus: List<Float>? = null, val landFace: List<Float>? = null,
+                      /** 27 दिसंबर 2026: मालिक के 10 नए होम कैरेक्टर - सब पर एक ही साझा चलन ([HomeCharacterView]) */
+                      val char: Boolean = false)
 
     const val PREF = "home_center"
     const val ORB = "orb"
@@ -66,36 +68,31 @@ object HomeAvatars {
     const val BADGE_Y = 0.47f
 
     /**
-     * 23 नवंबर 2026 (मालिक का कोलाज): ऐप के अंदर आने वाले आर्टवर्क - कोलाज से बिना resize / compress काटे, res/drawable-nodpi में.
-     * पहले 8 कैरेक्टर, फिर 3 ऑर्ब. डाउनलोड की ज़रूरत नहीं, इंटरनेट के बिना भी.
+     * 27 दिसंबर 2026 (मालिक: "होम के सभी पुराने कैरेक्टर और उनकी तस्वीरें पूरी तरह हटाओ, साथ दी गई 10 तस्वीरें ही नए कैरेक्टर"):
+     * मालिक की एक शीट (1536x1024, पारदर्शी, 5x2) से बिना resize / compress / खींचे, सिर्फ़ अलग करके काटी 10 PNG
+     * (res/drawable-nodpi/dk_char_01..10.png, ~313-337 x 499-539 असली पिक्सल). [Avatar.char] = नया साझा 3D चलन
+     * ([HomeCharacterView]) - कोई HQ डाउनलोड नहीं, कोई बड़ा करना / रंगना नहीं.
      */
     val BUNDLED = listOf(
-        Avatar("dk_art_hearts", "दिल वाली", "girl", "dk_art_hearts.png", "dk_art_hearts", subject = listOf(0.22f, 0f, 0.82f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.47f, 0.40f), hqFace = listOf(0.33f, 0.22f, 0.62f, 0.58f),
-            rig = CharacterRig.square(0.373f, 0.353f, 0.066f, 0.044f, 0.514f, 0.371f, 0.066f, 0.044f)),
-        Avatar("dk_art_headphone_orb", "हेडफ़ोन", "girl", "dk_art_headphone_orb.png", "dk_art_headphone_orb", subject = listOf(0.14f, 0f, 0.86f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.50f, 0.46f), hqFace = listOf(0.32f, 0.33f, 0.70f, 0.62f)),
-        Avatar("dk_art_glasses_bun", "चश्मा", "girl", "dk_art_glasses_bun.png", "dk_art_glasses_bun", subject = listOf(0.2f, 0.05f, 0.85f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.49f, 0.50f), hqFace = listOf(0.32f, 0.33f, 0.66f, 0.66f),
-            rig = CharacterRig.square(0.409f, 0.481f, 0.085f, 0.053f, 0.563f, 0.503f, 0.085f, 0.053f)),
-        Avatar("dk_art_cat_ears", "बिल्ली-कान", "girl", "dk_art_cat_ears.png", "dk_art_cat_ears", subject = listOf(0.15f, 0f, 0.85f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.48f, 0.40f), hqFace = listOf(0.32f, 0.27f, 0.64f, 0.55f),
-            rig = CharacterRig.square(0.533f, 0.355f, 0.075f, 0.040f)),
-        Avatar("dk_art_glasses_dark", "चश्मा (काली)", "girl", "dk_art_glasses_dark.png", "dk_art_glasses_dark", subject = listOf(0.12f, 0f, 0.92f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.42f, 0.43f), hqFace = listOf(0.23f, 0.27f, 0.60f, 0.62f),
-            rig = CharacterRig.square(0.323f, 0.382f, 0.066f, 0.040f, 0.442f, 0.422f, 0.066f, 0.040f)),
-        Avatar("dk_art_butterfly_headphones", "तितली + हेडफ़ोन", "girl", "dk_art_butterfly_headphones.png", "dk_art_butterfly_headphones", subject = listOf(0.2f, 0f, 0.86f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.56f, 0.36f), hqFace = listOf(0.36f, 0.24f, 0.70f, 0.48f)),
-        Avatar("dk_art_sleepy", "नींद वाली", "girl", "dk_art_sleepy.png", "dk_art_sleepy", subject = listOf(0.2f, 0f, 0.92f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.53f, 0.47f), hqFace = listOf(0.38f, 0.32f, 0.72f, 0.64f)),
-        Avatar("dk_art_butterfly_girl", "तितली वाली", "girl", "dk_art_butterfly_girl.png", "dk_art_butterfly_girl", subject = listOf(0.15f, 0f, 0.85f, 1f), hqSubject = HQ_CHAR, hqFocus = listOf(0.49f, 0.32f), hqFace = listOf(0.36f, 0.18f, 0.62f, 0.47f),
-            rig = CharacterRig.square(0.427f, 0.317f, 0.067f, 0.040f, 0.564f, 0.301f, 0.067f, 0.040f)),
-        Avatar("orb_art_butterfly", "तितली ऑर्ब (DK)", "orb", "orb_art_butterfly.png", "orb_art_butterfly", orb = true, badge = "DK",
-            subject = listOf(0.02f, 0f, 0.7f, 1f), hqSubject = listOf(0.15f, 0.1f, 0.85f, 0.9f), hqBadgeY = 0.56f),
-        Avatar("orb_art_wave_rings", "वेव ऑर्ब (छल्ले)", "orb", "orb_art_wave_rings.png", "orb_art_wave_rings", orb = true,
-            subject = listOf(0.08f, 0.05f, 0.94f, 1f), hqSubject = listOf(0.12f, 0.12f, 0.88f, 0.9f)),
-        Avatar("orb_art_dk_wave", "DK वेव ऑर्ब", "orb", "orb_art_dk_wave.png", "orb_art_dk_wave", orb = true,
-            subject = listOf(0.12f, 0.18f, 0.88f, 0.86f), hqSubject = listOf(0.18f, 0.18f, 0.82f, 0.82f)),
+        char(1, "बैंगनी बो"), char(2, "सफ़ेद टोपी"), char(3, "DK ऑर्ब"), char(4, "बैंगनी हेडफ़ोन"), char(5, "ताज"),
+        char(6, "श्श्श… आँख मारती"), char(7, "धूप का चश्मा"), char(8, "काली-सुनहरी टोपी"), char(9, "रोबोट दोस्त"), char(10, "दिल वाली"),
     )
 
-    /** पहले से चुना (कुछ न चुना हो तो): DK के लोगो और साउंड-वेव वाला बड़ा ऑर्ब */
-    const val DEFAULT_ID = "orb_art_dk_wave"
+    private fun char(n: Int, name: String): Avatar {
+        val id = "dk_char_" + n.toString().padStart(2, '0')
+        return Avatar(id, name, "girl", "$id.png", id, char = true)
+    }
 
-    /** मालिक ने हटवाया (पहले वाला अवतार) - इंटरनेट की सूची में हो तब भी नहीं दिखता; चुना हुआ था = अब डिफ़ॉल्ट */
-    val REMOVED = setOf("dk_girl")
+    /** पहले से चुना (कुछ न चुना हो / पुराना हटाया गया चुना हो): पहला नया कैरेक्टर */
+    const val DEFAULT_ID = "dk_char_01"
+
+    /**
+     * मालिक ने हटवाए - इंटरनेट की सूची या पुराने pref में हों तब भी नहीं दिखते; चुना हुआ था = अब [DEFAULT_ID].
+     * 27 दिसंबर 2026: पहले वाले 8 कैरेक्टर + 3 ऑर्ब आर्टवर्क भी (फ़ोन में पड़ी उनकी HQ फ़ाइलें [purgeOld] मिटाता है).
+     */
+    val REMOVED = setOf("dk_girl", "dk_art_hearts", "dk_art_headphone_orb", "dk_art_glasses_bun", "dk_art_cat_ears",
+        "dk_art_glasses_dark", "dk_art_butterfly_headphones", "dk_art_sleepy", "dk_art_butterfly_girl",
+        "orb_art_butterfly", "orb_art_wave_rings", "orb_art_dk_wave")
 
     /** नेट न हो तब भी Settings में ये सब (ऐप के अंदर वाले) */
     val DEFAULTS = BUNDLED
@@ -149,15 +146,15 @@ object HomeAvatars {
         else Triple(a.file, CharacterFrame.focusOf(a.focus, a.face), CharacterFrame.faceOf(a.focus, a.face))
 
     /** ऐप के अंदर वाले पहले, फिर डाउनलोड वाले नए (एक id एक बार; हटाए गए कभी नहीं) */
-    fun merge(net: List<Avatar>): List<Avatar> = (DEFAULTS + net).filter { it.id !in REMOVED }.distinctBy { it.id }
+    // 27 दिसंबर 2026 (मालिक: "साथ दी गई 10 तस्वीरें ही नए कैरेक्टर हों"): इंटरनेट वाली सूची से कोई और विकल्प नहीं जुड़ता
+    @Suppress("UNUSED_PARAMETER")
+    fun merge(net: List<Avatar>): List<Avatar> = DEFAULTS.filter { it.id !in REMOVED }.distinctBy { it.id }
 
     /** pref का मान -> दिखने वाला id: कुछ न चुना / हटाया गया अवतार / ORB = null (होम पर चुना हुआ orb - डिफ़ॉल्ट DK Core) */
     // 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / हटाया गया = ORB (होम पर DK Core). DK वेव ऑर्ब
     // ([DEFAULT_ID] वाली तस्वीर) अब भी चुन सकते हैं - जिसने खुद चुनी थी उसकी वही रहती है
-    fun shownId(pref: String?): String? = when {
-        pref == null -> null
-        else -> idOf(pref)?.let { if (it in REMOVED) null else it }
-    }
+    // 27 दिसंबर 2026 (मालिक: "पहला अपने-आप चुना रहे"): कुछ न चुना / ORB / हटाया गया / अनजाना = पहला नया कैरेक्टर ([DEFAULT_ID])
+    fun shownId(pref: String?): String? = idOf(pref)?.takeIf { id -> id !in REMOVED && BUNDLED.any { it.id == id } } ?: DEFAULT_ID
 
     /** pref का मान -> अवतार id (ORB = null) */
     fun idOf(pref: String?): String? = pref?.takeIf { it.startsWith(AV) }?.removePrefix(AV)?.takeIf { safeId(it) }
@@ -165,7 +162,7 @@ object HomeAvatars {
     fun prefFor(id: String?): String = if (id == null) ORB else AV + id
 
     /** pure: ऐप के अंदर वाले आर्टवर्क की HQ फ़ाइल का नाम (repo `avatars/` और फ़ोन filesDir/avatars) - इंटरनेट वाले का null */
-    fun hqName(a: Avatar): String? = if (a.res != null && safeId(a.id)) a.id + HQ_SUFFIX else null
+    fun hqName(a: Avatar): String? = if (a.res != null && !a.char && safeId(a.id)) a.id + HQ_SUFFIX else null
 
     /** pure: HQ तस्वीर आ गई = उसी तस्वीर के हिसाब से न-कटने वाला हिस्सा और "DK" की जगह */
     fun hqLook(a: Avatar): Avatar = a.copy(subject = a.hqSubject ?: a.subject, badgeY = a.hqBadgeY ?: a.badgeY,
@@ -189,9 +186,31 @@ object HomeAvatars {
     fun choice(c: Context): String = choiceOf(try { sp(c).getString(PREF, null) } catch (_: Exception) { null })
 
     /** pure: रखा pref -> Settings में चुना दिखने वाला मान (कुछ नहीं / हटाया गया = डिफ़ॉल्ट ऑर्ब) */
-    fun choiceOf(pref: String?): String = shownId(pref)?.let { prefFor(it) } ?: ORB
+    fun choiceOf(pref: String?): String = prefFor(shownId(pref))
+
+    /**
+     * 27 दिसंबर 2026 (मालिक: "पुरानी तस्वीरें पूरी तरह हटाओ"): पहले फ़ोन में उतरी पुराने कैरेक्टर / ऑर्ब की HQ / चौड़ी
+     * तस्वीरें (filesDir/avatars) एक बार मिटाओ. सिर्फ़ [REMOVED] वाले नाम - और कुछ नहीं छूता.
+     */
+    fun purgeOld(c: Context) {
+        if (purged) return
+        purged = true
+        val d = File(c.filesDir, "avatars").takeIf { it.isDirectory } ?: return
+        Thread {
+            try { d.listFiles()?.filter { oldFile(it.name) }?.forEach { it.delete() } } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        }.start()
+    }
+
+    @Volatile private var purged = false
+
+    /** pure: यह फ़ाइल किसी हटाए गए कैरेक्टर की है? (`<id>.png`, `<id>_hq.webp`, `<id>_hq.png`, `.tmp` भी) */
+    fun oldFile(name: String): Boolean = REMOVED.any { name == "$it.png" || name.startsWith(it + "_") || name.startsWith("$it.") }
     fun chosenId(c: Context): String? = shownId(try { sp(c).getString(PREF, null) } catch (_: Exception) { null })
-    fun chooseOrb(c: Context) { sp(c).edit().putString(PREF, ORB).apply(); version++ }
+    /**
+     * 27 दिसंबर 2026: होम पर अब ORB विकल्प नहीं (मालिक: "होम कैरेक्टर = सिर्फ़ 10 नए") - "ओर्ब का आकार" बदलने पर चुना कैरेक्टर
+     * नहीं मिटता. पुराना "orb" pref = [DEFAULT_ID] ([shownId]).
+     */
+    fun chooseOrb(c: Context) { version++ }
     fun chooseAvatar(c: Context, id: String) { sp(c).edit().putString(PREF, prefFor(id)).apply(); version++ }
 
     /** बदलाव गिनती - होम लौटते ही नया चुनाव दिखे */

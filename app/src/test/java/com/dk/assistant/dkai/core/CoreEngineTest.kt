@@ -204,7 +204,9 @@ class CoreEngineTest {
         // मालिक (29 नवंबर 2026): "Core को default orb बना दो" - नया फ़ोन / कुछ न चुना = होम पर DK Core
         assertEquals(com.dk.assistant.dkai.DkaiOrbs.CORE, com.dk.assistant.dkai.DkaiOrbs.DEFAULT)
         assertEquals(com.dk.assistant.dkai.DkaiOrbs.CORE, com.dk.assistant.dkai.DkaiOrbs.valid(null))
-        assertEquals(null, com.dk.assistant.dkai.HomeAvatars.shownId(null))
+        // मालिक (27 दिसंबर 2026): "पहला अपने-आप चुना रहे" - होम पर कुछ न चुना = पहला नया पात्र (DKAI orb default वैसा ही)
+        assertEquals(com.dk.assistant.dkai.HomeAvatars.DEFAULT_ID, com.dk.assistant.dkai.HomeAvatars.shownId(null))
+        assertEquals("dk_char_01", com.dk.assistant.dkai.HomeAvatars.DEFAULT_ID)
         assertTrue(src("dkai/DkaiOrbs.kt").contains("prefs(c).getString(PREF, DEFAULT)"))
         // GLES 3 न मिले = 2D orb पर लौटना (crash नहीं)
         assertTrue(src("dkai/DkaiScreen.kt").contains("val core = DkaiOrbs.get(c) == DkaiOrbs.CORE && !coreFailed"))

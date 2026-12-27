@@ -42,7 +42,8 @@ class CharacterStageNov27Test {
         listOf(File("src/main/java/com/dk/assistant/$p"), File("app/src/main/java/com/dk/assistant/$p")).first { it.exists() }.readText()
 
     private fun root(): File = listOf(File("../avatars"), File("avatars")).first { it.exists() }
-    private fun hq(n: String): Bitmap = BitmapFactory.decodeFile(File(root(), n).path, BitmapFactory.Options().apply { inSampleSize = 2 })
+    // 27 दिसंबर 2026: पुरानी HQ फ़ाइलें हटीं (मालिक) - उसी नाप की नकली HQ ([LegacyHomeArt]), inSampleSize 2 जैसा 1024px
+    private fun hq(n: String): Bitmap = LegacyHomeArt.hq(n.removeSuffix(HomeAvatars.HQ_SUFFIX).removeSuffix("_hq.webp"), 2)
 
     private fun spec(v: Int) = View.MeasureSpec.makeMeasureSpec(v, View.MeasureSpec.EXACTLY)
 
@@ -232,7 +233,7 @@ class CharacterStageNov27Test {
         val v: View = when (who) {
             "spirit" -> SpiritCharacterHost(c).apply { reserve(this, reserve); show(SpiritIdentity.FEMALE) }
             else -> HomeAvatarView(c).apply {
-                val a = HomeAvatars.BUNDLED.first { it.id == who }
+                val a = LegacyHomeArt.byId(who)
                 bitmap = hq(a.id + HomeAvatars.HQ_SUFFIX); art = true; fade = true; subject = a.hqSubject ?: a.subject; reserveBottom = reserve
             }
         }
