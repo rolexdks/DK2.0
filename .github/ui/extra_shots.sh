@@ -10,6 +10,20 @@ pbool() {   # $1 = नाम, true - परिचय/कैलिब्रेश
   adb shell "f=/data/data/$PKG/shared_prefs/dk_prefs.xml; [ -f \$f ] || echo '<map></map>' > \$f; sed -i '/name=\"$1\"/d' \$f; sed -i 's#</map>#<boolean name=\"$1\" value=\"true\" /></map>#' \$f; sed -i 's#<map />#<map><boolean name=\"$1\" value=\"true\" /></map>#' \$f"
 }
 pbool onboarded; pbool is_calibrated
+tapi() {   # "होम कैरेक्टर" / अनुवाद में "Home character" (बड़े-छोटे अक्षर कोई भी)
+  timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
+  local xy
+  xy=$(python3 - <<'PY'
+import re,xml.etree.ElementTree as E
+for n in E.parse('/tmp/ui.xml').iter('node'):
+    t=(n.get('text') or '').strip().lower()
+    if t in ('होम कैरेक्टर','home character','home characters'):
+        a=list(map(int,re.findall(r'\d+',n.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
+PY
+)
+  [ -n "$xy" ] && adb shell input tap $xy
+}
 home() { revive; timeout 90 adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; }
 # पहली बार: कुछ न चुना = पहला अपने-आप
 home; sleep 8; shot ${tag}_h_00_default 2
@@ -36,7 +50,7 @@ adb shell settings put system font_scale 1.0
 # Settings › दिखावट › होम कैरेक्टर: सिर्फ़ 10 नए, चुना वाला
 pset home_center "avatar:dk_char_06"
 go .SettingsActivity --es section ui >/dev/null 2>&1; sleep 5
-for k in 1 2 3 4 5 6 7 8 9 10 11 12; do tap "होम कैरेक्टर" && break; adb shell input swipe 540 1700 540 900 300; sleep 1; done
+for k in 1 2 3 4 5 6 7 8 9 10 11 12; do tapi && break; adb shell input swipe 540 1700 540 900 300; sleep 1; done
 sleep 2; shot ${tag}_h_20_settings_grid 1
 adb shell input swipe 540 1500 540 1000 300; shot ${tag}_h_21_settings_grid2 2
 adb shell input swipe 540 1500 540 1000 300; shot ${tag}_h_22_settings_grid3 2
