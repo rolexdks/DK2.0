@@ -27,6 +27,7 @@ PY
 home() { revive; timeout 90 adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; }
 # पहली बार: कुछ न चुना = पहला अपने-आप
 home; sleep 8; shot ${tag}_h_00_default 2
+pset clay_theme midnight; pset dkai_theme dark   # 10 के 10 गहरे रूप में (हल्का रूप ऊपर default शॉट में)
 for i in 01 02 03 04 05 06 07 08 09 10; do
   pset home_center "avatar:dk_char_$i"; home; shot ${tag}_h_${i}_dark 7
 done

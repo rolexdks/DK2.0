@@ -90,4 +90,11 @@ class HomeCharacterDec27Test {
         val r = d.substringAfter("private fun renderChar").substringBefore("\n    /** लाइव टेक्स्ट बॉक्स")
         assertTrue(r.contains("centerCore = null") && r.contains("centerMascot = null") && r.contains("h.hideAll()"))
     }
+
+    @Test fun smallPhoneReserveIsCapped() {
+        // छोटा फ़ोन: आरक्षित जगह 30% तक - कैरेक्टर सिकुड़कर बहुत छोटा न हो; बड़े फ़ोन पर वही आरक्षण
+        assertEquals(300f, HomeCharacterView.reserveFor(1000f, 600f), 0.01f)
+        assertEquals(200f, HomeCharacterView.reserveFor(1000f, 200f), 0.01f)
+        assertEquals(0f, HomeCharacterView.reserveFor(1000f, -5f), 0.01f)
+    }
 }

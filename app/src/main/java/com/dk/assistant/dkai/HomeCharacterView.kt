@@ -120,8 +120,9 @@ class HomeCharacterView(c: Context) : View(c) {
         val target = if (speaking) (try { level() } catch (_: Exception) { 0f }).coerceIn(0f, 1f) else 0f
         lv += (target - lv) * (if (target > lv) 0.35f else 0.10f)
 
-        val floor = h - reserveBottom - FLOOR_DP * dp
-        val s = scaleFor(w, h - reserveBottom - (FLOOR_DP + TOP_DP) * dp, b.width.toFloat(), b.height.toFloat())
+        val rb = reserveFor(h, reserveBottom.toFloat())
+        val floor = h - rb - FLOOR_DP * dp
+        val s = scaleFor(w, h - rb - (FLOOR_DP + TOP_DP) * dp, b.width.toFloat(), b.height.toFloat())
         val bw = b.width * s; val bh = b.height * s
         val cx = w / 2f
 
@@ -188,6 +189,7 @@ class HomeCharacterView(c: Context) : View(c) {
         const val SPEAK_DP = 5f
         /** असली पिक्सल से ज़्यादा से ज़्यादा इतना बड़ा (फ़िल्टर चालू, फ़ाइल वही) - "मूल आकार से बहुत बड़ा मत करो" */
         const val MAX_UP = 1.5f
+        const val MAX_RESERVE = 0.30f
         const val FLOOR_DP = 22f
         const val TOP_DP = 34f
         const val REDUCED_FRAME_NS = 33_000_000L
@@ -216,6 +218,9 @@ class HomeCharacterView(c: Context) : View(c) {
          * pure: तस्वीर का पैमाना - जगह में पूरी (कभी न कटे, अनुपात वही = न खिंचे), और असली पिक्सल के [MAX_UP] गुने से
          * बड़ी नहीं. 2D झुकाव / साँस / छलांग के लिए 8% जगह छोड़ी.
          */
+        /** छोटे फ़ोन: लाइव बॉक्स की आरक्षित जगह ऊँचाई का 30% से ज़्यादा नहीं - वरना कैरेक्टर बहुत छोटा (चेहरा फिर भी बॉक्स के ऊपर) */
+        fun reserveFor(h: Float, reserve: Float): Float = min(reserve.coerceAtLeast(0f), h * MAX_RESERVE)
+
         fun scaleFor(w: Float, h: Float, bw: Float, bh: Float): Float {
             if (bw <= 0f || bh <= 0f || w <= 0f || h <= 0f) return 1f
             val fit = min(w * 0.86f / bw, h * 0.92f / bh)
