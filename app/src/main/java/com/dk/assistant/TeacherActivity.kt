@@ -175,7 +175,9 @@ class TeacherActivity : AppCompatActivity() {
         }
         fun chip(label: String, desc: String, go: (TextView) -> Unit) = com.dk.assistant.dkai.DkaiTheme.text(c, label, 13f, com.dk.assistant.dkai.DkaiTheme.WHITE, com.dk.assistant.dkai.DkaiTheme.SANS_MED).apply {
             gravity = Gravity.CENTER; minHeight = d(38f); setPadding(d(14f), 0, d(14f), 0)
-            background = com.dk.assistant.ui.Clay.chip(c, selectable = true); isClickable = true; isFocusable = true
+            // 27 दिसंबर 2026 (मालिक): चालू / बंद = नीला भराव नहीं, दाईं ओर धँसा खाना + ✓ (isSelected से)
+            background = com.dk.assistant.ui.Clay.chip(c); isClickable = true; isFocusable = true
+            setCompoundDrawablesRelative(null, null, com.dk.assistant.ui.Clay.tick(c), null); compoundDrawablePadding = d(8f)
             contentDescription = desc; setOnClickListener { go(this) }
         }
         val lp = { LinearLayout.LayoutParams(-2, d(38f)).apply { rightMargin = d(8f) } }

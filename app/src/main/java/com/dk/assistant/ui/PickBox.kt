@@ -3,8 +3,6 @@ package com.dk.assistant.ui
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -139,7 +137,7 @@ object PickBox {
                 val ph = dp(c, 12f); setPadding(ph, dp(c, 8f), ph, dp(c, 6f))
                 UiLang.keep(this)
                 if (many) {
-                    background = Clay.chip(c, 14f, 3f, selectable = true)   // सूची का नाम = उभरा, दबाने पर खुले
+                    background = Clay.chip(c, 14f, 3f)   // सूची का नाम = उभरा, दबाने पर खुले (कोई नीला भराव नहीं)
                     minHeight = dp(c, 44f); gravity = Gravity.CENTER_VERTICAL
                     isClickable = true; isFocusable = true
                 }
@@ -192,12 +190,34 @@ object PickBox {
                 }
             }
             panel.addView(lv, LinearLayout.LayoutParams(-1, rowH * PickRules.visibleRows(g.second.size)).apply { topMargin = dp(c, 4f) })
+            fitRows(lv, ad, PickRules.visibleRows(g.second.size))
             front(lv, g, list, rowH)
         }
         return panel
     }
 
     private fun panelAlive(v: View) = v.isAttachedToWindow
+
+    /**
+     * 27 दिसंबर 2026 (मालिक: "लिखावट बाहर न निकले - बड़े अक्षर-आकार पर भी"): सूची की ऊँचाई = पहली [rows] पंक्तियों की असली
+     * ऊँचाई (लंबा नाम / बड़ा font = पंक्ति ऊँची). बाकी पहले जैसे उसी जगह अंदर सरकें.
+     */
+    private fun fitRows(lv: ListView, ad: BaseAdapter, rows: Int) {
+        lv.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                val w = r - l; if (w <= 0 || lv.getTag(R.id.pick_fit) == w) return
+                lv.setTag(R.id.pick_fit, w)
+                val spec = View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY)
+                var h = 0
+                for (i in 0 until minOf(rows, ad.count)) {
+                    val row = ad.getView(i, null, lv)
+                    row.measure(spec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                    h += row.measuredHeight
+                }
+                if (h > 0 && lv.layoutParams.height != h) lv.post { lv.layoutParams = lv.layoutParams.apply { height = h } }
+            }
+        })
+    }
 
     /** चुना हुआ सामने (ऊपर एक पंक्ति छोड़कर) */
     @Suppress("UNUSED_PARAMETER")
@@ -224,12 +244,11 @@ object PickBox {
         val blue = PickRules.blue(k.light)
         val r = LinearLayout(c).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = AbsListView.LayoutParams(-1, rowH)
-            val p = dp(parent, 14f); setPadding(p, 0, dp(parent, 10f), 0)
-            if (it.checked) background = GradientDrawable().apply {
-                setColor(NeonTheme.mix(k.surface, blue, PickRules.selMix(k.light)))
-                cornerRadius = dp(parent, 14f).toFloat(); setStroke(dp(parent, 1.5f), blue)
-            }
+            // 27 दिसंबर 2026 (मालिक: "चुने पर नीली परत / किनारा हटाओ, लिखावट बाहर न निकले"): हर पंक्ति एक जैसी (कोई भराव / किनारा नहीं),
+            // ऊँचाई लिखावट के हिसाब से (कम-से-कम [rowH])
+            layoutParams = AbsListView.LayoutParams(-1, -2)
+            minimumHeight = rowH
+            val p = dp(parent, 14f); setPadding(p, dp(parent, 8f), dp(parent, 10f), dp(parent, 8f))
             alpha = if (it.enabled) 1f else 0.45f
             setTag(R.id.plain_look_skip, true)
         }
@@ -241,21 +260,19 @@ object PickBox {
         col.addView(TextView(c).apply {
             text = it.label
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-            setTextColor(if (it.checked) (if (k.light) blue else k.text) else k.text)
-            if (it.checked) setTypeface(typeface, Typeface.BOLD)
-            maxLines = if (it.sub.isNullOrBlank()) 2 else 1; ellipsize = TextUtils.TruncateAt.END
+            setTextColor(k.text)
             UiLang.keep(this)
         })
         if (!it.sub.isNullOrBlank()) col.addView(TextView(c).apply {
             text = it.sub; setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f); setTextColor(k.sub)
-            maxLines = 1; ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(parent, 2f), 0, 0)
             UiLang.keep(this)
         })
         r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
         it.action?.let { (t, run) ->
             r.addView(TextView(c).apply {
                 text = t; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); setTextColor(k.text); gravity = Gravity.CENTER
-                background = Clay.chip(c, 16f, 3f, selectable = true)
+                background = Clay.chip(c, 16f, 3f)
                 val ph = dp(parent, 10f); setPadding(ph, 0, ph, 0)
                 minWidth = dp(parent, 44f)
                 isClickable = true; isFocusable = true; isFocusableInTouchMode = false
@@ -265,12 +282,8 @@ object PickBox {
             }, LinearLayout.LayoutParams(-2, dp(parent, 36f)).apply { marginStart = dp(parent, 8f) })
             r.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
-        r.addView(TextView(c).apply {
-            text = if (it.checked) "✓" else ""
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(blue); setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(dp(parent, 30f), -2))
+        // दाईं ओर धँसा चौकोर खाना: ✓ (नीला) सिर्फ़ चुने पर, बाकी खाली
+        r.addView(Clay.tickView(c, it.checked, blue), Clay.tickLp(c))
         r.contentDescription = it.label.toString() + (if (it.checked) ", " + UiLang.s("चुना हुआ") else "")
         return r
     }
@@ -284,11 +297,15 @@ object PickBox {
         val k = ClayTheme.t
         val d = resources.displayMetrics.density
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); setTextColor(k.text)
-        maxLines = 3; ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.CENTER_VERTICAL
+        // 27 दिसंबर 2026 (मालिक: "DKAI orb के नीचे का नाम कट जाता है"): पूरा नाम अगली पंक्ति में, जितनी पंक्ति लगें
+        maxLines = Int.MAX_VALUE; ellipsize = null
+        setLineSpacing((2 * d), 1f)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
         minHeight = (52 * d).toInt()
         val p = (16 * d).toInt(); setPadding(p, (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
-        background = Clay.chip(anchorCtx, 18f, 4f, selectable = true)   // बटन जैसा उभरा, दबाने पर धँसे
+        // 27 दिसंबर 2026 (मालिक: "orb वाला डिब्बा पूरा नीला चमकता है, ऊपर की लिखावट पढ़ी नहीं जाती"): सूची खुलने पर (activated)
+        // पहले accent से भर जाता था - अब बाकी कार्ड जैसा ही, खुलना सिर्फ़ तीर ▴ से दिखे
+        background = Clay.chip(anchorCtx, 18f, 4f)
         setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, android.R.drawable.arrow_down_float, 0)
         compoundDrawableTintList = ColorStateList.valueOf(k.sub)
         compoundDrawablePadding = (8 * d).toInt()
