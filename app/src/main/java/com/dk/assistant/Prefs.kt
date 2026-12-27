@@ -281,6 +281,9 @@ object Prefs {
     // ---- 26 दिसंबर 2026 (मालिक): तैरने वाला पात्र चुनो - ORB या DK चंदू (3D). अलग आकार / जगह
     fun floatChar(c: Context): String = FloatChar.clean(sp(c).getString("float_char", FloatChar.ORB))
     fun setFloatChar(c: Context, id: String) = edit(c) { putString("float_char", FloatChar.clean(id)) }
+    /** 27 दिसंबर 2026 (मालिक): island में DK के निशान की जगह चंदू */
+    fun islandChandu(c: Context) = sp(c).getBoolean("island_chandu", true)
+    fun setIslandChandu(c: Context, on: Boolean) = edit(c) { putBoolean("island_chandu", on) }
     fun floatBuddyDp(c: Context) = FloatChar.clampDp(sp(c).getInt("float_buddy_dp", FloatChar.DEFAULT_DP))
     fun setFloatBuddyDp(c: Context, dp: Int) = edit(c) { putInt("float_buddy_dp", FloatChar.clampDp(dp)) }
     /** fx = चलने की पट्टी में जगह (0..1), fy = बीच की ऊँचाई (स्क्रीन का हिस्सा); -1 = कभी नहीं खिसकाया */

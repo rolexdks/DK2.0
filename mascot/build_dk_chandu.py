@@ -56,9 +56,12 @@ def srgb(r, g, b):
     return (f(r), f(g), f(b))
 
 
-NAVY_ROOT = srgb(10, 13, 40)
-NAVY = srgb(26, 33, 84)
-NAVY_TIP = srgb(46, 58, 124)
+NAVY_ROOT = srgb(16, 20, 58)
+NAVY = srgb(43, 53, 120)
+NAVY_TIP = srgb(70, 85, 162)
+# रोएँ की परतों की चमक: जड़ (FUR_K0) से सिरे (1.0) तक; नीचे की परत FUR_BASE_K. render_chandu.py भी यही पढ़ता है
+FUR_K0 = 0.66
+FUR_BASE_K = 0.66
 CREAM = srgb(252, 228, 200)
 BLUSH = srgb(250, 168, 150)
 EYE_OUT = srgb(30, 22, 24)
@@ -597,7 +600,9 @@ def build_mouth():
     for j in range(NT):
         for i in range(NS):
             a = j * (NS + 1) + i
-            faces.append((a, a + 1, a + NS + 2, a + NS + 1))
+            # सामने (-Y) की ओर मुँह: x दाएँ, t नीचे -> (a, नीचे, नीचे-दाएँ, दाएँ). उलटा क्रम = सतह पीछे देखती,
+            # Filament (backface culling) में मुँह ग़ायब हो जाता था
+            faces.append((a, a + NS + 1, a + NS + 2, a + 1))
     colors = []
     for j in range(NT + 1):
         t = j / NT
@@ -1574,6 +1579,14 @@ for pb in rig.pose.bones:
     pb.location = Vector()
     pb.scale = Vector((1, 1, 1))
 
+# ================================================================= सामने वाले हिस्सों की दिशा
+# Filament पीछे देखती सतह नहीं बनाता (backface culling) - चेहरे के हिस्से सामने (-Y) देखें, वरना build रुके
+for nm in ("DK_Face", "DK_Mouth", "DK_Eye_L", "DK_Eye_R", "DK_Brows"):
+    me = bpy.data.objects[nm].data
+    ny = sum(p.normal.y * p.area for p in me.polygons) / max(1e-9, sum(p.area for p in me.polygons))
+    print("FRONT", nm, round(ny, 3))
+    assert ny < -0.1, nm + " की सतह पीछे देख रही है (normal y=%.2f)" % ny
+
 # ================================================================= EXPORT
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(
@@ -1636,7 +1649,7 @@ for m in js.get("materials", []):
         t = i / SHELLS
         m["alphaMode"] = "MASK"
         m["alphaCutoff"] = round(0.04 + 0.86 * t, 4)
-        k = 0.40 + 0.60 * t          # jad gehri, sira chamakdaar
+        k = FUR_K0 + (1 - FUR_K0) * t          # jad gehri, sira chamakdaar
         pbr["baseColorFactor"] = [k, k, min(1.0, k * 1.04), 1.0]
         pbr["metallicFactor"] = 0.0
         pbr["roughnessFactor"] = 1.0
@@ -1644,7 +1657,7 @@ for m in js.get("materials", []):
     elif nm == "Fur_Base":
         m.pop("alphaMode", None)
         m.pop("alphaCutoff", None)
-        pbr["baseColorFactor"] = [0.42, 0.42, 0.44, 1.0]
+        pbr["baseColorFactor"] = [FUR_BASE_K, FUR_BASE_K, FUR_BASE_K * 1.04, 1.0]
         pbr["metallicFactor"] = 0.0
         pbr["roughnessFactor"] = 1.0
 # prop_* haddiyon ki animation channels hatao (code inhe chalata hai)

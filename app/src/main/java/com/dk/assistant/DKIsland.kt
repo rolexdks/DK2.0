@@ -658,11 +658,8 @@ object DKIsland {
         IslandCore.Kind.CHARGING -> dot(s, "⚡", 0xFF16A34A.toInt(), dp)
         IslandCore.Kind.REEL -> dot(s, ReelRules.BRAIN, if (sn.reel?.warn == true) 0xFFDC2626.toInt() else 0xFF4F46E5.toInt(), dp)
         IslandCore.Kind.NOTIF -> appIcon(s, sn.notifs.first().pkg, dp)
-        else -> DKWorkingIndicator(s).apply {
-            state = if (it.kind == IslandCore.Kind.LIVE) sn.live?.let { l -> if (l.muted) WorkState.IDLE else workState(l.mode) } ?: WorkState.IDLE
-                else if (sn.tasks.any { t -> t.active }) WorkState.WORKING else WorkState.IDLE
-            layoutParams = LinearLayout.LayoutParams(px(s, dp), px(s, dp))
-        }
+        else -> dkMark(s, if (it.kind == IslandCore.Kind.LIVE) sn.live?.let { l -> if (l.muted) WorkState.IDLE else workState(l.mode) } ?: WorkState.IDLE
+                else if (sn.tasks.any { t -> t.active }) WorkState.WORKING else WorkState.IDLE, dp)
     }
 
     /** छोटी गोली / बुलबुले पर टैप: उसी चीज़ का ऐप या स्क्रीन. false = उसका अपना ऐप नहीं (तो island फैले) */
@@ -723,6 +720,16 @@ object DKIsland {
         includeFontPadding = false
     }
 
+    /**
+     * 27 दिसंबर 2026 (मालिक: "island में जहाँ DK का icon दिखता है वहाँ चंदू, और अपने सब काम करे"):
+     * DK का निशान = चंदू ([com.dk.assistant.mascot.ChanduIcon]); Settings में बंद = पहले वाला [DKWorkingIndicator]
+     */
+    private fun dkMark(c: Context, st: WorkState, dp: Float): View =
+        if (Prefs.islandChandu(c)) com.dk.assistant.mascot.ChanduIcon(c).apply {
+            state = st; layoutParams = LinearLayout.LayoutParams(px(c, dp), px(c, dp))
+            contentDescription = UiLang.s("DK चंदू")
+        } else DKWorkingIndicator(c).apply { state = st; layoutParams = LinearLayout.LayoutParams(px(c, dp), px(c, dp)) }
+
     private fun dot(c: Context, glyph: String, bg: Int, dp: Float = 24f) = TextView(c).apply {
         text = glyph; gravity = Gravity.CENTER; textSize = dp * 0.5f * k; setTextColor(0xFFFFFFFF.toInt())
         background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(bg) }
@@ -750,7 +757,7 @@ object DKIsland {
         val first = IslandCore.items(sn, now).firstOrNull()
         if (first == null) {
             // Settings का "नमूना देखें" - अभी दिखाने को कुछ नहीं, बस आकार / जगह दिखे
-            row.addView(dot(s, "DK", 0xFF4F46E5.toInt()))
+            row.addView(if (Prefs.islandChandu(s)) dkMark(s, WorkState.IDLE, 24f) else dot(s, "DK", 0xFF4F46E5.toInt()))
             row.addView(tv(s, 13f, 0xFFFFFFFF.toInt(), bold = true).apply { text = "DK Island" },
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(s, 8f) })
             row.addView(tv(s, 12f, 0xFFA5B4FC.toInt()).apply { text = UiLang.s("नमूना") },
@@ -892,10 +899,8 @@ object DKIsland {
         val col = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL; setPadding(px(s, 16f), px(s, 14f), px(s, 16f), px(s, 12f)) }
         // ऊपर: DK का नाम + छोटा करें
         val head = LinearLayout(s).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(DKWorkingIndicator(s).apply {
-            state = sn.live?.let { if (it.muted) WorkState.IDLE else workState(it.mode) } ?: if (sn.tasks.any { it.active }) WorkState.WORKING else WorkState.IDLE
-            layoutParams = LinearLayout.LayoutParams(px(s, 22f), px(s, 22f))
-        })
+        head.addView(dkMark(s, sn.live?.let { if (it.muted) WorkState.IDLE else workState(it.mode) } ?: if (sn.tasks.any { it.active }) WorkState.WORKING else WorkState.IDLE,
+            if (Prefs.islandChandu(s)) 30f else 22f))
         head.addView(tv(s, 14f, 0xFFFFFFFF.toInt(), bold = true).apply { text = "DK Island" },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = px(s, 8f) })
         head.addView(pill(s, "DK खोलें", 0xFF1E293B.toInt()) { openDk(s) })
@@ -1113,7 +1118,7 @@ object DKIsland {
 
     private fun liveCard(s: DKAccessibilityService, l: IslandCore.Live): View {
         val row = LinearLayout(s).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(DKWorkingIndicator(s).apply { state = if (l.muted) WorkState.IDLE else workState(l.mode); layoutParams = LinearLayout.LayoutParams(px(s, 34f), px(s, 34f)) })
+        row.addView(dkMark(s, if (l.muted) WorkState.IDLE else workState(l.mode), 34f))
         val txt = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL; setPadding(px(s, 10f), 0, px(s, 8f), 0) }
         txt.addView(tv(s, 15f, 0xFFFFFFFF.toInt(), bold = true).apply { text = UiLang.s(if (DKState.live) "DK लाइव" else "DK फ़ोन पर काम") })
         txt.addView(tv(s, 12f, if (l.muted) 0xFFFCA5A5.toInt() else 0xFF93C5FD.toInt(), lines = 2).apply {

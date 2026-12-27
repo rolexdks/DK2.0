@@ -13,6 +13,7 @@ samples = int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3].isdigit() else 4
 EXPR = "--expr" in sys.argv
 POSES = "--poses" in sys.argv
 FACE = "--face" in sys.argv
+SPRITES = "--sprites" in sys.argv   # island के छोटे frame (पारदर्शी), out = फ़ोल्डर
 bpy.ops.wm.open_mainfile(filepath=blend)
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"
@@ -26,6 +27,10 @@ sc.view_settings.view_transform = "Standard"
 sc.view_settings.look = "None"
 sc.view_settings.exposure = 0.0
 
+import os, re  # noqa: E401
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_dk_chandu.py")).read()
+FUR_K0 = float(re.search(r"^FUR_K0 = ([0-9.]+)", _src, re.M).group(1))
+FUR_BASE_K = float(re.search(r"^FUR_BASE_K = ([0-9.]+)", _src, re.M).group(1))
 SHELLS = len([m for m in bpy.data.materials if m.name.startswith("Fur_L")])
 for m in bpy.data.materials:
     if not m.name.startswith("Fur_"):
@@ -34,11 +39,11 @@ for m in bpy.data.materials:
     b = nt.nodes["Principled BSDF"]
     tex = [n for n in nt.nodes if n.type == "TEX_IMAGE"][0]
     if m.name == "Fur_Base":
-        k = 0.42
+        k = FUR_BASE_K
     else:
         i = int(m.name[5:])
         t = i / SHELLS
-        k = 0.40 + 0.60 * t
+        k = FUR_K0 + (1 - FUR_K0) * t
         cut = 0.04 + 0.86 * t
         g = nt.nodes.new("ShaderNodeMath")
         g.operation = "GREATER_THAN"
@@ -160,6 +165,34 @@ if EXPR:
         sc.render.filepath = p
         bpy.ops.render.render(write_still=True)
         tiles.append((p, lab))
+elif SPRITES:
+    # 27 दिसंबर 2026: island का चंदू - हर हालत के 12 frame (ChanduIconPlan.kt), ऊपर का धड़ + सिर + चिह्न
+    import os as _os
+    _os.makedirs(out, exist_ok=True)
+    sc.render.film_transparent = True
+    sc.render.resolution_x = sc.render.resolution_y = 240
+    LV = [0.2, 0.7, 1.0, 0.5, 0.1, 0.6, 0.9, 0.4, 0.15, 0.8, 0.5, 0.1]
+    S = {
+        "idle": ("Idle", lambda i: {"Blink": 1.0} if i == 7 else {}, []),
+        "listen": ("Listen", lambda i: {"LookUp": 0.15}, []),
+        "think": ("Think", lambda i: {"LookUp": 0.8, "LookRight": 0.3, "MouthFlat": 1.0}, ["prop_q"]),
+        "speak": ("Talk", lambda i: {"MouthWide": min(1.0, LV[i] * 1.6), "MouthOpen": max(0.0, min(1.0, (LV[i] - 0.45) * 1.8))}, []),
+        "work": ("Walk", lambda i: {"EyesHappy": 1.0} if i in (5, 6) else {}, []),
+        "star": ("StarHold", lambda i: {"EyesHappy": 1.0, "MouthOpen": 0.5}, ["prop_star", "prop_sparkle"]),
+    }
+    for nm, (act, kf, pr) in S.items():
+        a_ = bpy.data.actions[act]
+        f0, f1 = a_.frame_range
+        for i in range(12):
+            pose(act, int(round(f0 + (f1 - f0) * i / 12.0)))
+            keys(kf(i))
+            props(pr)
+            set_view(0, 4, 8.0, 1.42, 165)
+            p = _os.path.join(out, "%s_%02d.png" % (nm, i))
+            sc.render.filepath = p
+            bpy.ops.render.render(write_still=True)
+    print("SPRITES", out)
+    sys.exit(0)
 elif FACE:
     sc.render.resolution_x, sc.render.resolution_y = 700, 600
     pose(); keys({}); props([])
