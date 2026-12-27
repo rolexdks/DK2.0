@@ -289,8 +289,8 @@ class ComputerActivity : AppCompatActivity() {
         // नवंबर 2026 (ऐप स्टूडियो): "ऐप / वेब ऐप / वेबसाइट / गेम बनाओ" = फ़ोन पर project + वहीं चलता preview
         if (!ComputerSession.busy) com.dk.assistant.studio.StudioCore.extract(t)?.let { want ->
             ComputerSession.add("u", t)
-            val err = com.dk.assistant.studio.StudioSession.startFrom(this, want, com.dk.assistant.studio.StudioSession.WHO_COMPUTER)
-            ComputerSession.add(if (err == null) "s" else "e", err ?: com.dk.assistant.studio.StudioRoute.STARTED_COMPUTER)
+            // दिसंबर 2026 (मालिक): पहले छोटी योजना, "हाँ" लिखने पर ही बनना शुरू (StudioLink.handle हाँ पकड़ता है)
+            ComputerSession.add("a", com.dk.assistant.studio.StudioPlan.offer(want, com.dk.assistant.studio.StudioSession.WHO_COMPUTER))
             render(); return
         }
         ComputerSession.start(this, t)?.let { toast(it); ComputerSession.add("e", it) }

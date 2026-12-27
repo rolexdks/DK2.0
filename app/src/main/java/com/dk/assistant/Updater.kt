@@ -476,6 +476,12 @@ object Updater {
 
 /** Android installer ka jawab: "Install" dabane wali screen dikhao, ya nateeja batao. */
 class InstallReceiver : BroadcastReceiver() {
+    companion object {
+        /** दिसंबर 2026: DK से बने ऐप के install पर अपना संदेश (DK के update पर पहले जैसा "अपडेट हो गया") */
+        const val EXTRA_OK = "dk_install_ok"
+        const val EXTRA_FAIL = "dk_install_fail"
+    }
+
     override fun onReceive(c: Context, i: Intent) {
         when (val status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, -999)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
@@ -485,13 +491,13 @@ class InstallReceiver : BroadcastReceiver() {
                 else i.getParcelableExtra(Intent.EXTRA_INTENT)
                 confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { c.startActivity(it) }
             }
-            PackageInstaller.STATUS_SUCCESS -> UiLang.toast(c, "अपडेट हो गया", Toast.LENGTH_LONG).show()
+            PackageInstaller.STATUS_SUCCESS -> UiLang.toast(c, i.getStringExtra(EXTRA_OK) ?: "अपडेट हो गया", Toast.LENGTH_LONG).show()
             else -> {
                 val msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
                 DKLog.d("Install fail $status $msg")
                 val hint = if (status == PackageInstaller.STATUS_FAILURE_CONFLICT || msg.contains("signature", true))
                     "पुराना DK अलग key वाला है — एक बार पुराना हटाकर नया इंस्टॉल करें। उसके बाद अपडेट अपने-आप होंगे।"
-                else "अपडेट नहीं हुआ: $msg"
+                else (i.getStringExtra(EXTRA_FAIL) ?: "अपडेट नहीं हुआ") + ": $msg"
                 UiLang.toast(c, hint, Toast.LENGTH_LONG).show()
             }
         }
