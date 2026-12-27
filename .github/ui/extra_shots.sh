@@ -1,44 +1,64 @@
-# 16 दिसंबर 2026 (मालिक: Liquid Orange skin - "A to Z सब स्क्रीन का स्क्रीनशॉट, वेबसाइट बिल्डर छोड़ के").
+# 27 दिसंबर 2026 (मालिक: "Ludo और साँप-सीढ़ी सुधारो - 2/3/4 खिलाड़ी, DK के साथ और दोस्त के साथ, छोटे फ़ोन और टैबलेट पर जाँचो").
 # shots.sh के run() के अंदर source होता है ($tag, $PKG, $OUT, go, shot, tap, revive मौजूद).
-# हर स्क्रीन खोलो -> तस्वीर -> बंद. कोई स्क्रीन न खुले (permission / exported नहीं) तो भी आगे बढ़ो.
-xs() { local n=$1; shift; go "$@" >/dev/null 2>&1 || true; shot ${tag}_z_${n} 4; adb shell input keyevent KEYCODE_BACK; adb shell am force-stop $PKG; }
-xs 01_assist        .DKAssistActivity
-xs 02_template      .template.TemplateSettingsActivity
-xs 03_auto          .auto.AutoSettingsActivity
-xs 04_provider      .CustomProviderActivity
-xs 05_teacher       .TeacherActivity
-xs 06_screenshare   .ScreenShareActivity
-xs 07_onboarding    .onboard.OnboardingActivity
-xs 08_calibration   .onboard.CalibrationActivity
-xs 09_story         .StoryWriterActivity
-xs 10_content       .ContentWriterActivity
-xs 11_longtext      .LongTextActivity
-xs 12_studio        .StudioActivity
-xs 13_notebook      .NotebookActivity
-xs 14_secure        .SecureSetupActivity
-xs 15_ironlock      .ironlock.IronLockActivity
-xs 16_ironadb       .ironlock.IronAdbActivity
-xs 17_twperm        .typewriter.TwPermActivity
-xs 18_backup        .backup.BackupActivity
-xs 19_connectors    .connect.ConnectorsActivity
-xs 20_wakelock      .wake.WakeLockActivity
-xs 21_unlockwake    .UnlockWakeActivity
-xs 22_findphone     .FindPhoneActivity
-xs 23_facewho       .FaceWhoActivity
-xs 24_watchman      .WatchmanActivity
-xs 25_translator    .translate.TranslatorActivity
-xs 26_bosscheck     .BossCheckActivity
-xs 27_applock       .AppLockActivity
-xs 28_deletemedia   .DeleteMediaActivity
-xs 29_callring      .CallRingPickActivity
-xs 29b_guardalarm   .GuardAlarmActivity
-xs 29c_browser      .BrowserShowActivity
-xs 29d_confirm      .plus.ConfirmActivity
-xs 29e_share        .agent.android.ShareToDKActivity
-for s in ui voice profile debug theme; do xs 30_settings_$s .SettingsActivity --es section $s; done
-# Theme सूची खुली (Liquid Orange सबसे ऊपर)
-go .SettingsActivity --es section ui; sleep 4; tap "Themes" && shot ${tag}_z_31_themes_open 2
-adb shell input swipe 540 1600 540 700 400; shot ${tag}_z_31b_themes_scroll 2
-adb shell am force-stop $PKG
-timeout 20 adb logcat -d -s PlainLookErr > "$OUT/${tag}_plainlook_err.txt" || true
-timeout 20 adb logcat -d | grep -E "ANR in|Skipped [0-9]+ frames|Davey|FATAL|dk.assistant.*Exception" | tail -80 > "$OUT/${tag}_jank.txt" || true
+# adb shell दूसरी ओर फिर से तोड़ता है, इसलिए नाम में खाली जगह = "\\ ".
+# Game Hub की तैयारी (नाम / इंसान-DK) + खेल की स्क्रीन सीधे extras से (names / dk), पासे का डिब्बा छूकर.
+tapdesc() {   # content-desc बिल्कुल बराबर वाला view छुओ
+  timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
+  local xy
+  xy=$(python3 - "$1" <<'PY'
+import sys,re,xml.etree.ElementTree as E
+for n in E.parse('/tmp/ui.xml').iter('node'):
+    if (n.get('content-desc') or '') == sys.argv[1]:
+        a=list(map(int,re.findall(r'\d+',n.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
+PY
+)
+  [ -n "$xy" ] && adb shell input tap $xy
+}
+hub() {   # $1 = खेल, $2 = नाम-हिस्सा
+  go .games.GameHubActivity --es open_game $1 >/dev/null 2>&1; sleep 5; shot ${tag}_g_$2_hub_1 1
+  tap "4"; sleep 2;                                   shot ${tag}_g_$2_hub_2_four 1
+  adb shell input swipe 540 1700 540 700 300;         shot ${tag}_g_$2_hub_3_scroll 2
+  adb shell input swipe 540 700 540 1700 300; sleep 1
+  tap "दोस्त के साथ"; sleep 2;                          shot ${tag}_g_$2_hub_4_friend 1
+  adb shell input swipe 540 1700 540 700 300;         shot ${tag}_g_$2_hub_5_friend_scroll 2
+  adb shell am force-stop $PKG
+}
+play() {  # $1 खेल, $2 कितने, $3 नाम (,), $4 dk (,), $5 पहला नाम, $6 नाम-हिस्सा
+  go .games.GamePlayActivity --es kind $1 --ei seats $2 --ei humans 1 --esa names "$3" --eza dk "$4" --es level MEDIUM >/dev/null 2>&1
+  sleep 5;                                            shot ${tag}_p_$6_0_start 1
+  tapdesc "$5"; sleep 0.4; timeout 40 adb exec-out screencap -p > "$OUT/${tag}_p_$6_1_rolling.png"
+  sleep 2;                                            shot ${tag}_p_$6_2_rolled 1
+  sleep 6;                                            shot ${tag}_p_$6_3_later 1
+  adb shell am force-stop $PKG
+}
+all_play() {  # $1 = आकार-हिस्सा
+  local s=$1
+  play ludo 2 "Ram,DK" "false,true" "Ram" ${s}_ludo2dk
+  play ludo 3 "Ram,Shyam,DK" "false,false,true" "Ram" ${s}_ludo3mix
+  play ludo 4 "Bhagyashree\\ Kulkarni,Shyam,Meera,Ravi" "false,false,false,false" "Bhagyashree Kulkarni" ${s}_ludo4friend
+  play snake 2 "Ram,Shyam" "false,false" "Ram" ${s}_snake2friend
+  play snake 3 "Ram,DK\\ 1,DK\\ 2" "false,true,true" "Ram" ${s}_snake3dk
+  play snake 4 "Ram,DK,Meera,Ravi" "false,true,false,false" "Ram" ${s}_snake4mix
+}
+if [ "$tag" = "before" ]; then
+  hub ludo a_ludo
+  go .games.GamePlayActivity --es kind ludo --ei seats 4 --ei humans 1 --es level MEDIUM >/dev/null 2>&1; sleep 5; shot ${tag}_p_old_ludo 1
+  go .games.GamePlayActivity --es kind snake --ei seats 2 --ei humans 1 --es level MEDIUM >/dev/null 2>&1; sleep 5; shot ${tag}_p_old_snake 1
+  adb shell am force-stop $PKG
+else
+  hub ludo a_ludo
+  hub snake a_snake
+  all_play a_phone
+  adb shell wm size 720x1280; adb shell wm density 320
+  hub ludo b_small_ludo
+  all_play b_small
+  adb shell wm size 1600x2560; adb shell wm density 320
+  hub snake c_tab_snake
+  all_play c_tab
+  adb shell wm size reset; adb shell wm density reset
+  adb shell settings put system font_scale 1.3
+  hub ludo d_font13
+  play ludo 4 "Bhagyashree\\ Kulkarni,Shyam,Meera,Ravi" "false,true,true,true" "Bhagyashree Kulkarni" d_font13_ludo4
+  adb shell settings put system font_scale 1.0
+fi
