@@ -69,7 +69,11 @@ class MadeGameActivity : AppCompatActivity() {
         val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(GameUi.button(a, "‹") { finish() }.apply { contentDescription = UiLang.s("वापस") }, LinearLayout.LayoutParams(GameUi.dp(a, 50f), GameUi.dp(a, 50f)))
         head.addView(GameUi.text(a, g.plan.name, 18f, bold = true).apply { setPadding(GameUi.dp(a, 12f), 0, 0, 0); maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
-        voiceBtn = GameUi.button(a, "") { GameVoice.set(a, !GameVoice.on(a)); if (!GameVoice.on(a)) voice.stop(); paintVoice() }
+        voiceBtn = GameUi.button(a, "") {
+            GameVoice.set(a, !GameVoice.on(a))
+            if (!GameVoice.on(a)) { voice.stop() }
+            paintVoice()
+        }
         head.addView(voiceBtn, LinearLayout.LayoutParams(-2, GameUi.dp(a, 50f)))
         head.addView(GameUi.button(a, "नया") { over = false; load(html) }, LinearLayout.LayoutParams(-2, GameUi.dp(a, 50f)).apply { marginStart = GameUi.dp(a, 6f) })
         root.addView(head); paintVoice()

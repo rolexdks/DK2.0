@@ -71,7 +71,11 @@ class GamePlayActivity : AppCompatActivity() {
         val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(GameUi.button(a, "‹") { finish() }.apply { contentDescription = UiLang.s("वापस") }, LinearLayout.LayoutParams(GameUi.dp(a, 50f), GameUi.dp(a, 50f)))
         head.addView(GameUi.text(a, kind.title, 19f, bold = true).apply { setPadding(GameUi.dp(a, 12f), 0, 0, 0); maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
-        voiceBtn = GameUi.button(a, "") { GameVoice.set(a, !GameVoice.on(a)); if (!GameVoice.on(a)) voice.stop(); paintVoice() }
+        voiceBtn = GameUi.button(a, "") {
+            GameVoice.set(a, !GameVoice.on(a))
+            if (!GameVoice.on(a)) { voice.stop() }
+            paintVoice()
+        }
         head.addView(voiceBtn, LinearLayout.LayoutParams(-2, GameUi.dp(a, 50f)))
         root.addView(head)
         paintVoice()
@@ -90,7 +94,12 @@ class GamePlayActivity : AppCompatActivity() {
         newGame()
     }
 
-    override fun onDestroy() { gen++; ui.removeCallbacksAndMessages(null); if (::voice.isInitialized) voice.shutdown(); super.onDestroy() }
+    override fun onDestroy() {
+        gen++
+        ui.removeCallbacksAndMessages(null)
+        if (::voice.isInitialized) { voice.shutdown() }
+        super.onDestroy()
+    }
 
     private fun paintVoice() { voiceBtn.text = UiLang.s(if (GameVoice.on(this)) "आवाज़: चालू" else "आवाज़: बंद") }
 
@@ -142,7 +151,10 @@ class GamePlayActivity : AppCompatActivity() {
     private fun next(extra: Boolean) {
         if (over) return
         if (!extra) { turn = (turn + 1) % seats.size; sixes = 0 }
-        later(if (extra) 500L else 900L) { if (!extra) status.text = UiLang.s("${seatName(turn)} की बारी"); startTurn() }
+        later(if (extra) 500L else 900L) {
+            if (!extra) { status.text = UiLang.s("${seatName(turn)} की बारी") }
+            startTurn()
+        }
     }
 
     private fun humanRoll() {
