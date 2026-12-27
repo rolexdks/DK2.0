@@ -80,7 +80,8 @@ class GamePlayActivity : AppCompatActivity() {
         kind = GameKind.of(intent.getStringExtra(EXTRA_KIND)) ?: run { finish(); return }
         val n = intent.getIntExtra(EXTRA_SEATS, kind.minSeats)
         val names = intent.getStringArrayExtra(EXTRA_NAMES)
-        val dk = intent.getBooleanArrayExtra(EXTRA_DK)
+        // shell (am start) में boolean-सूची नहीं होती - वहाँ "true"/"false" वाली String-सूची भी मानो
+        val dk = intent.getBooleanArrayExtra(EXTRA_DK) ?: intent.getStringArrayExtra(EXTRA_DK)?.map { it.trim() == "true" }?.toBooleanArray()
         seats = if (kind != GameKind.TTT && dk != null) SeatPlan.seats(kind, n, names?.toList() ?: emptyList(), dk.toList())
             else GameSetup.seats(kind, n, intent.getIntExtra(EXTRA_HUMANS, 1))
         level = Level.of(intent.getStringExtra(EXTRA_LEVEL))
