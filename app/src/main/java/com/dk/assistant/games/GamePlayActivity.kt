@@ -18,6 +18,11 @@ import kotlin.random.Random
  * 27 दिसंबर 2026 (मालिक: "नियम और चाल की जाँच app के code से हो. DK सिर्फ़ सही चालों में से चुने. DK हर चाल देखे,
  * सोचकर खेले और हिंदी में बोलकर बताए. आवाज़ बंद करने का बटन हो").
  * हर चाल [TicTacToe] / [SnakeLadder] / [Ludo] से जाँची जाती है; DK की बारी = थोड़ा रुककर (सोचना) उन्हीं की सही चालों में से.
+ *
+ * 27 दिसंबर 2026 (मालिक: Ludo / साँप-सीढ़ी सुधार): हर कोने पर खिलाड़ी के रंग का पासे का डिब्बा ([DiceBox]) - नीचे का बड़ा
+ * "पासा फेंकें" बटन और अलग अंक-डिब्बा हटा. पासा [GameDice] (सचमुच यादृच्छिक). DK सिर्फ़ अपनी बारी पर अपना पासा / अपनी गोटी;
+ * इंसान अपनी गोटी खुद छूकर. गोटी खाना-दर-खाना. आवाज़ = DK की लाइव आवाज़ ([GameTalk]), बिना इंटरनेट फ़ोन की आवाज़ + साफ़ सूचना.
+ * जीत = पटाखे / कतरनें / संगीत ([CelebrateView], [GameSfx]) + सबके स्थान.
  */
 class GamePlayActivity : AppCompatActivity() {
     override fun attachBaseContext(newBase: android.content.Context) { super.attachBaseContext(com.dk.assistant.UiFit.tablet(newBase)) }
@@ -27,20 +32,29 @@ class GamePlayActivity : AppCompatActivity() {
         const val EXTRA_SEATS = "seats"
         const val EXTRA_HUMANS = "humans"
         const val EXTRA_LEVEL = "level"
+        /** 27 दिसंबर 2026: हर कुर्सी का नाम / DK है या नहीं (Game Hub से) */
+        const val EXTRA_NAMES = "names"
+        const val EXTRA_DK = "dk"
         const val THINK_MS = 1_100L
+        const val STEP_MS = 170L
+        const val FLY_MS = 900L
     }
 
     private val ui = Handler(Looper.getMainLooper())
     private val rnd = Random.Default
-    private lateinit var voice: GameVoice
+    private lateinit var talk: GameTalk
     private lateinit var kind: GameKind
     private lateinit var seats: List<Seat>
     private lateinit var level: Level
     private lateinit var status: TextView
-    private lateinit var diceTv: TextView
-    private lateinit var rollBtn: TextView
+    private lateinit var banner: TextView
     private lateinit var voiceBtn: TextView
     private lateinit var boardBox: FrameLayout
+    private lateinit var tableHolder: FrameLayout
+    private lateinit var overlayRoot: FrameLayout
+    private var overlay: android.view.View? = null
+    /** कुर्सी -> उसका पासे का डिब्बा (Ludo / साँप-सीढ़ी) */
+    private var boxes: Array<DiceBox?> = emptyArray()
     private var turn = 0
     private var over = false
     private var sixes = 0
@@ -55,6 +69,9 @@ class GamePlayActivity : AppCompatActivity() {
     private lateinit var ludoView: LudoView
     private var ludoDice = 0
 
+    private fun hasDice() = kind != GameKind.TTT
+    private fun seatColor(i: Int) = GameColors.SEAT[SeatPlan.corner(seats.size, i)]
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ClayTheme.load(this)
@@ -62,88 +79,124 @@ class GamePlayActivity : AppCompatActivity() {
         window.statusBarColor = k.bg; window.navigationBarColor = k.bg
         kind = GameKind.of(intent.getStringExtra(EXTRA_KIND)) ?: run { finish(); return }
         val n = intent.getIntExtra(EXTRA_SEATS, kind.minSeats)
-        seats = GameSetup.seats(kind, n, intent.getIntExtra(EXTRA_HUMANS, 1))
+        val names = intent.getStringArrayExtra(EXTRA_NAMES)
+        // shell (am start) में boolean-सूची नहीं होती - वहाँ "true"/"false" वाली String-सूची भी मानो
+        val dk = intent.getBooleanArrayExtra(EXTRA_DK) ?: intent.getStringArrayExtra(EXTRA_DK)?.map { it.trim() == "true" }?.toBooleanArray()
+        seats = if (kind != GameKind.TTT && dk != null) SeatPlan.seats(kind, n, names?.toList() ?: emptyList(), dk.toList())
+            else GameSetup.seats(kind, n, intent.getIntExtra(EXTRA_HUMANS, 1))
         level = Level.of(intent.getStringExtra(EXTRA_LEVEL))
-        voice = GameVoice(this)
 
         val a = this
-        val root = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(k.bg); val p = GameUi.dp(a, 14f); setPadding(p, p, p, p) }
+        overlayRoot = FrameLayout(a).apply { setBackgroundColor(k.bg) }
+        val root = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; val p = GameUi.dp(a, 14f); setPadding(p, p, p, p) }
+        overlayRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
         val head = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         head.addView(GameUi.button(a, "‹") { finish() }.apply { contentDescription = UiLang.s("वापस") }, LinearLayout.LayoutParams(GameUi.dp(a, 50f), GameUi.dp(a, 50f)))
-        head.addView(GameUi.text(a, kind.title, 19f, bold = true).apply { setPadding(GameUi.dp(a, 12f), 0, 0, 0); maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(GameUi.text(a, kind.title, 19f, bold = true).apply { setPadding(GameUi.dp(a, 12f), 0, 0, 0); maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
         voiceBtn = GameUi.button(a, "") {
             GameVoice.set(a, !GameVoice.on(a))
-            if (!GameVoice.on(a)) { voice.stop() }
+            talk.voiceChanged(GameLiveRules.intro(kind, seats, level))
             paintVoice()
         }
         head.addView(voiceBtn, LinearLayout.LayoutParams(-2, GameUi.dp(a, 50f)))
         root.addView(head)
-        paintVoice()
-        status = GameUi.text(a, "", 15f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, GameUi.dp(a, 10f), 0, GameUi.dp(a, 6f)) }
+        status = GameUi.text(a, "", 15f, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, GameUi.dp(a, 8f), 0, GameUi.dp(a, 2f)) }
         root.addView(status)
-        boardBox = FrameLayout(a).apply { background = Clay.card(a); val p = GameUi.dp(a, 10f); setPadding(p, p, p, p) }
-        root.addView(boardBox, LinearLayout.LayoutParams(-1, 0, 1f))
-        val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, GameUi.dp(a, 12f), 0, 0) }
-        diceTv = GameUi.text(a, "", 30f, bold = true).apply { gravity = Gravity.CENTER; background = Clay.inset(a, 18f); contentDescription = UiLang.s("पासा") }
-        bar.addView(diceTv, LinearLayout.LayoutParams(GameUi.dp(a, 64f), GameUi.dp(a, 56f)))
-        rollBtn = GameUi.button(a, "पासा फेंकें", main = true) { humanRoll() }
-        bar.addView(rollBtn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = GameUi.dp(a, 10f) })
-        bar.addView(GameUi.button(a, "नया खेल") { newGame() }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = GameUi.dp(a, 10f) })
+        banner = GameUi.text(a, "", 12.5f, color = k.sub).apply { gravity = Gravity.CENTER; visibility = android.view.View.GONE; setPadding(0, 0, 0, GameUi.dp(a, 4f)) }
+        root.addView(banner)
+        boardBox = FrameLayout(a).apply { background = Clay.card(a); val p = GameUi.dp(a, if (hasDice()) 6f else 10f); setPadding(p, p, p, p) }
+        tableHolder = FrameLayout(a)
+        root.addView(tableHolder, LinearLayout.LayoutParams(-1, 0, 1f))
+        val bar = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, GameUi.dp(a, 10f), 0, 0) }
+        bar.addView(GameUi.button(a, "नया खेल") { newGame() }, LinearLayout.LayoutParams(-2, -2))
         root.addView(bar)
-        setContentView(root)
+        setContentView(overlayRoot)
+        talk = GameTalk(this) { t -> banner.text = t?.let { UiLang.s(it) } ?: ""; banner.visibility = if (t == null) android.view.View.GONE else android.view.View.VISIBLE }
+        paintVoice()
+        buildTable()
+        talk.begin(GameLiveRules.intro(kind, seats, level))
         newGame()
+    }
+
+    /** पट + कोनों के डिब्बे */
+    private fun buildTable() {
+        tableHolder.removeAllViews()
+        if (!hasDice()) { tableHolder.addView(boardBox, FrameLayout.LayoutParams(-1, -1)); return }
+        boxes = Array(seats.size) { i ->
+            DiceBox(this, seatColor(i)) { roll() }.apply { name = seats[i].name }
+        }
+        val corners = arrayOfNulls<android.view.View>(4)
+        seats.indices.forEach { corners[SeatPlan.corner(seats.size, it)] = boxes[it] }
+        tableHolder.addView(GameTable(this, boardBox, corners), FrameLayout.LayoutParams(-1, -1))
     }
 
     override fun onDestroy() {
         gen++
         ui.removeCallbacksAndMessages(null)
-        if (::voice.isInitialized) { voice.shutdown() }
+        if (::talk.isInitialized) { talk.close() }
         super.onDestroy()
     }
 
     private fun paintVoice() { voiceBtn.text = UiLang.s(if (GameVoice.on(this)) "आवाज़: चालू" else "आवाज़: बंद") }
 
-    private fun say(t: String, speak: Boolean = true) { status.text = UiLang.s(t); if (speak) voice.say(t) }
+    /** स्क्रीन पर पंक्ति; [speak] = बोलने लायक (Live को पूरी हालत हमेशा, बोलने का संकेत सिर्फ़ [speak] पर) */
+    private fun say(t: String, speak: Boolean = true, event: String = t) {
+        status.text = UiLang.s(t)
+        val next = if (over) null else seatName(turn)
+        talk.moved(t, GameLiveRules.update(kind, seats, boardText(), event, next, speak), speak)
+    }
+
+    private fun boardText(): String = when (kind) {
+        GameKind.LUDO -> if (::ludo.isInitialized) GameLiveRules.ludoBoard(ludo) { seatName(it) } else ""
+        GameKind.SNAKE -> GameLiveRules.snakeBoard(snake) { seatName(it) }
+        GameKind.TTT -> ttt.joinToString("") { when (it) { 1 -> "X"; 2 -> "O"; else -> "." } }.chunked(3).joinToString("/")
+    }
 
     private fun later(ms: Long, f: () -> Unit) { val g = gen; ui.postDelayed({ if (g == gen && !isFinishing) f() }, ms) }
 
     private fun manyDk() = seats.count { !it.human } > 1
 
-    private fun seatName(i: Int): String = if (kind == GameKind.LUDO) "${Ludo.NAMES[Ludo.colorsFor(seats.size)[i]]} (${seats[i].name})" else seats[i].name
+    private fun seatName(i: Int): String = seats[i].name
 
     private fun newGame() {
         gen++; ui.removeCallbacksAndMessages(null)
         turn = 0; over = false; sixes = 0; ludoDice = 0
+        overlay?.let { overlayRoot.removeView(it) }; overlay = null
         boardBox.removeAllViews()
         val lp = FrameLayout.LayoutParams(-1, -1, Gravity.CENTER)
         when (kind) {
             GameKind.TTT -> { ttt = IntArray(9); tttView = TttView(this) { humanTtt(it) }.also { it.board = ttt }; boardBox.addView(tttView, lp) }
-            GameKind.SNAKE -> { snake = IntArray(seats.size); snakeView = SnakeView(this).also { it.seats = seats.size; it.pos = snake }; boardBox.addView(snakeView, lp) }
+            GameKind.SNAKE -> {
+                snake = IntArray(seats.size)
+                snakeView = SnakeView(this).also { it.seats = seats.size; it.colors = IntArray(seats.size) { i -> seatColor(i) }; it.pos = snake }
+                boardBox.addView(snakeView, lp)
+            }
             GameKind.LUDO -> {
                 ludo = Ludo.State.new(Ludo.colorsFor(seats.size))
                 ludoView = LudoView(this) { c, t -> humanLudo(c, t) }.also { it.state = ludo }
                 boardBox.addView(ludoView, lp)
             }
         }
-        diceTv.text = ""
-        rollBtn.visibility = if (kind == GameKind.TTT) android.view.View.GONE else android.view.View.VISIBLE
-        diceTv.visibility = rollBtn.visibility
+        boxes.forEach { it?.place = null }
         val dkLevel = if (seats.any { !it.human }) " DK की कठिनाई: ${level.hi}." else ""
-        say("नया खेल शुरू.$dkLevel पहली बारी ${seatName(0)} की")
+        say("नया खेल शुरू.$dkLevel पहली बारी ${seatName(0)} की", event = "new game started")
         startTurn()
     }
 
     private fun startTurn() {
         if (over) return
         val dk = !seats[turn].human
-        rollBtn.isEnabled = !dk; rollBtn.alpha = if (dk) 0.5f else 1f
+        boxes.forEachIndexed { i, b -> b?.active = i == turn; b?.tappable = i == turn && !dk }
         if (kind == GameKind.TTT) tttView.enabledTap = !dk
-        if (!dk) return
+        if (!dk) {
+            if (hasDice()) status.text = UiLang.s("${seatName(turn)} की बारी - अपना पासा छुएँ")
+            return
+        }
+        // DK सिर्फ़ अपनी बारी पर, अपने डिब्बे से
         later(THINK_MS) {
             when (kind) {
                 GameKind.TTT -> dkTtt()
-                GameKind.SNAKE -> rollSnake()
-                GameKind.LUDO -> rollLudo()
+                GameKind.SNAKE, GameKind.LUDO -> roll()
             }
         }
     }
@@ -157,13 +210,15 @@ class GamePlayActivity : AppCompatActivity() {
         }
     }
 
-    private fun humanRoll() {
-        if (over || !seats[turn].human) return
-        when (kind) {
-            GameKind.SNAKE -> rollSnake()
-            GameKind.LUDO -> if (ludoDice == 0) rollLudo() else toast("पहले चमकती गोटी चुनें")
-            GameKind.TTT -> Unit
-        }
+    /** बारी वाले का पासा: अंक [GameDice] से, डिब्बे में घूमकर रुके */
+    private fun roll() {
+        if (over || !hasDice()) return
+        val box = boxes.getOrNull(turn) ?: return
+        boxes.forEach { it?.tappable = false }
+        if (kind == GameKind.LUDO && ludoDice != 0) return
+        val d = GameDice.roll()
+        val g = gen
+        box.roll(d) { if (g == gen && !isFinishing) { if (kind == GameKind.SNAKE) rolledSnake(d) else rolledLudo(d) } }
     }
 
     private fun toast(t: String) = Toast.makeText(this, UiLang.s(t), Toast.LENGTH_SHORT).show()
@@ -205,30 +260,57 @@ class GamePlayActivity : AppCompatActivity() {
     }
 
     // ------------------------------------------------------------------ साँप-सीढ़ी
-    private fun rollSnake() {
-        val d = rnd.nextInt(1, 7)
-        diceTv.text = d.toString()
+    private fun who(i: Int) = if (seats[i].human || manyDk()) seatName(i) else "मैं"
+
+    private fun rolledSnake(d: Int) {
         if (d == 6) sixes++ else sixes = 0
-        val m = SnakeLadder.move(snake[turn], d)
-        snake = snake.copyOf().also { it[turn] = m.to }; snakeView.pos = snake
-        val who = if (seats[turn].human || manyDk()) seatName(turn) else "मैं"
-        say(SnakeLadder.say(m, who) + if (!m.won && SnakeLadder.extraTurn(d, sixes)) ". छह आया, एक और बारी" else "")
-        if (m.won) { over = true; return }
-        next(SnakeLadder.extraTurn(d, sixes))
+        val me = turn
+        val m = SnakeLadder.move(snake[me], d)
+        val steps = if (m.blocked) emptyList() else ((m.from + 1)..m.landed).toList()
+        fun finish() {
+            snake = snake.copyOf().also { it[me] = m.to }; snakeView.pos = snake
+            val extra = !m.won && SnakeLadder.extraTurn(d, sixes)
+            val line = SnakeLadder.say(m, who(me)) + if (extra) ". छह आया, एक और बारी" else ""
+            if (m.won) { over = true; say(line, event = "${seatName(me)} won"); celebrate(me); return }
+            say(line, speak = !seats[me].human || m.ladder || m.snake || d == 6, event = "${seatName(me)} rolled $d: ${m.from} -> ${m.to}")
+            next(extra)
+        }
+        fun fly() {
+            if (!m.ladder && !m.snake) { finish(); return }
+            GameSfx.play(if (m.ladder) GameSfx.Kind.LADDER else GameSfx.Kind.SNAKE)
+            snakeView.fly = me to (m.landed to m.to)
+            val g = gen
+            android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = FLY_MS; interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                addUpdateListener { if (g == gen) snakeView.flyT = it.animatedValue as Float }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(an: android.animation.Animator) {
+                        if (g == gen && !isFinishing) { snakeView.fly = null; finish() }
+                    }
+                })
+                start()
+            }
+        }
+        if (steps.isEmpty()) { fly(); return }
+        steps.forEachIndexed { i, sq ->
+            later(STEP_MS * (i + 1)) {
+                snake = snake.copyOf().also { it[me] = sq }; snakeView.pos = snake
+                GameSfx.play(GameSfx.Kind.STEP)
+                if (i == steps.lastIndex) later(220) { fly() }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Ludo
     private fun ludoColor() = ludo.colors[turn]
 
-    private fun rollLudo() {
-        val d = rnd.nextInt(1, 7)
-        diceTv.text = d.toString()
+    private fun rolledLudo(d: Int) {
         if (d == 6) sixes++ else sixes = 0
         val col = ludoColor()
-        if (sixes >= 3) { sixes = 0; say("तीसरी बार छह - नियम से बारी ख़त्म"); next(false); return }
+        if (sixes >= 3) { sixes = 0; say("तीसरी बार छह - नियम से बारी ख़त्म", event = "third six, turn lost"); next(false); return }
         val legal = Ludo.legal(ludo, col, d)
         if (legal.isEmpty()) {
-            say("${seatName(turn)} को $d आया - कोई सही चाल नहीं", speak = !seats[turn].human)
+            say("${seatName(turn)} को $d आया - कोई सही चाल नहीं", speak = !seats[turn].human, event = "${seatName(turn)} rolled $d, no legal move")
             ludoDice = 0; next(false); return
         }
         ludoDice = d
@@ -237,9 +319,9 @@ class GamePlayActivity : AppCompatActivity() {
             later(THINK_MS) { dkLudo() }
             return
         }
-        if (legal.size == 1) { later(450) { doLudo(col, legal[0]) }; return }
+        // इंसान अपनी गोटी खुद छूकर चलाए (एक ही चाल हो तब भी) - चल सकने वाली उछलें
         ludoView.movable = col to legal
-        say("${seatName(turn)}: $d आया - चमकती गोटी चुनें", speak = false)
+        status.text = UiLang.s("${seatName(turn)}: $d आया - उछलती गोटी छुएँ")
     }
 
     private fun humanLudo(col: Int, t: Int) {
@@ -249,6 +331,7 @@ class GamePlayActivity : AppCompatActivity() {
     }
 
     private fun dkLudo() {
+        if (seats[turn].human) return   // DK कभी इंसान की गोटी न चलाए
         val ch = Ludo.choose(ludo, ludoColor(), ludoDice, level, rnd) ?: run { ludoDice = 0; next(false); return }
         val d = ludoDice
         doLudo(ludoColor(), ch.token, (if (manyDk()) "${seatName(turn)}: " else "") + "$d आया. ${ch.why}")
@@ -257,23 +340,76 @@ class GamePlayActivity : AppCompatActivity() {
     private fun doLudo(col: Int, t: Int, dkLine: String? = null) {
         val d = ludoDice
         val r = Ludo.play(ludo, col, t, d) ?: return   // नियम से बाहर = कुछ नहीं
-        ludo = r.state; ludoDice = 0
-        ludoView.movable = null; ludoView.state = ludo
+        ludoDice = 0
+        ludoView.movable = null
+        val me = turn
+        // खाना-दर-खाना
+        val path = if (r.from == Ludo.YARD) listOf(0) else ((r.from + 1)..r.to).toList()
+        path.forEachIndexed { i, step ->
+            later(STEP_MS * i) {
+                val tmp = ludo.copy(); tmp.pos[col][t] = step; ludoView.state = tmp
+                GameSfx.play(GameSfx.Kind.STEP)
+            }
+        }
+        later(STEP_MS * path.size + 60) { landLudo(me, col, t, d, r, dkLine) }
+    }
+
+    private fun landLudo(me: Int, col: Int, t: Int, d: Int, r: Ludo.Result, dkLine: String?) {
+        ludo = r.state; ludoView.state = ludo
+        if (r.captured.isNotEmpty()) GameSfx.play(GameSfx.Kind.CAPTURE) else if (r.reachedHome) GameSfx.play(GameSfx.Kind.HOME)
         val dkSeat = { c: Int -> seats.getOrNull(ludo.colors.indexOf(c))?.human == false }
         val line = dkLine ?: when {
-            r.captured.any { dkSeat(it.first) } -> "${seatName(turn)} ने मेरी गोटी काट दी - बढ़िया चाल!"
-            r.captured.isNotEmpty() -> "${seatName(turn)} ने ${Ludo.NAMES[r.captured[0].first]} की गोटी काटी"
-            r.reachedHome -> "${seatName(turn)} की गोटी घर पहुँची"
-            r.from == Ludo.YARD -> "${seatName(turn)} ने गोटी बाहर निकाली"
-            else -> "${seatName(turn)}: गोटी ${t + 1}, $d आगे"
+            r.captured.any { dkSeat(it.first) } && !manyDk() -> "${seatName(me)} ने मेरी गोटी काट दी - बढ़िया चाल!"
+            r.captured.isNotEmpty() -> "${seatName(me)} ने ${seatName(ludo.colors.indexOf(r.captured[0].first))} की गोटी काटी"
+            r.reachedHome -> "${seatName(me)} की गोटी घर पहुँची"
+            r.from == Ludo.YARD -> "${seatName(me)} ने गोटी बाहर निकाली"
+            else -> "${seatName(me)}: गोटी ${t + 1}, $d आगे"
         }
-        say(line, speak = dkLine != null || seats.any { !it.human })
+        val event = "${seatName(me)} (${Ludo.NAMES[col]}) rolled $d, token ${t + 1}: ${r.from} -> ${r.to}" +
+            (if (r.captured.isNotEmpty()) ", captured " + r.captured.joinToString { seatName(ludo.colors.indexOf(it.first)) } else "") +
+            (if (r.reachedHome) ", reached home" else "")
+        val loud = dkLine != null || r.captured.isNotEmpty() || r.reachedHome || d == 6
         Ludo.winner(ludo)?.let { w ->
             over = true
-            val i = ludo.colors.indexOf(w)
-            later(800) { say(if (seats[i].human) "${seatName(i)} जीत गए, चारों गोटियाँ घर! बधाई हो" else "मेरी चारों गोटियाँ घर पहुँच गईं - इस बार मैं जीता") }
+            say(line, event = event)
+            celebrate(ludo.colors.indexOf(w))
             return
         }
+        say(line, speak = loud, event = event)
         next(Ludo.extraTurn(d, r, sixes))
+    }
+
+    // ------------------------------------------------------------------ जीत का जश्न
+    private fun celebrate(winner: Int) {
+        val places = if (kind == GameKind.LUDO) GameRank.ludo(ludo, ludo.colors[winner]) else GameRank.snake(snake, winner)
+        boxes.forEachIndexed { i, b -> b?.active = false; b?.tappable = false; b?.place = GameRank.WORDS.getOrElse(places[i]) { "" } }
+        val order = seats.indices.sortedBy { places[it] }
+        val placeText = order.joinToString("  •  ") { "${GameRank.WORDS.getOrElse(places[it]) { "" }}: ${seatName(it)}" }
+        GameSfx.play(GameSfx.Kind.WIN)
+        val win = seats[winner]
+        talk.moved(if (win.human) "${win.name} जीत गए! बधाई हो" else "${win.name} जीत गया!",
+            GameLiveRules.end(win.name, order.joinToString { "${places[it] + 1}. ${seatName(it)}" }), true)
+        val a = this
+        val k = ClayTheme.t
+        val o = FrameLayout(a).apply { isClickable = false }
+        val fx = CelebrateView(a)
+        o.addView(fx, FrameLayout.LayoutParams(-1, -1))
+        val card = LinearLayout(a).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; background = Clay.card(a)
+            val p = GameUi.dp(a, 22f); setPadding(p, p, p, p)
+            isClickable = true
+        }
+        card.addView(GameUi.text(a, "विजेता", 15f, bold = true, color = k.sub).apply { gravity = Gravity.CENTER })
+        card.addView(GameUi.text(a, win.name, 32f, bold = true, color = seatColor(winner)).apply { gravity = Gravity.CENTER; setPadding(0, GameUi.dp(a, 4f), 0, GameUi.dp(a, 8f)) })
+        card.addView(GameUi.text(a, placeText, 14f, color = k.text).apply { gravity = Gravity.CENTER })
+        card.addView(GameUi.button(a, "फिर खेलो", main = true) { newGame() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = GameUi.dp(a, 16f) })
+        val w = minOf(resources.displayMetrics.widthPixels - GameUi.dp(a, 48f), GameUi.dp(a, 420f))
+        o.addView(card, FrameLayout.LayoutParams(w, -2, Gravity.CENTER))
+        overlay = o
+        overlayRoot.addView(o, FrameLayout.LayoutParams(-1, -1))
+        card.alpha = 0f; card.scaleX = 0.7f; card.scaleY = 0.7f
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        fx.post { fx.go() }
+        status.text = UiLang.s("${win.name} जीत गए!")
     }
 }

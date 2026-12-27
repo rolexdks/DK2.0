@@ -100,6 +100,7 @@ class GameHubActivity : AppCompatActivity() {
 
     /** तैयारी: पिछली बार का चुनाव याद (अपने-आप सहेजा) */
     private fun setup(card: LinearLayout, g: GameKind) {
+        if (g != GameKind.TTT) { diceSetup(card, g); return }
         val a = this
         var mode = if (Prefs.str(a, "game_mode_${g.id}", Mode.DK.name) == Mode.FRIEND.name) Mode.FRIEND else Mode.DK
         var seats = pInt("game_seats_${g.id}", g.minSeats).coerceIn(g.minSeats, g.maxSeats)
@@ -132,6 +133,82 @@ class GameHubActivity : AppCompatActivity() {
         }
         build()
         card.addView(box)
+    }
+
+    /**
+     * 27 दिसंबर 2026 (मालिक: "2, 3 या 4 खिलाड़ी चुनने दो. हर खिलाड़ी का नाम लिखने-बदलने का विकल्प, इंसान है या DK. नाम याद रहें").
+     * Ludo / साँप-सीढ़ी: हर कुर्सी = रंग-बिंदु + नाम + इंसान / DK. सब याद (game_name_/game_dk_). कोई DK हो तभी कठिनाई.
+     */
+    private fun diceSetup(card: LinearLayout, g: GameKind) {
+        val a = this
+        val p = getSharedPreferences("dk_prefs", MODE_PRIVATE)
+        var mode = if (Prefs.str(a, "game_mode_${g.id}", Mode.DK.name) == Mode.FRIEND.name) Mode.FRIEND else Mode.DK
+        var seats = pInt("game_seats_${g.id}", g.minSeats).coerceIn(2, g.maxSeats)
+        var level = Level.of(Prefs.str(a, "game_level_${g.id}", Level.MEDIUM.name))
+        val names = Array(4) { i -> p.getString("game_name_${g.id}_$i", "") ?: "" }
+        val dk = BooleanArray(4) { i -> if (p.contains("game_dk_${g.id}_$i")) p.getBoolean("game_dk_${g.id}_$i", false) else SeatPlan.defaultDk(mode, i) }
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        fun save() = Prefs.edit(a) {
+            putString("game_mode_${g.id}", mode.name); putInt("game_seats_${g.id}", seats); putString("game_level_${g.id}", level.name)
+            for (i in 0 until 4) { putString("game_name_${g.id}_$i", names[i]); putBoolean("game_dk_${g.id}_$i", dk[i]) }
+        }
+        fun plan() = SeatPlan.seats(g, seats, names.take(seats), dk.take(seats))
+        lateinit var build: () -> Unit
+        build = {
+            box.removeAllViews()
+            box.addView(GameUi.choices(a, "किसके साथ", Mode.values().map { it to it.hi }, mode) {
+                mode = it; for (i in 0 until 4) dk[i] = SeatPlan.defaultDk(mode, i); save(); build()
+            })
+            box.addView(GameUi.choices(a, "कुल खिलाड़ी", (2..g.maxSeats).map { it to "$it" }, seats) { seats = it; save(); build() })
+            val fixed = SeatPlan.fix(dk.take(seats))
+            for (i in 0 until seats) { dk[i] = fixed[i] }
+            for (i in 0 until seats) box.addView(seatRow(a, g, i, seats, names, dk, { save() }) { save(); build() })
+            if (dk.take(seats).any { it }) box.addView(GameUi.choices(a, "DK की कठिनाई", Level.values().map { it to it.hi }, level) { level = it; save() })
+            box.addView(GameUi.button(a, "खेलें", main = true) {
+                save()
+                val s = plan()
+                startActivity(Intent(a, GamePlayActivity::class.java).putExtra(GamePlayActivity.EXTRA_KIND, g.id)
+                    .putExtra(GamePlayActivity.EXTRA_SEATS, seats).putExtra(GamePlayActivity.EXTRA_HUMANS, s.count { it.human })
+                    .putExtra(GamePlayActivity.EXTRA_NAMES, s.map { it.name }.toTypedArray())
+                    .putExtra(GamePlayActivity.EXTRA_DK, s.map { !it.human }.toBooleanArray())
+                    .putExtra(GamePlayActivity.EXTRA_LEVEL, level.name))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = GameUi.dp(a, 14f) })
+        }
+        build()
+        card.addView(box)
+    }
+
+    /** एक खिलाड़ी: रंग-बिंदु + नाम लिखने का खाना, नीचे इंसान / DK */
+    private fun seatRow(a: AppCompatActivity, g: GameKind, i: Int, n: Int, names: Array<String>, dk: BooleanArray,
+                        onName: () -> Unit, onKind: () -> Unit): View {
+        val k = ClayTheme.t
+        val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, GameUi.dp(a, 12f), 0, 0) }
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val color = GameColors.SEAT[SeatPlan.corner(n, i)]
+        row.addView(View(a).apply {
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) }
+            contentDescription = UiLang.s("खिलाड़ी ${i + 1} का रंग")
+        }, LinearLayout.LayoutParams(GameUi.dp(a, 18f), GameUi.dp(a, 18f)).apply { marginEnd = GameUi.dp(a, 10f) })
+        val edit = android.widget.EditText(a).apply {
+            setText(names[i]); hint = UiLang.s(SeatPlan.defaultName(dk.take(n), i))
+            textSize = 15f; setTextColor(k.text); setHintTextColor(k.sub); isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(SeatPlan.MAX_NAME))
+            background = Clay.inset(a, 16f, 3f); val pd = GameUi.dp(a, 12f); setPadding(pd, pd, pd, pd)
+            minHeight = GameUi.dp(a, 48f)
+            contentDescription = UiLang.s("खिलाड़ी ${i + 1} का नाम")
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) { /* सिर्फ़ बाद वाला चाहिए */ }
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { /* सिर्फ़ बाद वाला चाहिए */ }
+                override fun afterTextChanged(s: android.text.Editable?) { names[i] = s?.toString() ?: ""; onName() }
+            })
+        }
+        row.addView(edit, LinearLayout.LayoutParams(0, -2, 1f))
+        col.addView(row)
+        col.addView(GameUi.choices(a, "खिलाड़ी ${i + 1}", listOf(false to "इंसान", true to "DK"), dk[i]) { v ->
+            dk[i] = v; onKind()
+        })
+        return col
     }
 
     private fun pInt(key: String, def: Int): Int =
