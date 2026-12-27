@@ -33,7 +33,9 @@ class PickRulesTest {
 
     @Test fun searchAndScroll() {
         assertFalse(PickRules.showSearch(10))
-        assertTrue(PickRules.showSearch(11))
+        // 27 दिसंबर 2026 (मालिक: "बीच में कोई ... खोज का खाना न हो"): अब कितने भी विकल्प हों, खोज नहीं
+        assertFalse(PickRules.showSearch(11))
+        assertFalse(PickRules.showSearch(500))
         val l = listOf("मॉडल", "Gemini Flash", "gemini pro", "GPT")
         val h = listOf(true, false, false, false)
         assertEquals(listOf(0, 1, 2, 3), PickRules.filter(l, h, "  "))
@@ -41,5 +43,40 @@ class PickRulesTest {
         assertEquals(0, PickRules.scrollTo(listOf(false, true, false)))
         assertEquals(2, PickRules.scrollTo(listOf(false, false, false, true)))
         assertEquals(0, PickRules.scrollTo(listOf(false, false)))
+    }
+
+    // 27 दिसंबर 2026 (मालिक: "विकल्प उसी कार्ड के अंदर, एक बार में 4, नीला + ✓, हर सूची का अपना नाम")
+    @Test fun inlineGroupsAndFourRows() {
+        assertEquals(1, PickRules.visibleRows(0))
+        assertEquals(3, PickRules.visibleRows(3))
+        assertEquals(4, PickRules.visibleRows(40))
+        // शीर्षक -> अपनी सूची; खाली सूची छूटे
+        val h = listOf(true, false, false, true, true, false)
+        val g = PickRules.groups(h)
+        assertEquals(listOf(0 to listOf(1, 2), 4 to listOf(5)), g)
+        assertEquals(listOf(-1 to listOf(0, 1)), PickRules.groups(listOf(false, false)))
+        // ✓ वाली सूची पहले खुली
+        assertEquals(1, PickRules.openGroup(g, listOf(false, false, false, false, false, true)))
+        assertEquals(0, PickRules.openGroup(g, List(6) { false }))
+        // नीला: हल्की/गहरी थीम
+        assertEquals(0xFF2563EB.toInt(), PickRules.blue(true))
+        assertEquals(0xFF4C8DFF.toInt(), PickRules.blue(false))
+        assertTrue(PickRules.selMix(false) > PickRules.selMix(true))
+    }
+
+    private fun src(p: String) = java.io.File("src/main/java/com/dk/assistant/$p").readText()
+
+    @Test fun noFloatingBoxNoSearchEverywhere() {
+        val pb = src("ui/PickBox.kt")
+        assertFalse("तैरता डिब्बा नहीं", pb.contains("PopupWindow("))
+        assertFalse("खोज का खाना नहीं", pb.contains("EditText("))
+        assertTrue("चुने पर नीला", pb.contains("PickRules.blue(k.light)"))
+        assertTrue("हर विकल्प के साथ ▶", pb.contains("it.action?.let"))
+        assertTrue(src("ui/CollapsibleSection.kt").contains("setTag(R.id.pick_inline, PickBox.CARD_BODY)"))
+        val th = src("SettingsTheme.kt")
+        assertTrue("Themes: कार्ड के अंदर 4, बाकी सरकें", th.contains("PickRules.visibleRows(cards.size)"))
+        assertTrue("Themes: नीला ✓", th.contains("tick.text = if (sel) \"✓\" else \"\""))
+        assertTrue(src("voice/engine/VoiceEngineCard.kt").contains("action = \"▶\" to { preview(e, n) }"))
+        assertTrue(src("SettingsPersonaVoice.kt").contains("action = \"▶\" to { hearVoice(p, v, status) }"))
     }
 }

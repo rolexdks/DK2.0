@@ -12,14 +12,11 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.Spinner
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.dk.assistant.Prefs
@@ -95,23 +92,19 @@ class TranslatorActivity : AppCompatActivity(), TrEngine.Ui {
 
         // भाषा
         root.addView(header("सामने वाले की भाषा"))
-        val sp = Spinner(this).apply { setBackgroundResource(R.drawable.glass_input); setPadding(px(12), px(8), px(12), px(8)) }
+        // 27 दिसंबर 2026 (मालिक: "चुनने वाली हर सूची उसी जगह खुले, 4 दिखें, नीला ✓, दबाते ही लागू + सहेजा"): Spinner की जगह
         val labels = TrLang.CHOICES.map { TrLang.label(it) }
-        sp.adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, labels) {
-            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
-                super.getView(position, convertView, parent).also { (it as? TextView)?.setTextColor(k.text) }
-        }
-        val saved = Prefs.str(this, PREF_LANG, TrLang.ALL.first().code)
-        sp.setSelection(TrLang.CHOICES.indexOf(saved).coerceAtLeast(0))
-        sp.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                val code = TrLang.CHOICES.getOrNull(pos) ?: return
+        fun curLang() = Prefs.str(this, PREF_LANG, TrLang.ALL.first().code)
+        lateinit var sp: TextView
+        sp = com.dk.assistant.ui.PickBox.field(this) { anchor ->
+            com.dk.assistant.ui.PickBox.show(anchor, { labels.mapIndexed { i, l -> com.dk.assistant.ui.PickBox.Item(l, checked = TrLang.CHOICES[i] == curLang()) } }) { pos ->
+                val code = TrLang.CHOICES.getOrNull(pos) ?: return@show
                 Prefs.edit(this@TranslatorActivity) { putString(PREF_LANG, code) }
                 TrEngine.setLang(code)
+                com.dk.assistant.ui.PickBox.setValue(sp, labels[pos])
             }
-            override fun onNothingSelected(parent: AdapterView<*>?) { /* कुछ नहीं */ }
         }
-        UiLang.keep(sp)
+        com.dk.assistant.ui.PickBox.setValue(sp, labels[TrLang.CHOICES.indexOf(curLang()).coerceAtLeast(0)])
         root.addView(sp, LinearLayout.LayoutParams(-1, -2))
 
         status = TextView(this).apply { textSize = 20f; setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER; setPadding(0, px(8), 0, px(2)) }
