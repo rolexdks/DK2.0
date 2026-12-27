@@ -44,7 +44,7 @@ internal object GameUi {
     fun <T> choices(a: Activity, label: String, opts: List<Pair<T, String>>, cur: T, onPick: (T) -> Unit): LinearLayout {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(a, 10f), 0, 0) }
         col.addView(text(a, label, 13f, bold = true, color = ClayTheme.t.sub))
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(a, 6f), 0, 0) }
+        val row = FitRow(a, dp(a, 8f)).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(a, 6f), 0, 0) }
         val views = ArrayList<TextView>()
         var sel = cur
         fun paint() = views.forEachIndexed { i, v ->
@@ -73,4 +73,32 @@ internal object GameUi {
     }
 
     fun gap(a: Activity, h: Float) = View(a).apply { layoutParams = LinearLayout.LayoutParams(1, dp(a, h)) }
+}
+
+/**
+ * 27 दिसंबर 2026 (मालिक: "लिखावट कार्ड से बाहर / कटे नहीं"; बड़े अक्षर पर "Medium" "Mediu m" बनकर टूट रहा था):
+ * बराबर हिस्से में किसी विकल्प का सबसे लंबा शब्द + ✓ डिब्बा न समाए, तो विकल्प एक के नीचे एक (पूरी चौड़ाई).
+ */
+internal class FitRow(c: android.content.Context, private val gapPx: Int) : LinearLayout(c) {
+    override fun onMeasure(ws: Int, hs: Int) {
+        val w = MeasureSpec.getSize(ws) - paddingLeft - paddingRight
+        if (MeasureSpec.getMode(ws) != MeasureSpec.UNSPECIFIED && childCount > 1) {
+            val share = (w - gapPx * (childCount - 1)) / childCount
+            val stack = (0 until childCount).any { i -> needs(getChildAt(i) as? TextView) > share }
+            val o = if (stack) VERTICAL else HORIZONTAL
+            if (o != orientation) {
+                orientation = o
+                for (i in 0 until childCount) getChildAt(i).layoutParams = LayoutParams(if (stack) -1 else 0, -2, if (stack) 0f else 1f).apply {
+                    if (i > 0) { if (stack) topMargin = gapPx else marginStart = gapPx }
+                }
+            }
+        }
+        super.onMeasure(ws, hs)
+    }
+
+    private fun needs(v: TextView?): Int {
+        v ?: return 0
+        val word = v.text.toString().split(Regex("\\s+")).maxOfOrNull { v.paint.measureText(it) } ?: 0f
+        return (word + v.totalPaddingStart + v.totalPaddingEnd).toInt() + 2   // totalPadding = padding + ✓ डिब्बा
+    }
 }
