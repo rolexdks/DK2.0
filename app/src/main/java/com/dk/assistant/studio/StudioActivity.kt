@@ -93,6 +93,7 @@ class StudioActivity : AppCompatActivity() {
         addBtn("🌐 Chrome") { openChrome() }
         addBtn("📶 Wi-Fi लिंक") { shareLan() }
         addBtn("📦 ZIP") { shareZip() }
+        addBtn("📲 APK") { buildApk() }
         addBtn("🗂 प्रोजेक्ट") { pickProject() }
         addBtn("＋ नया ऐप") { newApp() }
         root.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(btns) })
@@ -251,18 +252,46 @@ class StudioActivity : AppCompatActivity() {
         if (t.isEmpty()) return
         composer.edt.setText("")
         val p = StudioSession.project
-        val err = if (p == null) StudioSession.start(this, t, StudioSession.WHO_COMPUTER, openScreen = false) else StudioSession.change(this, t)
-        err?.let { toast(it) }
+        if (p == null) { askPlan(t); return }
+        StudioSession.change(this, t)?.let { toast(it) }
         render()
+    }
+
+    /** दिसंबर 2026 (मालिक): नया ऐप = पहले छोटी योजना, "हाँ, बनाओ" के बाद ही बनना शुरू */
+    private fun askPlan(t: String) {
+        UiDialog(this, Glass.DIALOG).setTitle("योजना").setMessage(StudioPlan.text(t))
+            .setPositiveButton("हाँ, बनाओ") { _, _ ->
+                StudioSession.start(this, t, StudioSession.project?.who ?: StudioSession.WHO_COMPUTER, openScreen = false)?.let { toast(it) }
+                render()
+            }.setNegativeButton("रद्द", null).show()
+    }
+
+    /** दिसंबर 2026: इस project का APK - GitHub Actions पर (Android नेटिव = असली project, बाकी = preview वाला वेब ऐप Android में) */
+    private fun buildApk() {
+        val p = StudioSession.project ?: run { toast("पहले कोई ऐप बनाएँ / चुनें"); return }
+        if (StudioSession.busy) { toast("ऐप अभी बन रहा है - पूरा होने दें"); return }
+        val all = p.all()
+        val now = System.currentTimeMillis()
+        val native = if (p.kind == StudioCore.Kind.ANDROID) com.dk.assistant.apk.AppApkKit.nativeProject(all, now) else null
+        val files = native ?: run {
+            val pre = if (p.kind.native) StudioCore.PREVIEW_DIR + "/" else ""
+            val web = all.filterKeys { pre.isEmpty() || it.startsWith(pre) }.mapKeys { it.key.removePrefix(pre) }
+                .filterKeys { k -> StudioCore.sourceDir(p.kind).let { d -> d.isEmpty() || !k.startsWith("$d/") } && !k.startsWith("android/") }
+            if (!web.containsKey("index.html")) { toast("index.html नहीं मिला - APK नहीं बन सकता"); return }
+            com.dk.assistant.apk.AppApkKit.webProject(p.title, p.slug, web, internet = true, now = now)
+        }
+        val onFixed: ((Map<String, String>) -> Unit)? = if (native == null) null else { fixed ->
+            fixed.forEach { (k, v) -> if (k != com.dk.assistant.apk.AppApkKit.WORKFLOW && k != com.dk.assistant.apk.AppApkKit.BUILD_FILE) p.write("android/$k", v) }
+        }
+        com.dk.assistant.apk.AppApk.start(this, com.dk.assistant.apk.AppApk.Work(p.title, p.slug, files, onFixed))
     }
 
     private fun newApp() {
         val e = android.widget.EditText(this).apply { hint = "क्या बनाना है? (जैसे: Android नेटिव का notes ऐप)"; setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0x88FFFFFF.toInt()) }
         UiDialog(this, Glass.DIALOG).setTitle("नया ऐप").setView(e)
-            .setPositiveButton("बनाओ") { _, _ ->
+            .setPositiveButton("योजना दिखाओ") { _, _ ->
                 val t = e.text.toString().trim()
-                if (t.isNotEmpty()) StudioSession.start(this, t, StudioSession.project?.who ?: StudioSession.WHO_COMPUTER, openScreen = false)?.let { toast(it) }
-                render()
+                if (t.isNotEmpty()) askPlan(t)
             }.setNegativeButton("रहने दें", null).show()
     }
 

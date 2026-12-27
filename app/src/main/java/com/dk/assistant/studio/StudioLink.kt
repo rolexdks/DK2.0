@@ -90,6 +90,8 @@ object StudioLink {
 
     /** कोडिंग एजेंट / DK कंप्यूटर की स्क्रीन: स्टूडियो वाली बात हो तो जवाब (Pair: जवाब, ठीक?) वरना null */
     fun handle(c: Context, raw: String, who: String): Pair<String, Boolean>? {
+        // दिसंबर 2026: पहले दिखाई योजना की "हाँ" / "रद्द"
+        StudioPlan.answer(raw) { p -> StudioSession.startFrom(c, p.request, p.who) }?.let { return it }
         val cmd = parse(raw) ?: return null
         return when (cmd.act) {
             Act.STATUS -> snapshot(c) to true
@@ -97,8 +99,8 @@ object StudioLink {
             Act.STOP -> if (StudioSession.busy) { StudioSession.stop(); "⏹ ऐप स्टूडियो का काम रोक दिया।" to true } else "ऐप स्टूडियो में अभी कोई काम नहीं चल रहा।" to true
             Act.CHANGE -> StudioSession.change(c, cmd.text)?.let { it to false }
                 ?: ("✏ ऐप स्टूडियो में बदलाव शुरू: \"${cmd.text.take(80)}\" - स्टूडियो की स्क्रीन पर बनते हुए दिखेगा।".also { StudioSession.open(c, null) } to true)
-            Act.BUILD -> StudioSession.startFrom(c, cmd.text, who)?.let { it to false }
-                ?: ((if (who == StudioSession.WHO_CODER) StudioRoute.STARTED_CODER else StudioRoute.STARTED_COMPUTER) to true)
+            // दिसंबर 2026 (मालिक): नया ऐप = पहले छोटी योजना, "हाँ" के बाद ही बनना शुरू
+            Act.BUILD -> StudioPlan.offer(cmd.text, who) to true
         }
     }
 
@@ -114,9 +116,16 @@ object StudioLink {
                     ?: run { StudioSession.open(c, null); "Change STARTED in App Studio (NOT done yet). The studio screen shows each file; you get a SYSTEM NOTE when it really ends. Real progress: app_studio action=status." }
             "build" -> {
                 val want = StudioCore.extract(text) ?: text.trim()
-                if (want.length < 3) "Ask the user what app to build."
-                else StudioSession.startFrom(c, want, who, voice = true)?.let { "NOT STARTED: $it" }
-                    ?: "STARTED building in App Studio (NOT done yet): ${StudioRoute.STARTED_VOICE} You get a SYSTEM NOTE when it really ends."
+                val wait = StudioPlan.waiting()
+                if (wait != null && StudioPlan.isYes(text)) {
+                    StudioPlan.pending = null
+                    StudioSession.startFrom(c, wait.request, who, voice = true)?.let { "NOT STARTED: $it" }
+                        ?: "STARTED building in App Studio (NOT done yet): ${StudioRoute.STARTED_VOICE} You get a SYSTEM NOTE when it really ends."
+                } else if (wait != null && StudioPlan.isNo(text)) { StudioPlan.pending = null; "CANCELLED the plan - nothing will be built. Tell the user briefly." }
+                else if (want.length < 3) "Ask the user what app to build."
+                // दिसंबर 2026 (मालिक): बोलकर माँगा = पहले छोटी योजना सुनाओ, हाँ के बाद ही बनाओ
+                else "PLAN ONLY - NOT STARTED. Read this short plan to the user in Hindi and ask for yes. Only when the user clearly says yes (हाँ), call app_studio action=build with text='हाँ'; if they say no call it with text='रद्द'; if they change something call build again with the new request.\n" +
+                    StudioPlan.offer(want, who)
             }
             else -> "Unknown action - use status, open, change, stop or build."
         }

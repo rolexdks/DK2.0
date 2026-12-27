@@ -353,6 +353,31 @@ class GitHub(private val token: String) {
         return out
     }
 
+    /**
+     * दिसंबर 2026 (DK से बने ऐप का APK): artifact की zip से पहली .apk फ़ाइल [out] में (सीधे disk पर - memory में नहीं).
+     * @return apk का नाम, न मिले तो null
+     */
+    fun artifactApk(repo: String, artifactId: Long, out: java.io.File): String? {
+        CoderLive.countApi()
+        zipHttp.newCall(req("/repos/$repo/actions/artifacts/$artifactId/zip").get().build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw Err(resp.code, "APK की zip नहीं मिली (${resp.code}) — token में Actions: Read की इजाज़त दें")
+            val body = resp.body ?: return null
+            java.util.zip.ZipInputStream(body.byteStream()).use { zin ->
+                var e = zin.nextEntry
+                while (e != null) {
+                    val n = e.name.substringAfterLast('/')
+                    if (!e.isDirectory && n.endsWith(".apk", true)) {
+                        out.parentFile?.mkdirs()
+                        out.outputStream().use { o -> zin.copyTo(o, 64 * 1024) }
+                        return n
+                    }
+                    e = zin.nextEntry
+                }
+            }
+        }
+        return null
+    }
+
     // ---------------------------------------------------------------- रिपो डॉक्टर: पूरे रिपो की हालत
     private fun iso(t: String): Long = try { java.time.Instant.parse(t).toEpochMilli() } catch (_: Exception) { 0L }
 

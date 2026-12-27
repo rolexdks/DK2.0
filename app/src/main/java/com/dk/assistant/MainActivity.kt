@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
                 // 15 नवंबर 2026: स्कैन (कैमरे से पढ़ना/पहचानना). 3D कैरेक्टर मालिक के कहने पर पूरा हटाया
                 com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_camera, "स्कैन", "कैमरे से कॉपी, स्क्रीन या चीज़ पढ़वाएँ") { openVoice(VoiceActivity.WANT_CAMERA) },
                 com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_globe, "वेबसाइट", "वेबसाइट बनाने वाला Forge") { startActivity(Intent(this, com.dk.assistant.forge.ForgeActivity::class.java)) },
+                com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_s_game, "DK Game Hub", "Ludo, साँप-सीढ़ी, शून्य-काटा - DK या दोस्त के साथ") { startActivity(Intent(this, com.dk.assistant.games.GameHubActivity::class.java)) },
                 com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_settings, "सेटिंग्स", "दिखावट, आवाज़, AI दिमाग और बाकी सब") { openSettings() }
             ))
         }
@@ -183,6 +184,7 @@ class MainActivity : AppCompatActivity() {
                 // 23 नवंबर 2026 (मालिक: "दूसरी काली कैमरा विंडो न खुले"): DKAI होम के ☰ से स्कैन = नीचे वाला वही स्कैन टैब (उसी जगह)
                 com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_camera, "स्कैन", "कैमरे से कॉपी, स्क्रीन या चीज़ पढ़वाएँ") { openScanTab() },
                     com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_globe, "वेबसाइट", "वेबसाइट बनाने वाला Forge") { startActivity(Intent(this, com.dk.assistant.forge.ForgeActivity::class.java)) },
+                    com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_s_game, "DK Game Hub", "Ludo, साँप-सीढ़ी, शून्य-काटा - DK या दोस्त के साथ") { startActivity(Intent(this, com.dk.assistant.games.GameHubActivity::class.java)) },
                     com.dk.assistant.ui.HomeMenu.Item(R.drawable.ic_settings, "सेटिंग्स", "दिखावट, आवाज़, AI दिमाग और बाकी सब") { openSettings() }
                 ))
             },

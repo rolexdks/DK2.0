@@ -518,8 +518,8 @@ class CodingActivity : AppCompatActivity() {
         // नवंबर 2026 (ऐप स्टूडियो): GitHub नहीं जुड़ा / नॉर्मल मोड + "ऐप / वेबसाइट / गेम बनाओ" = फ़ोन पर ही बनाओ, वहीं preview
         if (!hasMedia && com.dk.assistant.studio.StudioRoute.noGithub(this)) com.dk.assistant.studio.StudioCore.extract(t)?.let { want ->
             CoderSession.add("u", t)
-            val err = com.dk.assistant.studio.StudioSession.startFrom(this, want, com.dk.assistant.studio.StudioSession.WHO_CODER)
-            CoderSession.add(if (err == null) "s" else "e", err ?: com.dk.assistant.studio.StudioRoute.STARTED_CODER)
+            // दिसंबर 2026 (मालिक): पहले छोटी योजना, "हाँ" लिखने पर ही बनना शुरू (StudioLink.handle हाँ पकड़ता है)
+            CoderSession.add("a", com.dk.assistant.studio.StudioPlan.offer(want, com.dk.assistant.studio.StudioSession.WHO_CODER))
             render(); return
         }
         // रिपो डॉक्टर: रिपो की हालत / किसी PR को ठीक या merge करना / उसकी योजना की हाँ (फ़ोटो के साथ = नया काम)

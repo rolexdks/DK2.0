@@ -607,12 +607,18 @@ class AgentRunner(
         // नवंबर 2026 (ऐप स्टूडियो): "DK, एक todo ऐप बनाओ" = DK कंप्यूटर फ़ोन पर ही ऐप बनाता है, स्टूडियो में चलता preview (वेबसाइट = Forge, गेम = ऊपर)
         // नवंबर 2026 (मालिक): "स्टूडियो में क्या बन रहा है / उसमें X बदलो / रोको" - स्टूडियो की असली हालत से
         com.dk.assistant.studio.StudioLink.parse(goal)?.let { cmd ->
+            // दिसंबर 2026: नया ऐप = पहले छोटी योजना सुनाओ, हाँ के बाद ही बनाओ
+            if (cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD) {
+                if (!confirmVoice("योजना - ${com.dk.assistant.studio.StudioPlan.short(cmd.text)}. बना दूँ")) return
+                val err = com.dk.assistant.studio.StudioSession.startFrom(svc, cmd.text, com.dk.assistant.studio.StudioSession.WHO_COMPUTER, voice = true)
+                say(err ?: com.dk.assistant.studio.StudioRoute.STARTED_VOICE); return
+            }
             if ((cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD || cmd.act == com.dk.assistant.studio.StudioLink.Act.CHANGE) && !confirmVoice("ऐप स्टूडियो: ${goal.take(80)}")) return
             val r = com.dk.assistant.studio.StudioLink.handle(svc, goal, com.dk.assistant.studio.StudioSession.WHO_COMPUTER)
             if (r != null) { say(if (cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD && r.second) com.dk.assistant.studio.StudioRoute.STARTED_VOICE else r.first.take(600)); return }
         }
         com.dk.assistant.studio.StudioRoute.voiceApp(goal)?.let { want ->
-            if (!confirmVoice("ऐप बनाना: ${want.take(80)}")) return
+            if (!confirmVoice("योजना - ${com.dk.assistant.studio.StudioPlan.short(want)}. बना दूँ")) return
             val err = com.dk.assistant.studio.StudioSession.startFrom(svc, want, com.dk.assistant.studio.StudioSession.WHO_COMPUTER, voice = true)
             say(err ?: com.dk.assistant.studio.StudioRoute.STARTED_VOICE); return
         }
