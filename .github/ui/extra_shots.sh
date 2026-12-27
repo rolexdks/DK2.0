@@ -9,7 +9,7 @@ pbool() {   # $1 = नाम, true - परिचय/कैलिब्रेश
   adb shell am force-stop $PKG
   adb shell "f=/data/data/$PKG/shared_prefs/dk_prefs.xml; [ -f \$f ] || echo '<map></map>' > \$f; sed -i '/name=\"$1\"/d' \$f; sed -i 's#</map>#<boolean name=\"$1\" value=\"true\" /></map>#' \$f; sed -i 's#<map />#<map><boolean name=\"$1\" value=\"true\" /></map>#' \$f"
 }
-pbool onboarded; pbool is_calibrated
+pbool onboarded; pbool is_calibrated; pset dk_age_gate adult   # "your age" डायलॉग होम को न ढके
 tapi() {   # "होम कैरेक्टर" / अनुवाद में "Home character" (बड़े-छोटे अक्षर कोई भी)
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
