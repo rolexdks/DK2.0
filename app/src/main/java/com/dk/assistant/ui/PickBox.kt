@@ -294,7 +294,7 @@ object PickBox {
         compoundDrawablePadding = (8 * d).toInt()
         isClickable = true; isFocusable = true
         setTag(R.id.pick_box_field, true)
-        if (!title.isNullOrBlank()) setTitle(title.toString())
+        if (!title.isNullOrBlank()) putTitle(title.toString())
         UiLang.keep(this)
         setOnClickListener { v -> onClick(v) }
         // ऊपर अलग से लिखा छोटा नाम (label) हो = वही इस खाने का नाम बने (मालिक: "हर सूची का अपना नाम, उसी पर दबाओ")
@@ -303,7 +303,7 @@ object PickBox {
                 v.removeOnAttachStateChangeListener(this)
                 if (titleOf(this@apply) != null) return
                 val lbl = labelAbove(this@apply) ?: return
-                setTitle(lbl.text.toString().trim()); lbl.visibility = View.GONE
+                putTitle(lbl.text.toString().trim()); lbl.visibility = View.GONE
             }
             override fun onViewDetachedFromWindow(v: View) = Unit
         })
@@ -311,10 +311,10 @@ object PickBox {
 
     /** नाम वाला खाना: [title] हो तो हर लिखे मान के ऊपर नाम (छोटे accent अक्षर) अपने-आप */
     private class PickField(c: android.content.Context) : androidx.appcompat.widget.AppCompatTextView(c) {
-        var title: String? = null
-        fun setTitle(t: String) { title = t; val v = text?.toString().orEmpty(); setText(v.substringAfter(t + "\n", v)) }
+        var head: String? = null
+        fun putTitle(t: String) { head = t; val v = text?.toString().orEmpty(); setText(v.substringAfter(t + "\n", v)) }
         override fun setText(text: CharSequence?, type: TextView.BufferType?) {
-            val t = title
+            val t = head
             if (t.isNullOrBlank() || text == null || text.startsWith(t + "\n")) { super.setText(text, type); return }
             val sb = android.text.SpannableStringBuilder(t)
             sb.setSpan(android.text.style.RelativeSizeSpan(0.82f), 0, sb.length, 0)
@@ -325,8 +325,8 @@ object PickBox {
         }
     }
 
-    private fun titleOf(f: TextView): String? = (f as? PickField)?.title
-    private fun TextView.setTitle(t: String) { (this as? PickField)?.setTitle(t) }
+    private fun titleOf(f: TextView): String? = (f as? PickField)?.head
+    
 
     /** नाम वाले खाने में अभी चुना हुआ लिखो (नाम हो तो अपने-आप ऊपर) */
     fun setValue(f: TextView, value: CharSequence) {
@@ -383,7 +383,7 @@ object PickBox {
         val body = p as? ViewGroup ?: return false
         var lists = 0
         fun walk(v: View) {
-            if (v is RadioGroup) { if (radiosOf(v).size >= 2) lists++; return }
+            if (v is RadioGroup) { lists += if (radiosOf(v).size >= 2) 1 else 0; return }
             if (v is TextView && v.getTag(R.id.pick_box_field) == true) { lists++; return }
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
