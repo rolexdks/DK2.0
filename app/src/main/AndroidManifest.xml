@@ -238,6 +238,15 @@
             android:name=".voicereport.VoiceReportReceiver"
             android:exported="false" />
 
+        <!-- 27 दिसंबर 2026 (मालिक): DK Game Hub - Ludo, साँप-सीढ़ी, Tic-Tac-Toe -->
+        <activity
+            android:name=".games.GameHubActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
+        <activity
+            android:name=".games.GamePlayActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
         <activity
             android:name=".TeacherActivity"
             android:exported="false"
@@ -287,7 +296,6 @@
         <activity
             android:name=".onboard.CalibrationActivity"
             android:exported="false"
-            android:screenOrientation="portrait" />
 
         <!-- 17 दिसंबर 2026 (MASTER PROMPT): डैशबोर्ड, 3D मेमोरी ब्रेन, बिज़नेस डैशबोर्ड (सब ऐप के अंदर) -->
         <activity android:name=".DkDashboardActivity" android:exported="false"
@@ -584,7 +592,6 @@
             android:name=".FaceWhoActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:screenOrientation="portrait" />
 
         <!-- 15 नवंबर 2026: DK वॉचमैन (कौन आया-गया) + सख़्त Boss चेहरा जाँच (रिपोर्ट सिर्फ़ Boss को) -->
         <activity
@@ -592,13 +599,11 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:screenOrientation="portrait" />
         <!-- 25 नवंबर 2026: DK ट्रांसलेटर (सीधा दुभाषिया) -->
         <activity
             android:name=".translate.TranslatorActivity"
             android:exported="false"
             android:launchMode="singleTask"
-            android:screenOrientation="portrait"
             android:windowSoftInputMode="adjustResize" />
         <!-- 16 नवंबर 2026: जोखिम वाले काम से पहले ऐप का अपना "हाँ / ना" कार्ड (लॉक स्क्रीन के ऊपर नहीं) -->
         <activity
@@ -606,12 +611,10 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.Dialog.NoActionBar"
-            android:screenOrientation="portrait" />
         <activity
             android:name=".BossCheckActivity"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:screenOrientation="portrait" />
 
         <!-- 21 नवंबर 2026: DK ऐप लॉक - ताले वाला ऐप खुलते ही ऊपर futuristic ताला (PIN / पैटर्न / फ़िंगरप्रिंट / फ़ेस) -->
         <activity
@@ -630,7 +633,6 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
-            android:screenOrientation="portrait"
             tools:targetApi="27" />
 
         <!-- Phone control: screen padhna, click, type, scroll, screenshot -->
@@ -693,7 +695,6 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
-            android:screenOrientation="portrait"
             tools:targetApi="27" />
         <receiver
             android:name=".rakshak.RakshakSmsReceiver"
