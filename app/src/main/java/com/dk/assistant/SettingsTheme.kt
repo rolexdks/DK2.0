@@ -36,23 +36,24 @@ internal fun SettingsActivity.secTheme() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = (6 * dp).toInt(); setPadding(p, p, p, p) }
         val cards = ArrayList<Pair<ClayTheme.Theme, LinearLayout>>()
         val ticks = ArrayList<TextView>()
+        // 27 दिसंबर 2026 (मालिक: "चुने पर नीली काँच जैसी परत, नीला किनारा, चमक पूरी तरह हटाओ; दाईं ओर धँसा चौकोर डिब्बा,
+        // ✓ सिर्फ़ चुने में"): कार्ड पर अब कोई परत / किनारा नहीं - सिर्फ़ धँसे डिब्बे का ✓ बदलता है.
         fun mark(card: LinearLayout, tick: TextView, sel: Boolean) {
-            val ins = (com.dk.assistant.ui.ClayCard.DEPTH_DP * dp / 2).toInt()
-            card.foreground = if (!sel) null else android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply {
-                setColor(com.dk.assistant.ui.NeonTheme.alpha(blue, if (k.light) 0x22 else 0x3A))
-                cornerRadius = (com.dk.assistant.ui.ClayCard.RADIUS_DP - com.dk.assistant.ui.ClayCard.DEPTH_DP / 2) * dp; setStroke((2 * dp).toInt(), blue)
-            }, ins)
             tick.text = if (sel) "✓" else ""
+            card.contentDescription = (card.tag as? String ?: "") + if (sel) ", " + UiLang.s("चुना हुआ") else ""
         }
         for (th in ClayTheme.PICK) {   // 16 दिसंबर 2026: Liquid Orange सबसे ऊपर
             val on = th.id == ClayTheme.current.id
-            val title = TextView(this).apply { text = th.name; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(k.text); maxLines = 1 }
-            val desc = TextView(this).apply { text = th.desc; textSize = 12.5f; setPadding(0, (3 * dp).toInt(), 0, 0); setTextColor(k.gray); maxLines = 2 }
+            val title = TextView(this).apply { text = th.name; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(k.text) }
+            // विवरण पूरा (कोई maxLines नहीं) - कार्ड की ऊँचाई लिखावट के हिसाब से बढ़े ("day" / "at night" बाहर न निकलें)
+            val desc = TextView(this).apply { text = th.desc; textSize = 12.5f; setPadding(0, (3 * dp).toInt(), 0, 0); setTextColor(k.gray) }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = com.dk.assistant.ui.Clay.card(this@secTheme, selectable = true)
-                val p = (16 * dp).toInt(); setPadding(p, 0, p, 0)
+                background = com.dk.assistant.ui.Clay.card(this@secTheme, selectable = true)   // भराव [ClayDrawable.SELECT_FLOOD] से बंद: चुना / न चुना = एक जैसा
+                val p = (16 * dp).toInt(); setPadding(p, (14 * dp).toInt(), p, (14 * dp).toInt())
+                minimumHeight = rowH
                 isClickable = true; isFocusable = true
+                tag = th.name + ", " + th.desc
                 contentDescription = th.name + ", " + th.desc
             }
             card.addView(ImageView(this).apply {
@@ -62,10 +63,14 @@ internal fun SettingsActivity.secTheme() {
             col.addView(title); col.addView(desc)
             card.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val tick = TextView(this).apply {
-                textSize = 20f; setTypeface(typeface, Typeface.BOLD); setTextColor(blue); gravity = Gravity.CENTER
+                // बड़े अक्षर-आकार पर भी ✓ डिब्बे के अंदर रहे (dp में)
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 17f); setTypeface(typeface, Typeface.BOLD); setTextColor(blue); gravity = Gravity.CENTER
+                includeFontPadding = false
+                background = com.dk.assistant.ui.ClayCheckDrawable((com.dk.assistant.ui.ClayCheckDrawable.SIZE_DP * dp).toInt(), false)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            card.addView(tick, LinearLayout.LayoutParams((30 * dp).toInt(), (30 * dp).toInt()).apply { marginStart = (10 * dp).toInt() })
+            val ts = (com.dk.assistant.ui.ClayCheckDrawable.SIZE_DP * dp).toInt()
+            card.addView(tick, LinearLayout.LayoutParams(ts, ts).apply { marginStart = (10 * dp).toInt() })
             mark(card, tick, on)
             card.setOnClickListener {
                 if (th.id == ClayTheme.current.id) return@setOnClickListener
@@ -76,7 +81,7 @@ internal fun SettingsActivity.secTheme() {
                 card.postDelayed({ recreate() }, ClayDrawable.FILL_MS + 40)
             }
             cards.add(th to card); ticks.add(tick)
-            list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH).apply { if (cards.size > 1) topMargin = gap })
+            list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (cards.size > 1) topMargin = gap })
         }
         val pad = (12 * dp).toInt()
         val scroll = android.widget.ScrollView(this).apply {
@@ -96,10 +101,15 @@ internal fun SettingsActivity.secTheme() {
         val sel = cards.indexOfFirst { it.first.id == ClayTheme.current.id }
         scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
             override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                if (b - t <= 0) return
+                if (b - t <= 0 || cards.isEmpty() || cards[0].second.height <= 0) return
                 v.removeOnLayoutChangeListener(this)
+                // पट्टी की ऊँचाई = पहले [shown] कार्डों की असली ऊँचाई (लिखावट / बड़े font के हिसाब से)
+                val want = cards[shown - 1].second.bottom + pad - list.paddingBottom
                 val at = (sel - 1).coerceAtLeast(0)
-                v.post { scroll.scrollTo(0, at * (rowH + gap)) }
+                v.post {
+                    if (want > 0 && scroll.layoutParams.height != want) scroll.layoutParams = scroll.layoutParams.apply { height = want }
+                    scroll.post { scroll.scrollTo(0, cards[at].second.top - list.paddingTop) }
+                }
             }
         })
         hint(container, "थीम चुनते ही पूरा DK उसी रंग में बदल जाता है और ऐप दोबारा खोलने पर भी वही रहती है।")

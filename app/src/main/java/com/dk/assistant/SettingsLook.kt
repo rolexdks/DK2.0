@@ -303,7 +303,11 @@ internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
         val name = a.name
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            background = com.dk.assistant.ui.Clay.card(this@homeCharacterGrid, selectable = true)
+            // 27 दिसंबर 2026 (मालिक: "चुने पर नीली परत नहीं - धँसा डिब्बा + ✓"): कार्ड एक जैसा, ऊपर-दाएँ कोने में धँसा खाना
+            background = com.dk.assistant.ui.Clay.card(this@homeCharacterGrid)
+            val m = (8 * dp).toInt()
+            foreground = android.graphics.drawable.InsetDrawable(com.dk.assistant.ui.Clay.tick(this@homeCharacterGrid), m)
+            foregroundGravity = Gravity.TOP or Gravity.END
             val p = (6 * dp).toInt(); setPadding(p, p, p, p)
             isClickable = true; isFocusable = true
             contentDescription = UiLang.s("होम कैरेक्टर: ") + name

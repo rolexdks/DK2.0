@@ -441,9 +441,9 @@ class CalibrationActivity : AppCompatActivity() {
             val k = com.dk.assistant.ui.ClayTheme.t
             setTextColor(if (main) k.onAccent else 0xFFD9431F.toInt())
             typeface = Typeface.DEFAULT_BOLD
-            background = com.dk.assistant.ui.ClayDrawable(
-                if (main) com.dk.assistant.ui.ClayDrawable.Style.ACCENT else com.dk.assistant.ui.ClayDrawable.Style.RAISED,
-                radiusPx = com.dk.assistant.ui.ClayDrawable.FULL, depthPx = 5 * dp)
+            // 27 दिसंबर 2026 (मालिक): बटन = साझा मुलायम रूप (पीछे चौकोर घेरा / दबाने पर धुँधली चमक नहीं)
+            background = if (main) com.dk.assistant.ui.ClayCard.accentButton(com.dk.assistant.ui.ClayDrawable.FULL, 4 * dp)
+                else com.dk.assistant.ui.ClayCard.pressedCard(com.dk.assistant.ui.ClayDrawable.FULL, 4 * dp)
         }
         setOnClickListener { onTap() }
     }

@@ -49,13 +49,20 @@ class ClayDrawable(
      * शेप / गोलाई / भराव वही, पर साझा कार्ड जैसी परछाइयाँ: बाहर की परछाईं, ऊपर-बाएँ की चमक और किनारे की रेखा नहीं,
      * अंदर की परछाईं हमेशा पूरी; दबाने पर [ClayCard.PRESS_SINK] गुना और गहरी. कार्ड वाला scale नहीं (आकार / लेआउट वही).
      */
-    val sunk: Boolean = false
+    val sunk: Boolean = false,
+    /**
+     * 27 दिसंबर 2026 (मालिक: "सभी बटन 'with friend' जैसे - वही गोल किनारे और छाया, पीछे कोई चौकोर घेरा / धुँधली चमक नहीं"):
+     * भरा (accent) काम वाला बटन - रंग वही नीला, पर परछाइयाँ हूबहू साझा दबे रूप ([sunk]) जैसी. [Clay.accent] यही देता है.
+     */
+    val pill: Boolean = false
 ) : Drawable() {
     /**
      * साझा कार्ड या साझा दबा रूप: दोनों की परछाइयाँ एक जैसी.
      * 16 दिसंबर 2026 (Liquid Orange, [ClayTheme.Theme.raised]): तब ये उभरे - बाहर नरम दो परछाइयाँ, किनारे की रेखा नहीं
      */
-    private val flat = card || sunk
+    private val flat = card || sunk || pill
+    /** 27 दिसंबर 2026: बटन / पट्टी (कार्ड नहीं) - दबाने पर सिर्फ़ रंग ज़रा गहरा, आकार / परछाईं वही ([pressAmt]) */
+    private val button = (sunk || pill) && !card
     private val liquid get() = ClayTheme.t.theme.raised
     private val flatNow get() = flat && !liquid
     private val softNow get() = soft || (flat && liquid)
@@ -67,6 +74,11 @@ class ClayDrawable(
         const val RELEASE_MS = 180L
         const val FILL_MS = 200L
         const val FULL = 9999f
+        /** चुने हुए पर accent भराव (पुराना रूप) - 27 दिसंबर 2026 से बंद */
+        const val SELECT_FLOOD = false
+        /** दबे बटन पर गहरी परत: लाइट / डार्क थीम */
+        const val PRESS_DARK_LIGHT = 0.08f
+        const val PRESS_DARK_DARK = 0.16f
     }
 
     private val fillP = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -86,6 +98,9 @@ class ClayDrawable(
     private var chosen = false
     private var anim: ValueAnimator? = null
     private var fillAnim: ValueAnimator? = null
+    /** 0..1 दबाव (सिर्फ़ [button]): भराव पर हल्की गहरी परत */
+    private var pressAmt = 0f
+    private var pressAnim: ValueAnimator? = null
     private var alphaAll = 255
 
     override fun isStateful() = true
@@ -96,7 +111,7 @@ class ClayDrawable(
         var changed = false
         if (p != pressed) {
             pressed = p
-            animDepth(if (p) 0f else 1f)
+            if (button) animPress(if (p) 1f else 0f) else animDepth(if (p) 0f else 1f)
             if (card) { pressScale(p) }
             changed = true
         }
@@ -107,7 +122,8 @@ class ClayDrawable(
     /** पहली बार (बिना एनिमेशन) सीधी हालत */
     override fun jumpToCurrentState() {
         anim?.cancel(); fillAnim?.cancel()
-        depth = if (pressed) 0f else 1f; fillAmt = if (chosen) 1f else 0f
+        depth = if (pressed && !button) 0f else 1f; fillAmt = if (chosen) 1f else 0f
+        pressAmt = if (pressed && button) 1f else 0f
         invalidateSelf()
     }
 
@@ -128,6 +144,16 @@ class ClayDrawable(
         anim = ValueAnimator.ofFloat(depth, to).apply {
             duration = if (flatNow && to > depth) RELEASE_MS else PRESS_MS; interpolator = DecelerateInterpolator()
             addUpdateListener { depth = it.animatedValue as Float; invalidateSelf() }
+            start()
+        }
+    }
+
+    private fun animPress(to: Float) {
+        pressAnim?.cancel()
+        if (reduced() || bounds.isEmpty) { pressAmt = to; invalidateSelf(); return }
+        pressAnim = ValueAnimator.ofFloat(pressAmt, to).apply {
+            duration = if (to > pressAmt) PRESS_MS else RELEASE_MS; interpolator = DecelerateInterpolator()
+            addUpdateListener { pressAmt = it.animatedValue as Float; invalidateSelf() }
             start()
         }
     }
@@ -198,9 +224,13 @@ class ClayDrawable(
         } else if (out > 0.01f && d > 0.5f) {
             // 23 नवंबर 2026 (मालिक: "उभार काफ़ी ज़्यादा"): आकार वही ([dist] से), सिर्फ़ परछाईं गहरी/बड़ी - [ClayTheme.LIFT] से
             val lift = ClayTheme.LIFT
-            val off = d * 0.55f * lift * out
+            // 27 दिसंबर 2026 (मालिक: "बटन के पीछे अलग चौकोर घेरा और कोने"): परछाईं (दूरी + धुंधलापन) डिब्बे की जगह [d] से
+            // बाहर फैलती थी (1.45 × (0.55 + 0.9) ≈ 2.1d) और view के किनारे पर सीधी कट जाती थी = चौकोर घेरा. अब [ClayCard.liftShadow]
+            // से उतनी ही जगह के अंदर.
+            val (offK, blurK) = ClayCard.liftShadow(lift)
+            val off = d * offK * out
             shP.style = Paint.Style.FILL
-            shP.maskFilter = blurOf(d * 0.9f * lift)
+            shP.maskFilter = blurOf(d * blurK)
             // 16 दिसंबर 2026 (Liquid Orange): मुख्य नारंगी बटन के नीचे गहरी धूसर की जगह नरम नारंगी चमक (glow)
             val under = if (liquid && style == Style.ACCENT) k.glow else k.shadowDark
             shP.color = a(under, out)
@@ -231,8 +261,9 @@ class ClayDrawable(
         drawShape(c, shape, r, fillP)
         fillP.shader = null
 
-        // ---- चुना हुआ: accent बाएँ से बहकर भरे
-        if (selectable && fillAmt > 0.01f) {
+        // ---- चुना हुआ: 27 दिसंबर 2026 (मालिक: "चुने पर नीली परत / किनारा / चमक पूरी तरह हटाओ; चुने और बिना चुने का रूप एक
+        // जैसा, निशान सिर्फ़ दाईं ओर के धँसे डिब्बे में") - अब कोई accent भराव नहीं ([SELECT_FLOOD] = false). ✓ [ClayCheckDrawable] में.
+        if (SELECT_FLOOD && selectable && fillAmt > 0.01f) {
             c.save()
             c.clipPath(path)
             val w = shape.width() * fillAmt
@@ -254,6 +285,13 @@ class ClayDrawable(
             drawShape(c, shape, r, fillP)
             fillP.shader = null
             c.restore()
+        }
+
+        // ---- दबा बटन: सिर्फ़ रंग ज़रा गहरा (आकार, परछाईं, गोलाई वही)
+        if (button && pressAmt > 0.01f) {
+            fillP.shader = null
+            fillP.color = a(0xFF000000.toInt(), pressAmt * (if (k.light) PRESS_DARK_LIGHT else PRESS_DARK_DARK))
+            drawShape(c, shape, r, fillP)
         }
 
         // ---- अंदर की परछाईं (धँसा / दबा हुआ) - [ClayTheme.SINK] से गहरी
@@ -324,23 +362,36 @@ class ClayDrawable(
 }
 
 /**
- * चयन का छोटा गोल खाना (पंक्ति के दाईं ओर): चुना = सफ़ेद भराव + बीच में accent ✓, न चुना = खाली धँसा खाना.
- * checked / selected / activated पर 200ms में बदलता है.
+ * चयन का खाना (पंक्ति के दाईं ओर).
+ * 27 दिसंबर 2026 (मालिक: "हर विकल्प के दाईं ओर छोटा, गहरा, अंदर धँसा चौकोर डिब्बा - जैसा खुलने-बंद होने वाले शीर्षक के
+ * बाईं ओर तीर वाला बटन; ✓ सिर्फ़ चुने हुए के डिब्बे में, बाकी खाली"): गोल-कोनों वाला धँसा चौकोर (थीम का [ClayTheme.Tokens.well]
+ * रंग, अंदर की परछाईं) + चुना हो तो बीच में नीला ✓ ([PickRules.blue]). कोई सफ़ेद भराव / चमक नहीं.
+ * [fixed] = null: checked / selected / activated से (200ms); true / false: हमेशा वही (जैसे सूची की बनी-बनाई पंक्ति).
  */
-class ClayCheckDrawable(private val sizePx: Int) : Drawable() {
+class ClayCheckDrawable(private val sizePx: Int, private val fixed: Boolean? = null,
+                        /** ✓ का रंग: null = [PickRules.blue] (थीम के हिसाब से) */
+                        private val color: Int? = null) : Drawable() {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tick = Path()
-    private var amt = 0f
-    private var on = false
+    private var amt = if (fixed == true) 1f else 0f
+    private var on = fixed == true
     private var anim: ValueAnimator? = null
-    private val well = ClayDrawable(ClayDrawable.Style.INSET, oval = true, depthPx = sizePx * 0.08f)
+    private val well = ClayDrawable(ClayDrawable.Style.INSET, radiusPx = sizePx * CORNER_K, depthPx = sizePx * 0.10f)
+
+    companion object {
+        /** कोनों की गोलाई (नाप का हिस्सा) - चौकोर, पर नरम कोने */
+        const val CORNER_K = 0.28f
+        /** पूरे ऐप में इस डिब्बे का नाप (dp) */
+        const val SIZE_DP = 26f
+    }
 
     override fun getIntrinsicWidth() = sizePx
     override fun getIntrinsicHeight() = sizePx
-    override fun isStateful() = true
+    override fun isStateful() = fixed == null
     override fun onBoundsChange(b: Rect) { well.bounds = b }
 
     override fun onStateChange(state: IntArray): Boolean {
+        if (fixed != null) return false
         val c = state.contains(android.R.attr.state_checked) || state.contains(android.R.attr.state_selected) || state.contains(android.R.attr.state_activated)
         if (c == on) return false
         on = c
@@ -354,28 +405,27 @@ class ClayCheckDrawable(private val sizePx: Int) : Drawable() {
 
     override fun jumpToCurrentState() { anim?.cancel(); amt = if (on) 1f else 0f; invalidateSelf() }
 
+    /** अभी ✓ दिख रहा है? (जाँच के लिए) */
+    val checked: Boolean get() = on
+
     override fun draw(c: Canvas) {
         val b = bounds; if (b.isEmpty) return
         val k = ClayTheme.t
-        if (amt < 0.99f) { well.alpha = ((1f - amt) * 255).toInt(); well.draw(c) }
+        well.draw(c)
         if (amt > 0.01f) {
             val cx = b.exactCenterX(); val cy = b.exactCenterY(); val r = minOf(b.width(), b.height()) / 2f * 0.86f
-            p.style = Paint.Style.FILL
-            p.color = NeonTheme.alphaF(k.onAccent, amt)
-            c.drawCircle(cx, cy, r * (0.6f + 0.4f * amt), p)
-            // ✓ (accent रंग में)
             p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
-            p.strokeWidth = r * 0.22f
-            p.color = NeonTheme.alphaF(NeonTheme.mix(k.accentBottom, k.text, if (k.light) 0f else 0f), amt)
+            p.strokeWidth = r * 0.24f
+            p.color = NeonTheme.alphaF(color ?: PickRules.blue(k.light), amt)
             tick.reset()
-            tick.moveTo(cx - r * 0.42f, cy + r * 0.02f)
-            tick.lineTo(cx - r * 0.10f, cy + r * 0.34f)
-            tick.lineTo(cx + r * 0.46f, cy - r * 0.30f)
+            tick.moveTo(cx - r * 0.46f, cy + r * 0.02f)
+            tick.lineTo(cx - r * 0.12f, cy + r * 0.36f)
+            tick.lineTo(cx + r * 0.48f, cy - r * 0.32f)
             c.drawPath(tick, p)
         }
     }
 
-    override fun setAlpha(alpha: Int) { p.alpha = alpha }
+    override fun setAlpha(alpha: Int) { p.alpha = alpha; well.alpha = alpha }
     override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = PixelFormat.TRANSLUCENT
@@ -569,4 +619,20 @@ object ClayCard {
      */
     fun pressedCard(radiusPx: Float, depthPx: Float, selectable: Boolean = false, fill: (() -> Int)? = null) =
         ClayDrawable(ClayDrawable.Style.RAISED, radiusPx = radiusPx, depthPx = depthPx, selectable = selectable, fill = fill, sunk = true)
+
+    /**
+     * 27 दिसंबर 2026 (मालिक: "play / show the plan का नीला रंग रहे, बस रूप 'with friend' जैसा साफ़ और मुलायम"):
+     * accent से भरा काम वाला बटन - परछाइयाँ [pressedCard] जैसी, दबाने पर सिर्फ़ रंग ज़रा गहरा.
+     */
+    fun accentButton(radiusPx: Float, depthPx: Float) =
+        ClayDrawable(ClayDrawable.Style.ACCENT, radiusPx = radiusPx, depthPx = depthPx, pill = true)
+
+    /** उभरे (पुराने) रूप की बाहरी परछाईं के गुणक: [lift] बढ़े तो भी दूरी + धुंधलापन <= 1 (= depth), ताकि किनारे पर कटे नहीं */
+    const val LIFT_OFFSET_K = 0.55f
+    const val LIFT_BLUR_K = 0.9f
+    fun liftShadow(lift: Float): Pair<Float, Float> {
+        val off = LIFT_OFFSET_K * lift; val blur = LIFT_BLUR_K * lift
+        val s = if (off + blur > 1f) 1f / (off + blur) else 1f
+        return (off * s) to (blur * s)
+    }
 }

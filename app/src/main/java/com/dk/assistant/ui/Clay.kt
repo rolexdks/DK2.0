@@ -50,9 +50,35 @@ object Clay {
     /** धँसा खाना (text box, usage बार) */
     fun inset(c: Context, radiusDp: Float = 20f, depthDp: Float = 3f) =
         ClayDrawable(ClayDrawable.Style.INSET, radiusPx = if (radiusDp >= ClayDrawable.FULL) ClayDrawable.FULL else dp(c, radiusDp), depthPx = dp(c, depthDp))
-    /** accent से भरा उभरा (मुख्य बटन) */
-    fun accent(c: Context, radiusDp: Float = ClayDrawable.FULL, depthDp: Float = 5f) =
-        ClayDrawable(ClayDrawable.Style.ACCENT, radiusPx = if (radiusDp >= ClayDrawable.FULL) ClayDrawable.FULL else dp(c, radiusDp), depthPx = dp(c, depthDp))
+    /**
+     * accent से भरा मुख्य (काम वाला) बटन.
+     * 27 दिसंबर 2026 (मालिक: "play / show the plan नीले रहें, पर रूप 'with friend' जैसा - पीछे चौकोर घेरा नहीं, दबाने पर
+     * सिर्फ़ रंग ज़रा गहरा"): परछाइयाँ साझा दबे रूप जैसी ([ClayCard.accentButton]).
+     */
+    fun accent(c: Context, radiusDp: Float = ClayDrawable.FULL, depthDp: Float = 4f) =
+        ClayCard.accentButton(if (radiusDp >= ClayDrawable.FULL) ClayDrawable.FULL else dp(c, radiusDp), dp(c, depthDp))
+
+    /**
+     * 27 दिसंबर 2026 (मालिक): हर चयन का साझा निशान-डिब्बा - दाईं ओर छोटा धँसा चौकोर, ✓ सिर्फ़ चुने हुए पर.
+     * [checked] = null: view की checked / selected हालत से; true / false = हमेशा वही.
+     */
+    fun tick(c: Context, checked: Boolean? = null): ClayCheckDrawable {
+        val s = dpi(c, ClayCheckDrawable.SIZE_DP)
+        return ClayCheckDrawable(s, checked).apply { setBounds(0, 0, s, s) }
+    }
+
+    /** [tick] वाला डिब्बा अलग view के रूप में (पंक्ति के दाईं ओर जोड़ो) */
+    fun tickView(c: Context, checked: Boolean, color: Int? = null): android.widget.ImageView = android.widget.ImageView(c).apply {
+        val s = dpi(c, ClayCheckDrawable.SIZE_DP)
+        setImageDrawable(ClayCheckDrawable(s, checked, color).apply { setBounds(0, 0, s, s) })
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        setTag(R.id.plain_look_skip, true)
+    }
+
+    /** [tickView] का नाप (marginStart के साथ जोड़ो) */
+    fun tickLp(c: Context) = android.widget.LinearLayout.LayoutParams(dpi(c, ClayCheckDrawable.SIZE_DP), dpi(c, ClayCheckDrawable.SIZE_DP)).apply {
+        marginStart = dpi(c, 10f); gravity = Gravity.CENTER_VERTICAL
+    }
     /** गोल उभरा बटन */
     fun circle(c: Context, depthDp: Float = 4f, accent: Boolean = false) =
         ClayDrawable(if (accent) ClayDrawable.Style.ACCENT else ClayDrawable.Style.RAISED, oval = true, depthPx = dp(c, depthDp),
@@ -95,7 +121,7 @@ object Clay {
         val c = b.context
         val l = b.paddingLeft; val t = b.paddingTop; val r = b.paddingRight; val bt = b.paddingBottom
         b.backgroundTintList = null
-        b.background = ClayDrawable(ClayDrawable.Style.ACCENT, radiusPx = ClayDrawable.FULL, depthPx = dp(c, 4f))
+        b.background = accent(c)   // 27 दिसंबर 2026: साझा मुलायम नीला बटन
         b.setPadding(l, t, r, bt)
         b.setTextColor(ClayTheme.t.onAccent)
         b.setTypeface(b.typeface, android.graphics.Typeface.BOLD)
@@ -133,7 +159,10 @@ object Clay {
         s.jumpDrawablesToCurrentState()
     }
 
-    /** चयन-पंक्ति: उभरी पट्टी, चुनी हो तो accent ढलान से भरी + दाईं ओर सफ़ेद ✓ वाला खाना; न चुनी = खाली धँसा खाना */
+    /**
+     * चयन-पंक्ति: पट्टी + दाईं ओर धँसा चौकोर खाना.
+     * 27 दिसंबर 2026 (मालिक): चुनी हो या नहीं, पट्टी एक जैसी (कोई नीला भराव नहीं - [ClayDrawable.SELECT_FLOOD]); ✓ सिर्फ़ चुनी के खाने में.
+     */
     fun radio(r: CompoundButton) {
         val seg = (r.parent as? RadioGroup)?.let { segmented(it) } == true
         if (!once(r, if (seg) "seg" + ClayTheme.version else ClayTheme.version)) return
@@ -152,10 +181,9 @@ object Clay {
             }
         } else {
             r.background = ClayCard.pressedCard(dp(c, 20f), dp(c, 5f), selectable = true)   // 27 नवंबर 2026: साझा दबा रूप
-            val box = ClayCheckDrawable(dpi(c, 24f)).apply { setBounds(0, 0, dpi(c, 24f), dpi(c, 24f)) }
-            r.setCompoundDrawablesRelative(null, null, box, null)
+            r.setCompoundDrawablesRelative(null, null, tick(c), null)
             r.compoundDrawablePadding = dpi(c, 12f)
-            r.setTextColor(textStates(k.onAccent, k.text))
+            r.setTextColor(k.text)
             r.setPadding(dpi(c, 18f), dpi(c, 14f), dpi(c, 16f), dpi(c, 14f))
             r.minHeight = dpi(c, 52f)
             (r.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
