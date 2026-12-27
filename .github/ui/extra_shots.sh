@@ -5,6 +5,11 @@ pset() {   # $1 = नाम, $2 = मान (string)
   adb shell am force-stop $PKG
   adb shell "f=/data/data/$PKG/shared_prefs/dk_prefs.xml; [ -f \$f ] || echo '<map></map>' > \$f; sed -i '/name=\"$1\"/d' \$f; sed -i 's#</map>#<string name=\"$1\">$2</string></map>#' \$f; sed -i 's#<map />#<map><string name=\"$1\">$2</string></map>#' \$f"
 }
+pbool() {   # $1 = नाम, true - परिचय/कैलिब्रेशन हो चुका (वरना होम की जगह "Step 1/6" खुलता है)
+  adb shell am force-stop $PKG
+  adb shell "f=/data/data/$PKG/shared_prefs/dk_prefs.xml; [ -f \$f ] || echo '<map></map>' > \$f; sed -i '/name=\"$1\"/d' \$f; sed -i 's#</map>#<boolean name=\"$1\" value=\"true\" /></map>#' \$f; sed -i 's#<map />#<map><boolean name=\"$1\" value=\"true\" /></map>#' \$f"
+}
+pbool onboarded; pbool is_calibrated
 home() { revive; timeout 90 adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; }
 # पहली बार: कुछ न चुना = पहला अपने-आप
 home; sleep 8; shot ${tag}_h_00_default 2
