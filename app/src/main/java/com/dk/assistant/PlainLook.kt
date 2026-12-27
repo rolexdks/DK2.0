@@ -319,7 +319,7 @@ object PlainLook {
             Kind.CIRCLE -> c(ClayStyle.RAISED, 0f, 4f, oval = true, fill = chip)
             Kind.ACCENT_CIRCLE -> c(ClayStyle.ACCENT, 0f, 4f, oval = true)
             Kind.PILL -> p(FULL, 4f, fill = chip)
-            Kind.ACCENT -> c(ClayStyle.ACCENT, FULL, 4f)
+            Kind.ACCENT -> com.dk.assistant.ui.ClayCard.accentButton(FULL, 4f * dp)   // 27 दिसंबर 2026: मुलायम नीला बटन (चौकोर घेरा नहीं)
             Kind.ROW -> p(20f, 4f, fill = chip)
             Kind.FIELD -> c(ClayStyle.INSET, 20f, 3f)
             Kind.BUBBLE_DK -> p(22f, 4f)
@@ -370,6 +370,8 @@ object PlainLook {
         val fill: (() -> Int)? = if (small && style == ClayStyle.RAISED) ({ com.dk.assistant.ui.ClayTheme.t.chip }) else null
         // 27 नवंबर 2026 (मालिक): उभरे आयताकार डिब्बे / पिल -> साझा दबा रूप; गोल बटन और नीले (accent) वैसे ही
         if (style == ClayStyle.RAISED && !oval) return com.dk.assistant.ui.ClayCard.pressedCard(r, depth, fill = fill)
+        // 27 दिसंबर 2026 (मालिक: "सभी नीले बटन 'with friend' जैसे मुलायम"): नीला आयताकार / पिल बटन = साझा [com.dk.assistant.ui.ClayCard.accentButton]
+        if (k == Kind.ACCENT && !oval) return com.dk.assistant.ui.ClayCard.accentButton(r, depth)
         return com.dk.assistant.ui.ClayDrawable(style, radiusPx = r, oval = oval, depthPx = depth, fill = fill)
     }
 

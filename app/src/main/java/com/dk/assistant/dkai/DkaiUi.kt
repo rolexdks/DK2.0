@@ -173,11 +173,14 @@ object DkaiUi {
             addView(ic, LinearLayout.LayoutParams(d(c, 38f), d(c, 38f)).apply { rightMargin = d(c, 12f) })
         }
         val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(DkaiTheme.text(c, title, 14.5f, if (danger) DkaiTheme.RED else if (selected) DkaiTheme.ON else DkaiTheme.WHITE, DkaiTheme.SANS_MED))
-        if (!sub.isNullOrBlank()) col.addView(DkaiTheme.text(c, sub, 12f, if (selected) com.dk.assistant.ui.NeonTheme.alpha(DkaiTheme.ON, 0xD9) else DkaiTheme.GRAY).apply { setPadding(0, d(c, 3f), 0, 0) })
+        // 27 दिसंबर 2026 (मालिक: "चुना और बिना चुना एक जैसा; दाईं ओर धँसा डिब्बा, ✓ सिर्फ़ चुने में")
+        col.addView(DkaiTheme.text(c, title, 14.5f, if (danger) DkaiTheme.RED else DkaiTheme.WHITE, DkaiTheme.SANS_MED))
+        if (!sub.isNullOrBlank()) col.addView(DkaiTheme.text(c, sub, 12f, DkaiTheme.GRAY).apply { setPadding(0, d(c, 3f), 0, 0) })
         addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-        if (selected) addView(ImageView(c).apply { setImageDrawable(com.dk.assistant.ui.ClayCheckDrawable(d(c, 24f))); isDuplicateParentStateEnabled = true },
-            LinearLayout.LayoutParams(d(c, 24f), d(c, 24f)).apply { leftMargin = d(c, 8f) })
+        val ts = d(c, com.dk.assistant.ui.ClayCheckDrawable.SIZE_DP)
+        addView(ImageView(c).apply { setImageDrawable(com.dk.assistant.ui.ClayCheckDrawable(ts, fixed = selected)); importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            LinearLayout.LayoutParams(ts, ts).apply { leftMargin = d(c, 8f) })
+        if (selected) contentDescription = contentDescription.toString() + ", " + com.dk.assistant.UiLang.s("चुना हुआ")
         setOnClickListener { onTap() }
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = d(c, 8f) }
     }
