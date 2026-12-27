@@ -13,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.dk.assistant.ui.ClayCheckDrawable
 import com.dk.assistant.ui.ClayDrawable
 import com.dk.assistant.ui.ClayTheme
 
@@ -29,24 +28,32 @@ internal fun SettingsActivity.secTheme() {
     // 27 नवंबर 2026 (मालिक): थीम की सूची भी बाकी हिस्सों जैसा कार्ड - ऊपर "Themes" + तीर, शुरू में बंद, टैप पर खुले.
     // अंदर का काम वैसा ही (चुनना, सेव, पूरा ऐप नई थीम में) - बस कार्ड अब container की जगह इस हिस्से के box में.
     card(THEMES_TITLE, null) { container ->
+        // 27 दिसंबर 2026 (मालिक: "विकल्प उसी कार्ड के अंदर, एक बार में 4, बाकी उसी जगह सरकें, चुने पर नीला + ✓,
+        // खुलते समय वह सामने, दबाते ही लागू + सहेजा"): थीम-कार्ड अब कार्ड के अंदर की धँसी पट्टी में, 4 दिखें, बाकी सरकें.
         val k = ClayTheme.t
+        val blue = com.dk.assistant.ui.PickRules.blue(k.light)
+        val rowH = (84 * dp).toInt(); val gap = (10 * dp).toInt()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val p = (6 * dp).toInt(); setPadding(p, p, p, p) }
         val cards = ArrayList<Pair<ClayTheme.Theme, LinearLayout>>()
+        val ticks = ArrayList<TextView>()
+        fun mark(card: LinearLayout, tick: TextView, sel: Boolean) {
+            val ins = (com.dk.assistant.ui.ClayCard.DEPTH_DP * dp / 2).toInt()
+            card.foreground = if (!sel) null else android.graphics.drawable.InsetDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(com.dk.assistant.ui.NeonTheme.alpha(blue, if (k.light) 0x22 else 0x3A))
+                cornerRadius = (com.dk.assistant.ui.ClayCard.RADIUS_DP - com.dk.assistant.ui.ClayCard.DEPTH_DP / 2) * dp; setStroke((2 * dp).toInt(), blue)
+            }, ins)
+            tick.text = if (sel) "✓" else ""
+        }
         for (th in ClayTheme.PICK) {   // 16 दिसंबर 2026: Liquid Orange सबसे ऊपर
             val on = th.id == ClayTheme.current.id
-            val title = TextView(this).apply { text = th.name; textSize = 17f; setTypeface(typeface, Typeface.BOLD) }
-            val desc = TextView(this).apply { text = th.desc; textSize = 12.5f; setPadding(0, (3 * dp).toInt(), 0, 0) }
-            fun paint(sel: Boolean) {
-                title.setTextColor(if (sel) k.onAccent else k.text)
-                desc.setTextColor(if (sel) com.dk.assistant.ui.NeonTheme.alpha(k.onAccent, 0xD9) else k.gray)
-            }
+            val title = TextView(this).apply { text = th.name; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(k.text); maxLines = 1 }
+            val desc = TextView(this).apply { text = th.desc; textSize = 12.5f; setPadding(0, (3 * dp).toInt(), 0, 0); setTextColor(k.gray); maxLines = 2 }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 background = com.dk.assistant.ui.Clay.card(this@secTheme, selectable = true)
-                val p = (18 * dp).toInt(); setPadding(p, p, p, p)
-                minimumHeight = (84 * dp).toInt()
+                val p = (16 * dp).toInt(); setPadding(p, 0, p, 0)
                 isClickable = true; isFocusable = true
                 contentDescription = th.name + ", " + th.desc
-                isSelected = on
             }
             card.addView(ImageView(this).apply {
                 setImageDrawable(ThemeSwatch(th)); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -54,25 +61,47 @@ internal fun SettingsActivity.secTheme() {
             val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             col.addView(title); col.addView(desc)
             card.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            card.addView(ImageView(this).apply {
-                setImageDrawable(ClayCheckDrawable((26 * dp).toInt())); isDuplicateParentStateEnabled = true
+            val tick = TextView(this).apply {
+                textSize = 20f; setTypeface(typeface, Typeface.BOLD); setTextColor(blue); gravity = Gravity.CENTER
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()).apply { marginStart = (10 * dp).toInt() })
-            paint(on)
+            }
+            card.addView(tick, LinearLayout.LayoutParams((30 * dp).toInt(), (30 * dp).toInt()).apply { marginStart = (10 * dp).toInt() })
+            mark(card, tick, on)
             card.setOnClickListener {
                 if (th.id == ClayTheme.current.id) return@setOnClickListener
-                // चयन वाला रूप 200ms में भरता है, फिर पूरी स्क्रीन नई थीम में
-                for ((t2, c2) in cards) { c2.isSelected = t2.id == th.id }
-                paint(true)
+                // नीला ✓ तुरंत, फिर पूरी स्क्रीन नई थीम में (चुनाव सहेजा)
+                cards.forEachIndexed { i, (t2, c2) -> mark(c2, ticks[i], t2.id == th.id) }
                 ClayTheme.save(this, th)
                 com.dk.assistant.ui.NeonRefresh.bars(this)
                 card.postDelayed({ recreate() }, ClayDrawable.FILL_MS + 40)
             }
-            cards.add(th to card)
-            container.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = (12 * dp).toInt()
-            })
+            cards.add(th to card); ticks.add(tick)
+            list.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowH).apply { if (cards.size > 1) topMargin = gap })
         }
+        val pad = (12 * dp).toInt()
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true; overScrollMode = View.OVER_SCROLL_NEVER; isFillViewport = false
+            background = com.dk.assistant.ui.Clay.inset(this@secTheme, 22f, 3f)
+            addView(list)
+            setOnTouchListener { v, e ->
+                if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) v.parent?.requestDisallowInterceptTouchEvent(true)
+                false
+            }
+        }
+        val shown = com.dk.assistant.ui.PickRules.visibleRows(cards.size)
+        container.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, shown * rowH + (shown - 1) * gap + pad).apply {
+            topMargin = (10 * dp).toInt()
+        })
+        // खुलते समय चुनी थीम सामने (कार्ड खुलने के बाद ही ऊँचाई मिलती है)
+        val sel = cards.indexOfFirst { it.first.id == ClayTheme.current.id }
+        scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (b - t <= 0) return
+                v.removeOnLayoutChangeListener(this)
+                val at = (sel - 1).coerceAtLeast(0)
+                v.post { scroll.scrollTo(0, at * (rowH + gap)) }
+            }
+        })
         hint(container, "थीम चुनते ही पूरा DK उसी रंग में बदल जाता है और ऐप दोबारा खोलने पर भी वही रहती है।")
     }
 }

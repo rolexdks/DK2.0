@@ -20,29 +20,17 @@ internal fun SettingsActivity.secPersonaVoices() {
             pick.setOnClickListener { anchor ->
                 // 26 दिसंबर 2026 (मालिक): "${p.displayName} की आवाज़" = बटन के पास तैरता डिब्बा, चुनते ही सेव, ✓ = अभी वाली
                 val list = PersonaVoices.all
-                val cur = PersonaVoices.get(this, p)
                 com.dk.assistant.ui.PickBox.show(anchor, {
                     listOf(com.dk.assistant.ui.PickBox.Item(UiLang.s("${p.displayName} की आवाज़"), header = true)) +
-                        list.map { v -> com.dk.assistant.ui.PickBox.Item(v, VoiceCatalog.GEMINI_INFO[v] ?: "", v == cur) }
+                        list.map { v -> com.dk.assistant.ui.PickBox.Item(v, VoiceCatalog.GEMINI_INFO[v] ?: "", v == PersonaVoices.get(this, p),
+                            action = "▶" to { hearVoice(p, v, status) }) }   // 27 दिसंबर 2026: हर आवाज़ के साथ ▶ सुनो
                 }) { pos ->
                     val v = list.getOrNull(pos - 1) ?: return@show
                     PersonaVoices.set(this, p, v); pick.text = UiLang.s("आवाज़: $v")
                     toast("${p.displayName}: $v — DK चुप होते ही नई आवाज़")
                 }
             }
-            val hear = button("▶ सुनो") {
-                status.text = UiLang.s("बज रहा है: ${p.displayName} (${PersonaVoices.get(this, p)}) …")
-                val voice = PersonaVoices.get(this, p)
-                personaPreview.execute {
-                    val e = com.dk.assistant.voice.engine.GeminiTtsEngine
-                    val r = e.notReady(this)?.let { "${p.displayName}: $it" } ?: try {
-                        com.dk.assistant.voice.engine.PreviewPlayer.stop()
-                        val ms = e.preview(this, PersonaVoices.sample(p), voice)
-                        if (ms < 0) "${p.displayName}: कोई आवाज़ नहीं आई" else "${p.displayName} ($voice) ✓"
-                    } catch (ex: Exception) { "${p.displayName}: दिक़्क़त - ${(ex.message ?: ex.javaClass.simpleName).take(80)}" }
-                    runOnUiThread { status.text = UiLang.s(r) }
-                }
-            }
+            val hear = button("▶ सुनो") { hearVoice(p, PersonaVoices.get(this, p), status) }
             row(box, pick, hear)
         }
         box.addView(status)
@@ -52,6 +40,20 @@ internal fun SettingsActivity.secPersonaVoices() {
             .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(VenomFx.PREF, on) } }
         hint(box, "बोलकर तुरंत बदलें: \"वेनम को बुलाओ\" / \"जार्विस से बात करनी है\" / \"फ्राइडे को लाओ\" / \"अल्ट्रॉन को बुलाओ\" / \"डीके वापस आओ\". " +
             "सुनने (▶) के लिए Gemini key चाहिए (मुफ़्त). ULTRON का तीखा अंदाज़ सिर्फ़ आपसे निजी बात में — किसी और को कॉल / मैसेज करके गाली कभी नहीं.")
+    }
+}
+
+/** किरदार की किसी आवाज़ का नमूना (▶) - चुनाव नहीं बदलता */
+private fun SettingsActivity.hearVoice(p: PersonaType, voice: String, status: TextView) {
+    status.text = UiLang.s("बज रहा है: ${p.displayName} ($voice) …")
+    personaPreview.execute {
+        val e = com.dk.assistant.voice.engine.GeminiTtsEngine
+        val r = e.notReady(this)?.let { "${p.displayName}: $it" } ?: try {
+            com.dk.assistant.voice.engine.PreviewPlayer.stop()
+            val ms = e.preview(this, PersonaVoices.sample(p), voice)
+            if (ms < 0) "${p.displayName}: कोई आवाज़ नहीं आई" else "${p.displayName} ($voice) ✓"
+        } catch (ex: Exception) { "${p.displayName}: दिक़्क़त - ${(ex.message ?: ex.javaClass.simpleName).take(80)}" }
+        runOnUiThread { status.text = UiLang.s(r) }
     }
 }
 

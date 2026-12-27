@@ -68,6 +68,7 @@ class CollapsibleSection private constructor(ctx: Context, title: String, sub: S
             orientation = LinearLayout.VERTICAL
             visibility = if (startOpen) View.VISIBLE else View.GONE
             setPadding(0, (10 * dp).toInt(), 0, 0)
+            setTag(R.id.pick_inline, PickBox.CARD_BODY)   // 27 दिसंबर 2026: कार्ड की अकेली सूची सीधे खुली मिले
         }
         if (sub != null) body.addView(TextView(ctx).apply {
             text = sub; textSize = 13f; setTextColor(k.gray)
