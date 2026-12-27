@@ -99,6 +99,14 @@ class SnakeView(c: Context) : SquareBoard(c) {
         return if (to < from) GameArt.snakePoint(x1, y1, x2, y2, t, width / 10f * 0.45f) else (x1 + (x2 - x1) * t) to (y1 + (y2 - y1) * t)
     }
 
+    private fun label(cv: Canvas, t: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align) {
+        paint.shader = null; paint.textAlign = align; paint.textSize = size; paint.isFakeBoldText = true
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = size * 0.22f; paint.strokeJoin = Paint.Join.ROUND
+        paint.color = 0xEEFFFFFF.toInt(); cv.drawText(t, x, y, paint)
+        paint.style = Paint.Style.FILL; paint.color = color; cv.drawText(t, x, y, paint)
+        paint.isFakeBoldText = false; paint.textAlign = Paint.Align.LEFT
+    }
+
     override fun onDraw(cv: Canvas) {
         val s = width / 10f
         paint.style = Paint.Style.FILL; paint.shader = null
@@ -110,17 +118,18 @@ class SnakeView(c: Context) : SquareBoard(c) {
             cv.drawRect(x, y, x + s, y + s, paint)
             paint.style = Paint.Style.STROKE; paint.strokeWidth = dp * 0.8f; paint.color = 0x22000000
             cv.drawRect(x, y, x + s, y + s, paint); paint.style = Paint.Style.FILL
-            paint.color = 0xFF2F3A45.toInt(); paint.textSize = s * 0.3f; paint.isFakeBoldText = true
-            cv.drawText(n.toString(), x + s * 0.08f, y + s * 0.32f, paint)
-            paint.isFakeBoldText = false
-            if (n == 1 || n == 100) {
-                paint.color = if (n == 1) 0xFF2E7D32.toInt() else 0xFFC62828.toInt(); paint.textSize = s * 0.22f
-                paint.textAlign = Paint.Align.CENTER; cv.drawText(if (n == 1) "शुरू" else "अंत", x + s / 2, y + s * 0.88f, paint); paint.textAlign = Paint.Align.LEFT
-            }
         }
         for ((a, b) in SnakeLadder.LADDERS) { val (x1, y1) = ctr(a); val (x2, y2) = ctr(b); GameArt.ladder(cv, x1, y1, x2, y2, s) }
         var i = 0
         for ((a, b) in SnakeLadder.SNAKES) { val (x1, y1) = ctr(a); val (x2, y2) = ctr(b); GameArt.snake(cv, x1, y1, x2, y2, s, snakeColors[i++ % snakeColors.size]) }
+        // अंक साँप / सीढ़ी के ऊपर, सफ़ेद किनारे के साथ - हमेशा पढ़े जाएँ
+        for (n in 1..100) {
+            val (row, col) = SnakeLadder.cellRowCol(n)
+            val x = col * s; val y = (9 - row) * s
+            label(cv, n.toString(), x + s * 0.08f, y + s * 0.32f, s * 0.3f, 0xFF2F3A45.toInt(), Paint.Align.LEFT)
+            if (n == 1 || n == 100) label(cv, if (n == 1) "शुरू" else "अंत", x + s / 2, y + s * 0.9f, s * 0.24f,
+                if (n == 1) 0xFF2E7D32.toInt() else 0xFFC62828.toInt(), Paint.Align.CENTER)
+        }
         // गोटियाँ: एक खाने में कई = थोड़ी अलग
         val spots = HashMap<Int, MutableList<Int>>()
         for (k in 0 until seats) {

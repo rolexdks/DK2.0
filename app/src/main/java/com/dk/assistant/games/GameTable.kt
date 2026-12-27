@@ -20,9 +20,11 @@ class GameTable(c: Context, private val board: View, private val corners: Array<
     companion object {
         fun sizes(w: Int, h: Int, dp: Float): Pair<Int, Int> {
             val gap = (6 * dp).toInt()
-            var box = minOf(w * 0.27f, h * 0.19f).coerceIn(60 * dp, 132 * dp).toInt()
-            var side = minOf(w, h - 2 * box - 2 * gap)
-            if (side < w * 0.6f) { box = ((h - w * 0.6f - 2 * gap) / 2).toInt().coerceAtLeast((44 * dp).toInt()); side = minOf(w, h - 2 * box - 2 * gap) }
+            val ideal = (w * 0.26f).coerceIn(56 * dp, 132 * dp)
+            // पट पूरी चौड़ाई ले सके इतनी ही ऊँचाई डिब्बों को; कम जगह हो तो डिब्बे छोटे (56dp तक), पट बड़ा
+            val room = (h - w - 2 * gap) / 2f
+            val box = minOf(ideal, maxOf(56 * dp, room)).toInt()
+            val side = minOf(w, h - 2 * box - 2 * gap)
             return box to side.coerceAtLeast(0)
         }
     }

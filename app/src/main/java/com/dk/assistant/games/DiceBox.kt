@@ -121,7 +121,9 @@ class DiceBox(c: Context, val color: Int, private val onTap: () -> Unit) : View(
             tp.textSize = size
             lay = StaticLayout.Builder.obtain(label, 0, label.length, tp, tw).setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(2)
                 .setEllipsize(android.text.TextUtils.TruncateAt.END).setIncludePad(false).build()
-            if ((lay.lineCount <= 2 && lay.getEllipsisCount(lay.lineCount - 1) == 0) || size <= 8 * dp) break
+            // शब्द बीच से न टूटे: सबसे लंबा शब्द एक पंक्ति में समाए
+            val wordFits = label.split(' ').all { tp.measureText(it) <= tw }
+            if ((wordFits && lay.lineCount <= 2 && lay.getEllipsisCount(lay.lineCount - 1) == 0) || size <= 8 * dp) break
             size -= dp
         }
         val textH = lay.height.toFloat()

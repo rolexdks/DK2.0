@@ -60,17 +60,15 @@ if [ "$tag" = "before" ]; then
   go .games.GamePlayActivity --es kind snake --ei seats 2 --ei humans 1 --es level MEDIUM >/dev/null 2>&1; sleep 5; shot ${tag}_p_old_snake 1
   adb shell am force-stop $PKG
 else
+  # दूसरा दौर (गोटी गाढ़ी, अंक ऊपर, छोटे फ़ोन पर बड़ा पट, नाम न टूटे) - पहले दौर में सब 18 हालतें देखी जा चुकीं
   hub ludo a_ludo
-  hub snake a_snake
-  all_play a_phone
+  play snake 4 "Ram,DK,Meera,Ravi" "false,true,false,false" "Ram" a_phone_snake4mix
+  play ludo 3 "Ram,Shyam,DK" "false,false,true" "Ram" a_phone_ludo3mix
   adb shell wm size 720x1280; adb shell wm density 320
-  all_play b_small
+  play ludo 4 "Bhagyashree\\ Kulkarni,Shyam,Meera,Ravi" "false,false,false,false" "Bhagyashree Kulkarni" b_small_ludo4friend
+  play snake 3 "Ram,DK\\ 1,DK\\ 2" "false,true,true" "Ram" b_small_snake3dk
   adb shell wm size 1600x2560; adb shell wm density 320
-  hub snake c_tab_snake
-  all_play c_tab
+  play ludo 2 "Ram,DK" "false,true" "Ram" c_tab_ludo2dk
+  play snake 2 "Ram,Shyam" "false,false" "Ram" c_tab_snake2friend
   adb shell wm size reset; adb shell wm density reset
-  adb shell settings put system font_scale 1.3
-  hub ludo d_font13
-  play ludo 4 "Bhagyashree\\ Kulkarni,Shyam,Meera,Ravi" "false,true,true,true" "Bhagyashree Kulkarni" d_font13_ludo4
-  adb shell settings put system font_scale 1.0
 fi

@@ -38,6 +38,7 @@ object GameArt {
         p.color = NeonTheme.alpha(0xFF000000.toInt(), (0x55 * (1f - lift * 0.5f)).toInt())
         cv.drawOval(RectF(x - r * 0.95f, baseY - r * 0.22f + r * 0.08f, x + r * 0.95f, baseY + r * 0.3f + r * 0.08f), p)
         cv.save(); cv.translate(0f, -lift * r * 0.9f)
+        p.color = 0xFF000000.toInt()   // shader वाले हिस्से पूरे गाढ़े (छाया की हल्की alpha न लगे)
         // आधार (चपटा, चौड़ा)
         p.shader = LinearGradient(x - r, 0f, x + r, 0f, intArrayOf(lighter(color, 0.25f), color, darker(color, 0.35f)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
         cv.drawOval(RectF(x - r * 0.9f, baseY - r * 0.3f, x + r * 0.9f, baseY + r * 0.22f), p)
