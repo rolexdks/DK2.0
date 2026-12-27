@@ -1,0 +1,156 @@
+package com.dk.assistant.games
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.view.MotionEvent
+import android.view.View
+import android.view.animation.DecelerateInterpolator
+import com.dk.assistant.ui.NeonTheme
+import kotlin.math.sin
+
+/**
+ * 27 दिसंबर 2026 (मालिक: "हर खिलाड़ी के कोने के पास उसके रंग का चौकोर, उभरा डिब्बा, उस पर नाम. अंदर असली जैसा बिंदियों वाला
+ * पासा. छूने पर डिब्बा दबे, पासा 3D में घूमे, लुढ़कने की आवाज़, फिर अंक पर रुके. सिर्फ़ जिसकी बारी हो उसका डिब्बा चमके
+ * और दबे").
+ */
+@SuppressLint("ViewConstructor")
+class DiceBox(c: Context, val color: Int, private val onTap: () -> Unit) : View(c) {
+    private val dp = resources.displayMetrics.density
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowP = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tp = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); isFakeBoldText = true }
+
+    var name: String = ""
+        set(v) { field = v; contentDescription = v; invalidate() }
+    /** "पहला" / "दूसरा"… (खेल ख़त्म होने पर) */
+    var place: String? = null
+        set(v) { field = v; invalidate() }
+    /** इसकी बारी (चमके) */
+    var active = false
+        set(v) { if (field != v) { field = v; pulse(v); invalidate() } }
+    /** इंसान की बारी और फेंकना बाकी = छू सकते हैं */
+    var tappable = false
+    var value = 1
+        private set
+    private var ax = -22f; private var ay = 28f; private var az = 0f
+    private var press = 0f
+    private var glow = 0f
+    private var rolling: ValueAnimator? = null
+    private var pulseAnim: ValueAnimator? = null
+
+    init { setLayerType(LAYER_TYPE_SOFTWARE, null); isClickable = true; isFocusable = true }
+
+    private fun pulse(on: Boolean) {
+        pulseAnim?.cancel(); pulseAnim = null
+        if (!on) { glow = 0f; return }
+        pulseAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1400; repeatCount = ValueAnimator.INFINITE
+            addUpdateListener { glow = 0.55f + 0.45f * sin(it.animatedFraction * Math.PI * 2).toFloat().let { s -> (s + 1) / 2 }; invalidate() }
+            start()
+        }
+    }
+
+    /** पासा घुमाओ और [to] पर रोको (अंक पहले से [GameDice] से तय). [done] = रुकने पर */
+    fun roll(to: Int, done: () -> Unit) {
+        rolling?.cancel()
+        GameSfx.play(GameSfx.Kind.ROLL)
+        val sx = 720f + (Math.random() * 360).toFloat(); val sy = 540f + (Math.random() * 360).toFloat(); val sz = (Math.random() * 120 - 60).toFloat()
+        value = to
+        rolling = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 820; interpolator = DecelerateInterpolator(1.6f)
+            addUpdateListener {
+                val f = it.animatedValue as Float
+                ax = -22f + sx * (1 - f); ay = 28f + sy * (1 - f); az = sz * (1 - f)
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(a: android.animation.Animator) { ax = -22f; ay = 28f; az = 0f; invalidate(); done() }
+            })
+            start()
+        }
+        animPress(1f); postDelayed({ animPress(0f) }, 160)
+    }
+
+    private fun animPress(to: Float) {
+        ValueAnimator.ofFloat(press, to).apply { duration = 120; addUpdateListener { press = it.animatedValue as Float; invalidate() }; start() }
+    }
+
+    override fun onDetachedFromWindow() { rolling?.cancel(); pulseAnim?.cancel(); super.onDetachedFromWindow() }
+
+    override fun onDraw(cv: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val pad = 6 * dp
+        val lift = 5 * dp * (1f - press)
+        val box = RectF(pad, pad, w - pad, h - pad - 5 * dp)
+        box.offset(0f, 5 * dp - lift)
+        val rad = box.width() * 0.2f
+        val dim = !active && place == null
+        // चमक (सिर्फ़ बारी वाले की)
+        if (glow > 0.01f) {
+            glowP.maskFilter = BlurMaskFilter(7 * dp, BlurMaskFilter.Blur.NORMAL)
+            glowP.color = NeonTheme.alpha(GameArt.lighter(color, 0.2f), (0xE0 * glow).toInt())
+            cv.drawRoundRect(RectF(box.left - 3 * dp, box.top - 3 * dp, box.right + 3 * dp, box.bottom + 3 * dp), rad * 1.2f, rad * 1.2f, glowP)
+        }
+        // उभार की छाया (नीचे)
+        p.shader = null; p.color = GameArt.darker(color, 0.45f)
+        cv.drawRoundRect(RectF(box.left, box.top + lift, box.right, box.bottom + lift), rad, rad, p)
+        // ऊपर का चेहरा
+        val top = if (press > 0f) GameArt.darker(color, 0.12f * press) else color
+        p.shader = LinearGradient(0f, box.top, 0f, box.bottom, GameArt.lighter(top, 0.28f), GameArt.darker(top, 0.08f), Shader.TileMode.CLAMP)
+        cv.drawRoundRect(box, rad, rad, p)
+        p.shader = null
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f * dp; p.color = NeonTheme.alpha(0xFFFFFFFF.toInt(), 0x66)
+        cv.drawRoundRect(RectF(box.left + dp, box.top + dp, box.right - dp, box.bottom - dp), rad, rad, p)
+        p.style = Paint.Style.FILL
+        // नाम (+ स्थान) नीचे - पूरा, ज़रूरत हो तो दो पंक्ति / छोटे अक्षर
+        val label = if (place != null) "$place • $name" else name
+        val tw = (box.width() - 10 * dp).toInt().coerceAtLeast(1)
+        var size = (box.width() * 0.15f).coerceIn(10 * dp, 15 * dp)
+        var lay: StaticLayout
+        while (true) {
+            tp.textSize = size
+            lay = StaticLayout.Builder.obtain(label, 0, label.length, tp, tw).setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(2)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END).setIncludePad(false).build()
+            // शब्द बीच से न टूटे: सबसे लंबा शब्द एक पंक्ति में समाए
+            val wordFits = label.split(' ').all { tp.measureText(it) <= tw }
+            if ((wordFits && lay.lineCount <= 2 && lay.getEllipsisCount(lay.lineCount - 1) == 0) || size <= 8 * dp) break
+            size -= dp
+        }
+        val textH = lay.height.toFloat()
+        // पासा (ऊपर का हिस्सा)
+        val area = box.height() - textH - 14 * dp
+        val ds = (minOf(box.width() * 0.5f, area * 0.62f)).coerceAtLeast(12 * dp)
+        GameArt.dice(cv, box.centerX(), box.top + 6 * dp + area / 2, ds, value, ax, ay, az)
+        cv.save(); cv.translate(box.left + 5 * dp, box.bottom - textH - 7 * dp)
+        tp.setShadowLayer(2 * dp, 0f, dp, 0x66000000)
+        lay.draw(cv); cv.restore()
+        if (dim) { p.color = NeonTheme.alpha(0xFF000000.toInt(), 0x30); cv.drawRoundRect(box, rad, rad, p) }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (!tappable || rolling?.isRunning == true) return true
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> animPress(1f)
+            MotionEvent.ACTION_CANCEL -> animPress(0f)
+            MotionEvent.ACTION_UP -> { animPress(0f); performClick() }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        if (tappable) { tappable = false; onTap() }
+        return true
+    }
+}
