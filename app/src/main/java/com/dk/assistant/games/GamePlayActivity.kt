@@ -283,7 +283,9 @@ class GamePlayActivity : AppCompatActivity() {
                 duration = FLY_MS; interpolator = android.view.animation.AccelerateDecelerateInterpolator()
                 addUpdateListener { if (g == gen) snakeView.flyT = it.animatedValue as Float }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(an: android.animation.Animator) { if (g != gen || isFinishing) return; snakeView.fly = null; finish() }
+                    override fun onAnimationEnd(an: android.animation.Animator) {
+                        if (g == gen && !isFinishing) { snakeView.fly = null; finish() }
+                    }
                 })
                 start()
             }

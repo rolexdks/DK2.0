@@ -146,5 +146,9 @@ class DiceBox(c: Context, val color: Int, private val onTap: () -> Unit) : View(
         return true
     }
 
-    override fun performClick(): Boolean { super.performClick(); if (tappable) { tappable = false; onTap() }; return true }
+    override fun performClick(): Boolean {
+        super.performClick()
+        if (tappable) { tappable = false; onTap() }
+        return true
+    }
 }

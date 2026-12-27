@@ -198,8 +198,8 @@ class GameHubActivity : AppCompatActivity() {
             contentDescription = UiLang.s("खिलाड़ी ${i + 1} का नाम")
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
             addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
-                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) { /* सिर्फ़ बाद वाला चाहिए */ }
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) { /* सिर्फ़ बाद वाला चाहिए */ }
                 override fun afterTextChanged(s: android.text.Editable?) { names[i] = s?.toString() ?: ""; onName() }
             })
         }

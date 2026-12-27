@@ -123,7 +123,9 @@ class SnakeView(c: Context) : SquareBoard(c) {
         for ((a, b) in SnakeLadder.SNAKES) { val (x1, y1) = ctr(a); val (x2, y2) = ctr(b); GameArt.snake(cv, x1, y1, x2, y2, s, snakeColors[i++ % snakeColors.size]) }
         // गोटियाँ: एक खाने में कई = थोड़ी अलग
         val spots = HashMap<Int, MutableList<Int>>()
-        for (k in 0 until seats) { if (fly?.first == k) continue; spots.getOrPut(pos.getOrElse(k) { 0 }.coerceAtLeast(1)) { ArrayList() }.add(k) }
+        for (k in 0 until seats) {
+            if (fly?.first != k) spots.getOrPut(pos.getOrElse(k) { 0 }.coerceAtLeast(1)) { ArrayList() }.add(k)
+        }
         val draw = ArrayList<Triple<Float, Float, Pair<Int, Float>>>()
         for ((n, who) in spots) {
             val (x, y) = ctr(n)
