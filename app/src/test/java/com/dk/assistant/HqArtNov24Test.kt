@@ -3,6 +3,7 @@ package com.dk.assistant
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.dk.assistant.dkai.HomeAvatars
+import com.dk.assistant.dkai.LegacyHomeArt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,21 +42,21 @@ class HqArtNov24Test {
         HomeAvatars.dir(c).listFiles()?.forEach { it.delete() }
     }
 
+    /**
+     * 27 दिसंबर 2026 (मालिक: "होम के सभी पुराने कैरेक्टर और उनकी तस्वीरें पूरी तरह हटाओ"): पुराने 11 की HQ WebP repo से हटीं;
+     * HQ वाला कोड (इंटरनेट वाले अवतार के लिए) उनकी परिभाषा ([LegacyHomeArt]) और नकली HQ से जाँचा. नए 10 = APK के अंदर, कोई HQ नहीं.
+     */
     @Test fun everyArtworkHasHqFileOnline_notInApk() {
-        for (a in HomeAvatars.BUNDLED) {
+        for (a in LegacyHomeArt.ALL) {
             val n = HomeAvatars.hqName(a)
             assertEquals(a.id + "_hq.webp", n)                                              // 30 नवंबर: PNG -> WebP
             assertTrue(HomeAvatars.safeFile(n))
-            val f = repo("avatars/$n")
-            assertTrue(n, f.isFile)
-            assertTrue(n, HomeAvatars.isWebp(f.inputStream().use { it.readNBytes(12) }))
-            val (w, h) = webpSize(f)
-            assertTrue("$n $w x $h", minOf(w, h) >= 2000)                                   // पहले 90-190px
-            assertTrue(n, f.length() in 100_000L..1_000_000L)                                // WebP: 4-6 MB नहीं, 1 MB से कम
-            // 30 नवंबर: पुरानी 4-6 MB वाली `_hq.png` repo से हटी (सिर्फ़ WebP)
-            assertFalse(a.id, File(f.parentFile, a.id + HomeAvatars.HQ_LEGACY_SUFFIX).exists())
+            assertFalse(n, File(repo("avatars"), n!!).exists())                               // 27 दिसंबर: पुरानी तस्वीर हटी
+            assertFalse(a.id, File(repo("avatars"), a.id + HomeAvatars.HQ_LEGACY_SUFFIX).exists())
             assertNotNull(a.hqSubject); assertEquals(4, a.hqSubject!!.size)
+            assertTrue(a.id, a.id in HomeAvatars.REMOVED)
         }
+        for (a in HomeAvatars.BUNDLED) assertNull(a.id, HomeAvatars.hqName(a))             // नए: कोई डाउनलोड नहीं
         // HQ APK में नहीं (res में कोई _hq नहीं)
         val res = repo("app/src/main/res")
         assertTrue(res.walk().none { it.name.contains("_hq") })
@@ -64,32 +65,32 @@ class HqArtNov24Test {
 
     @Test fun alreadyDownloadedPngStillUsed_noRedownload() {
         val c = RuntimeEnvironment.getApplication()
-        val a = HomeAvatars.BUNDLED.first { it.id == "dk_art_sleepy" }
+        val a = LegacyHomeArt.byId("dk_art_sleepy")
         assertFalse(HomeAvatars.hqReady(c, a))
-        // पुराने वर्ज़न ने PNG डाउनलोड की थी
-        // (repo में अब PNG नहीं - WebP से वैसी ही 2048px PNG बनाकर फ़ोन के फ़ोल्डर में)
-        val src = BitmapFactory.decodeFile(repo("avatars/" + HomeAvatars.hqName(a)).path)
-        File(HomeAvatars.dir(c), a.id + HomeAvatars.HQ_LEGACY_SUFFIX).outputStream().use { src.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // पुराने वर्ज़न ने PNG डाउनलोड की थी (नकली 2048px HQ फ़ोन के फ़ोल्डर में)
+        LegacyHomeArt.writeHq(a.id, File(HomeAvatars.dir(c), a.id + HomeAvatars.HQ_LEGACY_SUFFIX), webp = false)
         assertTrue(HomeAvatars.hqReady(c, a))
         assertTrue(HomeAvatars.hqFile(c, a)!!.name.endsWith(".png"))
-        assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.byId(c, a.id)!!, 2400)!!.width)
+        assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.withHq(c, a), 2400)!!.width)
         // नई WebP आ जाए तो वही
-        repo("avatars/" + HomeAvatars.hqName(a)).copyTo(File(HomeAvatars.dir(c), HomeAvatars.hqName(a)!!), overwrite = true)
+        LegacyHomeArt.writeHq(a.id, File(HomeAvatars.dir(c), HomeAvatars.hqName(a)!!))
         assertTrue(HomeAvatars.hqFile(c, a)!!.name.endsWith(".webp"))
-        assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.byId(c, a.id)!!, 2400)!!.width)
+        assertEquals(2048, HomeAvatars.bitmap(c, HomeAvatars.withHq(c, a), 2400)!!.width)
     }
 
     @Test fun downloadAcceptsPngAndWebp_notHtml() {
         assertTrue(HomeAvatars.safeFile("x_hq.webp")); assertTrue(HomeAvatars.safeFile("x.png"))
         assertFalse(HomeAvatars.safeFile("../x.webp")); assertFalse(HomeAvatars.safeFile("x.gif"))
-        val webp = repo("avatars/dk_art_hearts_hq.webp").inputStream().use { it.readNBytes(12) }
+        val f = File.createTempFile("hq_test", ".webp").apply { deleteOnExit() }
+        LegacyHomeArt.writeHq("dk_art_hearts", f)
+        val webp = f.inputStream().use { it.readNBytes(12) }
         assertTrue(HomeAvatars.isImage(webp)); assertFalse(HomeAvatars.isPng(webp))
         assertFalse(HomeAvatars.isImage("<html><body>404</body>".toByteArray()))
         assertFalse(HomeAvatars.isWebp("RIFF".toByteArray()))
     }
 
     @Test fun hqLookUsesItsOwnFraming() {
-        val bf = HomeAvatars.BUNDLED.first { it.id == "orb_art_butterfly" }
+        val bf = LegacyHomeArt.byId("orb_art_butterfly")
         val l = HomeAvatars.hqLook(bf)
         assertEquals(bf.hqSubject, l.subject)
         assertEquals(0.56f, l.badgeY)
@@ -101,14 +102,17 @@ class HqArtNov24Test {
 
     @Test fun downloadedHqIsShownSharp_smallUntilThen() {
         val c = RuntimeEnvironment.getApplication()
-        val a = HomeAvatars.BUNDLED.first { it.id == HomeAvatars.DEFAULT_ID }
+        // नया डिफ़ॉल्ट कैरेक्टर: APK के अंदर - कभी खाली नहीं, HQ का इंतज़ार नहीं
+        val d = HomeAvatars.BUNDLED.first { it.id == HomeAvatars.DEFAULT_ID }
+        assertNotNull(HomeAvatars.bitmap(c, d, 800))
+        assertFalse(HomeAvatars.hqReady(c, d))
+        val a = LegacyHomeArt.byId("orb_art_dk_wave")
         assertFalse(HomeAvatars.hqReady(c, a))
-        assertEquals(a.subject, HomeAvatars.byId(c, a.id)!!.subject)                      // तब तक पुरानी
-        assertNotNull(HomeAvatars.bitmap(c, a, 800))                                     // छोटी तस्वीर - कभी खाली नहीं
-        // डाउनलोड हुई (यहाँ: repo वाली फ़ाइल फ़ोन के फ़ोल्डर में)
-        repo("avatars/" + HomeAvatars.hqName(a)).copyTo(HomeAvatars.hqFile(c, a)!!, overwrite = true)
+        assertEquals(a.subject, HomeAvatars.withHq(c, a).subject)                         // तब तक पुरानी
+        // डाउनलोड हुई (यहाँ: नकली HQ फ़ोन के फ़ोल्डर में)
+        LegacyHomeArt.writeHq(a.id, HomeAvatars.hqFile(c, a)!!)
         assertTrue(HomeAvatars.hqReady(c, a))
-        val shown = HomeAvatars.byId(c, a.id)!!
+        val shown = HomeAvatars.withHq(c, a)
         assertEquals(a.hqSubject, shown.subject)
         val big = HomeAvatars.bitmap(c, shown, 2400)!!
         assertEquals(2048, big.width)                                                     // असली पिक्सल, खींचा नहीं
@@ -120,10 +124,11 @@ class HqArtNov24Test {
 
     @Test fun brokenHqIsDroppedAndOldShown() {
         val c = RuntimeEnvironment.getApplication()
-        val a = HomeAvatars.BUNDLED.first { it.id == "dk_art_cat_ears" }
+        val a = LegacyHomeArt.byId("dk_art_cat_ears")
         HomeAvatars.hqFile(c, a)!!.writeBytes(ByteArray(500) { 7 })
-        assertNotNull(HomeAvatars.bitmap(c, a, 800))                                     // पुरानी छोटी
+        HomeAvatars.bitmap(c, a, 800)
         assertFalse(HomeAvatars.hqReady(c, a))                                            // टूटी हटी - फिर डाउनलोड होगी
+        assertNotNull(HomeAvatars.bitmap(c, HomeAvatars.BUNDLED.first(), 800))            // होम पर नया कैरेक्टर कभी खाली नहीं
     }
 
     @Test fun wiredOnHomeAndSettings() {
@@ -131,7 +136,8 @@ class HqArtNov24Test {
         assertTrue(home.contains("HomeAvatars.fetchHq(c, av)"))
         assertTrue(home.contains("centerAvatar.badgeY = av?.badgeY"))
         val set = repo("app/src/main/java/com/dk/assistant/SettingsLook.kt").readText()
-        assertTrue(set.contains("H.fetchHq(this, a)"))
-        assertTrue(set.contains("H.withHq(this, it)"))
+        // 27 दिसंबर 2026: होम कैरेक्टर की जाली में सिर्फ़ नए 10 (APK के अंदर) - कोई HQ डाउनलोड नहीं
+        assertFalse(set.contains("H.fetchHq(this, a)"))
+        assertTrue(set.contains("H.thumb(this@homeCharacterGrid, it)"))
     }
 }

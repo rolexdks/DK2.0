@@ -39,7 +39,8 @@ class CharacterEnvShotsTest {
     private val HEAD = 64; private val CARD_T = 664; private val CARD_B = 780; private val NAV_T = 812
 
     private fun root(): File = listOf(File("../avatars"), File("avatars")).first { it.exists() }
-    private fun hq(n: String): Bitmap = BitmapFactory.decodeFile(File(root(), n).path)
+    // 27 दिसंबर 2026: पुरानी HQ फ़ाइलें हटीं (मालिक) - उसी नाप की नकली HQ ([LegacyHomeArt])
+    private fun hq(n: String): Bitmap = LegacyHomeArt.hq(n.removeSuffix("_hq.webp"))
 
     private val custom = ClayTheme.Theme("custom_peach", "Custom", "test", 0xFFFFF1E6.toInt(), 0xFFFFFFFF.toInt(), 0xFFE11D48.toInt())
     private val themes = listOf(ClayTheme.CLAY_DAY, ClayTheme.MIDNIGHT, ClayTheme.EMBER, ClayTheme.NAVY, ClayTheme.NOCTURNE, custom)
@@ -76,9 +77,9 @@ class CharacterEnvShotsTest {
         val hearts = hq("dk_art_hearts_hq.webp")
         val bun = hq("dk_art_glasses_bun_hq.webp")
         val fly = hq("dk_art_butterfly_girl_hq.webp")
-        val dk = HomeAvatars.BUNDLED.first { it.id == HomeAvatars.DEFAULT_ID }
+        val dk = HomeAvatars.BUNDLED.first { it.id == HomeAvatars.DEFAULT_ID }   // 27 दिसंबर 2026: पहला नया कैरेक्टर
         return listOf(
-            Case("1_square_hq", hearts, true, false, HomeAvatars.BUNDLED.first { it.id == "dk_art_hearts" }.hqSubject ?: HomeAvatars.FULL_SUBJECT),
+            Case("1_square_hq", hearts, true, false, LegacyHomeArt.byId("dk_art_hearts").hqSubject ?: HomeAvatars.FULL_SUBJECT),
             Case("2_portrait", Bitmap.createBitmap(bun, 256, 0, 1536, 2048), false, false, HomeAvatars.FULL_SUBJECT),
             Case("3_landscape", Bitmap.createBitmap(fly, 0, 448, 2048, 1152), false, false, HomeAvatars.FULL_SUBJECT),
             Case("4_circular", circle(), false, false, HomeAvatars.FULL_SUBJECT),
@@ -146,11 +147,8 @@ class CharacterEnvShotsTest {
     /** पलक: rig वाले हर HQ कैरेक्टर पर आँख की जगह पलक (आधी / पूरी बंद) - बाकी तस्वीर वैसी ही */
     @Test fun blink_onRiggedCharacters() {
         val dir = System.getenv("DK_SHOTS_DIR")?.let { File(it).apply { mkdirs() } }
-        for (a in HomeAvatars.BUNDLED.filter { it.rig != null }) {
-            val f = File(root(), a.id + HomeAvatars.HQ_SUFFIX)
-            if (!f.exists()) continue
-            val o = BitmapFactory.Options().apply { inSampleSize = 4 }
-            val b = BitmapFactory.decodeFile(f.path, o)
+        for (a in LegacyHomeArt.ALL.filter { it.rig != null }) {
+            val b = LegacyHomeArt.hq(a.id, 4)
             val rig = a.rig!!
             assertTrue(a.id, rig.fits(b.width, b.height))
             val out = Bitmap.createBitmap(b.width * 3, b.height / 2, Bitmap.Config.ARGB_8888)

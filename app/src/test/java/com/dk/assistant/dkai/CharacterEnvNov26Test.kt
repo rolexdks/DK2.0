@@ -226,8 +226,10 @@ class CharacterEnvNov26Test {
         assertEquals(1, list.single().rig!!.eyes.size)
         assertNull(HomeAvatars.parse("""{"avatars":[{"id":"robo_y","file":"robo_y.png"}]}""").single().rig)
         // खुली आँखों वाले बंडल कैरेक्टर पर rig
-        assertTrue(HomeAvatars.BUNDLED.count { it.rig != null } >= 5)
-        assertTrue(HomeAvatars.BUNDLED.filter { it.orb }.all { it.rig == null })
+        // 27 दिसंबर 2026: पुराने कैरेक्टर हटे (मालिक) - उनकी परिभाषा [LegacyHomeArt] में; नए 10 पर पलक नहीं (तस्वीर वैसी ही, साझा चलन)
+        assertTrue(LegacyHomeArt.ALL.count { it.rig != null } >= 5)
+        assertTrue(LegacyHomeArt.ALL.filter { it.orb }.all { it.rig == null })
+        assertTrue(HomeAvatars.BUNDLED.all { it.rig == null && it.char })
     }
 
     @Test fun blink_drawsLidOnlyOverEye() {

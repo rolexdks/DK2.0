@@ -45,7 +45,8 @@ class HomeFullBleedNov27Test {
         Triple(1080, 2400, 2.75f) to false, Triple(720, 1280, 2f) to false, Triple(1440, 3200, 3.5f) to false,
         Triple(1600, 2560, 2f) to true, Triple(2560, 1600, 2f) to true, Triple(1200, 1920, 2f) to true)
 
-    private fun chars() = HomeAvatars.BUNDLED.filter { !it.orb }.map { HomeAvatars.hqLook(it) }
+    // 27 दिसंबर 2026: पुराने 8 कैरेक्टर हटे (मालिक) - फुल-स्क्रीन वाला कोड उनकी परिभाषा ([LegacyHomeArt]) से जाँचा
+    private fun chars() = LegacyHomeArt.ALL.filter { !it.orb }.map { HomeAvatars.hqLook(it) }
 
     // ------------------------------------------------------------------ चेहरा कभी न कटे, पूरी स्क्रीन भरी
     @Test fun everyBundledCharacter_fillsScreen_faceSafe_focusNear36_phoneAndTablet() {
@@ -122,7 +123,7 @@ class HomeFullBleedNov27Test {
     }
 
     @Test fun bundledCharacters_haveFocusInsideFace_orbsUntouched() {
-        for (a in HomeAvatars.BUNDLED) {
+        for (a in LegacyHomeArt.ALL) {
             if (a.orb) { assertNull(a.hqFocus); assertNull(a.hqFace); continue }
             val fo = CharacterFrame.okFocus(a.hqFocus); val fa = CharacterFrame.okFace(a.hqFace)
             assertNotNull(a.id, fo); assertNotNull(a.id, fa)
@@ -136,7 +137,7 @@ class HomeFullBleedNov27Test {
     @Test fun view_drawsEdgeToEdge_noEmptyBars_evenWhenShrunk() {
         val c = RuntimeEnvironment.getApplication()
         ClayTheme.set(ClayTheme.NAVY)
-        val b = BitmapFactory.decodeFile(File(root(), "dk_art_hearts_hq.webp").path, BitmapFactory.Options().apply { inSampleSize = 4 })
+        val b = LegacyHomeArt.hq("dk_art_hearts", 4)
         val a = chars().first { it.id == "dk_art_hearts" }
         for ((w, h, face) in listOf(Triple(1080, 2400, a.face), Triple(2560, 1600, a.face), Triple(1080, 2400, listOf(0.02f, 0.02f, 0.98f, 0.98f)))) {
             val v = FullBleedCharacterView(c).apply { topSafe = { 380 }; bottomSafe = { 330 } }

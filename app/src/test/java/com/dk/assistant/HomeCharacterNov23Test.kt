@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import com.dk.assistant.dkai.FluidOrbView
 import com.dk.assistant.dkai.HomeAvatarView
 import com.dk.assistant.dkai.HomeAvatars
+import com.dk.assistant.dkai.LegacyHomeArt
 import com.dk.assistant.ui.ClayTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,30 +37,39 @@ class HomeCharacterNov23Test {
     private fun src(p: String): String = file("java/com/dk/assistant/$p").readText()
 
     @Test fun allArtworksBundled_nodpi_lossless() {
-        assertEquals(11, HomeAvatars.BUNDLED.size)
-        assertEquals(8, HomeAvatars.BUNDLED.count { !it.orb })
-        assertEquals(3, HomeAvatars.BUNDLED.count { it.orb })
+        // 27 दिसंबर 2026 (मालिक): सिर्फ़ साथ दी गई 10 तस्वीरें - सब कैरेक्टर (कोई ऑर्ब आर्टवर्क नहीं), एक ही साझा चलन
+        assertEquals(10, HomeAvatars.BUNDLED.size)
+        assertEquals(10, HomeAvatars.BUNDLED.count { it.char && !it.orb })
+        assertEquals((1..10).map { "dk_char_" + it.toString().padStart(2, '0') }, HomeAvatars.BUNDLED.map { it.id })
         for (a in HomeAvatars.BUNDLED) {
             val f = file("res/drawable-nodpi/${a.res}.png")
-            assertTrue(a.id, f.length() > 1000)
-            val head = f.readBytes().copyOf(8)
+            assertTrue(a.id, f.length() > 100_000)                // बिना दबाए (हर एक ~300 KB)
+            val head = f.readBytes().copyOf(29)
             assertTrue(a.id, HomeAvatars.isPng(head))            // PNG = बिना क्वालिटी घटाए
+            assertEquals(a.id, 6, head[25].toInt())               // RGBA - पारदर्शी पीछा वैसा ही
+            fun be(o: Int) = (0..3).fold(0) { acc, i -> (acc shl 8) or (head[o + i].toInt() and 255) }
+            assertTrue(a.id, be(16) in 300..345 && be(20) in 495..545)   // शीट से असली पिक्सल (न बड़ा, न खींचा)
             assertEquals(4, a.subject.size)
         }
-        // तितली ऑर्ब पर बीच में "DK"
-        assertEquals("DK", HomeAvatars.BUNDLED.first { it.id == "orb_art_butterfly" }.badge)
+        // पुरानी तस्वीरें ऐप में नहीं
+        val res = file("res/drawable-nodpi")
+        assertTrue(res.list()!!.none { it.startsWith("dk_art_") || it.startsWith("orb_art_") })
     }
 
     @Test fun defaultIsDkWaveOrb_oldAvatarRemoved() {
-        assertEquals("orb_art_dk_wave", HomeAvatars.DEFAULT_ID)
-        // 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / हटाया गया = ORB (होम पर DK Core)
-        assertNull(HomeAvatars.shownId(null))                                         // कुछ न चुना = ORB (DK Core)
-        assertNull(HomeAvatars.shownId("avatar:dk_girl"))                             // हटाया गया = डिफ़ॉल्ट (ORB)
-        assertEquals("orb_art_dk_wave", HomeAvatars.shownId("avatar:orb_art_dk_wave")) // वेव ऑर्ब खुद चुनी = वही
-        assertNull(HomeAvatars.shownId(HomeAvatars.ORB))                              // ORB चुना = ORB ही
-        assertEquals("dk_art_sleepy", HomeAvatars.shownId("avatar:dk_art_sleepy"))
-        assertEquals(HomeAvatars.ORB, HomeAvatars.choiceOf(null))
-        assertEquals(HomeAvatars.ORB, HomeAvatars.choiceOf(HomeAvatars.ORB))
+        // 27 दिसंबर 2026 (मालिक: "पहला अपने-आप चुना रहे"): कुछ न चुना / ORB / हटाया गया = पहला नया कैरेक्टर
+        val first = HomeAvatars.BUNDLED.first().id
+        assertEquals(first, HomeAvatars.DEFAULT_ID)
+        assertEquals(first, HomeAvatars.shownId(null))
+        assertEquals(first, HomeAvatars.shownId("avatar:dk_girl"))
+        for (old in LegacyHomeArt.ALL) assertEquals(old.id, first, HomeAvatars.shownId("avatar:" + old.id))   // पुराने सब हटे
+        assertEquals(first, HomeAvatars.shownId(HomeAvatars.ORB))
+        assertEquals(first, HomeAvatars.shownId("avatar:अनजाना"))
+        assertEquals("dk_char_07", HomeAvatars.shownId("avatar:dk_char_07"))
+        assertEquals(HomeAvatars.prefFor(first), HomeAvatars.choiceOf(null))
+        assertEquals(HomeAvatars.prefFor(first), HomeAvatars.choiceOf(HomeAvatars.ORB))
+        assertTrue(HomeAvatars.oldFile("dk_art_hearts_hq.webp") && HomeAvatars.oldFile("orb_art_dk_wave_hq.png") && HomeAvatars.oldFile("dk_art_cat_ears.png"))
+        assertFalse(HomeAvatars.oldFile("dk_char_01.png") || HomeAvatars.oldFile("index.json"))
         assertFalse(HomeAvatars.merge(emptyList()).any { it.id == "dk_girl" })
         val idx = listOf(File("avatars/index.json"), File("../avatars/index.json")).first { it.exists() }.readText()
         assertFalse(idx.contains("dk_girl"))
@@ -67,11 +77,13 @@ class HomeCharacterNov23Test {
 
     @Test fun choiceRemembered_afterRestart() {
         val c = RuntimeEnvironment.getApplication()
-        HomeAvatars.chooseAvatar(c, "dk_art_cat_ears")
+        assertEquals(HomeAvatars.DEFAULT_ID, HomeAvatars.chosenId(c))                  // पहली बार = पहला
+        HomeAvatars.chooseAvatar(c, "dk_char_04")
         // नया पढ़ना (ऐप दोबारा खुलने जैसा) - SharedPreferences से
-        assertEquals("dk_art_cat_ears", HomeAvatars.chosenId(c))
+        assertEquals("dk_char_04", HomeAvatars.chosenId(c))
+        // 27 दिसंबर 2026: "ओर्ब का आकार" बदलने से चुना कैरेक्टर नहीं मिटता (होम पर ORB विकल्प नहीं)
         HomeAvatars.chooseOrb(c)
-        assertNull(HomeAvatars.chosenId(c))
+        assertEquals("dk_char_04", HomeAvatars.chosenId(c))
     }
 
     @Test fun neverCutsCharacter_fitAtLeast() {
@@ -123,22 +135,22 @@ class HomeCharacterNov23Test {
 
     @Test fun drawsInDarkAndLight_characterVisible() {
         val c = RuntimeEnvironment.getApplication()
-        for (th in listOf(ClayTheme.MIDNIGHT, ClayTheme.CLAY_DAY)) {
+        // 27 दिसंबर 2026: होम पर नया कैरेक्टर [com.dk.assistant.dkai.HomeCharacterView] से (हर एक, दोनों रूप)
+        for (th in listOf(ClayTheme.MIDNIGHT, ClayTheme.CLAY_DAY)) for (a in HomeAvatars.BUNDLED) {
             ClayTheme.set(ClayTheme.NAVY); ClayTheme.set(th)
-            val a = HomeAvatars.BUNDLED.first { it.id == HomeAvatars.DEFAULT_ID }
-            val bmp = HomeAvatars.bitmap(c, a, 800)
-            assertNotNull(bmp)
-            assertTrue(maxOf(bmp!!.width, bmp.height) >= 700)                        // फ़िल्टर के साथ बड़ा
-            val v = HomeAvatarView(c).apply { bitmap = bmp; art = true; orb = true; subject = a.subject }
+            assertNotNull(HomeAvatars.bitmap(c, a, 800))
+            val v = com.dk.assistant.dkai.HomeCharacterView(c)
+            assertTrue(a.id, v.show(a))
             v.measure(android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(600, android.view.View.MeasureSpec.EXACTLY))
             v.layout(0, 0, 400, 600)
+            android.os.SystemClock.sleep(700)                                         // उभरकर आना पूरा (Robolectric की घड़ी)
             val out = Bitmap.createBitmap(400, 600, Bitmap.Config.ARGB_8888)
             Canvas(out).apply { drawColor(th.bg); v.draw(this) }
-            // बीच (ऑर्ब) साफ़ दिखे, किनारा थीम का पीछा
-            val mid = out.getPixel(200, 300)
-            assertTrue(th.id, com.dk.assistant.ui.NeonTheme.luminance(mid) > 0.05)
-            assertEquals(th.id, th.bg, out.getPixel(0, 0))
+            var diff = 0; var n = 0
+            for (y in 60 until 580 step 10) for (x in 80 until 320 step 10) { n++; if (out.getPixel(x, y) != th.bg) diff++ }
+            assertTrue("${th.id}/${a.id} $diff/$n", diff > n / 3)                     // कैरेक्टर साफ़ दिखे
+            assertEquals(th.id, th.bg, out.getPixel(0, 0))                            // किनारा थीम का
         }
     }
 }

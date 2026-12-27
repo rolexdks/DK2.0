@@ -27,7 +27,9 @@ class HomeCenterChatTest {
         // बाद में और लड़के-लड़कियाँ: नई सूची पहले, पहले से तय वाला एक ही बार
         // 23 नवंबर 2026 (मालिक): पहले वाला dk_girl हटा - ऐप के अंदर वाले कोलाज आर्टवर्क पहले, फिर इंटरनेट वाले नए
         val inApp = HomeAvatars.BUNDLED.map { it.id }
-        assertEquals(inApp + "dk_boy", HomeAvatars.merge(listOf(l[1])).map { it.id })
+        // 27 दिसंबर 2026 (मालिक: "साथ दी गई 10 तस्वीरें ही नए कैरेक्टर"): इंटरनेट वाली सूची से कोई और विकल्प नहीं जुड़ता
+        assertEquals(inApp, HomeAvatars.merge(listOf(l[1])).map { it.id })
+        assertEquals(10, inApp.size)
         assertEquals(inApp, HomeAvatars.merge(emptyList()).map { it.id })
         assertFalse(HomeAvatars.merge(l).any { it.id == "dk_girl" })
     }

@@ -120,7 +120,10 @@ class EnergyCoreDec07Test {
         assertTrue(s.contains("val energy = DkaiOrbs.get(c) == DkaiOrbs.ENERGY && !coreFailed"))
         assertTrue(s.contains("v.energy = energy"))
         val l = src("SettingsLook.kt")
-        assertTrue(l.contains("listOf<Any?>(null, O.ENERGY, O.SPIRIT_FEMALE, O.SPIRIT_MALE)"))
+        // 27 दिसंबर 2026 (मालिक: "होम कैरेक्टर के पुराने विकल्प हटाओ"): Energy Core अब सिर्फ़ "DKAI का orb" सूची में (ऊपर जाँचा),
+        // "होम कैरेक्टर" की जाली में सिर्फ़ 10 नए कैरेक्टर
+        assertTrue(l.contains("val items = H.list(this)"))
+        assertFalse(l.contains("O.ENERGY, O.SPIRIT_FEMALE"))
         assertTrue(l.contains("card(\"DK Energy Core के रंग\""))
     }
 }

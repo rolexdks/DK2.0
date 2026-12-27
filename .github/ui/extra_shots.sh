@@ -1,74 +1,60 @@
-# 27 दिसंबर 2026 (मालिक: "Ludo और साँप-सीढ़ी सुधारो - 2/3/4 खिलाड़ी, DK के साथ और दोस्त के साथ, छोटे फ़ोन और टैबलेट पर जाँचो").
+# 27 दिसंबर 2026 (मालिक: "होम के 10 नए कैरेक्टर - हर कैरेक्टर को जाँचकर बताओ").
 # shots.sh के run() के अंदर source होता है ($tag, $PKG, $OUT, go, shot, tap, revive मौजूद).
-# adb shell दूसरी ओर फिर से तोड़ता है, इसलिए नाम में खाली जगह = "\\ ".
-# Game Hub की तैयारी (नाम / इंसान-DK) + खेल की स्क्रीन सीधे extras से (names / dk), पासे का डिब्बा छूकर.
-tapx() {   # text या content-desc बिल्कुल बराबर ("4" से "2-4" न छुए)
+# root है: चुना कैरेक्टर / थीम सीधे dk_prefs.xml में लिखो (ऐप बंद करके), फिर होम खोलो.
+pset() {   # $1 = नाम, $2 = मान (string)
+  adb shell am force-stop $PKG
+  adb shell "f=/data/data/$PKG/shared_prefs/dk_prefs.xml; [ -f \$f ] || echo '<map></map>' > \$f; sed -i '/name=\"$1\"/d' \$f; sed -i 's#</map>#<string name=\"$1\">$2</string></map>#' \$f; sed -i 's#<map />#<map><string name=\"$1\">$2</string></map>#' \$f"
+}
+pbool() {   # $1 = नाम, true - परिचय/कैलिब्रेशन हो चुका (वरना होम की जगह "Step 1/6" खुलता है)
+  adb shell am force-stop $PKG
+  adb shell "f=/data/data/$PKG/shared_prefs/dk_prefs.xml; [ -f \$f ] || echo '<map></map>' > \$f; sed -i '/name=\"$1\"/d' \$f; sed -i 's#</map>#<boolean name=\"$1\" value=\"true\" /></map>#' \$f; sed -i 's#<map />#<map><boolean name=\"$1\" value=\"true\" /></map>#' \$f"
+}
+pbool onboarded; pbool is_calibrated; pset dk_age_gate adult   # "your age" डायलॉग होम को न ढके
+tapi() {   # "होम कैरेक्टर" / अनुवाद में "Home character" (बड़े-छोटे अक्षर कोई भी)
   timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
   adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
   local xy
-  xy=$(python3 - "$1" <<'PY'
-import sys,re,xml.etree.ElementTree as E
+  xy=$(python3 - <<'PY'
+import re,xml.etree.ElementTree as E
 for n in E.parse('/tmp/ui.xml').iter('node'):
-    if sys.argv[1] in ((n.get('text') or '').strip(), (n.get('content-desc') or '').split(',')[0].strip()):
+    t=(n.get('text') or '').strip().lower()
+    if t in ('होम कैरेक्टर','home character','home characters'):
         a=list(map(int,re.findall(r'\d+',n.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
 PY
 )
   [ -n "$xy" ] && adb shell input tap $xy
 }
-tapdesc() {   # content-desc बिल्कुल बराबर वाला view छुओ
-  timeout 30 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
-  adb pull /sdcard/ui.xml /tmp/ui.xml >/dev/null 2>&1 || return 1
-  local xy
-  xy=$(python3 - "$1" <<'PY'
-import sys,re,xml.etree.ElementTree as E
-for n in E.parse('/tmp/ui.xml').iter('node'):
-    if (n.get('content-desc') or '') == sys.argv[1]:
-        a=list(map(int,re.findall(r'\d+',n.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break
-PY
-)
-  [ -n "$xy" ] && adb shell input tap $xy
-}
-hub() {   # $1 = खेल, $2 = नाम-हिस्सा
-  go .games.GameHubActivity --es open_game $1 >/dev/null 2>&1; sleep 5; shot ${tag}_g_$2_hub_1 1
-  tapx "4"; sleep 2;                                   shot ${tag}_g_$2_hub_2_four 1
-  adb shell input swipe 540 1700 540 700 300;         shot ${tag}_g_$2_hub_3_scroll 2
-  adb shell input swipe 540 700 540 1700 300; sleep 1
-  tapx "दोस्त के साथ" || tapx "with friend"; sleep 2;                          shot ${tag}_g_$2_hub_4_friend 1
-  adb shell input swipe 540 1700 540 700 300;         shot ${tag}_g_$2_hub_5_friend_scroll 2
-  adb shell am force-stop $PKG
-}
-play() {  # $1 खेल, $2 कितने, $3 नाम (,), $4 dk (,), $5 पहला नाम, $6 नाम-हिस्सा
-  go .games.GamePlayActivity --es kind $1 --ei seats $2 --ei humans 1 --esa names "$3" --esa dk "$4" --es level MEDIUM >/dev/null 2>&1
-  sleep 5;                                            shot ${tag}_p_$6_0_start 1
-  tapdesc "$5"; sleep 0.4; timeout 40 adb exec-out screencap -p > "$OUT/${tag}_p_$6_1_rolling.png"
-  sleep 2;                                            shot ${tag}_p_$6_2_rolled 1
-  sleep 6;                                            shot ${tag}_p_$6_3_later 1
-  adb shell am force-stop $PKG
-}
-all_play() {  # $1 = आकार-हिस्सा
-  local s=$1
-  play ludo 2 "Ram,DK" "false,true" "Ram" ${s}_ludo2dk
-  play ludo 3 "Ram,Shyam,DK" "false,false,true" "Ram" ${s}_ludo3mix
-  play ludo 4 "Bhagyashree\\ Kulkarni,Shyam,Meera,Ravi" "false,false,false,false" "Bhagyashree Kulkarni" ${s}_ludo4friend
-  play snake 2 "Ram,Shyam" "false,false" "Ram" ${s}_snake2friend
-  play snake 3 "Ram,DK\\ 1,DK\\ 2" "false,true,true" "Ram" ${s}_snake3dk
-  play snake 4 "Ram,DK,Meera,Ravi" "false,true,false,false" "Ram" ${s}_snake4mix
-}
-if [ "$tag" = "before" ]; then
-  hub ludo a_ludo
-  go .games.GamePlayActivity --es kind ludo --ei seats 4 --ei humans 1 --es level MEDIUM >/dev/null 2>&1; sleep 5; shot ${tag}_p_old_ludo 1
-  go .games.GamePlayActivity --es kind snake --ei seats 2 --ei humans 1 --es level MEDIUM >/dev/null 2>&1; sleep 5; shot ${tag}_p_old_snake 1
-  adb shell am force-stop $PKG
-else
-  # दूसरा दौर (गोटी गाढ़ी, अंक ऊपर, छोटे फ़ोन पर बड़ा पट, नाम न टूटे) - पहले दौर में सब 18 हालतें देखी जा चुकीं
-  hub ludo a_ludo
-  play snake 4 "Ram,DK,Meera,Ravi" "false,true,false,false" "Ram" a_phone_snake4mix
-  play ludo 3 "Ram,Shyam,DK" "false,false,true" "Ram" a_phone_ludo3mix
-  adb shell wm size 720x1280; adb shell wm density 320
-  play ludo 4 "Bhagyashree\\ Kulkarni,Shyam,Meera,Ravi" "false,false,false,false" "Bhagyashree Kulkarni" b_small_ludo4friend
-  play snake 3 "Ram,DK\\ 1,DK\\ 2" "false,true,true" "Ram" b_small_snake3dk
-  adb shell wm size 1600x2560; adb shell wm density 320
-  play ludo 2 "Ram,DK" "false,true" "Ram" c_tab_ludo2dk
-  play snake 2 "Ram,Shyam" "false,false" "Ram" c_tab_snake2friend
-  adb shell wm size reset; adb shell wm density reset
-fi
+home() { revive; timeout 90 adb shell am start -W -n $PKG/.MainActivity >/dev/null 2>&1; }
+# पहली बार: कुछ न चुना = पहला अपने-आप
+home; sleep 8; shot ${tag}_h_00_default 2
+pset clay_theme midnight; pset dkai_theme dark   # 10 के 10 गहरे रूप में (हल्का रूप ऊपर default शॉट में)
+for i in 01 02 03 04 05 06 07 08 09 10; do
+  pset home_center "avatar:dk_char_$i"; home; shot ${tag}_h_${i}_dark 7
+done
+# हल्का रूप (Clay Day) - 3 कैरेक्टर
+for i in 01 05 09; do
+  pset clay_theme clay_day; pset dkai_theme light; pset home_center "avatar:dk_char_$i"; home; shot ${tag}_h_${i}_light 7
+done
+pset clay_theme midnight; pset dkai_theme dark
+# छूने पर छलांग (बीच में छूकर तुरंत तस्वीर)
+pset home_center "avatar:dk_char_03"; home; sleep 7
+adb shell input tap 540 1150; sleep 0.2; timeout 40 adb exec-out screencap -p > "$OUT/${tag}_h_03_hop.png"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+# छोटा फ़ोन, टैबलेट, बड़े अक्षर
+pset home_center "avatar:dk_char_07"
+adb shell wm size 720x1280; adb shell wm density 320; home; shot ${tag}_h_07_small 8
+pset home_center "avatar:dk_char_08"; home; shot ${tag}_h_08_small 7
+adb shell wm size 1600x2560; adb shell wm density 320; pset home_center "avatar:dk_char_02"; home; shot ${tag}_h_02_tablet 8
+adb shell wm size reset; adb shell wm density reset
+adb shell settings put system font_scale 1.3; pset home_center "avatar:dk_char_10"; home; shot ${tag}_h_10_font13 8
+adb shell settings put system font_scale 1.0
+# Settings › दिखावट › होम कैरेक्टर: सिर्फ़ 10 नए, चुना वाला
+pset home_center "avatar:dk_char_06"
+go .SettingsActivity --es section ui >/dev/null 2>&1; sleep 5
+for k in 1 2 3 4 5 6 7 8 9 10 11 12; do tapi && break; adb shell input swipe 540 1700 540 900 300; sleep 1; done
+sleep 2; shot ${tag}_h_20_settings_grid 1
+adb shell input swipe 540 1500 540 1000 300; shot ${tag}_h_21_settings_grid2 2
+adb shell input swipe 540 1500 540 1000 300; shot ${tag}_h_22_settings_grid3 2
+adb shell "cat /data/data/$PKG/shared_prefs/dk_prefs.xml" 2>/dev/null | grep -E 'home_center|clay_theme' > "$OUT/${tag}_h_prefs.txt" || true
+timeout 20 adb logcat -d | grep -E "ANR in|FATAL|dk.assistant.*Exception|Skipped [0-9]+ frames" | tail -60 > "$OUT/${tag}_h_log.txt" || true
+adb shell am force-stop $PKG
