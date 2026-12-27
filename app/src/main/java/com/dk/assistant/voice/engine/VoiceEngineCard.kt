@@ -99,7 +99,9 @@ class VoiceEngineCard private constructor(private val a: Activity, private val d
                     e.voiceGroup(name)?.takeIf { it != group }?.let { g -> group = g; rows.add(com.dk.assistant.ui.PickBox.Item(g, header = true)); names.add(null) }
                     rows.add(com.dk.assistant.ui.PickBox.Item(label, checked = name == cur)); names.add(name)
                 }
-                com.dk.assistant.ui.PickBox.show(anchor, { rows.mapIndexed { i, r -> if (names[i] == null) r else com.dk.assistant.ui.PickBox.Item(r.label, checked = names[i] == e.voice(a)) } }) { i ->
+                // 27 दिसंबर 2026 (मालिक: "सुनने का बटन हर विकल्प के साथ"): हर आवाज़ के आगे ▶
+                com.dk.assistant.ui.PickBox.show(anchor, { rows.mapIndexed { i, r -> val n = names[i]; if (n == null) r else
+                    com.dk.assistant.ui.PickBox.Item(r.label, checked = n == e.voice(a), action = "▶" to { preview(e, n) }) } }) { i ->
                     val name = names.getOrNull(i) ?: return@show
                     e.setVoice(a, name); showVoice(e); refreshNow()
                 }
