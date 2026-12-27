@@ -17,6 +17,7 @@
     <item name="pick_box_field" type="id" />
     <!-- 27 दिसंबर 2026: कार्ड के अंदर खुलने वाली सूची -->
     <item name="pick_inline" type="id" />
+    <item name="pick_fit" type="id" />
     <!-- 12 दिसंबर 2026: DK कीबोर्ड 1 फ़ोटो परतें - हर view की तय जगह -->
     <item name="tw_photo_rect" type="id" />
 </resources>

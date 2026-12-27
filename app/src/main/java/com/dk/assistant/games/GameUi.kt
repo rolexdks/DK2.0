@@ -20,19 +20,27 @@ internal object GameUi {
         UiLang.keep(this)
     }
 
-    /** उभरा बटन; [main] = accent से भरा */
+    /**
+     * उभरा बटन; [main] = accent से भरा (काम वाला: खेलें / योजना दिखाओ).
+     * 27 दिसंबर 2026 (मालिक: "सभी बटनों का आकार, गोलाई, छाया 'with friend' जैसी; पीछे चौकोर घेरा / धुँधली चमक नहीं; दबाने पर
+     * सिर्फ़ रंग ज़रा गहरा"): नीला मुख्य बटन = साझा [Clay.accent] (मुलायम), बाकी = दबा हुआ chip.
+     */
     fun button(a: Activity, t: String, main: Boolean = false, onClick: () -> Unit) = TextView(a).apply {
         text = UiLang.s(t); textSize = 15f; gravity = Gravity.CENTER
         setTypeface(typeface, Typeface.BOLD)
         setTextColor(if (main) ClayTheme.t.onAccent else ClayTheme.t.text)
-        background = if (main) Clay.accent(a, 18f) else Clay.chip(a, 18f, 4f, selectable = true)
+        background = if (main) Clay.accent(a, 18f, 4f) else Clay.chip(a, 18f, 4f)
         minHeight = dp(a, 50f); val p = dp(a, 16f); setPadding(p, dp(a, 10f), p, dp(a, 10f))
         isClickable = true; isFocusable = true
         UiLang.keep(this)
         setOnClickListener { onClick() }
     }
 
-    /** एक पंक्ति में कई विकल्प - चुना हुआ accent से भरा (नीला ✓ नहीं: यह चिप-पट्टी है, सूची नहीं) */
+    /**
+     * एक पंक्ति में कई विकल्प (DK के साथ / दोस्त के साथ, आसान / मध्यम / कठिन).
+     * 27 दिसंबर 2026 (मालिक: "ये चयन हैं - नीला भराव हटाकर धँसा डिब्बा और निशान"): हर विकल्प एक जैसा chip, दाईं ओर धँसा
+     * चौकोर खाना, ✓ सिर्फ़ चुने पर. लंबा नाम अगली पंक्ति में (कटे नहीं).
+     */
     fun <T> choices(a: Activity, label: String, opts: List<Pair<T, String>>, cur: T, onPick: (T) -> Unit): LinearLayout {
         val col = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(a, 10f), 0, 0) }
         col.addView(text(a, label, 13f, bold = true, color = ClayTheme.t.sub))
@@ -41,15 +49,17 @@ internal object GameUi {
         var sel = cur
         fun paint() = views.forEachIndexed { i, v ->
             val on = opts[i].first == sel
-            v.background = if (on) Clay.accent(a, 16f) else Clay.chip(a, 16f, 3f, selectable = true)
-            v.setTextColor(if (on) ClayTheme.t.onAccent else ClayTheme.t.text)
+            v.background = Clay.chip(a, 16f, 3f)
+            v.setTextColor(ClayTheme.t.text)
+            v.setCompoundDrawablesRelative(null, null, Clay.tick(a, on), null)
             v.isSelected = on
             v.contentDescription = UiLang.s(opts[i].second) + if (on) ", " + UiLang.s("चुना हुआ") else ""
         }
         opts.forEachIndexed { i, (k, t) ->
             val v = TextView(a).apply {
                 text = UiLang.s(t); textSize = 14f; gravity = Gravity.CENTER; setTypeface(typeface, Typeface.BOLD)
-                minHeight = dp(a, 44f); val p = dp(a, 8f); setPadding(p, 0, p, 0)
+                minHeight = dp(a, 48f); val p = dp(a, 10f); setPadding(p, dp(a, 8f), p, dp(a, 8f))
+                compoundDrawablePadding = dp(a, 6f)
                 isClickable = true; isFocusable = true
                 UiLang.keep(this)
                 setOnClickListener { sel = k; paint(); onPick(k) }

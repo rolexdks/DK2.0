@@ -144,9 +144,13 @@ class AppLockActivity : AppCompatActivity() {
                 AppLockRules.Method.FACE -> "DK फ़ेस स्कैन"
             }
             val k = com.dk.assistant.ui.ClayTheme.t
-            chips.addView(text(name, 13f, if (m == method) k.onAccent else k.accent, bold = true).apply {
+            // 27 दिसंबर 2026 (मालिक: "चयन पर नीला भराव नहीं - धँसा डिब्बा + ✓"): हर तरीका एक जैसा chip, ✓ सिर्फ़ चुने पर
+            chips.addView(text(name, 13f, k.accent, bold = true).apply {
                 val p = (12 * d).toInt(); setPadding(p, (8 * d).toInt(), p, (8 * d).toInt())
-                background = if (m == method) com.dk.assistant.ui.Clay.accent(this@AppLockActivity) else com.dk.assistant.ui.Clay.chip(this@AppLockActivity)
+                background = com.dk.assistant.ui.Clay.chip(this@AppLockActivity)
+                setCompoundDrawablesRelative(null, null, com.dk.assistant.ui.Clay.tick(this@AppLockActivity, m == method), null)
+                compoundDrawablePadding = (8 * d).toInt()
+                contentDescription = name + if (m == method) ", " + com.dk.assistant.UiLang.s("चुना हुआ") else ""
                 setOnClickListener { use(m) }
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (4 * d).toInt(); marginEnd = (4 * d).toInt(); topMargin = (8 * d).toInt() })
         }
