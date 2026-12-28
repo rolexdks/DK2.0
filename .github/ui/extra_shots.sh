@@ -71,7 +71,10 @@ adb shell am force-stop $PKG; home; sleep 8; shot ${tag}_a_23_home_orb_restart 1
 go .SettingsActivity --es section ui >/dev/null 2>&1; sleep 5
 for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do tapt "t in ('होम कैरेक्टर','home character','home characters')" && break; adb shell input swipe 540 1600 540 900 300; sleep 1; done
 sleep 2
-for k in 1 2 3; do tapt "d.startswith('होम कैरेक्टर: ') or d.startswith('home character: ')" && break; adb shell input swipe 540 1500 540 1100 300; sleep 1; done
+# (अंग्रेज़ी में desc "Home Characters:<नाम>" है - "home character: " से मेल नहीं खाता था) - पहला पात्र छुओ, prefs से पक्का करो
+for k in 1 2 3 4; do tapt "d.startswith('होम कैरेक्टर') or d.startswith('home character')"; sleep 2
+  adb shell "cat /data/data/$PKG/shared_prefs/dk_prefs.xml" 2>/dev/null | grep -q 'home_center">avatar:' && break
+  adb shell input swipe 540 1500 540 1100 300; sleep 1; done
 sleep 1; shot ${tag}_a_30_char_picked 1; prefs a_30
 for k in 1 2 3; do adb shell input swipe 540 1600 540 900 300; sleep 1; shot ${tag}_a_3${k}_size_preview 0; done
 # ऊपर: गोले से ✓ हटा
