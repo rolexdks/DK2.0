@@ -35,6 +35,8 @@ class GamePlayActivity : AppCompatActivity() {
         /** 27 दिसंबर 2026: हर कुर्सी का नाम / DK है या नहीं (Game Hub से) */
         const val EXTRA_NAMES = "names"
         const val EXTRA_DK = "dk"
+        /** 28 दिसंबर 2026: बोलकर शुरू किया ([GameVoiceFlow]) */
+        const val EXTRA_BY_VOICE = "by_voice"
         const val THINK_MS = 1_100L
         const val STEP_MS = 170L
         const val FLY_MS = 900L
@@ -143,7 +145,8 @@ class GamePlayActivity : AppCompatActivity() {
     private fun say(t: String, speak: Boolean = true, event: String = t) {
         status.text = UiLang.s(t)
         val next = if (over) null else seatName(turn)
-        talk.moved(t, GameLiveRules.update(kind, seats, boardText(), event, next, speak), speak)
+        // 28 दिसंबर 2026: Live = हर चाल पर दोस्त की तरह टिप्पणी ([GameLiveRules.FRIEND]); बिना Live = पहले जैसा
+        talk.moved(t, GameLiveRules.update(kind, seats, boardText(), event, next, GameLiveRules.speakNow(talk.route, speak)), speak)
     }
 
     private fun boardText(): String = when (kind) {

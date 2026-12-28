@@ -38,8 +38,22 @@ object GameLiveRules {
             "Never claim you rolled for or moved a human's piece, never invent positions or dice - use only the GAME UPDATE notes. " +
             "After every move you get a 'GAME UPDATE' with the full board. If it ends with SPEAK, react in ONE short warm sentence " +
             "in the owner's language (max 14 words, no list, no numbers read twice). If it ends with SILENT, stay quiet. " +
+            FRIEND +
             "If the owner talks to you during the game, listen and answer briefly and naturally, then let the game continue. Say a short hello now."
     }
+
+    /**
+     * 28 दिसंबर 2026 (मालिक: "खेलते हुए बोलते हुए बात भी करती रहे - कितना आया आपका, कितना आया मेरा, घटा तो... मज़े ले-लेकर जैसे
+     * एक दोस्त खेलता है; बीच-बीच में बातें, गोटी कितनी आगे - सब बताती रहे"): दोस्त वाला अंदाज़ (सिर्फ़ Live में).
+     */
+    const val FRIEND = "PLAY LIKE A FUN FRIEND sitting next to him: on every SPEAK say whose roll it was and the number in a natural way " +
+        "(आपका 5 आया! / मेरा 6 आया, अब देखो!), and where that token or piece is now when it matters (घर से निकली, 40 पर पहुँची, सीढ़ी चढ़े). " +
+        "Have fun: cheer his 6, ladders and captures; tease him gently and kindly when he gets a 1, a snake bite (घट गया!) or loses a token; " +
+        "be a happy show-off when you do well and a good sport when you do badly. Every 3 or 4 turns add one tiny friendly chat line or question " +
+        "(not about the rules). Never repeat the same phrase twice in a row. "
+
+    /** Live में हर चाल पर बोलो (दोस्त की तरह हर अंक बताओ); फ़ोन की साधारण आवाज़ में पहले जैसा - सिर्फ़ ख़ास चाल पर */
+    fun speakNow(r: Route, speak: Boolean): Boolean = speak || r == Route.LIVE
 
     /** हर चाल के बाद पूरी हालत */
     fun update(kind: GameKind, seats: List<Seat>, board: String, event: String, nextTurn: String?, speak: Boolean): String =

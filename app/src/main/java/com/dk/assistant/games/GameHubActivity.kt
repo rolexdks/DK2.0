@@ -47,9 +47,18 @@ class GameHubActivity : AppCompatActivity() {
         setContentView(root)
         openKind = GameKind.of(intent.getStringExtra(EXTRA_OPEN))
         voice = GameVoice(this)
+        // 28 दिसंबर 2026 (मालिक: "जैसे ही गेम ओपन करें, DK लाइव कनेक्ट है तो उसी टाइम पता चल जाए"): हाथ से खोला = DK पूछे कौन-सा खेल
+        if (savedInstanceState == null && !intent.getBooleanExtra(GamePlayActivity.EXTRA_BY_VOICE, false)) tellLive()
     }
 
     override fun onResume() { super.onResume(); render() }
+
+    private fun tellLive() {
+        try {
+            val live = com.dk.assistant.DKAccessibilityService.instance?.gemLive
+            if (live?.canTalk() == true) live.visionNote(GameVoiceFlow.HUB_OPENED, evidence = false)
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+    }
 
     override fun onDestroy() { voice?.shutdown(); voice = null; super.onDestroy() }
 
