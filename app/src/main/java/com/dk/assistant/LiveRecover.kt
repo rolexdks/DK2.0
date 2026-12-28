@@ -37,6 +37,13 @@ object LiveRecover {
     const val OK_MARK = "Live संभल गया"
 
     /**
+     * 28 दिसंबर 2026 (issue #763: "session अटका" पर नया connection, फिर 20s में नहीं जुड़ा = बातचीत ही बंद, WiFi 30 Mbps पर भी):
+     * अटके session के handle से resume का setup Google की तरफ़ से लटक सकता है. तब बातचीत बंद नहीं - एक बार नई बातचीत
+     * (handle नहीं, पिछली बातें prompt में) से. true = handle छोड़कर फिर दौड़.
+     */
+    fun freshRetry(hadHandle: Boolean, alreadyTried: Boolean): Boolean = hadHandle && !alreadyTried
+
+    /**
      * true = यह session अटका है, नया connection चाहिए.
      * @param endpointAt बात खत्म होने का पल (0 = कोई बात इंतज़ार में नहीं)
      * @param eventAt उस बात पर server का पहला event (0 = कुछ नहीं)

@@ -1233,6 +1233,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         curKeys = keys; curModels = models
         if (stopped) return@withContext "जुड़ने से पहले बंद"
         mi = 0; var fails = 0
+        var freshTried = false          // 28 दिसंबर 2026 (#763): handle वाला resume लटका = एक बार नई बातचीत ([LiveRecover.freshRetry])
         restoreHandle(keys, key, models, dkServer)?.let { mi = it }
         var softQuota = 0                                 // 14 नवंबर 2026: एक key पर छोटी रोक (प्रति मिनट / एक साथ सत्र) कितनी बार
         /** एक key पर छोटी रोक: मॉडल बंद नहीं - लिखने वाला (उसी key पर दूसरा सत्र) बंद करके जगह, थोड़ा रुककर उसी से फिर ([LiveOneKey]) */
@@ -1399,8 +1400,14 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         }
                         // 20s में कोई जोड़ी नहीं जुड़ी (और गलती भी नहीं आई) = बहुत धीमा नेट -> दौड़ बंद, साफ़ कारण
                         if (!stopped && stillTrying && rc.config == null) {
-                            fails++
                             cancelRace(rc, "20s में नहीं जुड़ा")
+                            if (LiveRecover.freshRetry(handle != null, freshTried)) {
+                                freshTried = true; handle = null
+                                log("पुरानी बातचीत से resume ${LiveRace.CONNECT_WAIT_MS / 1000}s में नहीं जुड़ा (अटका session) - बंद नहीं, नई बातचीत से फिर जोड़ रहा हूँ")
+                                com.dk.assistant.voicereport.VoiceReport.event("resume नहीं जुड़ा - नई बातचीत से फिर")
+                                continue
+                            }
+                            fails++
                             val k = if (NetProbe.online(svc)) LiveFailWhy.Kind.SLOW else LiveFailWhy.Kind.NET
                             throw Fatal("धीमा नेट - ${LiveRace.CONNECT_WAIT_MS / 1000}s में Live नहीं जुड़ा (${rc.lastFail?.let { LiveFailWhy.detail(it.first, it.second) } ?: "server से कोई जवाब नहीं"})", recoverable = true, kind = k)
                         }

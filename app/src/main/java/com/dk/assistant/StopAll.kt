@@ -64,6 +64,10 @@ object StopAll {
     /** pure: island में अभी "सब काम रोक दिया गया" दिखे? */
     fun showing(at: Long, now: Long): Boolean = at > 0 && now - at in 0..SHOW_MS
 
+    /** pure (28 दिसंबर 2026, #763): वही "सब रोको" [AGAIN_MS] के अंदर फिर आया और कुछ चल नहीं रहा = दोबारा रोकना नहीं (DK की आवाज़ न कटे) */
+    fun again(at: Long, now: Long, busy: Boolean): Boolean = !busy && at > 0 && now - at in 0..AGAIN_MS
+    const val AGAIN_MS = 15_000L
+
     /**
      * pure (30 नवंबर 2026): "सब रोको" दिखाते समय island से वे काम हटाओ जो रुकने से पहले शुरू हुए थे (रद्द होने में
      * पल भर लगे तब भी "चल रहा" न दिखे). रुकने के बाद नया शुरू किया काम = दिखे.
@@ -105,6 +109,8 @@ object StopAll {
         try { val g = svc?.gemLive; if (g != null) { val k = g.stopAllWork(keep); if (k > 0) { n += k; DKLog.d("सब काम रोको: Live के $k चलते काम रोके") } } } catch (e: Exception) { Quiet.note(e) }
         // एजेंट न भी चल रहा हो: DK का बोलना भी बंद (AgentRunner.stop = job + आवाज़)
         try { svc?.agent?.stop() } catch (e: Exception) { Quiet.note(e) }
+        // 28 दिसंबर 2026 (#763): agent.stop() mode = IDLE करता है - Live चालू है तो फिर "सुन रहा" (वरना Live चलते IDLE दिखता/माना जाता)
+        try { if (DKState.live) DKState.set(Mode.LISTENING) } catch (e: Exception) { Quiet.note(e) }
         try { com.dk.assistant.voice.st3.OfflineVoice.stop() } catch (e: Exception) { Quiet.note(e) }
         // island / "क्या चल रहा है": हर चलता काम = रोक दिया गया
         try {
