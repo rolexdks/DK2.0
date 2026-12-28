@@ -45,42 +45,137 @@ internal fun SettingsActivity.secUi() {
         box.addView(lightModeSwitch { on -> com.dk.assistant.dkai.DkaiTheme.setLight(this, on); save(false); recreate() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (44 * dp).toInt()))
         hint(box, "बदलते ही यह स्क्रीन नए रंग में खुलती है; DKAI होम लौटते ही नए रंग में दिखेगा।")
     }
-    card("DKAI का orb", "नए DKAI होम में आवाज़ वाला orb — 7 नए या पुराना DK orb") { box ->
+    // 28 दिसंबर 2026 (मालिक: "DKAI orb के अंदर ये सब ले आओ: Energy Core के रंग, गोले का आकार और रंग, Floating गोला, और गोले से
+    // जुड़ी झलक व हलचल - इनके अलग खाने हटा दो, कोई सुविधा मत हटाओ"): एक ही खाना, अंदर हर हिस्से का अपना छोटा शीर्षक ([orbPart]).
+    // होम के लिए एक ही साझा चुनाव (गोला या पात्र) - एक चुनो तो दूसरे से ✓ हटे ([repaintOrb] / [repaintChars])
+    var repaintOrb: () -> Unit = {}
+    var repaintChars: () -> Unit = {}
+    card("DKAI का orb", "होम पर गोला, उसका आकार, Energy Core के रंग, साइज़-रंग, झलक, हलचल और तैरता ORB") { box ->
+        repaintOrb = homeOrbPick(box) { repaintChars() }
         val orbs = com.dk.assistant.dkai.DkaiOrbs.ORBS
         val g = radios(box, orbs, com.dk.assistant.dkai.DkaiOrbs.get(this), 6600)
-        g.setOnCheckedChangeListener { _, id -> orbs.getOrNull(id - 6600)?.let { com.dk.assistant.dkai.DkaiOrbs.set(this, it.first) } }
+        g.setOnCheckedChangeListener { _, id ->
+            orbs.getOrNull(id - 6600)?.let { com.dk.assistant.dkai.DkaiOrbs.set(this, it.first) }
+            // 28 दिसंबर 2026: orb का आकार चुनना = होम पर गोला (पात्र से ✓ हटे)
+            com.dk.assistant.dkai.HomeAvatars.chooseOrb(this); repaintOrb(); repaintChars()
+        }
         hint(box, "पुराना DK orb चुना = उसका आकार \"ओर्ब और चेहरा\" वाले हिस्से से। orb सिर्फ़ यहीं से बदलता है — DKAI में orb पर टैप करने से कुछ नहीं खुलता। \"DK दोस्त 3D\" पहली बार इंटरनेट से ~${com.dk.assistant.mascot.MascotFiles.totalMb} उतारता है (APK में नहीं), तब तक यही orb।")
+        // 7 दिसंबर 2026 (मालिक: "DKAI Particle-Based 3D Energy Core"): रंग के 5 तरीके - कण, लहरें, गोला, छल्ले, DK अक्षर, platform सब
+        orbPart(box, "DK Energy Core के रंग", "एक रंग, दो रंग, सात रंग, इंद्रधनुष या अपना gradient")
+        run {
+            val E = com.dk.assistant.dkai.core.EnergyCore
+            val g = radios(box, E.MODES, com.dk.assistant.dkai.core.EnergyPrefs.mode(this), 7300)
+            g.setOnCheckedChangeListener { _, id ->
+                E.MODES.getOrNull(id - 7300)?.let { com.dk.assistant.dkai.core.EnergyPrefs.setMode(this, it.first); toast(UiLang.s("Energy Core के रंग: ") + UiLang.s(it.second)) }
+            }
+            hint(box, "रंग नीचे \"ORB का साइज़ और रंग › मेरे रंग\" से आते हैं (एक रंग = पहला, दो रंग = पहले दो, gradient = सारे)। कोई रंग न चुना हो तो नीला-फ़िरोज़ी-बैंगनी। होम पर तुरंत बदलता है।")
+        }
+        // 23 नवंबर 2026 (मालिक): ORB / कैरेक्टर छोटा-बड़ा + ORB के अपने रंग (एक रंग, या 2 से 5 रंग मिलाकर)
+        orbPart(box, "ORB का साइज़ और रंग", "ORB / कैरेक्टर छोटा-बड़ा करें, ORB को अपने रंग दें")
+        run {
+            orbLookCard(box)
+        }
+        orbPart(box, "झलक", "बदलाव यहीं तुरंत दिखता है")
+        run {
+            box.addView(OrbView(this).apply { previewStyle = Shapes.NEON; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (170 * dp).toInt()))
+            row(box,
+                Button(this).apply {
+                    text = "मुख्य बटन"; isAllCaps = false; textSize = 13f; setTextColor(0xFFFFFFFF.toInt())
+                    setBackgroundResource(R.drawable.btn_accent); isClickable = false
+                },
+                button("काँच का बटन") {}.apply { isClickable = false })
+        }
+        // 14 नवंबर 2026 (मालिक: "ग्लासी इफेक्ट वाला सब हटा दो, सभी जगह से"): काँच और चमक वाला कार्ड हटाया - हर स्क्रीन अब होम जैसी सपाट (PlainLook)
+        orbPart(box, "एनिमेशन", "ओर्ब के छल्ले, पृष्ठभूमि की रोशनी और मेनू का खुलना")
+        run {
+            val g = radios(box, T.MOTIONS, T.look.motion, 6300)
+            g.setOnCheckedChangeListener { _, id ->
+                val v = T.MOTIONS.getOrNull(id - 6300)?.first ?: return@setOnCheckedChangeListener
+                applyLook(T.look.copy(motion = v))
+            }
+            if (T.systemNoAnim) hint(box, "फ़ोन की सेटिंग में एनिमेशन बंद हैं — इसलिए DK अभी अपने-आप कम एनिमेशन में है।")
+        }
+        // नवंबर 2026 (मालिक): एक ही तैरता ORB (नीचे बीच में) - दिखे/छिपे + आकार. ORB पर दो उंगलियों से pinch भी
+        orbPart(box, "तैरता ORB", "DK सुने या बोले तभी दिखे, चुप = छिप जाए — उंगली से कहीं भी खिसकाएँ")
+        run {
+            val on = SwitchCompat(this).apply {
+                text = UiLang.s("ORB दिखाओ"); isChecked = Prefs.floatOrbOn(this@secUi); textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (6 * dp).toInt())
+                setOnCheckedChangeListener { sw, v ->
+                    Prefs.setFloatOrbOn(this@secUi, v)
+                    if (v) OrbNotify.cancel(this@secUi)
+                    DKAccessibilityService.instance?.refreshOrb()
+                    // 26 दिसंबर 2026 (मालिक): "तैरने वाला विकल्प चालू करते ही पात्र चुनने की सूची खुले"
+                    if (v && sw.isPressed) sw.post { pickFloatChar(sw) }
+                }
+            }
+            box.addView(on, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val charBtn = Button(this).apply {
+                isAllCaps = false; textSize = 13f
+                fun label() { text = UiLang.s("तैरने वाला पात्र") + ": " + UiLang.s(FloatChar.label(Prefs.floatChar(this@secUi))) }
+                label()
+                setOnClickListener { v -> pickFloatChar(v) { label() } }
+            }
+            box.addView(charBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // चंदू का आकार (ORB से अलग) - दो उँगलियों से pinch भी
+            val blab = TextView(this).apply {
+                textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
+            }
+            fun showB(v: Int) { blab.text = UiLang.s("DK चंदू का आकार") + ": $v dp" + (if (v == FloatChar.DEFAULT_DP) " (" + UiLang.s("शुरुआती") + ")" else "") }
+            val bcur = Prefs.floatBuddyDp(this)
+            showB(bcur); box.addView(blab)
+            val bsb = SeekBar(this).apply {
+                max = FloatChar.MAX_DP - FloatChar.MIN_DP; progress = bcur - FloatChar.MIN_DP
+                minimumHeight = (48 * dp).toInt(); contentDescription = UiLang.s("DK चंदू का आकार")
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) {
+                        val v = FloatChar.MIN_DP + p
+                        showB(v)
+                        if (fromUser) { Prefs.setFloatBuddyDp(this@secUi, v); DKAccessibilityService.instance?.refreshOrb() }
+                    }
+                    override fun onStartTrackingTouch(b: SeekBar?) {}
+                    override fun onStopTrackingTouch(b: SeekBar?) {}
+                })
+            }
+            box.addView(bsb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
+            val lab = TextView(this).apply {
+                textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
+            }
+            fun showSize(v: Int) { lab.text = UiLang.s("ORB का आकार") + ": $v dp" + (if (v == FloatOrbSize.DEFAULT_DP) " (" + UiLang.s("शुरुआती") + ")" else "") }
+            val cur = Prefs.floatOrbDp(this)
+            showSize(cur); box.addView(lab)
+            val sb = SeekBar(this).apply {
+                max = FloatOrbSize.MAX_DP - FloatOrbSize.MIN_DP; progress = cur - FloatOrbSize.MIN_DP
+                minimumHeight = (48 * dp).toInt(); contentDescription = UiLang.s("ORB का आकार")
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) {
+                        val v = FloatOrbSize.MIN_DP + p
+                        showSize(v)
+                        if (fromUser) { Prefs.setFloatOrbDp(this@secUi, v); DKAccessibilityService.instance?.refreshOrb() }
+                    }
+                    override fun onStartTrackingTouch(b: SeekBar?) {}
+                    override fun onStopTrackingTouch(b: SeekBar?) {}
+                })
+            }
+            box.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
+            hint(box, "DK चंदू चुनें तो वह होम स्क्रीन पर घूमता, बैठता, सोता है — छूने पर हँसता है, खींचकर कहीं भी रखें। " +
+                "पहली बार चुनने पर उसका 3D मॉडल (~${MascotFilesInfo.chanduMb}) एक बार उतरता है। स्क्रीन बंद या होम से बाहर = हरकत रुकी (बैटरी)।")
+            hint(box, "DK ऐप खुला हो तब छोटा ORB नहीं दिखता। ऐप से बाहर जाते ही ORB छोटा होकर नीचे बीच में आता है और वहीं रहता है। " +
+                "उस पर ✕ नहीं है — छिपाना हो तो यहाँ का स्विच बंद करें (DK का माइक, \"हे डीके\" और सेवा चलते रहते हैं)। " +
+                "दो उंगलियों से फैलाएँ/सिकोड़ें तो आकार बदलता है।" +
+                (if (DKAccessibilityService.instance == null) " (अभी DK की Accessibility सेवा बंद है — ORB तभी दिखेगा जब वह चालू हो।)" else ""))
+        }
     }
     // 29 नवंबर 2026 (मालिक: "3D Core की ये सारी सेटिंग पूरे हटा दो, लोड बढ़ रहा है"): DK Core की अपनी सेटिंग अब नहीं -
     // Core ORB अब "ओर्ब और चेहरा › ओर्ब का आकार" की सूची में
     // 23 नवंबर 2026 (मालिक): "होम कैरेक्टर" - कोलाज के सारे आर्टवर्क छोटे प्रीव्यू के साथ (+ ऊपर वाला ORB). चुनाव सेव रहता है
     // (ऐप बंद होने के बाद भी). पहले वाला अवतार हटा; नए आर्टवर्क ऐप के अंदर हैं (डाउनलोड नहीं).
-    card("होम कैरेक्टर", "होम के बीच में कौन दिखे — टैप करके चुनें") { box ->
-        homeCharacterGrid(box)
+    card("होम कैरेक्टर", "होम के बीच में कौन दिखे — टैप करके चुनें, आकार छोटा-बड़ा करें") { box ->
+        var prevRefresh: () -> Unit = {}
+        repaintChars = homeCharacterGrid(box) { repaintOrb(); prevRefresh() }
+        prevRefresh = homeCharSize(box)
         hint(box, "डिफ़ॉल्ट: पहला कैरेक्टर। चुना कैरेक्टर होम पर धीरे तैरता है, DK बोले तो हल्का उछलता है, छूने पर छलांग लगाता है।")
-    }
-    // 7 दिसंबर 2026 (मालिक: "DKAI Particle-Based 3D Energy Core"): रंग के 5 तरीके - कण, लहरें, गोला, छल्ले, DK अक्षर, platform सब
-    card("DK Energy Core के रंग", "एक रंग, दो रंग, सात रंग, इंद्रधनुष या अपना gradient") { box ->
-        val E = com.dk.assistant.dkai.core.EnergyCore
-        val g = radios(box, E.MODES, com.dk.assistant.dkai.core.EnergyPrefs.mode(this), 7300)
-        g.setOnCheckedChangeListener { _, id ->
-            E.MODES.getOrNull(id - 7300)?.let { com.dk.assistant.dkai.core.EnergyPrefs.setMode(this, it.first); toast(UiLang.s("Energy Core के रंग: ") + UiLang.s(it.second)) }
-        }
-        hint(box, "रंग नीचे \"ORB का साइज़ और रंग › मेरे रंग\" से आते हैं (एक रंग = पहला, दो रंग = पहले दो, gradient = सारे)। कोई रंग न चुना हो तो नीला-फ़िरोज़ी-बैंगनी। होम पर तुरंत बदलता है।")
-    }
-    // 23 नवंबर 2026 (मालिक): ORB / कैरेक्टर छोटा-बड़ा + ORB के अपने रंग (एक रंग, या 2 से 5 रंग मिलाकर)
-    card("ORB का साइज़ और रंग", "ORB / कैरेक्टर छोटा-बड़ा करें, ORB को अपने रंग दें") { box ->
-        orbLookCard(box)
-    }
-    card("झलक", "बदलाव यहीं तुरंत दिखता है") { box ->
-        box.addView(OrbView(this).apply { previewStyle = Shapes.NEON; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (170 * dp).toInt()))
-        row(box,
-            Button(this).apply {
-                text = "मुख्य बटन"; isAllCaps = false; textSize = 13f; setTextColor(0xFFFFFFFF.toInt())
-                setBackgroundResource(R.drawable.btn_accent); isClickable = false
-            },
-            button("काँच का बटन") {}.apply { isClickable = false })
     }
     // 23 नवंबर 2026 (मालिक): पुराना थीम-चुनाव, थीम गैलरी और मुख्य रंग वाले कार्ड पूरी तरह हटे - रंग अब Settings → Theme से
     fun slider(box: LinearLayout, title: String, value: Int, set: (Int) -> com.dk.assistant.ui.NeonTheme.Look) {
@@ -99,84 +194,6 @@ internal fun SettingsActivity.secUi() {
             })
         }
         box.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
-    }
-    // 14 नवंबर 2026 (मालिक: "ग्लासी इफेक्ट वाला सब हटा दो, सभी जगह से"): काँच और चमक वाला कार्ड हटाया - हर स्क्रीन अब होम जैसी सपाट (PlainLook)
-    card("एनिमेशन", "ओर्ब के छल्ले, पृष्ठभूमि की रोशनी और मेनू का खुलना") { box ->
-        val g = radios(box, T.MOTIONS, T.look.motion, 6300)
-        g.setOnCheckedChangeListener { _, id ->
-            val v = T.MOTIONS.getOrNull(id - 6300)?.first ?: return@setOnCheckedChangeListener
-            applyLook(T.look.copy(motion = v))
-        }
-        if (T.systemNoAnim) hint(box, "फ़ोन की सेटिंग में एनिमेशन बंद हैं — इसलिए DK अभी अपने-आप कम एनिमेशन में है।")
-    }
-    // नवंबर 2026 (मालिक): एक ही तैरता ORB (नीचे बीच में) - दिखे/छिपे + आकार. ORB पर दो उंगलियों से pinch भी
-    card("तैरता ORB", "DK सुने या बोले तभी दिखे, चुप = छिप जाए — उंगली से कहीं भी खिसकाएँ") { box ->
-        val on = SwitchCompat(this).apply {
-            text = UiLang.s("ORB दिखाओ"); isChecked = Prefs.floatOrbOn(this@secUi); textSize = 14f
-            setTextColor(0xFFFFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (6 * dp).toInt())
-            setOnCheckedChangeListener { sw, v ->
-                Prefs.setFloatOrbOn(this@secUi, v)
-                if (v) OrbNotify.cancel(this@secUi)
-                DKAccessibilityService.instance?.refreshOrb()
-                // 26 दिसंबर 2026 (मालिक): "तैरने वाला विकल्प चालू करते ही पात्र चुनने की सूची खुले"
-                if (v && sw.isPressed) sw.post { pickFloatChar(sw) }
-            }
-        }
-        box.addView(on, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val charBtn = Button(this).apply {
-            isAllCaps = false; textSize = 13f
-            fun label() { text = UiLang.s("तैरने वाला पात्र") + ": " + UiLang.s(FloatChar.label(Prefs.floatChar(this@secUi))) }
-            label()
-            setOnClickListener { v -> pickFloatChar(v) { label() } }
-        }
-        box.addView(charBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        // चंदू का आकार (ORB से अलग) - दो उँगलियों से pinch भी
-        val blab = TextView(this).apply {
-            textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
-        }
-        fun showB(v: Int) { blab.text = UiLang.s("DK चंदू का आकार") + ": $v dp" + (if (v == FloatChar.DEFAULT_DP) " (" + UiLang.s("शुरुआती") + ")" else "") }
-        val bcur = Prefs.floatBuddyDp(this)
-        showB(bcur); box.addView(blab)
-        val bsb = SeekBar(this).apply {
-            max = FloatChar.MAX_DP - FloatChar.MIN_DP; progress = bcur - FloatChar.MIN_DP
-            minimumHeight = (48 * dp).toInt(); contentDescription = UiLang.s("DK चंदू का आकार")
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) {
-                    val v = FloatChar.MIN_DP + p
-                    showB(v)
-                    if (fromUser) { Prefs.setFloatBuddyDp(this@secUi, v); DKAccessibilityService.instance?.refreshOrb() }
-                }
-                override fun onStartTrackingTouch(b: SeekBar?) {}
-                override fun onStopTrackingTouch(b: SeekBar?) {}
-            })
-        }
-        box.addView(bsb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
-        val lab = TextView(this).apply {
-            textSize = 13f; setTextColor(0xB3FFFFFF.toInt()); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
-        }
-        fun showSize(v: Int) { lab.text = UiLang.s("ORB का आकार") + ": $v dp" + (if (v == FloatOrbSize.DEFAULT_DP) " (" + UiLang.s("शुरुआती") + ")" else "") }
-        val cur = Prefs.floatOrbDp(this)
-        showSize(cur); box.addView(lab)
-        val sb = SeekBar(this).apply {
-            max = FloatOrbSize.MAX_DP - FloatOrbSize.MIN_DP; progress = cur - FloatOrbSize.MIN_DP
-            minimumHeight = (48 * dp).toInt(); contentDescription = UiLang.s("ORB का आकार")
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) {
-                    val v = FloatOrbSize.MIN_DP + p
-                    showSize(v)
-                    if (fromUser) { Prefs.setFloatOrbDp(this@secUi, v); DKAccessibilityService.instance?.refreshOrb() }
-                }
-                override fun onStartTrackingTouch(b: SeekBar?) {}
-                override fun onStopTrackingTouch(b: SeekBar?) {}
-            })
-        }
-        box.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
-        hint(box, "DK चंदू चुनें तो वह होम स्क्रीन पर घूमता, बैठता, सोता है — छूने पर हँसता है, खींचकर कहीं भी रखें। " +
-            "पहली बार चुनने पर उसका 3D मॉडल (~${MascotFilesInfo.chanduMb}) एक बार उतरता है। स्क्रीन बंद या होम से बाहर = हरकत रुकी (बैटरी)।")
-        hint(box, "DK ऐप खुला हो तब छोटा ORB नहीं दिखता। ऐप से बाहर जाते ही ORB छोटा होकर नीचे बीच में आता है और वहीं रहता है। " +
-            "उस पर ✕ नहीं है — छिपाना हो तो यहाँ का स्विच बंद करें (DK का माइक, \"हे डीके\" और सेवा चलते रहते हैं)। " +
-            "दो उंगलियों से फैलाएँ/सिकोड़ें तो आकार बदलता है।" +
-            (if (DKAccessibilityService.instance == null) " (अभी DK की Accessibility सेवा बंद है — ORB तभी दिखेगा जब वह चालू हो।)" else ""))
     }
     // v4.x: जवाब आने से पहले बुलबुले में चलने वाला "लिख रही है" एनीमेशन
     card("टाइपिंग एनीमेशन", "जवाब आने से पहले चैट के बुलबुले में क्या चले — जो पसंद हो चुनें") { box ->
@@ -284,7 +301,7 @@ object SettingsThemeMode {
  * 23 नवंबर 2026 (मालिक): "होम कैरेक्टर" की जाली - हर टाइल पर आर्टवर्क का छोटा प्रीव्यू (असली पिक्सल, फ़िल्टर चालू) + नाम.
  * चुना टाइल accent से भरा (साझा कार्ड, selectable). 27 दिसंबर 2026: पहली टाइल = पहला नया कैरेक्टर (डिफ़ॉल्ट). टैप = तुरंत सेव.
  */
-internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
+internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout, onPick: () -> Unit = {}): () -> Unit {
     val H = com.dk.assistant.dkai.HomeAvatars
     // 27 दिसंबर 2026 (मालिक: "होम कैरेक्टर के सभी पुराने विकल्प हटाओ, साथ दी गई 10 तस्वीरें ही नए कैरेक्टर"): सिर्फ़ 10 नए
     // कैरेक्टर (ORB / Energy Core / AI महिला-पुरुष / पुराने आर्टवर्क यहाँ से हटे - "DKAI का orb" वाली अपनी सेटिंग वैसी ही)
@@ -328,6 +345,7 @@ internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
         tile.setOnClickListener {
             H.chooseAvatar(this, a.id)
             paint(key)
+            onPick()                                  // 28 दिसंबर 2026: "पात्र चुनने पर गोले से निशान हटे"
             toast(UiLang.s("होम कैरेक्टर: ") + name)
         }
         tiles.add(key to tile)
@@ -343,6 +361,106 @@ internal fun SettingsActivity.homeCharacterGrid(box: LinearLayout) {
     switch(box, "AI कैरेक्टर: कम असर (कमज़ोर फ़ोन / बैटरी बचाने के लिए)", com.dk.assistant.dkai.SpiritFx.reducedPref(this)).apply {
         setOnCheckedChangeListener { _, on -> com.dk.assistant.dkai.SpiritFx.setReduced(this@homeCharacterGrid, on) }
     }
+    return { paint(current()) }                    // गोला चुना = कोई टाइल ✓ नहीं ([H.choice] = ORB)
+}
+
+/** 28 दिसंबर 2026: "DKAI का orb" खाने के अंदर हर हिस्से का छोटा शीर्षक (पहले यही अलग-अलग खाने थे) */
+internal fun SettingsActivity.orbPart(box: LinearLayout, title: String, sub: String) {
+    box.addView(View(this).apply { setBackgroundColor(com.dk.assistant.ui.ClayTheme.t.sub and 0x33FFFFFF) },
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * dp).toInt().coerceAtLeast(1)).apply { topMargin = (16 * dp).toInt() })
+    box.addView(TextView(this).apply {
+        text = UiLang.s(title); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(com.dk.assistant.ui.ClayTheme.t.text); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, 0)
+    })
+    box.addView(TextView(this).apply {
+        text = UiLang.s(sub); textSize = 12f; setTextColor(com.dk.assistant.ui.ClayTheme.t.gray)
+        setPadding((4 * dp).toInt(), (2 * dp).toInt(), 0, (4 * dp).toInt())
+    })
+}
+
+/**
+ * 28 दिसंबर 2026 (मालिक: "मुख्य पन्ने के लिए एक ही साझा चुनाव: गोला या पात्र. गोला चुनने पर पात्र से सही का निशान हटे"):
+ * "होम पर यही गोला" वाला चुनने लायक डिब्बा - वही धँसा ✓ ([com.dk.assistant.ui.Clay.tick]) जो कैरेक्टर टाइल पर. लौटाता है: ✓ दोबारा रंगो.
+ */
+internal fun SettingsActivity.homeOrbPick(box: LinearLayout, onPick: () -> Unit): () -> Unit {
+    val H = com.dk.assistant.dkai.HomeAvatars
+    val tile = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        background = com.dk.assistant.ui.Clay.card(this@homeOrbPick)
+        val m = (8 * dp).toInt()
+        foreground = android.graphics.drawable.InsetDrawable(com.dk.assistant.ui.Clay.tick(this@homeOrbPick), m)
+        foregroundGravity = Gravity.TOP or Gravity.END
+        val p = (10 * dp).toInt(); setPadding(p, p, (40 * dp).toInt(), p)
+        isClickable = true; isFocusable = true
+        contentDescription = UiLang.s("होम पर गोला (orb) दिखाओ")
+    }
+    tile.addView(android.widget.ImageView(this).apply {
+        setImageResource(R.drawable.ic_dk); scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }, LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()))
+    val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((10 * dp).toInt(), 0, 0, 0) }
+    col.addView(TextView(this).apply {
+        text = UiLang.s("होम पर गोला (orb)"); textSize = 15f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setTextColor(com.dk.assistant.ui.ClayTheme.t.text)
+    })
+    col.addView(TextView(this).apply {
+        text = UiLang.s("चुनें तो होम के बीच में कैरेक्टर की जगह नीचे चुना orb दिखे"); textSize = 12f
+        setTextColor(com.dk.assistant.ui.ClayTheme.t.gray)
+    })
+    tile.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    fun paint() { tile.isSelected = H.orbChosen(this) }
+    tile.setOnClickListener {
+        H.chooseOrb(this); paint(); onPick()
+        toast(UiLang.s("होम पर: गोला (orb)"))
+    }
+    box.addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = (6 * dp).toInt(); bottomMargin = (6 * dp).toInt()
+    })
+    paint()
+    return { paint() }
+}
+
+/**
+ * 28 दिसंबर 2026 (मालिक: "Home character में आकार छोटा-बड़ा करने की पट्टी और झलक जोड़ो. पात्र का सिर या शरीर न कटे"):
+ * वही [com.dk.assistant.dkai.HomeCharacterView] (वही तस्वीर, वही हलचल) झलक में + आकार की पट्टी (60%..140%).
+ * पैमाना [com.dk.assistant.dkai.HomeCharacterView.sizedScale] - जगह से बड़ा कभी नहीं.
+ */
+internal fun SettingsActivity.homeCharSize(box: LinearLayout): () -> Unit {
+    val H = com.dk.assistant.dkai.HomeAvatars
+    val prev = com.dk.assistant.dkai.HomeCharacterView(this).apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        sizePct = H.charSize(this@homeCharSize)
+    }
+    fun show() {
+        val id = H.chosenId(this) ?: H.DEFAULT_ID          // गोला चुना हो तब भी झलक में पहला कैरेक्टर
+        H.byId(this, id)?.let { prev.show(it) }
+    }
+    label(box, UiLang.s("झलक"))
+    box.addView(prev, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (240 * dp).toInt()))
+    val lab = TextView(this).apply {
+        textSize = 13f; setTextColor(com.dk.assistant.ui.ClayTheme.t.sub); setPadding((4 * dp).toInt(), (10 * dp).toInt(), 0, (4 * dp).toInt())
+    }
+    fun showLab(v: Int) { lab.text = UiLang.s("कैरेक्टर का आकार") + ": $v%" + (if (v == H.CHAR_DEF) " (" + UiLang.s("शुरुआती") + ")" else "") }
+    val cur = H.charSize(this)
+    showLab(cur); box.addView(lab)
+    val sb = SeekBar(this).apply {
+        max = H.CHAR_MAX - H.CHAR_MIN; progress = cur - H.CHAR_MIN
+        minimumHeight = (48 * dp).toInt(); contentDescription = UiLang.s("कैरेक्टर का आकार")
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b: SeekBar?, p: Int, fromUser: Boolean) {
+                val v = H.CHAR_MIN + p
+                showLab(v); prev.sizePct = v
+                if (fromUser) H.setCharSize(this@homeCharSize, v)
+            }
+            override fun onStartTrackingTouch(b: SeekBar?) {}
+            override fun onStopTrackingTouch(b: SeekBar?) {}
+        })
+    }
+    box.addView(sb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * dp).toInt()))
+    hint(box, "बड़ा करने पर भी पूरा कैरेक्टर दिखता है — सिर या पैर नहीं कटते; जगह खत्म होने पर (या असली तस्वीर के 2 गुने पर) और बड़ा नहीं होता।")
+    show()
+    prev.setOnClickListener { prev.hop() }
+    return { show() }                               // नया कैरेक्टर चुना = झलक में वही
 }
 
 /**

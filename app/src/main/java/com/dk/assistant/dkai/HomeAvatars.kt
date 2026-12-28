@@ -154,7 +154,10 @@ object HomeAvatars {
     // 29 नवंबर 2026 (मालिक: "Core को default orb बना दो"): कुछ न चुना / हटाया गया = ORB (होम पर DK Core). DK वेव ऑर्ब
     // ([DEFAULT_ID] वाली तस्वीर) अब भी चुन सकते हैं - जिसने खुद चुनी थी उसकी वही रहती है
     // 27 दिसंबर 2026 (मालिक: "पहला अपने-आप चुना रहे"): कुछ न चुना / ORB / हटाया गया / अनजाना = पहला नया कैरेक्टर ([DEFAULT_ID])
-    fun shownId(pref: String?): String? = idOf(pref)?.takeIf { id -> id !in REMOVED && BUNDLED.any { it.id == id } } ?: DEFAULT_ID
+    // 28 दिसंबर 2026 (मालिक: "मुख्य पन्ने के लिए एक ही साझा चुनाव सहेजो: गोला या पात्र"): खुद चुना [ORB] = null (होम पर गोला);
+    // कुछ न चुना / हटाया गया / अनजाना = पहला कैरेक्टर ([DEFAULT_ID]) - पहले जैसा
+    fun shownId(pref: String?): String? = if (pref == ORB) null
+        else idOf(pref)?.takeIf { id -> id !in REMOVED && BUNDLED.any { it.id == id } } ?: DEFAULT_ID
 
     /** pref का मान -> अवतार id (ORB = null) */
     fun idOf(pref: String?): String? = pref?.takeIf { it.startsWith(AV) }?.removePrefix(AV)?.takeIf { safeId(it) }
@@ -207,10 +210,25 @@ object HomeAvatars {
     fun oldFile(name: String): Boolean = REMOVED.any { name == "$it.png" || name.startsWith(it + "_") || name.startsWith("$it.") }
     fun chosenId(c: Context): String? = shownId(try { sp(c).getString(PREF, null) } catch (_: Exception) { null })
     /**
-     * 27 दिसंबर 2026: होम पर अब ORB विकल्प नहीं (मालिक: "होम कैरेक्टर = सिर्फ़ 10 नए") - "ओर्ब का आकार" बदलने पर चुना कैरेक्टर
-     * नहीं मिटता. पुराना "orb" pref = [DEFAULT_ID] ([shownId]).
+     * 28 दिसंबर 2026 (मालिक: "गोला चुनने पर पात्र से सही का निशान हटे और मुख्य पन्ने पर तुरंत गोला दिखे"): एक ही साझा pref
+     * [PREF] = [ORB]. पात्र चुनना ([chooseAvatar]) = वही pref कैरेक्टर पर. ऐप दोबारा खुले तब भी वही ([chosenId]).
      */
-    fun chooseOrb(c: Context) { version++ }
+    fun chooseOrb(c: Context) { sp(c).edit().putString(PREF, ORB).apply(); version++ }
+
+    /** होम पर अभी गोला चुना है? (Settings में ✓ - गोला या पात्र, दोनों में से एक ही) */
+    fun orbChosen(c: Context): Boolean = chosenId(c) == null
+
+    /**
+     * 28 दिसंबर 2026 (मालिक: "Home character में आकार छोटा-बड़ा करने की पट्टी"): कैरेक्टर का आकार % ([CHAR_MIN]..[CHAR_MAX],
+     * [CHAR_DEF] = पहले जैसा). सिर या शरीर कभी नहीं कटता ([HomeCharacterView.sizedScale]).
+     */
+    const val CHAR_SIZE = "home_char_size"
+    const val CHAR_MIN = 60
+    const val CHAR_MAX = 140
+    const val CHAR_DEF = 100
+    fun clampCharSize(v: Int): Int = v.coerceIn(CHAR_MIN, CHAR_MAX)
+    fun charSize(c: Context): Int = clampCharSize(try { sp(c).getInt(CHAR_SIZE, CHAR_DEF) } catch (_: Exception) { CHAR_DEF })
+    fun setCharSize(c: Context, v: Int) { sp(c).edit().putInt(CHAR_SIZE, clampCharSize(v)).apply(); version++ }
     fun chooseAvatar(c: Context, id: String) { sp(c).edit().putString(PREF, prefFor(id)).apply(); version++ }
 
     /** बदलाव गिनती - होम लौटते ही नया चुनाव दिखे */

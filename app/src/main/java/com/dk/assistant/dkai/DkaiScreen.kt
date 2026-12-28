@@ -1516,7 +1516,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
      */
     private fun renderChar(av: HomeAvatars.Avatar): Boolean {
         val reserve = if (::stage.isInitialized) stage.reservePx else 0
-        val sig = "char|${av.id}|${com.dk.assistant.ui.ClayTheme.t.light}|$reserve"
+        val size = HomeAvatars.charSize(c)
+        val sig = "char|${av.id}|${com.dk.assistant.ui.ClayTheme.t.light}|$reserve|$size"
         if (sig == centerSig && centerChar.visibility == View.VISIBLE) return true
         if (!centerChar.show(av)) return false
         centerSig = sig; centerLook = ""
@@ -1536,6 +1537,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         liveBox.setTag(com.dk.assistant.PlainLook.SKIP, true)
         for (tv in listOf(greetTxt, nameTxt)) tv.setShadowLayer(0f, 0f, 0f, 0)
         centerChar.reserveBottom = reserve
+        centerChar.sizePct = size                      // Settings › होम कैरेक्टर › आकार
         centerChar.visibility = View.VISIBLE
         if (resumed) centerChar.resume() else centerChar.pause()
         renderBack()

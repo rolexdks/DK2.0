@@ -124,6 +124,7 @@ class EnergyCoreDec07Test {
         // "होम कैरेक्टर" की जाली में सिर्फ़ 10 नए कैरेक्टर
         assertTrue(l.contains("val items = H.list(this)"))
         assertFalse(l.contains("O.ENERGY, O.SPIRIT_FEMALE"))
-        assertTrue(l.contains("card(\"DK Energy Core के रंग\""))
+        // 28 दिसंबर 2026: अलग खाना नहीं - "DKAI का orb" के अंदर वही रंग-चुनाव
+        assertTrue(l.contains("orbPart(box, \"DK Energy Core के रंग\""))
     }
 }

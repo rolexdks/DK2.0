@@ -46,6 +46,8 @@ object GameSfx {
         Kind.WIN -> fanfare()
     }
 
+    const val ROLL_SEC = 1.0
+
     private fun buf(sec: Double) = DoubleArray((RATE * sec).toInt())
 
     private fun out(d: DoubleArray, gain: Double): ShortArray {
@@ -56,9 +58,10 @@ object GameSfx {
     /** लकड़ी के पट पर पासा: कई छोटे खट-खट, बीच का अंतर बढ़ता, आवाज़ घटती */
     private fun roll(): ShortArray {
         val r = Random(7)
-        val d = buf(0.75)
+        // 28 दिसंबर 2026: पासा ~1 सेकंड घूमता है ([DiceBox.ROLL_MS]) - आवाज़ भी उतनी ही
+        val d = buf(ROLL_SEC)
         var t = 0.0; var gap = 0.045; var amp = 1.0
-        while (t < 0.68) {
+        while (t < ROLL_SEC - 0.08) {
             val st = (t * RATE).toInt()
             val len = (RATE * 0.022).toInt()
             val f = 1800.0 + r.nextDouble() * 1600
@@ -67,7 +70,7 @@ object GameSfx {
                 val e = exp(-i / (RATE * 0.004))
                 d[idx] += amp * e * (0.6 * (r.nextDouble() * 2 - 1) + 0.5 * sin(2 * PI * f * i / RATE) + 0.4 * sin(2 * PI * 180 * i / RATE))
             }
-            t += gap * (0.7 + r.nextDouble() * 0.6); gap *= 1.18; amp *= 0.86
+            t += gap * (0.7 + r.nextDouble() * 0.6); gap *= 1.15; amp *= 0.88
         }
         return out(d, 0.55)
     }
