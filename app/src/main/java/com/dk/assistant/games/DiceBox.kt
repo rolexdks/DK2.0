@@ -42,7 +42,9 @@ class DiceBox(c: Context, val color: Int, private val onTap: () -> Unit) : View(
     var tappable = false
     var value = 1
         private set
-    private var ax = -22f; private var ay = 28f; private var az = 0f
+    // 28 दिसंबर 2026 (मालिक: "आया हुआ अंक ऊपरी सतह पर, वह सतह सीधी स्क्रीन की तरफ़, पासे का लगभग 85%"): रुकने की मुद्रा
+    // [GameArt.REST_X] / [GameArt.REST_Y] (पहले -22° / 28° = आधा पासा किनारों पर, किनारों पर भी बिंदियाँ)
+    private var ax = GameArt.REST_X; private var ay = GameArt.REST_Y; private var az = 0f
     private var press = 0f
     private var glow = 0f
     private var rolling: ValueAnimator? = null
@@ -60,26 +62,37 @@ class DiceBox(c: Context, val color: Int, private val onTap: () -> Unit) : View(
         }
     }
 
-    /** पासा घुमाओ और [to] पर रोको (अंक पहले से [GameDice] से तय). [done] = रुकने पर */
+    /**
+     * पासा घुमाओ और [to] पर रोको (अंक पहले से [GameDice] से तय - वही संदेश, वही चाल). [done] = रुकने पर.
+     * 28 दिसंबर 2026 (मालिक: "टैप पर पासा पूरा 3D घूमे, लगभग 1 सेकंड, आवाज़ के साथ"): तीनों धुरी पर पूरे चक्कर, [ROLL_MS],
+     * आख़िर में ठीक [to] वाली सतह सामने. अगली बारी तक यही अंक ([value]) दिखता रहता है.
+     */
     fun roll(to: Int, done: () -> Unit) {
         rolling?.cancel()
         GameSfx.play(GameSfx.Kind.ROLL)
-        val sx = 720f + (Math.random() * 360).toFloat(); val sy = 540f + (Math.random() * 360).toFloat(); val sz = (Math.random() * 120 - 60).toFloat()
-        value = to
+        val sx = 720f + (Math.random() * 360).toFloat(); val sy = 540f + (Math.random() * 360).toFloat()
+        val sz = (360f + (Math.random() * 180).toFloat()) * (if (Math.random() < 0.5) -1f else 1f)
+        value = to.coerceIn(1, 6)
         rolling = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 820; interpolator = DecelerateInterpolator(1.6f)
+            duration = ROLL_MS; interpolator = DecelerateInterpolator(1.6f)
             addUpdateListener {
                 val f = it.animatedValue as Float
-                ax = -22f + sx * (1 - f); ay = 28f + sy * (1 - f); az = sz * (1 - f)
+                ax = GameArt.REST_X + sx * (1 - f); ay = GameArt.REST_Y + sy * (1 - f); az = sz * (1 - f)
                 invalidate()
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(a: android.animation.Animator) { ax = -22f; ay = 28f; az = 0f; invalidate(); done() }
+                override fun onAnimationEnd(a: android.animation.Animator) { rest(); done() }
             })
             start()
         }
         animPress(1f); postDelayed({ animPress(0f) }, 160)
     }
+
+    /** रुकी मुद्रा: [value] सामने ([GameArt.frontShare] ≈ 85%), किनारे सिर्फ़ पतली गहराई */
+    private fun rest() { ax = GameArt.REST_X; ay = GameArt.REST_Y; az = 0f; invalidate() }
+
+    /** जाँच / झलक के लिए: बिना घुमाए सीधे [v] पर (रुकी मुद्रा) */
+    fun show(v: Int) { rolling?.cancel(); value = v.coerceIn(1, 6); rest() }
 
     private fun animPress(to: Float) {
         ValueAnimator.ofFloat(press, to).apply { duration = 120; addUpdateListener { press = it.animatedValue as Float; invalidate() }; start() }
@@ -146,6 +159,11 @@ class DiceBox(c: Context, val color: Int, private val onTap: () -> Unit) : View(
             MotionEvent.ACTION_UP -> { animPress(0f); performClick() }
         }
         return true
+    }
+
+    companion object {
+        /** घूमने का समय (मालिक: "लगभग 1 सेकंड") - आवाज़ [GameSfx] भी उतनी ही */
+        const val ROLL_MS = 1000L
     }
 
     override fun performClick(): Boolean {

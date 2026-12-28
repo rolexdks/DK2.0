@@ -100,6 +100,7 @@ class FloatOrbTest {
         assertFalse(f.contains("stopLive") || f.contains("disableSelf") || f.contains("stopService"))
         val m = listOf(File("src/main/AndroidManifest.xml"), File("app/src/main/AndroidManifest.xml")).first { it.exists() }.readText()
         assertTrue(m.contains(".OrbShowReceiver"))
-        assertTrue(com.dk.assistant.SetSrc.all().contains("card(\"तैरता ORB\""))
+        // 28 दिसंबर 2026: "DKAI का orb" के अंदर (अलग खाना हटा, स्विच / आकार वही)
+        assertTrue(com.dk.assistant.SetSrc.all().contains("orbPart(box, \"तैरता ORB\""))
     }
 }

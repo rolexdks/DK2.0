@@ -57,17 +57,18 @@ class HomeCharacterNov23Test {
     }
 
     @Test fun defaultIsDkWaveOrb_oldAvatarRemoved() {
-        // 27 दिसंबर 2026 (मालिक: "पहला अपने-आप चुना रहे"): कुछ न चुना / ORB / हटाया गया = पहला नया कैरेक्टर
+        // 27 दिसंबर 2026 (मालिक: "पहला अपने-आप चुना रहे"): कुछ न चुना / हटाया गया = पहला नया कैरेक्टर.
+        // 28 दिसंबर 2026 (मालिक: "एक ही साझा चुनाव: गोला या पात्र"): खुद चुना ORB = गोला (null), बाकी वैसा ही
         val first = HomeAvatars.BUNDLED.first().id
         assertEquals(first, HomeAvatars.DEFAULT_ID)
         assertEquals(first, HomeAvatars.shownId(null))
         assertEquals(first, HomeAvatars.shownId("avatar:dk_girl"))
         for (old in LegacyHomeArt.ALL) assertEquals(old.id, first, HomeAvatars.shownId("avatar:" + old.id))   // पुराने सब हटे
-        assertEquals(first, HomeAvatars.shownId(HomeAvatars.ORB))
+        assertNull(HomeAvatars.shownId(HomeAvatars.ORB))
         assertEquals(first, HomeAvatars.shownId("avatar:अनजाना"))
         assertEquals("dk_char_07", HomeAvatars.shownId("avatar:dk_char_07"))
         assertEquals(HomeAvatars.prefFor(first), HomeAvatars.choiceOf(null))
-        assertEquals(HomeAvatars.prefFor(first), HomeAvatars.choiceOf(HomeAvatars.ORB))
+        assertEquals(HomeAvatars.ORB, HomeAvatars.choiceOf(HomeAvatars.ORB))
         assertTrue(HomeAvatars.oldFile("dk_art_hearts_hq.webp") && HomeAvatars.oldFile("orb_art_dk_wave_hq.png") && HomeAvatars.oldFile("dk_art_cat_ears.png"))
         assertFalse(HomeAvatars.oldFile("dk_char_01.png") || HomeAvatars.oldFile("index.json"))
         assertFalse(HomeAvatars.merge(emptyList()).any { it.id == "dk_girl" })
@@ -81,8 +82,10 @@ class HomeCharacterNov23Test {
         HomeAvatars.chooseAvatar(c, "dk_char_04")
         // नया पढ़ना (ऐप दोबारा खुलने जैसा) - SharedPreferences से
         assertEquals("dk_char_04", HomeAvatars.chosenId(c))
-        // 27 दिसंबर 2026: "ओर्ब का आकार" बदलने से चुना कैरेक्टर नहीं मिटता (होम पर ORB विकल्प नहीं)
+        // 28 दिसंबर 2026 (मालिक: "गोला चुनने पर ... मुख्य पन्ने पर तुरंत गोला; दोबारा खोलने पर भी वही"): गोला = null, फिर पात्र
         HomeAvatars.chooseOrb(c)
+        assertNull(HomeAvatars.chosenId(c))
+        HomeAvatars.chooseAvatar(c, "dk_char_04")
         assertEquals("dk_char_04", HomeAvatars.chosenId(c))
     }
 

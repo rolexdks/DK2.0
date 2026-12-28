@@ -24,7 +24,8 @@ class ThemeGalleryRemovedTest {
         for (k in listOf("card(\"थीम गैलरी\"", "card(\"थीम\"", "card(\"मुख्य रंग (Accent)\"", "T.THEMES", "डार्क नेवी", "AMOLED"))
             assertFalse(k, look.contains(k))
         // बाक़ी दिखावट वैसी ही
-        for (k in listOf("card(\"डार्क / लाइट मोड\"", "card(\"DKAI का orb\"", "card(\"एनिमेशन\"", "card(\"तैरता ORB\"", "resetAppearance(this)"))
+        // 28 दिसंबर 2026: "एनिमेशन" / "तैरता ORB" अब "DKAI का orb" के अंदर (orbPart) - वही सुविधा
+        for (k in listOf("card(\"डार्क / लाइट मोड\"", "card(\"DKAI का orb\"", "orbPart(box, \"एनिमेशन\"", "orbPart(box, \"तैरता ORB\"", "resetAppearance(this)"))
             assertTrue(k, look.contains(k))
         val search = SettingsSearch.ENTRIES.map { it.card }
         for (k in listOf("थीम गैलरी", "मुख्य रंग (Accent)")) assertFalse(k, search.contains(k))

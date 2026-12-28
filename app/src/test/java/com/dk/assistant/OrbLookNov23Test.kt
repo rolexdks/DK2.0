@@ -121,8 +121,10 @@ class OrbLookNov23Test {
         assertTrue(d.contains("av?.orb == true && mine.isNotEmpty()"))                       // सिर्फ़ ऑर्ब आर्टवर्क रंगे
         assertTrue(src("dkai/DkaiViews.kt").contains("OrbLook.palette3(mine)?.let { pal = it }"))
         val s = src("SettingsLook.kt")
-        assertTrue(s.contains("card(\"ORB का साइज़ और रंग\""))
+        // 28 दिसंबर 2026 (मालिक: "DKAI orb के अंदर ले आओ, अलग खाने हटा दो, कोई सुविधा मत हटाओ"): अलग card की जगह
+        // "DKAI का orb" के अंदर वही हिस्सा (orbPart) - सामग्री वही (orbLookCard), सर्च वही कार्ड खोलता है
+        assertTrue(s.contains("orbPart(box, \"ORB का साइज़ और रंग\""))
         assertTrue(s.contains("button(\"अपना रंग बनाएँ\")"))
-        assertTrue(SettingsSearch.ENTRIES.any { it.card == "ORB का साइज़ और रंग" })
+        assertTrue(SettingsSearch.ENTRIES.any { it.card == "DKAI का orb" && it.sub.contains("ORB का साइज़ और रंग") })
     }
 }

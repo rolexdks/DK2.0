@@ -39,6 +39,10 @@ class HomeCharacterView(c: Context) : View(c) {
     var reserveBottom = 0
         set(v) { if (field != v) { field = v; glowR = -1f; shadowW = -1f; invalidate() } }
 
+    /** 28 दिसंबर 2026: Settings › होम कैरेक्टर › आकार (%) - [HomeAvatars.charSize]; 100 = पहले जैसा */
+    var sizePct = HomeAvatars.CHAR_DEF
+        set(v) { val n = HomeAvatars.clampCharSize(v); if (field != n) { field = n; glowR = -1f; shadowW = -1f; invalidate() } }
+
     var bitmap: Bitmap? = null; private set
     var shownId: String? = null; private set
 
@@ -122,7 +126,7 @@ class HomeCharacterView(c: Context) : View(c) {
 
         val rb = reserveFor(h, reserveBottom.toFloat())
         val floor = h - rb - FLOOR_DP * dp
-        val s = scaleFor(w, h - rb - (FLOOR_DP + TOP_DP) * dp, b.width.toFloat(), b.height.toFloat())
+        val s = sizedScale(w, h - rb - (FLOOR_DP + TOP_DP) * dp, b.width.toFloat(), b.height.toFloat(), sizePct)
         val bw = b.width * s; val bh = b.height * s
         val cx = w / 2f
 
@@ -190,6 +194,12 @@ class HomeCharacterView(c: Context) : View(c) {
         /** असली पिक्सल से ज़्यादा से ज़्यादा इतना बड़ा (फ़िल्टर चालू, फ़ाइल वही) - "मूल आकार से बहुत बड़ा मत करो" */
         const val MAX_UP = 1.5f
         const val MAX_RESERVE = 0.30f
+        /** आकार की पट्टी 100% से ऊपर: असली पिक्सल के ज़्यादा से ज़्यादा 2 गुना (धुंधला न हो) */
+        const val MAX_UP_BIG = 2f
+        /** बड़ा करने पर चौड़ाई का इतना हिस्सा - 4° झुकाव और 3D मोड़ के लिए किनारे खाली */
+        const val ROOM_W = 0.88f
+        /** ऊँचाई का इतना हिस्सा - साँस (1.2%) के लिए; छलांग / तैरना ऊपर की [TOP_DP] जगह में */
+        const val ROOM_H = 0.97f
         const val FLOOR_DP = 22f
         const val TOP_DP = 34f
         const val REDUCED_FRAME_NS = 33_000_000L
@@ -225,6 +235,20 @@ class HomeCharacterView(c: Context) : View(c) {
             if (bw <= 0f || bh <= 0f || w <= 0f || h <= 0f) return 1f
             val fit = min(w * 0.86f / bw, h * 0.92f / bh)
             return min(fit, MAX_UP).coerceAtLeast(0.1f)
+        }
+
+        /**
+         * 28 दिसंबर 2026 (मालिक: "आकार छोटा-बड़ा करने की पट्टी - पात्र का सिर या शरीर न कटे"): [pct] % पर पैमाना.
+         * छोटा = [scaleFor] का उतना हिस्सा. बड़ा = तब तक जब तक पूरा कैरेक्टर (झुकाव की जगह सहित) जगह में रहे, और
+         * असली पिक्सल के [MAX_UP_BIG] गुने से ज़्यादा कभी नहीं.
+         */
+        fun sizedScale(w: Float, h: Float, bw: Float, bh: Float, pct: Int): Float {
+            val base = scaleFor(w, h, bw, bh)
+            if (bw <= 0f || bh <= 0f || w <= 0f || h <= 0f) return base
+            val k = HomeAvatars.clampCharSize(pct) / 100f
+            if (k <= 1f) return (base * k).coerceAtLeast(0.05f)
+            val room = min(w * ROOM_W / bw, h * ROOM_H / bh)
+            return maxOf(base, minOf(base * k, room, MAX_UP_BIG))
         }
 
         /** असली पिक्सल (nodpi, `inScaled = false`), एक बार - हर id की एक ही कॉपी */

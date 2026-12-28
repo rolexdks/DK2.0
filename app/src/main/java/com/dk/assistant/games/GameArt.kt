@@ -1,6 +1,5 @@
 package com.dk.assistant.games
 
-import android.graphics.Camera
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -88,7 +87,6 @@ object GameArt {
 
     // ------------------------------------------------------------------ पासा
 
-    private val cam = Camera()
     private val mx = Matrix()
     private val pts = FloatArray(8)
 
@@ -101,53 +99,117 @@ object GameArt {
         // सामने v, पीछे 7-v; बाकी दो जोड़ी
         val others = (1..6).filter { it != v && it != 7 - v }
         val right = others[0]; val top = others.first { it != right && it != 7 - right }
-        val faces = listOf(
-            Triple(v, 0f, 0f), Triple(7 - v, 0f, 180f),
-            Triple(right, 0f, -90f), Triple(7 - right, 0f, 90f),
-            Triple(top, -90f, 0f), Triple(7 - top, 90f, 0f))
+        val faces = intArrayOf(v, 7 - v, right, 7 - right, top, 7 - top)
         val h = size / 2
         // छाया
         p.shader = null; p.style = Paint.Style.FILL; p.color = 0x40000000
         cv.drawOval(RectF(cx - h * 1.05f, cy + h * 0.85f, cx + h * 1.05f, cy + h * 1.3f), p)
-        for ((n, fx, fy) in faces) {
-            cam.save()
-            cam.rotateZ(az); cam.rotateX(ax); cam.rotateY(ay)
-            cam.rotateX(fx); cam.rotateY(fy)
-            cam.translate(0f, 0f, -h)
-            cam.getMatrix(mx); cam.restore()
-            mx.postTranslate(cx, cy)
-            pts[0] = -h; pts[1] = -h; pts[2] = h; pts[3] = -h; pts[4] = h; pts[5] = h; pts[6] = -h; pts[7] = h
-            mx.mapPoints(pts)
-            val area = ((pts[2] - pts[0]) * (pts[5] - pts[1]) - (pts[4] - pts[0]) * (pts[3] - pts[1]))
-            if (area <= 0f) continue            // पीठ वाला चेहरा
-            val light = (area / (size * size)).coerceIn(0f, 1f)
+        // 28 दिसंबर 2026: अपना छोटा 3D गणित ([faceQuads], पहले android Camera) - वही दिखावट, पर हर अंक की जाँच हो सके
+        val q = faceQuads(ax, ay, az, h, size * PERSPECTIVE)
+        for (i in 0 until 6) {
+            val lit = q[i * 9 + 8]
+            if (lit <= 0f) continue            // पीठ वाला चेहरा
+            for (k in 0 until 8) pts[k] = q[i * 9 + k] + (if (k % 2 == 0) cx else cy)
+            mx.setPolyToPoly(src(h), 0, pts, 0, 4)
             cv.save(); cv.concat(mx)
-            face(cv, h, n, 0.72f + 0.28f * light)
+            // 28 दिसंबर 2026 (मालिक: "किनारे बस पतली गहराई दिखाएँ, उन पर कोई बिंदी न दिखे"): तिरछा / पतला चेहरा = बिना बिंदी
+            face(cv, h, faces[i], 0.72f + 0.28f * lit, lit >= PIP_MIN_LIGHT)
             cv.restore()
         }
     }
 
-    private fun face(cv: Canvas, h: Float, n: Int, light: Float) {
+    private val srcPts = FloatArray(8)
+    private fun src(h: Float): FloatArray {
+        srcPts[0] = -h; srcPts[1] = -h; srcPts[2] = h; srcPts[3] = -h; srcPts[4] = h; srcPts[5] = h; srcPts[6] = -h; srcPts[7] = h
+        return srcPts
+    }
+
+    /** कैमरे की दूरी = किनारे का इतने गुना (हल्का perspective, पहले Camera जैसा) */
+    const val PERSPECTIVE = 4.5f
+    // चेहरे: सामने, पीछे, दाएँ, बाएँ, ऊपर, नीचे - हर एक का (normal, u, v); स्क्रीन: x दाएँ, y नीचे, z देखने वाले की ओर
+    private val FN = arrayOf(floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 0f, -1f), floatArrayOf(1f, 0f, 0f), floatArrayOf(-1f, 0f, 0f),
+        floatArrayOf(0f, -1f, 0f), floatArrayOf(0f, 1f, 0f))
+    private val FU = arrayOf(floatArrayOf(1f, 0f, 0f), floatArrayOf(-1f, 0f, 0f), floatArrayOf(0f, 0f, -1f), floatArrayOf(0f, 0f, 1f),
+        floatArrayOf(1f, 0f, 0f), floatArrayOf(1f, 0f, 0f))
+    private val FV = arrayOf(floatArrayOf(0f, 1f, 0f), floatArrayOf(0f, 1f, 0f), floatArrayOf(0f, 1f, 0f), floatArrayOf(0f, 1f, 0f),
+        floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 0f, -1f))
+
+    /** घुमाव: पहले y ([ay]), फिर x ([ax]), फिर z ([az]) - डिग्री */
+    private fun rot(v: FloatArray, ax: Float, ay: Float, az: Float): FloatArray {
+        val a = Math.toRadians(ax.toDouble()); val b = Math.toRadians(ay.toDouble()); val g = Math.toRadians(az.toDouble())
+        var x = v[0].toDouble(); var y = v[1].toDouble(); var z = v[2].toDouble()
+        val x1 = x * kotlin.math.cos(b) + z * kotlin.math.sin(b); val z1 = -x * kotlin.math.sin(b) + z * kotlin.math.cos(b); x = x1; z = z1
+        val y2 = y * kotlin.math.cos(a) + z * kotlin.math.sin(a); val z2 = -y * kotlin.math.sin(a) + z * kotlin.math.cos(a); y = y2; z = z2
+        val x3 = x * kotlin.math.cos(g) - y * kotlin.math.sin(g); val y3 = x * kotlin.math.sin(g) + y * kotlin.math.cos(g)
+        return floatArrayOf(x3.toFloat(), y3.toFloat(), z.toFloat())
+    }
+
+    /**
+     * pure: 6 चेहरों के दिखते कोने (बीच से, px) और "सामनापन" (normal का z = cos झुकाव; ≤ 0 = पीठ). हर चेहरे के 9 मान:
+     * 4 कोने (x, y) क्रम (-h,-h) (h,-h) (h,h) (-h,h), फिर सामनापन. [dist] = कैमरे की दूरी.
+     */
+    fun faceQuads(ax: Float, ay: Float, az: Float, h: Float, dist: Float): FloatArray {
+        val out = FloatArray(54)
+        val c = floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, 1f)
+        for (i in 0 until 6) {
+            out[i * 9 + 8] = rot(FN[i], ax, ay, az)[2]
+            for (k in 0 until 4) {
+                val p = FloatArray(3) { j -> (FN[i][j] + FU[i][j] * c[k * 2] + FV[i][j] * c[k * 2 + 1]) * h }
+                val r = rot(p, ax, ay, az)
+                val f = dist / (dist - r[2]).coerceAtLeast(1f)
+                out[i * 9 + k * 2] = r[0] * f; out[i * 9 + k * 2 + 1] = r[1] * f
+            }
+        }
+        return out
+    }
+
+    /** रुकने की मुद्रा (डिग्री): सामने वाली सतह ≈ 85% ([frontShare]), ऊपर व बगल में बस पतली गहराई */
+    const val REST_X = 5f            // + = ऊपर वाली पतली गहराई दिखे (स्क्रीन पर y नीचे)
+    const val REST_Y = 5f
+    /** चेहरा कम से कम इतना सामने हो (cos झुकाव) तभी बिंदियाँ - रुके पासे के किनारे (~0.09) कभी नहीं */
+    const val PIP_MIN_LIGHT = 0.3f
+    /** 1 की अकेली बड़ी लाल बिंदी (बाकी बिंदियों से इतने गुना) */
+    const val ONE_PIP_K = 1.75f
+
+    /** pure: झुकाव [ax] / [ay] पर दिखते पासे में सामने वाली सतह का हिस्सा (0..1) - दिखती सतहों के सामनेपन में से */
+    fun frontShare(ax: Float, ay: Float, az: Float = 0f): Float {
+        val q = faceQuads(ax, ay, az, 1f, 1e6f)
+        val lit = (0 until 6).map { q[it * 9 + 8] }.filter { it > 0f }
+        return (q[8].coerceAtLeast(0f) / lit.sum().coerceAtLeast(1e-6f))
+    }
+    /** pure: रुके पासे के किनारे (सामने के अलावा दिखती सतहें) का सबसे ज़्यादा सामनापन - [PIP_MIN_LIGHT] से कम = बिंदी नहीं */
+    fun edgeLight(ax: Float, ay: Float, az: Float = 0f): Float {
+        val q = faceQuads(ax, ay, az, 1f, 1e6f)
+        return (1 until 6).maxOf { q[it * 9 + 8] }.coerceAtLeast(0f)
+    }
+
+    /** pure: [n] की बिंदियों की जगह (चेहरे के बीच से, [o] = आधी दूरी) - 1 पर 1, 4 पर 4, 6 पर 6 */
+    fun spots(n: Int, o: Float): List<Pair<Float, Float>> = when (n.coerceIn(1, 6)) {
+        1 -> listOf(0f to 0f)
+        2 -> listOf(-o to -o, o to o)
+        3 -> listOf(-o to -o, 0f to 0f, o to o)
+        4 -> listOf(-o to -o, o to -o, -o to o, o to o)
+        5 -> listOf(-o to -o, o to -o, 0f to 0f, -o to o, o to o)
+        else -> listOf(-o to -o, o to -o, -o to 0f, o to 0f, -o to o, o to o)
+    }
+
+    private fun face(cv: Canvas, h: Float, n: Int, light: Float, pips: Boolean = true) {
         val base = NeonTheme.mix(0xFF9AA3B2.toInt(), 0xFFFFFFFF.toInt(), light)
         p.style = Paint.Style.FILL
+        // 28 दिसंबर 2026: जड़ - पहले छाया का 0x40 alpha यहाँ तक रहता था, सामने वाला चेहरा पारदर्शी (धुंधला) दिखता. अब पूरा ठोस
+        p.color = 0xFFFFFFFF.toInt()
         p.shader = LinearGradient(-h, -h, h, h, lighter(base, 0.2f), darker(base, 0.06f), Shader.TileMode.CLAMP)
         cv.drawRoundRect(RectF(-h, -h, h, h), h * 0.32f, h * 0.32f, p)
         p.shader = null; p.style = Paint.Style.STROKE; p.strokeWidth = h * 0.04f; p.color = darker(base, 0.18f)
         cv.drawRoundRect(RectF(-h, -h, h, h), h * 0.32f, h * 0.32f, p)
         p.style = Paint.Style.FILL
+        if (!pips) return
         val pip = h * 0.19f; val o = h * 0.5f
-        val spots = when (n) {
-            1 -> listOf(0f to 0f)
-            2 -> listOf(-o to -o, o to o)
-            3 -> listOf(-o to -o, 0f to 0f, o to o)
-            4 -> listOf(-o to -o, o to -o, -o to o, o to o)
-            5 -> listOf(-o to -o, o to -o, 0f to 0f, -o to o, o to o)
-            else -> listOf(-o to -o, o to -o, -o to 0f, o to 0f, -o to o, o to o)
-        }
+        val spots = spots(n, o)
         val ink = if (n == 1) 0xFFD32F2F.toInt() else 0xFF1E2330.toInt()
         for ((x, y) in spots) {
             p.shader = RadialGradient(x - pip * 0.3f, y - pip * 0.3f, pip * 1.3f, darker(ink, 0.1f), lighter(ink, 0.25f), Shader.TileMode.CLAMP)
-            cv.drawCircle(x, y, if (n == 1) pip * 1.35f else pip, p)
+            cv.drawCircle(x, y, if (n == 1) pip * ONE_PIP_K else pip, p)
         }
         p.shader = null
     }
