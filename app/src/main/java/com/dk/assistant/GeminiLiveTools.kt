@@ -506,7 +506,8 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: creatorIntercept(name, args)
                 ?: com.dk.assistant.plus.tools.PlusTools.runOrNull(svc, name, args)
                 ?: when (name) {
-                "phone_task" -> phoneTask(args.optString("request"))
+                // 28 दिसंबर 2026 (मालिक: "DK चलो गेम खेलते हैं"): DK के साथ खेलना = Game Hub + पूछना + खेल ([GameVoiceFlow]); बाकी पहले जैसा
+                "phone_task" -> com.dk.assistant.games.GameVoiceFlow.fromRequest(svc, args.optString("request")) ?: phoneTask(args.optString("request"))
                 AgentRegistry.SWITCH_TOOL -> switchAgentTool(args.optString("target_agent"))
                 MultiGate.DUP_TOOL -> MultiGate.dupNote()
                 "task_status" -> TaskStatus.summary()

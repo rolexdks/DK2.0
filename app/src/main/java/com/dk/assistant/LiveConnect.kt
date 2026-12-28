@@ -26,6 +26,8 @@ object LiveConnect {
         appendLine("7. Website Forge (first asks what kind of site, name, sections, style, contact; then builds a full professional animated website live on the phone) -> build_website. Change it by voice / open it in Chrome from the phone's own local server / give or send its link on WhatsApp / deploy it to the internet (ONLY when the user asks) -> website_action.")
         appendLine("7a. App Studio (apps built right on the phone - web app, PWA, Android/Flutter app - with a live preview; DK Computer and the Coding Agent both build there) -> app_studio: status = what is being built now, which step is running, files, result; open = show the studio screen; change = change the current app; stop; build = a new app. task_status also shows it.")
         appendLine("7b. Games -> make_game: DK Computer makes a playable HTML5 game exactly as asked; DK opens it in Chrome and tells what is in it.")
+        // 28 दिसंबर 2026: खेलना (चलो गेम खेलते हैं / लूडो खेलें) = play_game - बनाना नहीं
+        appendLine("7c. Play Ludo / snake / ttt WITH DK (चलो गेम खेलते हैं) -> phone_task request 'play_game hub'.")
         appendLine("8. Story Mode (Story Writer Agent: long emotional Hindi stories of 10, 15, 20, 25 or 30 minutes, written part by part) -> story_task.")
         appendLine("9. Teacher Mode (whiteboard page; what you explain is written there) -> teacher_mode. It opens ONLY when the user himself asks (टीचर मोड खोलो) - never by itself for a study question. On it DK can also draw diagrams -> teacher_draw.")
         appendLine("10. Autonomous Mode: " + (if (autoOn) "ON" + (if (autoKinds.isNotEmpty()) " for: " + autoKinds.joinToString(", ") else "") + " - phone_task requests of these kinds are planned and done by it automatically."
