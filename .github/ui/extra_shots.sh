@@ -57,8 +57,10 @@ go .SettingsActivity --es section ui >/dev/null 2>&1; sleep 5; shot ${tag}_a_00_
 tapt "('dkai' in t and 'orb' in t)"; sleep 2; shot ${tag}_a_01_orbcard 1
 for k in 2 3 4 5 6 7 8 9 10 11 12 13 14; do adb shell input swipe 540 1600 540 900 400; sleep 1; shot ${tag}_a_0$(printf %02d $k)_scroll 0; done
 # ऊपर लौटो, "होम पर गोला" चुनो
-for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do adb shell input swipe 540 600 540 1700 200; done; sleep 1
-for k in 1 2 3 4; do tapt "('होम पर गोला' in t) or ('home' in t and 'orb' in t and len(t) < 40)" && break; adb shell input swipe 540 1500 540 1100 300; sleep 1; done
+# (पिछली बार ऊपर की ओर तेज़ swipe ने notification shade खोल दिया था) - पन्ना फिर से खोलो, orb खाना खोलो, बिना scroll
+go .SettingsActivity --es section ui >/dev/null 2>&1; sleep 5
+tapt "('dkai' in t and 'orb' in t)"; sleep 2; shot ${tag}_a_19_orbcard_again 1
+for k in 1 2 3 4; do tapt "('होम पर गोला' in t) or ('home' in t and 'orb' in t and len(t) < 40)" && break; tapt "('dkai' in t and 'orb' in t)"; sleep 2; done
 sleep 1; shot ${tag}_a_20_orb_picked 1; prefs a_20
 # उसी पन्ने पर "होम कैरेक्टर" - कोई ✓ नहीं
 for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do tapt "t in ('होम कैरेक्टर','home character','home characters')" && break; adb shell input swipe 540 1600 540 900 300; sleep 1; done
