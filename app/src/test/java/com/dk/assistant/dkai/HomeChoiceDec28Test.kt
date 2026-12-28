@@ -36,6 +36,29 @@ class HomeChoiceDec28Test {
         val v = HomeAvatars.version; HomeAvatars.chooseOrb(c); assertTrue(HomeAvatars.version > v)   // होम तुरंत बदले
     }
 
+    /** असली Settings पन्ना: गोला चुना हो, फिर पात्र की टाइल छुओ = पात्र चुना, गोले का ✓ हटा (emulator पर uiautomator चूकता था) */
+    @Test fun tapCharacterTileAfterOrb_switchesChoice() {
+        val c = RuntimeEnvironment.getApplication()
+        HomeAvatars.chooseOrb(c)
+        val a = org.robolectric.Robolectric.buildActivity(com.dk.assistant.SettingsActivity::class.java,
+            android.content.Intent(c, com.dk.assistant.SettingsActivity::class.java).putExtra("section", "ui")).setup().get()
+        fun all(v: android.view.View): List<android.view.View> =
+            listOf(v) + if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+        val views = all(a.window.decorView)
+        val tiles = views.filter { (it.contentDescription ?: "").startsWith(com.dk.assistant.UiLang.s("होम कैरेक्टर: ")) }
+        assertTrue("tiles=${tiles.size}", tiles.size >= 10)
+        assertTrue(tiles.none { it.isSelected })                                  // गोला चुना = किसी पात्र पर ✓ नहीं
+        val orb = views.first { it.contentDescription == com.dk.assistant.UiLang.s("होम पर गोला (orb) दिखाओ") }
+        assertTrue(orb.isSelected)
+        tiles[1].performClick()
+        assertFalse(orb.isSelected)                                               // पात्र चुना = गोले से ✓ हटा
+        assertFalse(HomeAvatars.orbChosen(c))
+        assertEquals(HomeAvatars.list(c)[1].id, HomeAvatars.chosenId(c))
+        assertTrue(tiles[1].isSelected); assertEquals(1, tiles.count { it.isSelected })
+        orb.performClick()                                                        // फिर गोला = पात्र से ✓ हटा
+        assertTrue(HomeAvatars.orbChosen(c)); assertTrue(orb.isSelected); assertTrue(tiles.none { it.isSelected })
+    }
+
     @Test fun charSize_clamped_andPersisted() {
         val c = RuntimeEnvironment.getApplication()
         assertEquals(100, HomeAvatars.charSize(c))

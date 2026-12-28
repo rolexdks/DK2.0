@@ -72,8 +72,8 @@ go .SettingsActivity --es section ui >/dev/null 2>&1; sleep 5
 for k in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do tapt "t in ('होम कैरेक्टर','home character','home characters')" && break; adb shell input swipe 540 1600 540 900 300; sleep 1; done
 sleep 2
 # (अंग्रेज़ी में desc "Home Characters:<नाम>" है - "home character: " से मेल नहीं खाता था) - पहला पात्र छुओ, prefs से पक्का करो
-# (orb चुना हो तो पन्ने पर चलता गोला - uiautomator dump "idle" नहीं होता, tapt चूकता है) -> fallback: पहली टाइल (purple bow) की जगह
-for k in 1 2 3 4; do tapt "d.startswith('होम कैरेक्टर') or d.startswith('home character')" || adb shell input tap 190 1260; sleep 2
+# (orb चुना हो तो पन्ने पर चलता गोला - uiautomator dump "idle" नहीं होता, tapt चूकता है) - यह बदलाव Robolectric HomeChoiceDec28Test.tapCharacterTileAfterOrb_switchesChoice में जाँचा
+for k in 1 2 3 4; do tapt "d.startswith('होम कैरेक्टर') or d.startswith('home character')"; sleep 2
   adb shell "cat /data/data/$PKG/shared_prefs/dk_prefs.xml" 2>/dev/null | grep -q 'home_center">avatar:' && break
   sleep 1; done
 sleep 1; shot ${tag}_a_30_char_picked 1; prefs a_30
