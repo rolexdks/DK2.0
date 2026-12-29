@@ -57,6 +57,10 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         contentDescription = context.getString(R.string.dkkb_panel_match_dark)
         setOnCheckedChangeListener { _, on -> if (on != Dk2Prefs.matchDark(context)) { Dk2Prefs.setBool(context, Dk2Prefs.MATCH_DARK, on); done() } }
     }
+    /** 29 दिसंबर 2026: silent / vibrate पर भी आवाज़ */
+    val silentToggle = pill { toggle(Dk2Prefs.SOUND_SILENT, Dk2Prefs.soundInSilent(context)) }
+    /** 29 दिसंबर 2026: Letters / Return / 123 / Delete - हर एक की Softest / Softer / Soft / Default (टैप = अगला) */
+    val softPills = Dk2Prefs.SOFT_KEYS.map { k -> pill { Dk2Prefs.setInt(context, k, (Dk2Prefs.soft(context, k) + 1) % (Dk2Prefs.SOFT_DEFAULT + 1)); done() } }
     val speeds = Dk2Prefs.GHOST_SPEEDS.mapIndexed { i, cps ->
         pill(context.getString(SPEED_NAMES[i])) { Dk2Prefs.setInt(context, Dk2Prefs.GHOST_SPEED, cps); done() }
     }
@@ -84,6 +88,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.VOLUME, Dk2Prefs.volume(context), -Dk2Prefs.VOLUME_STEP, Dk2Prefs.VOLUME_MIN, Dk2Prefs.VOLUME_MAX) },
             volumeValue,
             round("+", R.string.dkkb_panel_more) { step(Dk2Prefs.VOLUME, Dk2Prefs.volume(context), Dk2Prefs.VOLUME_STEP, Dk2Prefs.VOLUME_MIN, Dk2Prefs.VOLUME_MAX) }))
+        box.addView(row(label(context.getString(R.string.dkkb_panel_silent)), silentToggle))
+        for ((i, t) in softPills.withIndex()) box.addView(row(label(context.getString(SOFT_LABELS[i])), t))
         box.addView(row(label(context.getString(R.string.dkkb_panel_vibe)),
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.VIBE, Dk2Prefs.vibe(context), -Dk2Prefs.VIBE_STEP, Dk2Prefs.VIBE_MIN, Dk2Prefs.VIBE_MAX) },
             vibeValue,
@@ -115,6 +121,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         onOff(vibrateToggle, Dk2Prefs.vibrate(context))
         vibeValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.vibe(context))
         volumeValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.volume(context))
+        onOff(silentToggle, Dk2Prefs.soundInSilent(context))
+        for ((i, t) in softPills.withIndex()) t.text = context.getString(SOFT_NAMES[Dk2Prefs.soft(context, Dk2Prefs.SOFT_KEYS[i])])
         onOff(longPressToggle, Dk2Prefs.longPress(context))
         onOff(doubleSpaceToggle, Dk2Prefs.doubleSpace(context))
         onOff(shotsToggle, DkClipboard.shotsOn(context) && com.dk.assistant.typewriter.TwClipStore.hasShotPermission(context))
@@ -166,6 +174,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
             .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED).remove(Dk2Prefs.KEYS)
             .remove(Dk2Prefs.KEYCAP).remove(Dk2Prefs.MATCH_DARK)
             .remove(Dk2Prefs.VIBE).remove(Dk2Prefs.VOLUME).remove(Dk2Prefs.LONG_PRESS).remove(Dk2Prefs.DOUBLE_SPACE)
+            .remove(Dk2Prefs.SOUND_SILENT).apply { Dk2Prefs.SOFT_KEYS.forEach { remove(it) } }
             .apply()
         done()
     }
@@ -228,6 +237,8 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         private const val PILL_MIN_W_DP = 66f
         private const val ROW_DP = 48f
         private const val OFF_ALPHA = 0.55f
+        val SOFT_LABELS = intArrayOf(R.string.dkkb_panel_soft_letters, R.string.dkkb_panel_soft_return, R.string.dkkb_panel_soft_num, R.string.dkkb_panel_soft_delete)
+        val SOFT_NAMES = intArrayOf(R.string.dkkb_soft_0, R.string.dkkb_soft_1, R.string.dkkb_soft_2, R.string.dkkb_soft_3)
         val SPEED_NAMES = intArrayOf(R.string.dkkb_panel_slow, R.string.dkkb_panel_normal, R.string.dkkb_panel_fast)
     }
 }

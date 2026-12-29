@@ -108,6 +108,12 @@ class TypewriterKeyView(
         set(v) { if (field != v) { field = v; invalidate() } }
     private val lockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LOCK_SHADE }
 
+    /**
+     * 29 दिसंबर 2026 (मालिक: "key नीचे जाए, व्यास का 12-15%... वीडियो जैसा सेम टू सेम"): वीडियो में अक्षर व्यास का ~11%
+     * नीचे खिसकता है. पहले हमेशा 7dp - Keyboard Size बदलने पर छोटा/बड़ा बटन भी उतना ही, अब व्यास के हिसाब से.
+     */
+    fun pressTravel(): Float = if (diameter > 0f) diameter * PRESS_OF_DIAMETER else PRESS_DP * dp
+
     /** हर frame पर पीछे की डंडी / परछाईं भी साथ खिसके (बटन और डंडी एक ही animation से) */
     private val moveParent = Runnable { (parent as? View)?.invalidate() }
 
@@ -266,7 +272,7 @@ class TypewriterKeyView(
         listener.onKeyDown(this)
         springY.cancel(); springSX.cancel(); springSY.cancel()
         // 14 दिसंबर 2026 (मालिक: "6-8dp नीचे, तेज़"): 7dp, 45ms, शुरू में तेज़ (Decelerate) - टाइपराइटर की तरह झटके से नीचे
-        animate().translationY(PRESS_DP * dp).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS)
+        animate().translationY(pressTravel()).scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(PRESS_MS)
             .setInterpolator(PRESS_EASE).setUpdateListener { moveParent.run() }.start()
         moveRod(1f, ROD_DOWN_MS, ROD_DOWN_EASE)
         invalidate()
@@ -319,10 +325,21 @@ class TypewriterKeyView(
         super.onDetachedFromWindow()
     }
 
+    /** recording / preview: दबने का बीच का हाल (0 = आराम, 1 = पूरा दबा) - बिना आवाज़ */
+    internal fun poseForShot(p: Float) {
+        down = p > 0.35f
+        translationY = p * pressTravel()
+        rodAnim.cancel(); rod = p
+        scaleX = 1f - (1f - PRESS_SCALE) * p
+        scaleY = scaleX
+        invalidate()
+        (parent as? android.view.View)?.invalidate()
+    }
+
     /** preview के लिए: बिना आवाज़ / animation के दबा हुआ दिखाना */
     fun showPressedForShot(on: Boolean) {
         down = on
-        translationY = if (on) PRESS_DP * dp else 0f
+        translationY = if (on) pressTravel() else 0f
         rodAnim.cancel(); rod = if (on) 1f else 0f
         scaleX = if (on) PRESS_SCALE else 1f
         scaleY = scaleX
@@ -340,6 +357,8 @@ class TypewriterKeyView(
          * साथ में परछाईं सिकुड़कर गहरी ([DKTypewriterKeyboardView]) और पीछे की डंडी उतनी ही नीचे.
          */
         const val PRESS_DP = 7f
+        /** वीडियो: दबने पर बटन व्यास का इतना नीचे (spec 12-15%) */
+        const val PRESS_OF_DIAMETER = 0.12f
         private val PRESS_EASE = android.view.animation.DecelerateInterpolator(1.6f)
         /** अक्षर बटन की चौड़ाई का ज़्यादा से ज़्यादा इतना */
         const val MAX_TEXT_OF_BODY = 0.86f

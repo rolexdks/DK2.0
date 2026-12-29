@@ -76,4 +76,19 @@ object Dk2Prefs {
 
     fun setInt(c: Context, k: String, v: Int) { p(c).edit().putInt(k, v).apply() }
     fun setBool(c: Context, k: String, v: Boolean) { p(c).edit().putBoolean(k, v).apply() }
+
+    // ---- 29 दिसंबर 2026 (मालिक: "आवाज़ slider, silent mode में आवाज़, Letters / Return / 123 / Delete की अलग आवाज़:
+    // Softest, Softer, Soft, Default")
+    const val SOFT_LETTERS = "soft_letters"
+    const val SOFT_RETURN = "soft_return"
+    const val SOFT_NUM = "soft_num"
+    const val SOFT_DELETE = "soft_delete"
+    /** 0 = Softest ... 3 = Default ([com.dk.assistant.dkkb.DkKbSound.Soft]) */
+    const val SOFT_DEFAULT = 3
+    val SOFT_KEYS = listOf(SOFT_LETTERS, SOFT_RETURN, SOFT_NUM, SOFT_DELETE)
+    /** फ़ोन silent / vibrate पर भी कीबोर्ड की आवाज़ */
+    const val SOUND_SILENT = "sound_in_silent"
+
+    fun soft(c: Context, k: String) = p(c).getInt(k, SOFT_DEFAULT).coerceIn(0, SOFT_DEFAULT)
+    fun soundInSilent(c: Context) = p(c).getBoolean(SOUND_SILENT, false)
 }

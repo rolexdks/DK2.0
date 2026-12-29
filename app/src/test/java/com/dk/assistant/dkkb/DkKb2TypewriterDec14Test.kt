@@ -116,7 +116,8 @@ class DkKb2TypewriterDec14Test {
         // खांचे का ऊपरी हिस्सा (डंडी का हुक जहाँ था) - आराम में धातु
         val slotTopY = (v.toolbarH + 40 * sy).toInt()
         k.press(); idleFor(200)
-        val travel = TypewriterKeyView.PRESS_DP * c.resources.displayMetrics.density
+        // 29 दिसंबर 2026 (मालिक: वीडियो जैसा सेम टू सेम): गहराई = व्यास का 12% (पहले 7dp)
+        val travel = k.pressTravel()
         assertTrue(k.down)
         assertEquals("दबाए रखा = बटन पूरा नीचे", travel, k.translationY, 0.5f)
         // 17 दिसंबर 2026: डंडी की दूरी = [DKTypewriterKeyboardView.rodTravel] (खांचे के अंदर), अपने animator से
@@ -166,7 +167,8 @@ class DkKb2TypewriterDec14Test {
         // 0/16 दी जाती थी. अब जिनकी रॉड typebar तक पहुँचती है उनकी अपनी typebar - फिर भी बाएँ से दाएँ क्रम में, कोई दोहराव नहीं
         val bars = row.map { v.barFor(it) }.filter { it >= 0 }
         assertTrue("ऊपर की पंक्ति में typebar (${bars.size})", bars.size >= 6)
-        assertEquals(bars.sorted(), bars)
+        // 29 दिसंबर 2026 (मालिक: वीडियो जैसा सेम टू सेम): वीडियो में typebar उल्टे क्रम में - q सबसे दाईं, p सबसे बाईं
+        assertEquals(bars.sortedDescending(), bars)
         assertEquals(bars.distinct(), bars)
     }
 
