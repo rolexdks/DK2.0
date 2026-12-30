@@ -355,7 +355,11 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         }
         for (x in maxOf(x0, c.l) until minOf(x1 + 1, c.r)) {
             var y0 = -1; var y1 = -1
-            for (y in c.t until c.b) if (part[y * w + x] == id) { if (y0 < 0) y0 = y; y1 = y }
+            for (y in c.t until c.b) {
+                if (part[y * w + x] != id) continue
+                if (y0 < 0) y0 = y
+                y1 = y
+            }
             if (y0 < 0) continue
             var last = 0
             for (y in y0..y1) {
