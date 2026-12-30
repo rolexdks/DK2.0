@@ -51,7 +51,8 @@ class TypewriterKeyView(
 
     val key get() = cell.key
     /** "." = धातु का बटन (वीडियो जैसा) */
-    val metal get() = key.art == DkArt.ROUND && key.label == "."
+    // 30 दिसंबर 2026 (मालिक: नया वीडियो): वीडियो में "." भी बाकी अक्षरों जैसा सफ़ेद गोल बटन है (छोटा गहरा बिंदु) - स्लेटी धातु नहीं
+    val metal get() = false
     private val dp = resources.displayMetrics.density
 
     /** गोल बटन का व्यास (px) - पूरे कीबोर्ड में एक जैसा */
@@ -148,6 +149,12 @@ class TypewriterKeyView(
 
     // ANTI_ALIAS नहीं: टुकड़ों के किनारे धुँधले होकर जोड़ पर रेखा बनाते. PNG के अपने किनारे पहले से मुलायम हैं
     private val paintArt = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** 30 दिसंबर 2026: वीडियो का ⌫ लाल (200,54,63) - PNG का (224,49,52) ज़्यादा चटक; सिर्फ़ लाल हिस्सा (R-G) नरम, स्लेटी रिंग वही */
+    private val paintRed = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(0.863f, 0.137f, 0f, 0f, 0f, 0.0286f, 0.9714f, 0f, 0f, 0f, 0.063f, -0.063f, 1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f))
+    }
+    private val faceTintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = FACE_TINT }
+    private val pressTintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PRESS_TINT }
     private val paintIcon = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val paintText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = INK
@@ -200,7 +207,20 @@ class TypewriterKeyView(
         bodyRect(body)
         // 30 दिसंबर 2026: वीडियो में "." स्लेटी धातु का बटन
         val shownDown = down || upPending || held
-        if (metal) art.drawMetal(canvas, shownDown, body, paintArt) else art.draw(canvas, key.art, shownDown, body, paintArt)
+        if (metal) art.drawMetal(canvas, shownDown, body, paintArt) else art.draw(canvas, key.art, shownDown, body, if (key.art == DkArt.RED && !art.darkmatter) paintRed else paintArt)
+        // 30 दिसंबर 2026 (मालिक: वीडियो जैसा रंग): वीडियो का चेहरा (229,230,237) - PNG का (240,241,248) थोड़ा ज़्यादा सफ़ेद;
+        // दबने पर वीडियो (192,193,202) और रिंग भी गहरी. सिर्फ़ हल्की परत, PNG वही
+        if (key.art != DkArt.RED && !art.darkmatter) {
+            val r = body.height() / 2f
+            // Shift चालू (held) की अपनी परत पहले से वीडियो जैसी (194) - उस पर दोहरी नहीं
+            if (shownDown) {
+                if (!(held && !down)) canvas.drawRoundRect(body, r, r, pressTintPaint)
+            } else {
+                val ins = r * FACE_RING_OF_R
+                ringRect.set(body); ringRect.inset(ins, ins)
+                canvas.drawRoundRect(ringRect, r - ins, r - ins, faceTintPaint)
+            }
+        }
         if (held && !down) {
             val r = body.height() / 2f
             canvas.drawRoundRect(body, r, r, heldPaint)
@@ -419,7 +439,8 @@ class TypewriterKeyView(
          */
         const val PRESS_DP = 7f
         /** वीडियो: दबने पर बटन व्यास का इतना नीचे (spec 12-15%) */
-        const val PRESS_OF_DIAMETER = 0.12f
+        // 30 दिसंबर 2026 (मालिक: वीडियो जैसा): वीडियो में बटन 197% पर ~6px (व्यास का ~9%) नीचे - 12% पर 8.2px था
+        const val PRESS_OF_DIAMETER = 0.089f
         private val PRESS_EASE = android.view.animation.DecelerateInterpolator(1.6f)
         /** अक्षर बटन की चौड़ाई का ज़्यादा से ज़्यादा इतना */
         const val MAX_TEXT_OF_BODY = 0.86f
@@ -461,6 +482,11 @@ class TypewriterKeyView(
         /** लंबे बटन की ऊँचाई = गोल बटन का 90%; Space = 78% */
         const val PILL_H = 0.90f
         const val SPACE_H = 0.78f
+        /** चेहरे पर काली परत (वीडियो 229 / PNG 240) और दबने पर (192 / 206) */
+        const val FACE_TINT = 0x0C000000
+        const val PRESS_TINT = 0x11000000
+        /** रिंग की मोटाई = त्रिज्या का ~20% - परत सिर्फ़ अंदर के चेहरे पर */
+        const val FACE_RING_OF_R = 0.19f
         private const val ICON = 0.50f
         private const val ICON_WIDE = 0.62f
         private const val EMOJI_MIN = 0x2100

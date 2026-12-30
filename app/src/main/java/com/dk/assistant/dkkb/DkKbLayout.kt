@@ -325,7 +325,7 @@ object DkKbLayout {
     const val SIZE_MIN = 100
     const val SIZE_MAX = 197
     const val SIZE_STEP = 1
-    const val VIDEO_FIT = 0.92f
+    const val VIDEO_FIT = 1.085f
 
     /** Keyboard Size [pct] पर chassis block की चौड़ाई / स्क्रीन की चौड़ाई */
     fun fit(pct: Int): Float = pct.coerceIn(SIZE_MIN, SIZE_MAX) / SIZE_MAX.toFloat() * VIDEO_FIT

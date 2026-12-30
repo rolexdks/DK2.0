@@ -54,7 +54,8 @@ class DkKb2VideoMatchDec29Test {
         val v = view()
         val want = mapOf(
             "q" to 16, "w" to 14, "e" to 12, "r" to 10, "t" to 9, "y" to 7, "u" to 5, "i" to 4, "o" to 2, "p" to 0,
-            "a" to 16, "s" to 14, "d" to 12, "f" to 10, "g" to 8, "h" to 6, "j" to 4, "k" to 2, "l" to 1,
+            // 30 दिसंबर 2026 (मालिक: नया वीडियो): A पर typebar 15 नीचे जाती है - 16 वाला assert बदला
+            "a" to 15, "s" to 14, "d" to 12, "f" to 10, "g" to 8, "h" to 6, "j" to 4, "k" to 2, "l" to 1,
             "z" to 14, "x" to 12, "c" to 10, "v" to 8, "b" to 6, "n" to 4, "m" to 2,
         )
         for ((l, b) in want) {
@@ -81,7 +82,8 @@ class DkKb2VideoMatchDec29Test {
         val v = view()
         val e = key(v, "e")
         assertTrue(e.diameter > 0f)
-        assertEquals(e.diameter * 0.12f, e.pressTravel(), 0.01f)
+        // 30 दिसंबर 2026 (मालिक: नया वीडियो): वीडियो में बटन व्यास का ~9% (197% पर ~6px) दबता है - 12% वाला assert बदला
+        assertEquals(e.diameter * 0.089f, e.pressTravel(), 0.01f)
         e.showPressedForShot(true)
         assertEquals(e.pressTravel(), e.translationY, 0.01f)
         // हुक खांचे के अंदर ही
