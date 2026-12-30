@@ -112,17 +112,18 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
     var next: StoryAi? = null
     var onFail: ((Exception) -> Unit)? = null
 
-    fun write(system: String, msgs: List<Pair<String, String>>): Out {
-        val after = next ?: return writeOwn(system, msgs)
-        return try { writeOwn(system, msgs) } catch (e: java.io.IOException) {
+    /** 30 दिसंबर 2026 (मालिक: "दोबारा लिखो के बाद भी सही नहीं"): जाँच/सुधार कम [temp] पर - 0.9 पर हर बार नई चीज़ें आ जाती थीं */
+    fun write(system: String, msgs: List<Pair<String, String>>, temp: Double = 0.9): Out {
+        val after = next ?: return writeOwn(system, msgs, temp)
+        return try { writeOwn(system, msgs, temp) } catch (e: java.io.IOException) {
             if (stopped) throw e            // 2 दिसंबर 2026: "रोकें" = अगले मॉडल पर नहीं जाना
             onFail?.invoke(e)
-            after.write(system, msgs)
+            after.write(system, msgs, temp)
         } catch (e: AiException) {
             // 2 दिसंबर 2026 (मालिक: "मॉडल काम नहीं कर रहा"): चुना मॉडल बंद/हटा/कोटा ख़त्म = पीछे वाला (सबसे नया / पुराना रास्ता)
             if (stopped || e.code !in listOf(0, 400, 403, 404, 429, 500, 503)) throw e
             onFail?.invoke(e)
-            after.write(system, msgs)
+            after.write(system, msgs, temp)
         }
     }
 
@@ -181,13 +182,13 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
         return Out(ch.optJSONObject("message")?.optString("content").orEmpty(), ch.optString("finish_reason") == "length")
     }
 
-    private fun writeOwn(system: String, msgs: List<Pair<String, String>>): Out =
-        if (provider.isGemini) gemini(system, msgs) else openAi(system, msgs, 6000)
+    private fun writeOwn(system: String, msgs: List<Pair<String, String>>, temp: Double = 0.9): Out =
+        if (provider.isGemini) gemini(system, msgs, temp) else openAi(system, msgs, 6000, temp)
 
-    private fun gemini(system: String, msgs: List<Pair<String, String>>): Out {
+    private fun gemini(system: String, msgs: List<Pair<String, String>>, temp: Double = 0.9): Out {
         var last: AiException? = null
         for (m in if (only) listOf(model) else OneKeyLanes.order(OneKeyLanes.Lane.HEAVY, GeminiModels.order(model, GeminiClient.BACKUP_MODELS))) {   // 15 नवंबर 2026: कहानी = भारी लेन
-            try { return geminiOnce(m, system, msgs) } catch (e: AiException) {
+            try { return geminiOnce(m, system, msgs, temp) } catch (e: AiException) {
                 if (last == null || GeminiModels.isGone(last.code, last.message.orEmpty())) last = e
                 if (e.code !in listOf(404, 429, 500, 503)) throw e
                 DKLog.d("Story: $m -> ${e.code}, अगला मॉडल")
@@ -196,7 +197,7 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
         throw last ?: AiException(0, "Gemini से जवाब नहीं मिला")
     }
 
-    private fun geminiOnce(m: String, system: String, msgs: List<Pair<String, String>>): Out {
+    private fun geminiOnce(m: String, system: String, msgs: List<Pair<String, String>>, temp: Double = 0.9): Out {
         val contents = JSONArray()
         msgs.forEach { (r, t) ->
             contents.put(JSONObject().put("role", if (r == "user") "user" else "model").put("parts", JSONArray().put(JSONObject().put("text", t))))
@@ -204,7 +205,7 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
         val body = JSONObject()
             .put("system_instruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", system))))
             .put("contents", contents)
-            .put("generationConfig", JSONObject().put("maxOutputTokens", 8192).put("temperature", 0.9))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 8192).put("temperature", temp))
         val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
             .header("x-goog-api-key", key).post(body.toString().toRequestBody(JSON)).build()
         val c = JSONObject(exec(req)).optJSONArray("candidates")?.optJSONObject(0) ?: throw AiException(0, "Gemini ने खाली जवाब दिया")
@@ -214,16 +215,16 @@ class StoryAi(val provider: Provider, private val key: String, val model: String
         return Out(sb.toString(), c.optString("finishReason") == "MAX_TOKENS")
     }
 
-    private fun openAi(system: String, msgs: List<Pair<String, String>>, maxTok: Int): Out {
+    private fun openAi(system: String, msgs: List<Pair<String, String>>, maxTok: Int, temp: Double = 0.9): Out {
         val arr = JSONArray().put(JSONObject().put("role", "system").put("content", system))
         msgs.forEach { (r, t) -> arr.put(JSONObject().put("role", if (r == "user") "user" else "assistant").put("content", t)) }
-        val body = JSONObject().put("model", model).put("messages", arr).put("max_tokens", maxTok).put("temperature", 0.9)
+        val body = JSONObject().put("model", model).put("messages", arr).put("max_tokens", maxTok).put("temperature", temp)
         val req = Request.Builder().url(base.trimEnd('/') + "/chat/completions")
             .header("Authorization", "Bearer $key")
             .header("HTTP-Referer", "https://github.com/dk-assistant").header("X-Title", "DK Story Writer")
             .post(body.toString().toRequestBody(JSON)).build()
         val raw = try { exec(req) } catch (e: AiException) {
-            if (e.code == 400 && maxTok > 2000 && (e.message ?: "").contains("token", true)) return openAi(system, msgs, maxTok / 2)
+            if (e.code == 400 && maxTok > 2000 && (e.message ?: "").contains("token", true)) return openAi(system, msgs, maxTok / 2, temp)
             throw e
         }
         val ch = JSONObject(raw).optJSONArray("choices")?.optJSONObject(0) ?: throw AiException(0, "${provider.name} ने खाली जवाब दिया")

@@ -125,6 +125,30 @@ object StoryRecheck {
     const val FIX_ROUNDS_MIN = 5
     fun fixRounds(parts: Int): Int = maxOf(FIX_ROUNDS_MIN, parts)
 
+    /** 30 दिसंबर 2026 (मालिक: "दोबारा लिखो के बाद भी सही नहीं"): जाँच / सुधार की temperature (कहानी लिखना 0.9 ही) */
+    const val AUDIT_TEMP = 0.3
+    const val FIX_TEMP = 0.6
+    /** एक भाग के सुधार की कोशिशें (हर नामंज़ूर कोशिश की वजह अगली में AI को) */
+    const val FIX_TRIES = 3
+
+    /** जाँच के "previous" में "#N ..." = भेजी गई N-वीं लाइन (हूबहू), ताकि merge उसी बात पर ✓/✗ लगाए */
+    fun byId(previous: List<Pair<String, Boolean>>, sent: List<String>): List<Pair<String, Boolean>> = previous.map { (p, ok) ->
+        val m = Regex("^#(\\d+)\\s*").find(p)
+        val n = m?.groupValues?.get(1)?.toIntOrNull()
+        (if (n != null && n in 1..sent.size) sent[n - 1] else if (m != null) p.substring(m.range.last + 1) else p) to ok
+    }.filter { it.first.isNotBlank() }
+
+    /** नामंज़ूर सुधार की वजह (AI के लिए अंग्रेज़ी) → यूज़र के लिए छोटा हिंदी */
+    fun whyHindi(why: String): String = when {
+        why.isBlank() -> ""
+        why.contains("cut off") -> "AI का जवाब बीच में कट गया"
+        why.contains("more than") -> "सुधरा भाग ${StoryVeteran.MAX_PART} शब्द से लंबा था"
+        why.contains("cut short") -> "सुधरा भाग बहुत छोटा था"
+        why.contains("Moral") -> "आख़िरी भाग का Moral गायब था"
+        why.contains("whole story fell") -> "कहानी न्यूनतम शब्दों से छोटी हो जाती"
+        else -> "AI ने खाली जवाब दिया"
+    }
+
     /** एक गलती की लाइन (✗ बाकी / ✓ ठीक). [part] 0 = पूरी कहानी, [code] = code का नाप (AI नहीं) */
     data class Item(val part: Int, val text: String, val fixed: Boolean = false, val code: Boolean = false) {
         fun line() = (if (fixed) "✓ " else "✗ ") + (if (part > 0) "भाग $part" else "पूरी कहानी") + ": " + text
@@ -222,21 +246,32 @@ object StoryRecheck {
         (problems.filter { it.part == k || it.part == 0 }.map { it.line() } + findings.filter { it.bad && (it.part == k || it.part == 0) }.map { it.text }).distinct()
 
     /** सिर्फ़ गलत भाग दोबारा लिखने की माँग (बाकी कहानी वैसी ही) */
-    fun rewriteRequest(opts: StoryOptions, bible: StoryBible?, parts: List<String>, k: Int, problems: List<String>, min: Int): String = buildString {
+    fun rewriteRequest(opts: StoryOptions, bible: StoryBible?, parts: List<String>, k: Int, problems: List<String>, min: Int, note: String = ""): String = buildString {
         append(opts.rules()).append("\n\n")
         if (bible != null) append(bible.brief()).append("\n\n")
-        parts.getOrNull(k - 2)?.let { append("[भाग ${k - 1} - पहले का, वैसा ही रहेगा]\n").append(it.takeLast(1500)).append("\n\n") }
+        // 30 दिसंबर 2026 (मालिक: "दोबारा लिखो के बाद भी सही नहीं"): असली वजह - AI को सिर्फ़ पिछले भाग के आख़िरी 1500 अक्षर दिखते थे,
+        // तो पूरी कहानी वाली गलती (दोहराव, पहले बोया सुराग, ट्विस्ट, विलेन का अंत, भावना) वह ठीक कर ही नहीं सकता था. अब पहले के सारे भाग
+        // (जाँच जितने ही, 9000 अक्षर) और बाद के हर भाग की शुरुआत
+        val before = parts.take(k - 1)
+        if (before.isNotEmpty()) append("[भाग 1-${k - 1} - पहले के, वैसे ही रहेंगे]\n").append(before.joinToString("\n\n").takeLast(9000)).append("\n\n")
         append("[भाग $k - सिर्फ़ इसे दोबारा लिखना है]\n").append(parts[k - 1]).append("\n\n")
         parts.getOrNull(k)?.let { append("[भाग ${k + 1} - बाद का, वैसा ही रहेगा]\n").append(it.take(1200)).append("\n\n") }
+        parts.drop(k + 1).forEachIndexed { i, p -> append("[भाग ${k + 2 + i} की शुरुआत - वैसा ही रहेगा]\n").append(p.take(400)).append("\n\n") }
         val have = StoryPlan.wordCount(parts[k - 1])
         append("The recheck found these problems. Rewrite ONLY part $k of ${parts.size} and fix EVERY one of them:\n")
         problems.forEach { append("- ").append(it).append('\n') }
         // 3 दिसंबर 2026, 3:42 (मालिक: "सच में ठीक करे, सिर्फ़ इधर-उधर न करे")
         append("Really FIX each problem at its place (change what is broken, add what is missing) - do not just reorder or reword the same sentences. Never bring in a new character, object, power or event that the earlier parts never set up. ")
         append("Keep everything that is already right: same events, names, facts and timeline; start and end at the same points so it joins the parts before and after. ")
-        append("Length: at least $have words (never above ${StoryVeteran.MAX_PART}); the whole story must stay at least $min words. ")
+        append("If a problem is a missing suspense, twist clue, emotion or payoff, write that actual moment in THIS part (dialogue + reaction), never a summary line. ")
+        append(StoryRepeat.avoidNote(parts))
+        // 30 दिसंबर 2026: पहले "कम से कम $have" (अक्सर 580+) और 660 पर नामंज़ूर = नया सीन जुड़ते ही सुधार फेंका जाता
+        val slack = (StoryVeteran.total(parts) - min).coerceAtLeast(0)
+        val lo = maxOf(have * 8 / 10, have - slack).coerceAtMost(StoryVeteran.MAX_PART - 40)
+        append("Length: between $lo and ${StoryVeteran.MAX_PART} words (now $have) - if you add a scene, tighten weaker lines; the whole story must stay at least $min words. ")
         append("Same format (नरेशन: lines, \"नाम (संकेत): लाइन\" dialogue). One spelling for every word, only Devanagari letters in a Hindi story. ")
         append(opts.endNote(k, parts.size))
+        if (note.isNotBlank()) append(" YOUR LAST TRY WAS REJECTED because $note. Fix that too.")
         append(" Output only the rewritten story text of part $k - no heading, no notes.")
     }
 }
