@@ -125,13 +125,14 @@ class DkKb2SizeDec30Test {
         val v = view()
         val dot = v.keys.first { it.key.label == "." }
         val q = v.keys.first { it.key.label == "q" }
-        assertTrue(dot.metal)
+        // 30 दिसंबर 2026 (मालिक: नया वीडियो): वीडियो में "." सफ़ेद गोल बटन है - धातु वाला assert बदला
+        assertTrue(!dot.metal)
         assertTrue(!q.metal)
         val b = shot(v, "metal_dot")
         val db = dot.bodyRect(); val qb = q.bodyRect()
         val pd = b.getPixel(dot.left + (db.centerX() - dot.diameter * 0.2f).toInt(), dot.top + (db.centerY() - dot.diameter * 0.2f).toInt())
         val pq = b.getPixel(q.left + (qb.centerX() - q.diameter * 0.2f).toInt(), q.top + (qb.centerY() - q.diameter * 0.2f).toInt())
-        assertTrue("'.' धातु जैसा स्लेटी ${Integer.toHexString(pd)}", Color.red(pd) in 140..215)
+        assertTrue("'.' भी अक्षरों जैसा सफ़ेद ${Integer.toHexString(pd)}", Color.red(pd) > 215)
         assertTrue("अक्षर सफ़ेद ${Integer.toHexString(pq)}", Color.red(pq) > 225)
     }
 

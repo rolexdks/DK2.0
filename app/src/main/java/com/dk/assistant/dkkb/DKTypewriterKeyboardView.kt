@@ -155,7 +155,19 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
 
     private val icShift = bmp(R.drawable.ic_shift)
     private val icBack = bmp(R.drawable.ic_backspace)
-    private val icEnter = bmp(R.drawable.ic_enter)
+    // 30 दिसंबर 2026 (मालिक: वीडियो जैसा): Return पर पतली एक रेखा वाला ↩ (ऊपर दाएँ से नीचे, फिर बाएँ तीर) - मोटा खोखला नहीं
+    private val icEnter = enterIcon()
+    private fun enterIcon(): Bitmap {
+        val w = 120; val h = 96
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 7f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+        val path = android.graphics.Path().apply {
+            moveTo(104f, 10f); lineTo(104f, 58f); lineTo(16f, 58f)
+            moveTo(40f, 34f); lineTo(16f, 58f); lineTo(40f, 82f)
+        }
+        Canvas(b).drawPath(path, p)
+        return b
+    }
     private val icEmoji = bmp(R.drawable.ic_emoji)
 
     val toolbarH = dp(TOOLBAR_DP).toInt()
@@ -1307,10 +1319,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                     v.held = shift != Shift.OFF
                     v.contentDescription = context.getString(R.string.dkkb_shift)
                 }
-                DkAction.DELETE -> { v.icon = icBack; v.iconTint = Color.WHITE; v.contentDescription = context.getString(R.string.dkkb_delete) }
+                DkAction.DELETE -> { v.icon = icBack; v.iconTint = if (darkmatter) Color.WHITE else DELETE_INK; v.contentDescription = context.getString(R.string.dkkb_delete) }
                 DkAction.ENTER -> {
                     val t = enterText
-                    if (t == null) v.icon = icEnter else v.label = t
+                    if (t == null) { v.icon = icEnter; v.iconTint = capInk ?: TypewriterKeyView.INK } else v.label = t
                     v.contentDescription = t ?: context.getString(R.string.dkkb_enter)
                 }
                 DkAction.PAGE_EMOJI -> { v.icon = icEmoji; v.contentDescription = context.getString(R.string.dkkb_emoji) }
@@ -1358,7 +1370,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val BAR_TOP = 14
         const val BAR_BOTTOM = 352
         /** दबी रॉड कितने chassis px नीचे - पहले जितनी (7dp), हुक खांचे के अंदर ([rodTravel]) */
-        const val ROD_DROP_PX = 11f
+        // 30 दिसंबर 2026 (मालिक: वीडियो जैसा): वीडियो में हर डंडी 197% पर ठीक 6px (720px चौड़ाई) नीचे, बिना झुके - 11 पर 6.9px था
+        const val ROD_DROP_PX = 9.5f
+        /** वीडियो के ⌫ पर गहरा लाल-भूरा पतला निशान (सफ़ेद नहीं) */
+        const val DELETE_INK = 0xFF4C1217.toInt()
         /** प्लेट को #DFE0E5 तक: (217,218,227) + इतना */
         const val PLATE_LIFT_R = 6
         const val PLATE_LIFT_G = 6
@@ -1368,7 +1383,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         private val VIDEO_ROWS = arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
         private val VIDEO_ROW_BARS = arrayOf(
             intArrayOf(16, 14, 12, 10, 9, 7, 5, 4, 2, 0),
-            intArrayOf(16, 14, 12, 10, 8, 6, 4, 2, 1),
+            // 30 दिसंबर 2026 (मालिक: वीडियो जैसा): वीडियो में A दबाने पर typebar 15 नीचे जाती है (16 नहीं)
+            intArrayOf(15, 14, 12, 10, 8, 6, 4, 2, 1),
             intArrayOf(14, 12, 10, 8, 6, 4, 2),
         )
 
