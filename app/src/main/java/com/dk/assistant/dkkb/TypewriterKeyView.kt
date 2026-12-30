@@ -111,6 +111,33 @@ class TypewriterKeyView(
     private val lockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = LOCK_SHADE }
 
     /**
+     * 30 दिसंबर 2026 (मालिक, Part 3: "Shift चालू हो तो दबा और स्लेटी रहे, अक्षर बड़े"): वीडियो में ⇧ चालू = बटन नीचे ही
+     * टिका, चेहरा स्लेटी (183,183,192 - दबे अक्षर 206 से भी गहरा), घेरा गहरा. उँगली छोड़ने पर भी ऊपर नहीं आता.
+     */
+    var held = false
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!down && !upPending) goRest(if (v) PRESS_MS else 0L)
+            invalidate()
+        }
+    private val heldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HELD_SHADE }
+    /** 30 दिसंबर 2026 (मालिक: "Shift वाला frame एक बार और check करो"): वीडियो में ⇧ चालू = chrome घेरे की चमक बुझी, घेरा गहरा */
+    private val heldRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HELD_RING_SHADE; style = Paint.Style.STROKE }
+    private val ringRect = RectF()
+
+    /** आराम की जगह: ⇧ चालू हो तो नीचे टिका */
+    private fun restY() = if (held) pressTravel() else 0f
+    private fun restScale() = if (held) PRESS_SCALE else 1f
+
+    /** 30 दिसंबर 2026 (spec: 0-75ms नीचे, 75-150ms दबी रहे, 150-250ms वापस): छोड़ा, पर अभी दबा ही दिख रहा */
+    internal var upPending = false
+        private set
+    /** दबने के [MIN_HOLD_MS] बाद तक true - घड़ी नहीं पढ़ते, उसी looper पर टाइमर (जो animations चलाता है) */
+    private var holding = false
+    private val holdDone = Runnable { holding = false; if (upPending) { upPending = false; goRest(0L) } }
+
+    /**
      * 29 दिसंबर 2026 (मालिक: "key नीचे जाए, व्यास का 12-15%... वीडियो जैसा सेम टू सेम"): वीडियो में अक्षर व्यास का ~11%
      * नीचे खिसकता है. पहले हमेशा 7dp - Keyboard Size बदलने पर छोटा/बड़ा बटन भी उतना ही, अब व्यास के हिसाब से.
      */
@@ -172,7 +199,16 @@ class TypewriterKeyView(
     override fun onDraw(canvas: Canvas) {
         bodyRect(body)
         // 30 दिसंबर 2026: वीडियो में "." स्लेटी धातु का बटन
-        if (metal) art.drawMetal(canvas, down, body, paintArt) else art.draw(canvas, key.art, down, body, paintArt)
+        val shownDown = down || upPending || held
+        if (metal) art.drawMetal(canvas, shownDown, body, paintArt) else art.draw(canvas, key.art, shownDown, body, paintArt)
+        if (held && !down) {
+            val r = body.height() / 2f
+            canvas.drawRoundRect(body, r, r, heldPaint)
+            val sw = body.height() * HELD_RING_OF_H
+            heldRingPaint.strokeWidth = sw
+            ringRect.set(body); ringRect.inset(sw / 2f, sw / 2f)
+            canvas.drawRoundRect(ringRect, r - sw / 2f, r - sw / 2f, heldRingPaint)
+        }
         if (locked) { val r = body.height() / 2f; canvas.drawRoundRect(body, r, r, lockPaint) }
         val ic = icon
         if (ic != null) {
@@ -269,6 +305,9 @@ class TypewriterKeyView(
     fun press() {
         if (down) return
         down = true
+        removeCallbacks(holdDone); upPending = false
+        holding = isAttachedToWindow
+        if (holding) postDelayed(holdDone, MIN_HOLD_MS)
         // 17 दिसंबर 2026 (मालिक: "टैप करता हूँ तो कभी-कभी लैग करता है, साउंड कभी बाद में सुनाई देता है... तुरंत"): जड़ -
         // पहले animation बनाना + system का haptic (binder call) + रॉड का animator पहले, आवाज़ सबसे आख़िर में.
         // अब उँगली लगते ही पहला काम आवाज़ ([Listener.onKeyDown]), फिर कंपन / animation.
@@ -292,26 +331,43 @@ class TypewriterKeyView(
         removeCallbacks(repeater)
         removeCallbacks(longRunnable)
         listener.onKeyUp(this)
-        animate().cancel()
-        moveRod(0f, ROD_UP_MS, ROD_UP_EASE)
-        // spring सिर्फ़ main thread पर और window में हो तब; वरना सीधे अपनी जगह (कभी crash नहीं)
-        if (isAttachedToWindow && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-            runCatching { springY.start(); springSX.start(); springSY.start() }.onFailure { settle() }
-        } else settle()
+        // 30 दिसंबर 2026 (spec: "75-150ms दबी रहे: चेहरा #C8C8D0, घेरा गहरा... 150-250ms वापस ऊपर"): बहुत तेज़ टैप पर भी
+        // बटन 150ms तक दबा दिखे, फिर ऊपर. window के बाहर / दूसरे thread पर सीधे अपनी जगह.
+        val live = isAttachedToWindow && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        if (live && holding) upPending = true else goRest(0L)
         invalidate()
         (parent as? android.view.View)?.invalidate()
         if (fire) listener.onKeyFire(this)
     }
 
+    /** आराम की जगह पर जाना ([restY]): ऊपर spring से, ⇧ चालू हो तो [downMs] में नीचे टिकना */
+    private fun goRest(downMs: Long) {
+        val live = isAttachedToWindow && android.os.Looper.myLooper() == android.os.Looper.getMainLooper()
+        moveRod(0f, ROD_UP_MS, ROD_UP_EASE)
+        if (!live) { settle(); invalidate(); return }
+        animate().cancel()
+        if (held) {
+            springY.cancel(); springSX.cancel(); springSY.cancel()
+            animate().translationY(restY()).scaleX(restScale()).scaleY(restScale()).setDuration(maxOf(downMs, 1L))
+                .setInterpolator(PRESS_EASE).setUpdateListener { moveParent.run() }.start()
+        } else {
+            springY.spring.finalPosition = 0f; springSX.spring.finalPosition = 1f; springSY.spring.finalPosition = 1f
+            runCatching { springY.start(); springSX.start(); springSY.start() }.onFailure { settle() }
+        }
+        invalidate()
+        (parent as? android.view.View)?.invalidate()
+    }
+
     private fun settle() {
         springY.cancel(); springSX.cancel(); springSY.cancel()
-        translationY = 0f; scaleX = 1f; scaleY = 1f
+        translationY = restY(); scaleX = restScale(); scaleY = restScale()
         moveParent.run()
     }
 
     /** window से हटते समय / छिपते समय: दबा हुआ न रह जाए, ⌫ का दोहराना रुके */
     fun reset() {
         down = false
+        removeCallbacks(holdDone); holding = false; upPending = false
         if (longShown) { longShown = false; listener.onLongUp(this, false) }
         if (sliding) { sliding = false; listener.onSlideEnd(this, false) }
         removeCallbacks(repeater)
@@ -324,6 +380,7 @@ class TypewriterKeyView(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(repeater)
+        if (upPending) { removeCallbacks(holdDone); holding = false; upPending = false; settle() }
         rodAnim.cancel(); rod = 0f
         super.onDetachedFromWindow()
     }
@@ -342,9 +399,10 @@ class TypewriterKeyView(
     /** preview के लिए: बिना आवाज़ / animation के दबा हुआ दिखाना */
     fun showPressedForShot(on: Boolean) {
         down = on
-        translationY = if (on) pressTravel() else 0f
+        removeCallbacks(holdDone); holding = false; upPending = false
+        translationY = if (on || held) pressTravel() else 0f
         rodAnim.cancel(); rod = if (on) 1f else 0f
-        scaleX = if (on) PRESS_SCALE else 1f
+        scaleX = if (on || held) PRESS_SCALE else 1f
         scaleY = scaleX
         invalidate()
         (parent as? android.view.View)?.invalidate()
@@ -366,14 +424,24 @@ class TypewriterKeyView(
         /** अक्षर बटन की चौड़ाई का ज़्यादा से ज़्यादा इतना */
         const val MAX_TEXT_OF_BODY = 0.86f
         const val PRESS_SCALE = 0.97f
-        const val PRESS_MS = 45L
-        /** रॉड: नीचे 45ms (Accelerate, झटके से), ऊपर 90ms (Decelerate, स्प्रिंग जैसी) */
-        const val ROD_DOWN_MS = 45L
-        const val ROD_UP_MS = 90L
+        /** 30 दिसंबर 2026 (spec: "0-75ms नीचे... 150-250ms वापस ऊपर"): पहले 45 / 45 / 90ms */
+        const val PRESS_MS = 75L
+        /** रॉड: नीचे 75ms (Accelerate, झटके से), ऊपर 100ms (Decelerate, स्प्रिंग जैसी) */
+        const val ROD_DOWN_MS = 75L
+        const val ROD_UP_MS = 100L
+        /** छोटे से छोटा टैप भी इतनी देर (दबने की शुरुआत से) दबा दिखे */
+        const val MIN_HOLD_MS = 150L
+        /** ⇧ चालू: दबे चेहरे (206,207,216) को वीडियो जितना (183,183,192) - ~11% काला */
+        // 30 दिसंबर 2026: वीडियो के ⇧ चालू frame (5.3s, 8.3s, 8.8s, 10.4s) में चेहरा (194,195,204) - दबी PNG 206 × 0.94.
+        // पहले 0x1E (= 180, वीडियो से गहरा)
+        const val HELD_SHADE = 0x0F000000
+        /** घेरा: वीडियो में ऊपर की चमक 178 → ~138 (×0.75), घेरा टोपी की ऊँचाई का ~11% */
+        const val HELD_RING_SHADE = 0x40000000
+        const val HELD_RING_OF_H = 0.11f
         val ROD_DOWN_EASE = android.view.animation.AccelerateInterpolator()
         val ROD_UP_EASE = android.view.animation.DecelerateInterpolator()
         /** Caps Lock पर ⇧ टोपी के ऊपर गहरी परत */
-        const val LOCK_SHADE = 0x66000000
+        const val LOCK_SHADE = 0x14000000
         /** लंबा दबाना: इतनी देर बाद विकल्प (Gboard ~300ms) */
         const val LONG_MS = 320L
         /** Space / ⌫ पर इतना खिसकाओ तब खिसकाना शुरू (छोटा हिलना = साधारण टैप) */

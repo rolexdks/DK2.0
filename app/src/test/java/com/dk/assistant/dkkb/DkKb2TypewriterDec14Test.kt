@@ -103,7 +103,8 @@ class DkKb2TypewriterDec14Test {
 
     @Test fun keyTravelIsSixToEightDp() {
         assertTrue(TypewriterKeyView.PRESS_DP in 6f..8f)
-        assertTrue(TypewriterKeyView.PRESS_MS in 40L..60L)
+        // 30 दिसंबर 2026 (मालिक का spec, Part 3: "0-75ms नीचे"): पहले 40-60ms
+        assertEquals(75L, TypewriterKeyView.PRESS_MS)
     }
 
     @Test fun heldKeyKeepsRodFullyDownAndSlotStaysEmpty() {

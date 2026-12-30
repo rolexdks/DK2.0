@@ -170,7 +170,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             val wasShifted = field != Shift.OFF
             val wasLocked = field == Shift.LOCK
             field = v
-            if (wasLocked != (v == Shift.LOCK)) moveLock(if (v == Shift.LOCK) 1f else 0f)
+            // 30 दिसंबर 2026 (मालिक, Part 3: "Shift चालू हो तो दबा और स्लेटी रहे"): ⇧ चालू (एक बार / ताला) = वीडियो वाली
+            // ⇧ की typebar ([LOCK_BARS]) नीचे टिकी. पहले सिर्फ़ ताले पर.
+            if (wasShifted != (v != Shift.OFF)) moveLock(if (v != Shift.OFF) 1f else 0f)
+            if (wasLocked != (v == Shift.LOCK)) invalidate()
             // हिंदी वगैरह: ⇧ = दूसरे बटन (स्वर + बाकी व्यंजन), सिर्फ़ बड़े अक्षर नहीं
             if (lang.indic && page == DkPage.LETTERS && wasShifted != (v != Shift.OFF)) rebuildKeys() else refreshLabels()
         }
@@ -1301,6 +1304,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                     v.icon = icShift
                     v.iconTint = when (shift) { Shift.OFF -> capInk; Shift.ONCE -> if (darkmatter) SHIFT_ON_DM else TypewriterKeyView.INK; Shift.LOCK -> CAPS_RED }
                     v.locked = shift == Shift.LOCK
+                    v.held = shift != Shift.OFF
                     v.contentDescription = context.getString(R.string.dkkb_shift)
                 }
                 DkAction.DELETE -> { v.icon = icBack; v.iconTint = Color.WHITE; v.contentDescription = context.getString(R.string.dkkb_delete) }
@@ -1395,7 +1399,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val SLOT_BOTTOM = 87
         const val ROD_HOOK_TOP = 39
         /** Caps Lock में नीचे टिकने वाली सबसे बाएँ की दो typebar */
-        val LOCK_BARS = intArrayOf(0, 1)
+        /** 30 दिसंबर 2026: वीडियो में ⇧ की typebar 15 और 16 ([videoBars]) - पहले सबसे बाएँ की 0, 1 */
+        val LOCK_BARS = intArrayOf(15, 16)
         /**
          * 14 दिसंबर 2026 (मालिक: "फ़ोटो वाला गहरा gunmetal ढाँचा"): Space के नीचे अब एक लंबी आड़ी छड़ (shaft) +
          * दो खड़े स्प्रिंग + दो रोलर. पूरा हिस्सा (chassis px) एक साथ: [SPRING_TOP]..[SPRING_MID] (छड़ के ऊपर के स्प्रिंग)
