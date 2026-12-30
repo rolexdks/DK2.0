@@ -1064,6 +1064,15 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             }
             canvas.drawBitmapMesh(c.art, 1, c.rows, c.verts, 0, null, 0, meshPaint)
         }
+        // 30 दिसंबर 2026: Space-रॉड नीचे गई - उस पर बैठी (न दबी) टोपियाँ फिर आगे, रॉड उनके पीछे से
+        for (c in chains) {
+            val cov = c.cover ?: continue
+            if (c.off[0] <= 0.01f) continue
+            if (chains.any { o -> o !== c && !o.spaceRod && o.off[0] > 0.01f && o.l < c.r && o.r > c.l && o.t < c.b && o.b > c.t }) continue
+            holeDst.set(c.l * sx, toolbarH + c.t * sy, c.r * sx, toolbarH + c.b * sy)
+            holeSrc.set(0, 0, cov.width, cov.height)
+            canvas.drawBitmap(cov, holeSrc, holeDst, meshPaint)
+        }
         for (j in links.joints) coverJoint(canvas, j, sx, sy)
     }
 

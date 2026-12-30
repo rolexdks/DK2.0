@@ -132,7 +132,7 @@ class DkKb2SeparateRodsDec17Test {
         val bars = v.spaceBars()
         // 17 दिसंबर 2026 (मालिक: "स्पेस वाले को दो रॉड से कनेक्ट करके रखो... दो ही रॉड ऊपर का नीचे आए"): पहले >= 4
         // (असल में 15) typebar - अब ठीक Space की अपनी दो लंबी डंडियों वाली
-        assertEquals("Space = सिर्फ़ दो typebar", listOf(6, 13), bars)
+        assertEquals("Space = सिर्फ़ दो typebar (वीडियो जैसी 3 और 11)", listOf(3, 11), bars)
         sp.showPressedForShot(true)
         val down = shot(v, "21_space_down")
         val t = sp.translationY
