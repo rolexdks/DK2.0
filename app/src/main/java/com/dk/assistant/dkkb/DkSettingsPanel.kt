@@ -39,6 +39,22 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
     val heightValue = value()
     /** 13 दिसंबर 2026: सिर्फ़ बटन का साइज़ (85-115%) - आख़िरी पंक्ति */
     val keysValue = value()
+    /** 30 दिसंबर 2026 (मालिक: "Keyboard Size slider 100%–197%, खींचते समय चौड़ाई-ऊँचाई साथ बदलें"): असली slider */
+    val sizeValue = value()
+    private var syncing = false
+    val sizeSlider = android.widget.SeekBar(context).apply {
+        contentDescription = context.getString(R.string.dkkb_panel_size)
+        max = DkKbLayout.SIZE_MAX - DkKbLayout.SIZE_MIN
+        setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: android.widget.SeekBar, v: Int, fromUser: Boolean) {
+                if (syncing || Dk2Prefs.size(context) == DkKbLayout.SIZE_MIN + v) return
+                Dk2Prefs.setInt(context, Dk2Prefs.SIZE, DkKbLayout.SIZE_MIN + v)
+                done()
+            }
+            override fun onStartTrackingTouch(sb: android.widget.SeekBar) = Unit
+            override fun onStopTrackingTouch(sb: android.widget.SeekBar) = Unit
+        })
+    }
     val soundToggle = pill { toggle(Dk2Prefs.SOUND, Dk2Prefs.sound(context)) }
     val vibrateToggle = pill { toggle(Dk2Prefs.VIBRATE, Dk2Prefs.vibrate(context)) }
     /** 17 दिसंबर 2026 (मालिक: "वाइब्रेशन बढ़ाने का भी ऑप्शन, जितना बढ़ाना है उतना"): कंपन 10-100%, आवाज़ 10-100% */
@@ -84,6 +100,15 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         box.addView(row(label(context.getString(R.string.dkkb_panel_ghost)), *speeds.toTypedArray()))
         box.addView(row(pill(context.getString(R.string.dkkb_panel_reset), wide = true) { reset() },
             pill(context.getString(R.string.dkkb_panel_full), wide = true) { cb.fullSettings() }))
+        // 30 दिसंबर 2026: Size slider "पहले जैसा" के बाद - पुरानी पंक्तियों का क्रम वही
+        box.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(ROW_DP)
+            addView(label(context.getString(R.string.dkkb_panel_size)))
+            addView(sizeSlider, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(sizeValue)
+        })
         box.addView(row(label(context.getString(R.string.dkkb_panel_volume)),
             round("−", R.string.dkkb_panel_less) { step(Dk2Prefs.VOLUME, Dk2Prefs.volume(context), -Dk2Prefs.VOLUME_STEP, Dk2Prefs.VOLUME_MIN, Dk2Prefs.VOLUME_MAX) },
             volumeValue,
@@ -117,6 +142,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
         letterValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.letter(context))
         heightValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.height(context))
         keysValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.keys(context))
+        Dk2Prefs.size(context).let { sizeValue.text = context.getString(R.string.dkkb_panel_pct, it); if (sizeSlider.progress != it - DkKbLayout.SIZE_MIN) { syncing = true; sizeSlider.progress = it - DkKbLayout.SIZE_MIN; syncing = false } }
         onOff(soundToggle, Dk2Prefs.sound(context))
         onOff(vibrateToggle, Dk2Prefs.vibrate(context))
         vibeValue.text = context.getString(R.string.dkkb_panel_pct, Dk2Prefs.vibe(context))
@@ -174,7 +200,7 @@ class DkSettingsPanel(context: Context, private val serif: Typeface?, private va
             .remove(Dk2Prefs.LETTER).remove(Dk2Prefs.HEIGHT).remove(Dk2Prefs.SOUND).remove(Dk2Prefs.VIBRATE).remove(Dk2Prefs.GHOST_SPEED).remove(Dk2Prefs.KEYS)
             .remove(Dk2Prefs.KEYCAP).remove(Dk2Prefs.MATCH_DARK)
             .remove(Dk2Prefs.VIBE).remove(Dk2Prefs.VOLUME).remove(Dk2Prefs.LONG_PRESS).remove(Dk2Prefs.DOUBLE_SPACE)
-            .remove(Dk2Prefs.SOUND_SILENT).apply { Dk2Prefs.SOFT_KEYS.forEach { remove(it) } }
+            .remove(Dk2Prefs.SOUND_SILENT).remove(Dk2Prefs.SIZE).apply { Dk2Prefs.SOFT_KEYS.forEach { remove(it) } }
             .apply()
         done()
     }

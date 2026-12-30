@@ -105,7 +105,7 @@ class DkKbWideShotsDec15Test {
         assertFalse("खड़ा फ़ोन = पुराना रूप", v.wide)
         assertFalse("नंबर-पैड नहीं", v.keys.any { it.key.label == "5" })
         val dm = v.resources.displayMetrics
-        assertEquals((minOf(dm.widthPixels * DkKbLayout.CHASSIS_ASPECT, dm.heightPixels * 0.42f)).toInt(), v.chassisH)
+        assertEquals((minOf(dm.widthPixels * DkKbLayout.fit(DkKbLayout.SIZE_MAX) * DkKbLayout.CHASSIS_ASPECT, dm.heightPixels * 0.42f)).toInt(), v.chassisH)
         shot(v, "73_portrait_same")
     }
 }

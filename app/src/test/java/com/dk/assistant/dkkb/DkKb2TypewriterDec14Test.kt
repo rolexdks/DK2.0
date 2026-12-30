@@ -111,7 +111,7 @@ class DkKb2TypewriterDec14Test {
         val k = v.keys.first { it.key.label == "t" }
         val bar = v.barFor(k)
         val before = shot(v, "40_kb2_rod_rest")
-        val bx = DKTypewriterKeyboardView.BAR_X[bar] * v.width / 1240f
+        val bx = DKTypewriterKeyboardView.BAR_X[bar] * v.chassisW / 1240f + v.chassisX
         val sy = v.chassisH / 719f
         // खांचे का ऊपरी हिस्सा (डंडी का हुक जहाँ था) - आराम में धातु
         val slotTopY = (v.toolbarH + 40 * sy).toInt()
@@ -135,7 +135,7 @@ class DkKb2TypewriterDec14Test {
             if (lum(before.getPixel(x, y)) - lum(down.getPixel(x, y)) > 25) changed++
         }
         assertTrue("खांचे का ऊपर का हिस्सा खाली हुआ ($changed)", changed >= 8)
-        val outside = (bx + 30 * v.width / 1240f).toInt()
+        val outside = (bx + 30 * v.chassisW / 1240f).toInt()
         assertTrue("खाना / chassis नहीं हिला", kotlin.math.abs(lum(before.getPixel(outside, slotTopY)) - lum(down.getPixel(outside, slotTopY))) < 6)
         k.release(fire = false); idleFor(800)
         assertEquals("छोड़ा = स्प्रिंग से वापस ऊपर", 0f, v.barOffset(bar), 0.5f)
@@ -150,10 +150,10 @@ class DkKb2TypewriterDec14Test {
         sp.showPressedForShot(true)
         val down = shot(v, "43_kb2_space_springs_down")
         val sy = v.chassisH / 719f
-        val sx = v.width / 1240f
+        val sx = v.chassisW / 1240f; val ox = v.chassisX // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         var diff = 0
         for (y in 640..700 step 4) for (x in 400..520 step 4) {
-            if (kotlin.math.abs(lum(rest.getPixel((x * sx).toInt(), (v.toolbarH + y * sy).toInt())) - lum(down.getPixel((x * sx).toInt(), (v.toolbarH + y * sy).toInt()))) > 20) diff++
+            if (kotlin.math.abs(lum(rest.getPixel((ox + x * sx).toInt(), (v.toolbarH + y * sy).toInt())) - lum(down.getPixel((ox + x * sx).toInt(), (v.toolbarH + y * sy).toInt()))) > 20) diff++
         }
         assertTrue("नीचे के स्प्रिंग खिसके ($diff)", diff > 10)
         sp.showPressedForShot(false)
@@ -286,10 +286,10 @@ class DkKb2TypewriterDec14Test {
         assertEquals(TypewriterKeyView.INK_LIGHT, v.typed.currentTextColor)
         assertTrue("chassis गहरा", lum(b.getPixel(20, v.toolbarH + 10)) < 60)
         // डंडियाँ साफ़ दिखें: typebar की धातु गहरे chassis से काफ़ी हल्की
-        val sy = v.chassisH / 719f; val sx = v.width / 1240f
+        val sy = v.chassisH / 719f; val sx = v.chassisW / 1240f; val ox = v.chassisX // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         var bright = 0
         for (i in DKTypewriterKeyboardView.BAR_X.indices) {
-            val x = (DKTypewriterKeyboardView.BAR_X[i] * sx).toInt()
+            val x = (ox + DKTypewriterKeyboardView.BAR_X[i] * sx).toInt()
             val col = (110..125).maxOf { y -> (-3..3).maxOf { dx -> lum(b.getPixel(x + dx, (v.toolbarH + y * sy).toInt())) } }
             if (col > 95) bright++
         }

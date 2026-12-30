@@ -50,6 +50,8 @@ class TypewriterKeyView(
     }
 
     val key get() = cell.key
+    /** "." = धातु का बटन (वीडियो जैसा) */
+    val metal get() = key.art == DkArt.ROUND && key.label == "."
     private val dp = resources.displayMetrics.density
 
     /** गोल बटन का व्यास (px) - पूरे कीबोर्ड में एक जैसा */
@@ -169,7 +171,8 @@ class TypewriterKeyView(
 
     override fun onDraw(canvas: Canvas) {
         bodyRect(body)
-        art.draw(canvas, key.art, down, body, paintArt)
+        // 30 दिसंबर 2026: वीडियो में "." स्लेटी धातु का बटन
+        if (metal) art.drawMetal(canvas, down, body, paintArt) else art.draw(canvas, key.art, down, body, paintArt)
         if (locked) { val r = body.height() / 2f; canvas.drawRoundRect(body, r, r, lockPaint) }
         val ic = icon
         if (ic != null) {

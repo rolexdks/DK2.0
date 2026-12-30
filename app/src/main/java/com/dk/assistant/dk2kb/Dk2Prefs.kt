@@ -41,6 +41,11 @@ object Dk2Prefs {
     fun letter(c: Context) = p(c).getInt(LETTER, 100).coerceIn(LETTER_MIN, LETTER_MAX)
     fun height(c: Context) = p(c).getInt(HEIGHT, 100).coerceIn(HEIGHT_MIN, HEIGHT_MAX)
     fun keys(c: Context) = p(c).getInt(KEYS, 100).coerceIn(KEYS_MIN, KEYS_MAX)
+    /** 30 दिसंबर 2026: Keyboard Size 100-197% (पूरा कीबोर्ड एक scale से). फ़ोन पर शुरू से 197 (पूरी चौड़ाई), टैबलेट पर 150 */
+    const val SIZE = "kb_size_pct"
+    fun size(c: Context): Int = p(c).getInt(SIZE, if (c.resources.configuration.smallestScreenWidthDp >= com.dk.assistant.dkkb.DkKbLayout.TABLET_DP) SIZE_TABLET else com.dk.assistant.dkkb.DkKbLayout.SIZE_MAX)
+        .coerceIn(com.dk.assistant.dkkb.DkKbLayout.SIZE_MIN, com.dk.assistant.dkkb.DkKbLayout.SIZE_MAX)
+    const val SIZE_TABLET = 150
     fun sound(c: Context) = p(c).getBoolean(SOUND, true)
     fun vibrate(c: Context) = p(c).getBoolean(VIBRATE, true)
     fun ghostSpeed(c: Context) = p(c).getInt(GHOST_SPEED, GHOST_SPEEDS[1]).let { v -> GHOST_SPEEDS.firstOrNull { it == v } ?: GHOST_SPEEDS[1] }

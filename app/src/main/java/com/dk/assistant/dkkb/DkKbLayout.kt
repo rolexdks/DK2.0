@@ -319,6 +319,23 @@ object DkKbLayout {
         return minOf(minOf(unit * 0.94f, pitch * WIDE_PITCH_FILL) * p, unit * MAX_OF_UNIT, pitch * MAX_OF_PITCH)
     }
 
+    // ---- 30 दिसंबर 2026 (मालिक: "Keyboard Size slider 100%–197%: 100% = स्क्रीन की ≈आधी चौड़ाई, ≈150% = तीन-चौथाई,
+    // 197% = किनारे से किनारे... phone पर शुरू से पूरी चौड़ाई"). 197 पर chassis वीडियो जितनी ([VIDEO_FIT]) - वीडियो में
+    // रॉड के खांचे चौड़ाई के 24%–75% पर, फ़ोटो में 21.5%–77.7%: 0.92 पर दोनों एक जगह, बटन की दूरी भी वीडियो जैसी (8.6%).
+    const val SIZE_MIN = 100
+    const val SIZE_MAX = 197
+    const val SIZE_STEP = 1
+    const val VIDEO_FIT = 0.92f
+
+    /** Keyboard Size [pct] पर chassis block की चौड़ाई / स्क्रीन की चौड़ाई */
+    fun fit(pct: Int): Float = pct.coerceIn(SIZE_MIN, SIZE_MAX) / SIZE_MAX.toFloat() * VIDEO_FIT
+
+    /** खानों को block की जगह [x0] पर खिसकाना; पंक्ति के पहले / आख़िरी बटन का छूने वाला हिस्सा स्क्रीन के किनारे तक */
+    fun shift(cells: List<Cell>, x0: Float, blockW: Float, width: Float): List<Cell> = cells.map { c ->
+        c.copy(left = if (c.left <= 0f) 0f else c.left + x0, right = if (c.right >= blockW - 0.5f) width else c.right + x0,
+            artLeft = c.artLeft + x0, artRight = c.artRight + x0)
+    }
+
     const val KEYS_MIN = 85
     const val KEYS_MAX = 115
     const val MAX_OF_UNIT = 0.99f
