@@ -122,6 +122,9 @@ class TypewriterKeyView(
             invalidate()
         }
     private val heldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HELD_SHADE }
+    /** 30 दिसंबर 2026 (मालिक: "Shift वाला frame एक बार और check करो"): वीडियो में ⇧ चालू = chrome घेरे की चमक बुझी, घेरा गहरा */
+    private val heldRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HELD_RING_SHADE; style = Paint.Style.STROKE }
+    private val ringRect = RectF()
 
     /** आराम की जगह: ⇧ चालू हो तो नीचे टिका */
     private fun restY() = if (held) pressTravel() else 0f
@@ -198,7 +201,14 @@ class TypewriterKeyView(
         // 30 दिसंबर 2026: वीडियो में "." स्लेटी धातु का बटन
         val shownDown = down || upPending || held
         if (metal) art.drawMetal(canvas, shownDown, body, paintArt) else art.draw(canvas, key.art, shownDown, body, paintArt)
-        if (held && !down) { val r = body.height() / 2f; canvas.drawRoundRect(body, r, r, heldPaint) }
+        if (held && !down) {
+            val r = body.height() / 2f
+            canvas.drawRoundRect(body, r, r, heldPaint)
+            val sw = body.height() * HELD_RING_OF_H
+            heldRingPaint.strokeWidth = sw
+            ringRect.set(body); ringRect.inset(sw / 2f, sw / 2f)
+            canvas.drawRoundRect(ringRect, r - sw / 2f, r - sw / 2f, heldRingPaint)
+        }
         if (locked) { val r = body.height() / 2f; canvas.drawRoundRect(body, r, r, lockPaint) }
         val ic = icon
         if (ic != null) {
@@ -422,7 +432,12 @@ class TypewriterKeyView(
         /** छोटे से छोटा टैप भी इतनी देर (दबने की शुरुआत से) दबा दिखे */
         const val MIN_HOLD_MS = 150L
         /** ⇧ चालू: दबे चेहरे (206,207,216) को वीडियो जितना (183,183,192) - ~11% काला */
-        const val HELD_SHADE = 0x1E000000
+        // 30 दिसंबर 2026: वीडियो के ⇧ चालू frame (5.3s, 8.3s, 8.8s, 10.4s) में चेहरा (194,195,204) - दबी PNG 206 × 0.94.
+        // पहले 0x1E (= 180, वीडियो से गहरा)
+        const val HELD_SHADE = 0x0F000000
+        /** घेरा: वीडियो में ऊपर की चमक 178 → ~138 (×0.75), घेरा टोपी की ऊँचाई का ~11% */
+        const val HELD_RING_SHADE = 0x40000000
+        const val HELD_RING_OF_H = 0.11f
         val ROD_DOWN_EASE = android.view.animation.AccelerateInterpolator()
         val ROD_UP_EASE = android.view.animation.DecelerateInterpolator()
         /** Caps Lock पर ⇧ टोपी के ऊपर गहरी परत */
