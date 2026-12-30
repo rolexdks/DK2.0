@@ -139,6 +139,8 @@ SELF-CHECK BEFORE GIVING ANYTHING: write carefully line by line; then silently a
         banned(text).takeIf { it.isNotEmpty() }?.let { add("मना किए घिसे वाक्य: " + it.joinToString(), true) }
         StoryCraft.cliches(text).takeIf { it.isNotEmpty() }?.let { add("घिसे वाक्य: " + it.joinToString(), true) }
         if (!opts.moralLine && StoryMoral.split(text).second.isNotBlank()) add("अलग से \"Moral:\" लिखा है - सीख दृश्य/संवाद से निकले (Moral लाइन बंद है)", true)
+        // 30 दिसंबर 2026 (मालिक: "कोई चीज़ बार-बार repeat न हो"): पहले के भाग + यह भाग में 3+ बार आया टुकड़ा
+        StoryRepeat.inPart(text, n, earlier).forEach { add("दोहराव: \"${it.phrase}\" ${it.count} बार (भाग ${it.parts.joinToString()}) - नए शब्द / नई प्रतिक्रिया लिखो", true) }
         opts.adjust(StoryCheck.part(text, n, total, bible, earlier), text, n).forEach {
             add((if (it.severe) "बड़ी कमी: " else "कमी: ") + it.text, it.severe || !it.text.contains("% dialogue, target is"))
         }
@@ -192,6 +194,8 @@ SELF-CHECK BEFORE GIVING ANYTHING: write carefully line by line; then silently a
             }
             if (!opts.moralLine && StoryMoral.split(p).second.isNotBlank()) add("भाग $k: अलग से \"Moral:\" लिखा है - सीख दृश्य/संवाद से निकले", true, k)
         }
+        // 30 दिसंबर 2026 (मालिक: "कोई चीज़ बार-बार repeat न हो"): पूरी कहानी में 3+ बार आया टुकड़ा = आख़िरी जगह सुधरे
+        StoryRepeat.phrases(parts).forEach { add("दोहराव: \"${it.phrase}\" ${it.count} बार (भाग ${it.parts.joinToString()}) - नए शब्द / नई प्रतिक्रिया लिखो", true, it.fixPart) }
         if (opts.moralLine && parts.isNotEmpty() && StoryMoral.split(parts.last()).second.isBlank()) add("आख़िर में \"Moral:\" नहीं (Moral लाइन चुनी है)", true, parts.size)
         if (opts.hindiFamily) StorySpell.mixed(all).takeIf { it.isNotEmpty() }?.let { add("एक शब्द दो तरह लिखा: " + it.take(4).joinToString(), true) }
         if (opts.eastern) {
@@ -222,7 +226,7 @@ object StoryAudit {
 You are a strict, independent story auditor for Hindi YouTube story scripts recorded by a voice artist. Every check you do is FRESH and independent - never just praise, never copy an earlier result, NEVER invent a fake problem.
 You get: the user's selected form options (they must be truly applied - never display-only), the writer's private plan (if any), numbers MEASURED BY CODE (trust them over your own counting), the problems listed by the previous check (if any), and the story text.
 Reply in EXACTLY this format, nothing else:
-1) First one JSON object on its own: {"previous":[{"problem":"<short Hindi>","fixed":true|false}],"problems":[{"part":<number or 0 for the whole story>,"where":"<short Hindi>","what":"<short Hindi>","why":"<short Hindi>"}],"no_problem":true|false,"weakest":"<short Hindi - only when no_problem is true: which section you strengthened>"}
+1) First one JSON object on its own: {"previous":[{"id":<number of the P line>,"problem":"<short Hindi>","fixed":true|false}],"problems":[{"part":<number or 0 for the whole story>,"where":"<short Hindi>","what":"<short Hindi>","why":"<short Hindi>"}],"no_problem":true|false,"weakest":"<short Hindi - only when no_problem is true: which section you strengthened>"}
 2) Then the corrected text - ONLY for parts you changed, each as:
 $START<number>>>>
 <full corrected text of that part, same format: नरेशन: lines, "नाम (संकेत): लाइन" dialogue>
@@ -263,7 +267,13 @@ ALSO (owner's DK Story Writer spec, 4:23 PM): this part links to the ONE central
 Use "part": the part number for every problem.
 """.trim()
 
-    private fun previous(prev: List<String>) = if (prev.isEmpty()) "" else "\nPROBLEMS LISTED BY THE PREVIOUS CHECK (say for each whether it is now fixed):\n" + prev.joinToString("\n") { "- $it" } + "\n"
+    // 30 दिसंबर 2026 (मालिक: "दोबारा जाँचो के बाद दोबारा लिखो भी सही नहीं कर पाता"): असली वजह - हर जाँच FRESH थी, AI पुरानी गलती
+    // नए शब्दों में फिर लिख देता था → पुरानी पर झूठा ✓, वही नई बनकर ✗; सूची हर बार बढ़ती. अब हर पुरानी बात का नंबर (P1..) और
+    // पहले उनका फ़ैसला, पुरानी को नए शब्दों में दोबारा नहीं, नई सिर्फ़ असली बड़ी गलती.
+    fun previous(prev: List<String>) = if (prev.isEmpty()) "" else "\nPROBLEMS LISTED BY THE PREVIOUS CHECK - RECHECK MODE. First decide each one by its id (\"id\": the P number) - is it really fixed in the text now? " +
+        "NEVER list one of these again in \"problems\" in new words (if it is still there, it goes in \"previous\" with fixed:false). " +
+        "In \"problems\" add a NEW problem only if it is a clear, serious fault (logic break, repetition, missing suspense / twist / emotion / payoff, broken rule) - never a matter of taste:\n" +
+        prev.mapIndexed { i, t -> "P${i + 1}. $t" }.joinToString("\n") + "\n"
 
     fun wholeRequest(opts: StoryOptions, bible: StoryBible?, measured: List<String>, prev: List<String>, title: String, parts: List<String>): String = buildString {
         append(opts.rules()).append("\n\n")
@@ -328,20 +338,27 @@ Use "part": the part number for every problem.
             val probs = o.optJSONArray("problems")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { p ->
                 Problem(p.optInt("part", 0).let { if (it in 0..total) it else 0 }, p.optString("where").trim(), p.optString("what").trim(), p.optString("why").trim())
             }.filter { it.what.isNotBlank() } }.orEmpty()
-            val prev = o.optJSONArray("previous")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { it.optString("problem").trim() to it.optBoolean("fixed") }
+            val prev = o.optJSONArray("previous")?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.map { (it.optInt("id", 0).let { n -> if (n > 0) "#$n " else "" } + it.optString("problem").trim()) to it.optBoolean("fixed") }
                 .filter { it.first.isNotBlank() } }.orEmpty()
             Report(probs, prev, probs.isEmpty(), o.optString("weakest").trim().let { if (it == "null") "" else it }, fixed)
         } catch (_: Exception) { Report(emptyList(), emptyList(), false, "", fixed) }
     }
 
     /** सुधरा भाग तभी लगे जब खाली न हो, सीमा में हो, आख़िरी भाग का Moral बचा हो, और पूरी कहानी न्यूनतम से छोटी न हो */
-    fun acceptable(parts: List<String>, k: Int, new: String, min: Int, moral: Boolean = true): Boolean {
-        if (new.isBlank() || k !in 1..parts.size) return false
-        if (StoryPlan.wordCount(new) > StoryVeteran.MAX_PART + 60) return false
-        if (StoryPlan.wordCount(new) * 10 < StoryPlan.wordCount(parts[k - 1]) * 7) return false
-        if (moral && k == parts.size && StoryMoral.split(new).second.isBlank()) return false
-        val after = StoryVeteran.total(parts) - StoryPlan.wordCount(parts[k - 1]) + StoryPlan.wordCount(new)
-        return after >= min || after >= StoryVeteran.total(parts)
+    fun acceptable(parts: List<String>, k: Int, new: String, min: Int, moral: Boolean = true): Boolean = reject(parts, k, new, min, moral) == null
+
+    /**
+     * 30 दिसंबर 2026 (मालिक: "दोबारा लिखो के बाद भी सही नहीं"): पहले सुधरा भाग चुपचाप फेंका जाता था (सिर्फ़ DKLog) और AI को
+     * अगली बार भी वही माँग जाती थी → वही गलती फिर. अब क्यों नहीं लगा, यह AI (अगली कोशिश) और यूज़र को बताते हैं. null = ठीक
+     */
+    fun reject(parts: List<String>, k: Int, new: String, min: Int, moral: Boolean = true): String? {
+        if (new.isBlank() || k !in 1..parts.size) return "the answer was empty"
+        val w = StoryPlan.wordCount(new); val old = StoryPlan.wordCount(parts[k - 1])
+        if (w > StoryVeteran.MAX_PART + 60) return "it had $w words - more than ${StoryVeteran.MAX_PART}; keep the fix but cut weaker lines"
+        if (w * 10 < old * 7) return "it had only $w words (the old part had $old) - the part was cut short; write the whole part"
+        if (moral && k == parts.size && StoryMoral.split(new).second.isBlank()) return "the final \"Moral:\" block was missing"
+        val after = StoryVeteran.total(parts) - old + w
+        return if (after >= min || after >= StoryVeteran.total(parts)) null else "the whole story fell to $after words (minimum $min) - write at least ${old + (min - after)} words"
     }
 }
 
@@ -367,6 +384,10 @@ object StoryAuditSession {
     val lights = HashMap<Int, StoryRecheck.Light>()
     val brief = HashMap<Int, String>()
     val fixes = HashMap<Int, Map<Int, String>>()
+    /** 30 दिसंबर 2026: [fixes] किस कहानी पर बने - कहानी बाद में बदली = वह सुधरा भाग पुराना (बासी), मत लगाओ */
+    private val fixedOn = HashMap<Int, List<String>>()
+    /** 30 दिसंबर 2026: आख़िरी बार कोई भाग क्यों नहीं बदला (यूज़र को दिखे, सिर्फ़ DKLog नहीं) */
+    @Volatile var lastWhy = ""
     val items = HashMap<Int, List<StoryRecheck.Item>>()
     /** जाँच के वक़्त का text - कहानी उसके बाद (हाथ से) बदली = रंग हटे */
     private val checked = HashMap<Int, String>()
@@ -375,7 +396,7 @@ object StoryAuditSession {
     var key = ""
 
     /** कहानी बदली (नई कहानी) = पुराने नतीजे साफ़ */
-    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); items.clear(); checked.clear(); after.clear() } }
+    fun sync(k: String) { if (k != key) { key = k; shown.clear(); lights.clear(); brief.clear(); fixes.clear(); fixedOn.clear(); items.clear(); checked.clear(); after.clear() } }
 
     private fun textOf(which: Int): String = if (which < 0) StorySession.parts.joinToString("\n\u0000\n") else StorySession.parts.getOrNull(which).orEmpty()
 
@@ -429,14 +450,17 @@ object StoryAuditSession {
         val measured = found.map { (if (it.bad) "✗ " else "") + it.text }
         val ask = if (which < 0) StoryAudit.wholeRequest(opts, bible, measured, prevLines, s.title, parts)
             else StoryAudit.partRequest(opts, bible, measured, prevLines, parts, which + 1)
-        val out = withContext(Dispatchers.IO) { ai.write(StoryAudit.SYSTEM, listOf("user" to ask)).text }
-        val r0 = StoryAudit.parse(out, parts.size)
+        // 30 दिसंबर 2026: जाँच कम temperature पर (हर बार अलग-अलग नई "गलतियाँ" न निकले)
+        val res = withContext(Dispatchers.IO) { ai.write(StoryAudit.SYSTEM, listOf("user" to ask), StoryRecheck.AUDIT_TEMP) }
+        val r1 = StoryAudit.parse(res.text, parts.size)
+        // पुरानी बात का नंबर (P1..) = ठीक वही लाइन जो भेजी थी (AI ने नए शब्दों में लिखी तब भी सही ✓/✗ पर लगे)
+        val r0 = r1.copy(previous = StoryRecheck.byId(r1.previous, prevLines))
         val r = if (which >= 0) r0.copy(problems = r0.problems.map { it.copy(part = which + 1) }) else r0
         // जाँच ने सुधरा भाग दिया = पहली बार दोबारा लिखते वक़्त पहले वही आज़माओ
         val min = StoryVeteran.minWords(opts, minutes)
         val ok = r.fixed.filter { (k, t) -> (which < 0 || k == which + 1) && StoryAudit.acceptable(parts, k, clean(opts, t, k, parts.size), min, opts.moralLine) }
             .mapValues { clean(opts, it.value, it.key, parts.size) }
-        fixes[which] = ok
+        fixes[which] = ok; fixedOn[which] = parts
         return Triple(r, found, measured)
     }
 
@@ -472,6 +496,7 @@ object StoryAuditSession {
         var list = items[which] ?: return
         val limit = StoryRecheck.fixRounds(s.parts.size)
         var round = 0; var finals = 0; var measured = emptyList<String>()
+        val stuck = HashMap<Int, Int>()
         after.remove(which)
         while (true) {
             val total = s.parts.size
@@ -493,6 +518,15 @@ object StoryAuditSession {
             val mine = StoryRecheck.forPart(list, k, total)
             phase = "भाग $k सुधार रहा हूँ (बार $round/$limit, ✗ ${mine.size})…"; listener?.invoke()
             val changed = rewritePart(ai, which, k, mine.map { it.text })
+            // 30 दिसंबर 2026: भाग नहीं बदला = उसे फिर जाँचना बेकार (हर FRESH जाँच नई बातें जोड़ती थी). दो बार न बदले = रुको, वजह बताओ
+            if (!changed) {
+                DKLog.d("Story सुधार: भाग $k इस बार नहीं बदला (बार $round): $lastWhy")
+                stuck[k] = (stuck[k] ?: 0) + 1
+                after[which] = "भाग $k का सुधार नहीं लगा" + (if (lastWhy.isNotBlank()) " ($lastWhy)" else "")
+                publish(which, list, measured)
+                if ((stuck[k] ?: 0) >= 2) break
+                continue
+            }
             // उस भाग की पूरी जाँच (सिर्फ़ बदली जगह नहीं) - पिछली बातें साथ, ताकि AI बताए कौन-सी ठीक हुई
             phase = "भाग $k पूरा दोबारा जाँच रहा हूँ (बार $round/$limit)…"; listener?.invoke()
             val onlyWhole = mine.all { it.part !in 1..total }
@@ -506,11 +540,12 @@ object StoryAuditSession {
                 val sc = if (mine.any { it.part == 0 }) setOf(k, 0) else setOf(k)
                 list = StoryRecheck.merge(list, StoryRecheck.items(r.problems, found), r.previous, sc)
             }
-            if (!changed) DKLog.d("Story सुधार: भाग $k इस बार पक्का नहीं हुआ (बार $round)")
+            after.remove(which)
             publish(which, list, measured)
         }
         val left = StoryRecheck.open(list).size
-        after[which] = if (left == 0) "✓ $round बार में सब ठीक हो गया" + (if (finals > 0) " (आख़िर में पूरी कहानी भी जाँची)" else "")
+        val why = after[which].orEmpty().takeIf { it.startsWith("भाग ") && it.contains("सुधार नहीं लगा") }
+        after[which] = (why?.let { "$it\n" } ?: "") + if (left == 0) "✓ $round बार में सब ठीक हो गया" + (if (finals > 0) " (आख़िर में पूरी कहानी भी जाँची)" else "")
             else "$round बार सुधारा — ✗ $left बाकी. \"${StoryRecheck.REWRITE}\" फिर दबाएँ या हाथ से बदलें."
         publish(which, list, measured)
     }
@@ -522,15 +557,22 @@ object StoryAuditSession {
         if (k !in 1..parts.size) return false
         val opts = s.opts; val bible = s.bible
         val min = StoryVeteran.minWords(opts, s.minutes)
-        var t = fixes[which]?.get(k)?.takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
+        // 30 दिसंबर 2026 (मालिक: "दोबारा लिखो के बाद भी सही नहीं"): असली वजहें - (1) जाँच वाला सुधरा भाग पुरानी कहानी पर बना
+        // हो सकता था (बाद में दूसरे भाग बदले) और कभी परखा नहीं गया कि गलतियाँ सच में ठीक हुईं; (2) कटा जवाब (MAX_TOKENS) भी लग जाता
+        // था - भाग का अंत गायब; (3) नामंज़ूर सुधार की वजह AI को नहीं बताई जाती थी. अब: बासी सुधार नहीं, कटा नहीं, वजह के साथ 3 कोशिश.
+        var t = fixes[which]?.get(k)?.takeIf { fixedOn[which] == parts && StoryAudit.acceptable(parts, k, it, min, opts.moralLine) && StoryRepeat.inPart(it, k, parts).isEmpty() }
         fixes[which] = fixes[which].orEmpty() - k
-        var tries = 0
-        while (t == null && tries < 2) {
+        var tries = 0; var why = ""
+        lastWhy = ""
+        while (t == null && tries < StoryRecheck.FIX_TRIES) {
             tries++
             val list = problems.ifEmpty { listOf("कमज़ोर हिस्सा मज़बूत करो") }
-            val raw = withContext(Dispatchers.IO) { ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryRecheck.rewriteRequest(opts, bible, parts, k, list, min))).text }
-            t = clean(opts, raw, k, parts.size).takeIf { StoryAudit.acceptable(parts, k, it, min, opts.moralLine) }
+            val res = withContext(Dispatchers.IO) { ai.write(StoryCraft.system(StoryPrompt.SYSTEM), listOf("user" to StoryRecheck.rewriteRequest(opts, bible, parts, k, list, min, why)), StoryRecheck.FIX_TEMP) }
+            val c = clean(opts, res.text, k, parts.size)
+            why = if (res.cut) "the answer was cut off before the end - write the full part, a little tighter" else StoryAudit.reject(parts, k, c, min, opts.moralLine) ?: ""
+            if (why.isEmpty()) t = c else DKLog.d("Story सुधार भाग $k कोशिश $tries नामंज़ूर: $why")
         }
+        if (t == null) lastWhy = StoryRecheck.whyHindi(why)
         val changed = t != null && s.parts.size == parts.size && s.parts[k - 1] != t
         if (changed) s.parts[k - 1] = t!!
         s.unifySpelling()
