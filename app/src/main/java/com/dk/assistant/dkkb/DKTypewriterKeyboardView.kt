@@ -94,13 +94,32 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     private fun bmp(id: Int): Bitmap = BitmapFactory.decodeResource(resources, id, noScale)
 
     /**
+     * 30 दिसंबर 2026 (मालिक: "Background ≈ #DFE0E5"): chassis फ़ोटो की प्लेट (217,218,227) वीडियो (223,224,231) से थोड़ी
+     * गहरी थी. एक बार load पर पूरी फ़ोटो उतनी उजली - दबने पर जो टुकड़े इसी फ़ोटो से भरे जाते हैं वे भी वैसे ही, कोई जोड़ नहीं.
+     */
+    private fun plate(b: Bitmap): Bitmap {
+        val m = if (b.isMutable) b else b.copy(Bitmap.Config.ARGB_8888, true).also { b.recycle() }
+        val px = IntArray(m.width * m.height)
+        m.getPixels(px, 0, m.width, 0, 0, m.width, m.height)
+        for (i in px.indices) {
+            val c = px[i]
+            val r = minOf(255, ((c shr 16) and 0xFF) + PLATE_LIFT_R)
+            val g = minOf(255, ((c shr 8) and 0xFF) + PLATE_LIFT_G)
+            val bl = minOf(255, (c and 0xFF) + PLATE_LIFT_B)
+            px[i] = (c and 0xFF000000.toInt()) or (r shl 16) or (g shl 8) or bl
+        }
+        m.setPixels(px, 0, m.width, 0, 0, m.width, m.height)
+        return m
+    }
+
+    /**
      * 14 दिसंबर 2026 (मालिक: "रॉड दबाने पर नीचे आए, सिर्फ़ वायर - खाना नहीं; दबाए रखो तो नीचे ही रहे; ऊपर खाना खाली दिखे"):
      * chassis फ़ोटो अब दो परतों में (offline, असली फ़ोटो से ही काटकर):
      *  [base] = 17 typebar डंडियों के बिना chassis (खांचे वहीं, अंदर खाली काला) + Space के नीचे के स्प्रिंग के बिना
      *  [rods] = सिर्फ़ वे डंडियाँ / स्प्रिंग (RGBA). आराम में दोनों मिलकर बिल्कुल पुरानी फ़ोटो.
      * Match Dark Mode = वही दो परतें गहरे रंग में (धातु चमकदार, डंडियाँ साफ़ दिखें).
      */
-    private var base: Bitmap = bmp(R.drawable.tw_chassis_base)
+    private var base: Bitmap = plate(bmp(R.drawable.tw_chassis_base))
     private var rods: Bitmap = bmp(R.drawable.tw_chassis_rods)
     /**
      * 14 दिसंबर 2026 (मालिक: "धातु पीछे की सफ़ेद प्लेट से जुड़ी नहीं, उसके ऊपर रखी है; कटा-फटा नहीं, पूरी फ़िनिशिंग"):
@@ -151,7 +170,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             val wasShifted = field != Shift.OFF
             val wasLocked = field == Shift.LOCK
             field = v
-            if (wasLocked != (v == Shift.LOCK)) moveLock(if (v == Shift.LOCK) 1f else 0f)
+            // 30 दिसंबर 2026 (मालिक, Part 3: "Shift चालू हो तो दबा और स्लेटी रहे"): ⇧ चालू (एक बार / ताला) = वीडियो वाली
+            // ⇧ की typebar ([LOCK_BARS]) नीचे टिकी. पहले सिर्फ़ ताले पर.
+            if (wasShifted != (v != Shift.OFF)) moveLock(if (v != Shift.OFF) 1f else 0f)
+            if (wasLocked != (v == Shift.LOCK)) invalidate()
             // हिंदी वगैरह: ⇧ = दूसरे बटन (स्वर + बाकी व्यंजन), सिर्फ़ बड़े अक्षर नहीं
             if (lang.indic && page == DkPage.LETTERS && wasShifted != (v != Shift.OFF)) rebuildKeys() else refreshLabels()
         }
@@ -179,7 +201,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
             if (field == v) return
             field = v
             base.recycle(); rods.recycle(); top.recycle(); baseStrip.recycle()
-            base = bmp(if (v) R.drawable.tw_chassis_base_dark else R.drawable.tw_chassis_base)
+            base = if (v) bmp(R.drawable.tw_chassis_base_dark) else plate(bmp(R.drawable.tw_chassis_base))
             rods = bmp(if (v) R.drawable.tw_chassis_rods_dark else R.drawable.tw_chassis_rods)
             top = bmp(if (v) R.drawable.tw_chassis_top_dark else R.drawable.tw_chassis_top)
             links.recycle(); links = DkRodLinks(top, rods, base); clearChains()
@@ -491,6 +513,21 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     /** 13 दिसंबर 2026: बटन का साइज़ 85-115% - सिर्फ़ बटन, chassis / कीबोर्ड की ऊँचाई नहीं बदलती */
     var keyPct = 100
         set(v) { val c = v.coerceIn(DkKbLayout.KEYS_MIN, DkKbLayout.KEYS_MAX); if (field != c) { field = c; rebuildKeys() } }
+
+    /**
+     * 30 दिसंबर 2026 (मालिक: "Keyboard Size slider 100%-197%... पूरा कीबोर्ड एक ही scale से; ऊपर की पट्टी हमेशा पूरी
+     * चौड़ाई"): chassis + रॉड + बटन + परछाईं एक ही block, स्क्रीन के बीच में. 197 = वीडियो जैसा (फ़ोन पर शुरू से),
+     * 100 = लगभग आधी चौड़ाई. ऊँचाई उसी अनुपात में - बटन कभी पिचके नहीं.
+     */
+    var sizePct = DkKbLayout.SIZE_MAX
+        set(v) { val c = v.coerceIn(DkKbLayout.SIZE_MIN, DkKbLayout.SIZE_MAX); if (field != c) { field = c; bg?.recycle(); bg = null; requestLayout() } }
+
+    /** chassis block की चौड़ाई / पूरी चौड़ाई (चौड़े रूप में 1) */
+    val fit get() = if (wide) 1f else DkKbLayout.fit(sizePct)
+    /** chassis block की चौड़ाई (px) */
+    val chassisW get() = width * fit
+    /** chassis block का बायाँ किनारा (px) */
+    val chassisX get() = (width - chassisW) / 2f
     var vibrate = true
         set(v) { field = v; keys.forEach { it.isHapticFeedbackEnabled = v } }
 
@@ -526,7 +563,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         val nowWide = isWideScreen()
         if (nowWide != wide) { wide = nowWide; bg?.recycle(); bg = null; if (width > 0) post { rebuildKeys() } }
         chassisH = if (wide) (DkKbLayout.wideChassisH(w.toFloat(), screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
-        else (minOf(w * DkKbLayout.CHASSIS_ASPECT, screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
+        else (minOf(w * DkKbLayout.fit(sizePct) * DkKbLayout.CHASSIS_ASPECT, screenH * MAX_CHASSIS_OF_SCREEN) * heightPct / 100f).toInt()
         val h = toolbarH + chassisH
         for (i in 0 until childCount) {
             val c = getChildAt(i)
@@ -635,7 +672,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         }
         // L1: chassis (डंडियों के बिना) + डंडियाँ आराम की जगह पर = असली फ़ोटो जैसा
         chassisSrc.set(0, 0, base.width, base.height)
-        chassisDst.set(0f, toolbarH.toFloat(), w, (toolbarH + chassisH).toFloat())
+        chassisDst.set(chassisX, toolbarH.toFloat(), chassisX + chassisW, (toolbarH + chassisH).toFloat())
         canvas.drawBitmap(base, chassisSrc, chassisDst, paint)
         canvas.drawBitmap(rods, chassisSrc, chassisDst, paint)
         canvas.drawBitmap(top, chassisSrc, chassisDst, paint)
@@ -921,8 +958,11 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         }
         // Caps Lock: सबसे बाएँ की दो typebar नीचे टिकी रहें, बाकी अक्षर अपनी-अपनी रॉड से पहले जैसे
         for (i in LOCK_BARS) rodOff[i] = maxOf(rodOff[i], lockLevel * travel)
-        val sx = width / base.width.toFloat()
+        val sx = chassisW / base.width.toFloat()
         val sy = chassisH / base.height.toFloat()
+        // 30 दिसंबर 2026: chassis block बीच में ([chassisX]) - नीचे का सब chassis के अपने नाप में
+        canvas.save()
+        canvas.translate(chassisX, 0f)
         for (i in BAR_X.indices) {
             val o = rodOff[i]
             if (o <= 0.01f) continue
@@ -930,6 +970,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         }
         if (spring > 0.01f) for (r in SPRING_X) moveShaft(canvas, r[0], r[1], spring, sx, sy)
         drawChains(canvas, spring, sx, sy)
+        canvas.restore()
     }
 
     // ---- 17 दिसंबर 2026 (मालिक: "KB2 में रॉड का काम शुरू करो, जुड़ी पूरी कड़ी साथ नीचे आए") ----
@@ -947,19 +988,19 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     /** बटन की टोपी किन कड़ियों की (index [links].chains में) - test / preview भी */
     internal fun chainsFor(k: TypewriterKeyView): IntArray {
         if (width <= 0 || chassisH <= 0 || wide) return IntArray(0)
-        if (keyChainsW != width * 31 + chassisH) { clearChains(); keyChainsW = width * 31 + chassisH }
+        if (keyChainsW != width * 31 + chassisH * 7 + sizePct) { clearChains(); keyChainsW = width * 31 + chassisH * 7 + sizePct }
         if (keyChains.isEmpty()) assignChains()
         return keyChains[k] ?: IntArray(0)
     }
 
     /** chassis px में बटन का बीच (x, y) */
     internal fun keyChassis(k: TypewriterKeyView): FloatArray {
-        val sx = width / base.width.toFloat(); val sy = chassisH / base.height.toFloat()
-        return floatArrayOf(k.cell.artCx / sx, (k.cell.cy - toolbarH) / sy)
+        val sx = chassisW / base.width.toFloat(); val sy = chassisH / base.height.toFloat()
+        return floatArrayOf((k.cell.artCx - chassisX) / sx, (k.cell.cy - toolbarH) / sy)
     }
 
     private fun assignChains() {
-        val sx = width / base.width.toFloat()
+        val sx = chassisW / base.width.toFloat()
         for (k in keys) {
             if (k.key.action == DkAction.SPACE) { keyChains[k] = IntArray(0); continue }
             val (cx, cy) = keyChassis(k).let { it[0] to it[1] }
@@ -1025,6 +1066,15 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 c.verts[j + 2] = c.r * sx; c.verts[j + 3] = y
             }
             canvas.drawBitmapMesh(c.art, 1, c.rows, c.verts, 0, null, 0, meshPaint)
+        }
+        // 30 दिसंबर 2026: Space-रॉड नीचे गई - उस पर बैठी (न दबी) टोपियाँ फिर आगे, रॉड उनके पीछे से
+        for (c in chains) {
+            val cov = c.cover ?: continue
+            if (c.off[0] <= 0.01f) continue
+            if (chains.any { o -> o !== c && !o.spaceRod && o.off[0] > 0.01f && o.l < c.r && o.r > c.l && o.t < c.b && o.b > c.t }) continue
+            holeDst.set(c.l * sx, toolbarH + c.t * sy, c.r * sx, toolbarH + c.b * sy)
+            holeSrc.set(0, 0, cov.width, cov.height)
+            canvas.drawBitmap(cov, holeSrc, holeDst, meshPaint)
         }
         for (j in links.joints) coverJoint(canvas, j, sx, sy)
     }
@@ -1174,12 +1224,11 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     private val keyBody = RectF()
 
     private fun drawPressShadows(canvas: Canvas) {
-        val travel = dp(TypewriterKeyView.PRESS_DP)
         for (k in keys) {
             if (k.visibility != android.view.View.VISIBLE) continue
             val t = k.translationY
             if (t <= 0.01f) continue
-            val f = (t / travel).coerceIn(0f, 1f)
+            val f = (t / k.pressTravel()).coerceIn(0f, 1f)
             k.bodyRect(keyBody)
             keyBody.offset(k.left.toFloat(), k.top.toFloat() + t)
             val w = keyBody.width() * (1f - SHADOW_SHRINK * f)
@@ -1201,12 +1250,12 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         keys.forEach { removeView(it) }
         keys.clear()
         if (wide) { rebuildWide(); return }
-        val wf = width.toFloat()
+        val wf = chassisW
         val ch = chassisH.toFloat()
         val dia = DkKbLayout.keyDiameter(wf, ch, keyPct)
         val unit = wf * (1 - 2 * DkKbLayout.SIDE_PAD) / 10f
         val rows = DkKbLayout.rows(page, lang, shift != Shift.OFF)
-        for (cell in DkKbLayout.cells(rows, wf, toolbarH.toFloat(), ch)) {
+        for (cell in DkKbLayout.shift(DkKbLayout.cells(rows, wf, toolbarH.toFloat(), ch), chassisX, wf, width.toFloat())) {
             val v = TypewriterKeyView(context, cell, art, serif, this)
             v.textScale = letterPct / 100f
             v.isHapticFeedbackEnabled = vibrate
@@ -1255,6 +1304,7 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                     v.icon = icShift
                     v.iconTint = when (shift) { Shift.OFF -> capInk; Shift.ONCE -> if (darkmatter) SHIFT_ON_DM else TypewriterKeyView.INK; Shift.LOCK -> CAPS_RED }
                     v.locked = shift == Shift.LOCK
+                    v.held = shift != Shift.OFF
                     v.contentDescription = context.getString(R.string.dkkb_shift)
                 }
                 DkAction.DELETE -> { v.icon = icBack; v.iconTint = Color.WHITE; v.contentDescription = context.getString(R.string.dkkb_delete) }
@@ -1309,6 +1359,10 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val BAR_BOTTOM = 352
         /** दबी रॉड कितने chassis px नीचे - पहले जितनी (7dp), हुक खांचे के अंदर ([rodTravel]) */
         const val ROD_DROP_PX = 11f
+        /** प्लेट को #DFE0E5 तक: (217,218,227) + इतना */
+        const val PLATE_LIFT_R = 6
+        const val PLATE_LIFT_G = 6
+        const val PLATE_LIFT_B = 2
 
         /** वीडियो (29 दिसंबर 2026) से: अक्षर → typebar (0 = सबसे बाईं). उल्टा क्रम, जैसा वीडियो में */
         private val VIDEO_ROWS = arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -1345,7 +1399,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val SLOT_BOTTOM = 87
         const val ROD_HOOK_TOP = 39
         /** Caps Lock में नीचे टिकने वाली सबसे बाएँ की दो typebar */
-        val LOCK_BARS = intArrayOf(0, 1)
+        /** 30 दिसंबर 2026: वीडियो में ⇧ की typebar 15 और 16 ([videoBars]) - पहले सबसे बाएँ की 0, 1 */
+        val LOCK_BARS = intArrayOf(15, 16)
         /**
          * 14 दिसंबर 2026 (मालिक: "फ़ोटो वाला गहरा gunmetal ढाँचा"): Space के नीचे अब एक लंबी आड़ी छड़ (shaft) +
          * दो खड़े स्प्रिंग + दो रोलर. पूरा हिस्सा (chassis px) एक साथ: [SPRING_TOP]..[SPRING_MID] (छड़ के ऊपर के स्प्रिंग)

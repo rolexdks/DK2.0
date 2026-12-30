@@ -174,6 +174,7 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         kb.letterPct = P.letter(context)
         kb.heightPct = P.height(context)
         kb.keyPct = P.keys(context)
+        kb.sizePct = P.size(context)
         kb.vibrate = P.vibrate(context)
         haptics.enabled = kb.vibrate
         haptics.strength = P.vibe(context)

@@ -140,8 +140,9 @@ class DkKb2SoundRodLockDec17Test {
     }
 
     @Test fun eachRodPlungesOnlyItsOwnFifteenToTwentyPercentAndSpringsBack() {
-        assertEquals(45L, TypewriterKeyView.ROD_DOWN_MS)
-        assertEquals(90L, TypewriterKeyView.ROD_UP_MS)
+        // 30 दिसंबर 2026 (मालिक का spec, Part 3: "0-75ms नीचे... 150-250ms वापस ऊपर"): पहले 45 / 90ms
+        assertEquals(75L, TypewriterKeyView.ROD_DOWN_MS)
+        assertEquals(100L, TypewriterKeyView.ROD_UP_MS)
         assertTrue(TypewriterKeyView.ROD_DOWN_EASE is android.view.animation.AccelerateInterpolator)
         assertTrue(TypewriterKeyView.ROD_UP_EASE is android.view.animation.DecelerateInterpolator)
         // मालिक: "गैप से बाहर नहीं आना चाहिए, गैप के एंड तक" - दबी रॉड का हुक ऊपर के खांचे के अंदर ही
@@ -178,7 +179,8 @@ class DkKb2SoundRodLockDec17Test {
         for (i in DKTypewriterKeyboardView.LOCK_BARS) assertEquals("ताले की रॉड $i नीचे", travel, v.barOffset(i), 0.5f)
         for (i in DKTypewriterKeyboardView.BAR_X.indices) if (i !in DKTypewriterKeyboardView.LOCK_BARS) assertEquals("रॉड $i आराम में", 0f, v.barOffset(i), 0f)
         idleFor(1500)
-        assertEquals("ताला = टिकी रहे", travel, v.barOffset(0), 0.5f)
+        // 30 दिसंबर 2026 (मालिक: वीडियो जैसा सेम टू सेम): वीडियो में ⇧ की typebar 15, 16 - पहले सीधे 0 / 1 लिखे थे
+        assertEquals("ताला = टिकी रहे", travel, v.barOffset(DKTypewriterKeyboardView.LOCK_BARS[0]), 0.5f)
         val g = v.keys.first { it.key.label.equals("g", true) }
         val bg = v.barFor(g)
         assertTrue(bg !in DKTypewriterKeyboardView.LOCK_BARS)
@@ -186,7 +188,7 @@ class DkKb2SoundRodLockDec17Test {
         assertEquals("बाकी अक्षर अपनी रॉड से", travel, v.barOffset(bg), 0.5f)
         g.release(fire = false); idleFor(200)
         assertEquals(0f, v.barOffset(bg), 0.5f)
-        assertEquals("ताले की रॉड हिली नहीं", travel, v.barOffset(1), 0.5f)
+        assertEquals("ताले की रॉड हिली नहीं", travel, v.barOffset(DKTypewriterKeyboardView.LOCK_BARS[1]), 0.5f)
         v.shift = DKTypewriterKeyboardView.Shift.OFF; idleFor(200)
         assertFalse(v.keys.first { it.key.action == DkAction.SHIFT }.locked)
         for (i in DKTypewriterKeyboardView.LOCK_BARS) assertEquals("ताला खुला = 0%", 0f, v.barOffset(i), 0.5f)

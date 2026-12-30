@@ -108,12 +108,12 @@ class DkKb2SeparateRodsDec17Test {
         val down = shot(v, "11_e_down")
         e.showPressedForShot(false)
         // S / D / X की टोपियाँ (E के पड़ोसी, पहले एक ही कड़ी में) अब अपनी जगह
-        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        val sx = v.chassisW / 1240f; val ox = v.chassisX; val sy = v.chassisH / 719f // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         for (n in listOf("s", "d", "x")) {
             val p = v.keyChassis(key(v, n))
             var diff = 0
             for (dy in -14..14 step 2) for (dx in -14..14 step 2) {
-                val x = ((p[0] + dx) * sx).toInt(); val y = (v.toolbarH + (p[1] + dy) * sy).toInt()
+                val x = (ox + (p[0] + dx) * sx).toInt(); val y = (v.toolbarH + (p[1] + dy) * sy).toInt()
                 if (kotlin.math.abs(lum(rest.getPixel(x, y)) - lum(down.getPixel(x, y))) > 12) diff++
             }
             assertEquals("E दबाने पर '$n' की टोपी नहीं हिली", 0, diff)
@@ -132,15 +132,15 @@ class DkKb2SeparateRodsDec17Test {
         val bars = v.spaceBars()
         // 17 दिसंबर 2026 (मालिक: "स्पेस वाले को दो रॉड से कनेक्ट करके रखो... दो ही रॉड ऊपर का नीचे आए"): पहले >= 4
         // (असल में 15) typebar - अब ठीक Space की अपनी दो लंबी डंडियों वाली
-        assertEquals("Space = सिर्फ़ दो typebar", listOf(6, 13), bars)
+        assertEquals("Space = सिर्फ़ दो typebar (वीडियो जैसी 3 और 11)", listOf(3, 11), bars)
         sp.showPressedForShot(true)
         val down = shot(v, "21_space_down")
         val t = sp.translationY
         // खांचे के पास (typebar का हुक) भी नीचे - अब आधी रॉड नहीं
-        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        val sx = v.chassisW / 1240f; val ox = v.chassisX; val sy = v.chassisH / 719f // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         for (i in bars) {
             var changed = 0
-            val bx = DKTypewriterKeyboardView.BAR_X[i] * sx
+            val bx = DKTypewriterKeyboardView.BAR_X[i] * sx + ox
             for (y in 30..90 step 2) for (dx in -6..6) {
                 val px = (bx + dx).toInt(); val py = (v.toolbarH + y * sy).toInt()
                 if (kotlin.math.abs(lum(rest.getPixel(px, py)) - lum(down.getPixel(px, py))) > 12) changed++
@@ -180,11 +180,11 @@ class DkKb2SeparateRodsDec17Test {
     @Test fun rodJointsSitUnderButtonsAndNeverOpen() {
         // मालिक: "कोई भी बटन दबाने पे रॉड कटना नहीं चाहिए" - दो रॉड जहाँ मिलती हैं, वह जोड़ किसी बटन के नीचे (खुले में नहीं)
         val v = view()
-        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        val sx = v.chassisW / 1240f; val ox = v.chassisX; val sy = v.chassisH / 719f // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         val joints = v.links.joints.filter { j -> !v.links.chains[j.upper].spaceRod && !v.links.chains[j.lower].spaceRod }
         assertTrue("जोड़ मिले (${joints.size})", joints.size >= 10)
         for (j in joints) {
-            val cx = (j.l + j.r) / 2f * sx; val cy = v.toolbarH + (j.y0 + j.y1) / 2f * sy
+            val cx = ox + (j.l + j.r) / 2f * sx; val cy = v.toolbarH + (j.y0 + j.y1) / 2f * sy
             assertTrue("जोड़ ${j.upper}->${j.lower} (${j.l},${j.y0}) किसी बटन के नीचे",
                 v.keys.any { cx >= it.left && cx <= it.right && cy >= it.top && cy <= it.bottom })
         }
@@ -196,7 +196,7 @@ class DkKb2SeparateRodsDec17Test {
         val down = shot(v, "30_z_joint")
         val t = z.translationY
         var plate = 0; var seen = 0
-        val x0 = ((j.l + 2) * sx).toInt(); val x1 = ((j.r - 2) * sx).toInt()
+        val x0 = (ox + (j.l + 2) * sx).toInt(); val x1 = (ox + (j.r - 2) * sx).toInt()
         val y0 = (v.toolbarH + j.y0 * sy).toInt(); val y1 = (v.toolbarH + j.y1 * sy + t).toInt()
         for (y in y0..y1) for (x in x0..x1) { seen++; if (lum(down.getPixel(x, y)) > 190) plate++ }
         z.showPressedForShot(false)

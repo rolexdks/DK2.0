@@ -40,6 +40,11 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         val tint: Int = 0,
         /** 17 दिसंबर 2026: Space की दो लंबी रॉड में से एक ([SPACE_ROD_X]) - सिर्फ़ Space से नीचे */
         val spaceRod: Boolean = false,
+        /**
+         * 30 दिसंबर 2026: Space-रॉड के ऊपर बैठी अक्षरों की टोपियाँ (आराम वाली जगह, बाकी पारदर्शी) - रॉड नीचे खिसके तो
+         * टोपियाँ फिर उसके आगे, ताकि रॉड उनके पीछे से सरकती दिखे (वीडियो जैसी), किनारा कटा न दिखे.
+         */
+        val cover: Bitmap? = null,
     ) {
         /** खड़ी जाली: हर [MESH_STEP] px पर एक पंक्ति - हर पंक्ति अपनी दूरी नीचे (खिंचाव = जोड़ पर खिसकना) */
         val rows = maxOf(1, (b - t + MESH_STEP - 1) / MESH_STEP)
@@ -114,7 +119,8 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         }
         for (id in 1..parts) {
             if (pn[id] < PART_MIN || out.size >= MAX_CHAINS) continue
-            out += build(px, part, id, out.size + 1, pl[id], pt[id], pr[id], pb[id], compAnchored[pc[id]], id in spaceIds)
+            val c = build(px, part, id, out.size + 1, pl[id], pt[id], pr[id], pb[id], compAnchored[pc[id]], id in spaceIds)
+            out += if (id in spaceIds) solidSpaceRod(c, px, part, id) else c
         }
         chains = out
         joints = findJoints(out.size)
@@ -312,10 +318,11 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         // 17 दिसंबर 2026 (मालिक: "स्पेस वाले को दो रॉड से कनेक्ट करके रखो, स्पेस दबाए तो दो ही रॉड ऊपर का नीचे आए"):
         // typebar से नीचे की आड़ी छड़ तक जाती दो लंबी सीधी डंडियाँ ([SPACE_ROD_X]) अपनी अलग रॉड - टोपियों ([CAP_R] के
         // अंदर) को छोड़कर. ये किसी अक्षर की नहीं, सिर्फ़ Space की.
-        for (rx in SPACE_ROD_X) {
+        for ((ri, rx) in SPACE_ROD_X.withIndex()) {
             id++
             var any = false
-            for (y in SPACE_ROD_Y0 until h) for (x in maxOf(0, rx - SPACE_ROD_HALF)..minOf(w - 1, rx + SPACE_ROD_HALF)) {
+            val half = SPACE_ROD_HALFS.getOrElse(ri) { SPACE_ROD_HALF }
+            for (y in SPACE_ROD_Y0 until h) for (x in maxOf(0, rx - half)..minOf(w - 1, rx + half)) {
                 val i = y * w + x
                 if (part[i] == 0) continue
                 if (seedX.indices.any { val dx = seedX[it] - x; val dy = seedY[it] - y; dx * dx + dy * dy < CAP_R * CAP_R }) continue
@@ -324,6 +331,46 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
             if (any) spaceIds += id
         }
         return part
+    }
+
+    /**
+     * 30 दिसंबर 2026 (मालिक: "Space की rod 3 और 11 वाली video जैसी"): फ़ोटो में इस डंडी पर अक्षरों की टोपियाँ बैठी हैं, इसलिए
+     * रॉड के टुकड़े टोपियों पर कटे थे - दबाने पर टोपी के पास सफ़ेद खाली जगह / कटा किनारा. अब रॉड टोपियों के पीछे से भी
+     * पूरी (ऊपर वाले पिक्सेल की बनावट आगे बढ़ाकर), टोपियों का कोई पिक्सेल रॉड में नहीं, और टोपियाँ [Chain.cover] में.
+     */
+    private fun solidSpaceRod(c: Chain, px: IntArray, part: IntArray, id: Int): Chain {
+        val ri = SPACE_ROD_X.indices.firstOrNull { SPACE_ROD_X[it] in c.l..c.r } ?: return c
+        val half = SPACE_ROD_HALFS.getOrElse(ri) { SPACE_ROD_HALF }
+        val x0 = SPACE_ROD_X[ri] - half; val x1 = SPACE_ROD_X[ri] + half
+        val cw = c.r - c.l; val chh = c.b - c.t
+        val art = IntArray(cw * chh); c.art.getPixels(art, 0, cw, 0, 0, cw, chh)
+        val mask = IntArray(cw * chh); c.mask.getPixels(mask, 0, cw, 0, 0, cw, chh)
+        val cover = IntArray(cw * chh)
+        var covered = false
+        for (y in c.t until c.b) for (x in c.l until c.r) {
+            val g = y * w + x; val i = (y - c.t) * cw + (x - c.l)
+            val other = part[g] != 0 && part[g] != id
+            if (other && (px[g] ushr 24) > 0) { cover[i] = px[g]; covered = true }
+            if (other) { art[i] = 0; mask[i] = 0 }
+        }
+        for (x in maxOf(x0, c.l) until minOf(x1 + 1, c.r)) {
+            var y0 = -1; var y1 = -1
+            for (y in c.t until c.b) {
+                if (part[y * w + x] != id) continue
+                if (y0 < 0) y0 = y
+                y1 = y
+            }
+            if (y0 < 0) continue
+            var last = 0
+            for (y in y0..y1) {
+                val g = y * w + x; val i = (y - c.t) * cw + (x - c.l)
+                if (part[g] == id) last = px[g]
+                else if (last != 0) { art[i] = last; mask[i] = MASK_ON }
+            }
+        }
+        return Chain(c.l, c.t, c.r, c.b, Bitmap.createBitmap(art, cw, chh, Bitmap.Config.ARGB_8888),
+            Bitmap.createBitmap(mask, cw, chh, Bitmap.Config.ARGB_8888), c.anchored, c.tint, true,
+            if (covered) Bitmap.createBitmap(cover, cw, chh, Bitmap.Config.ARGB_8888) else null)
     }
 
     private fun over(fg: Int, bg: Int): Int {
@@ -418,7 +465,7 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         return -1
     }
 
-    fun recycle() { chains.forEach { it.art.recycle(); it.mask.recycle() }; pieces.forEach { it.art.recycle(); it.hole.recycle() } }
+    fun recycle() { chains.forEach { it.art.recycle(); it.mask.recycle(); it.cover?.recycle() }; pieces.forEach { it.art.recycle(); it.hole.recycle() } }
 
     companion object {
         const val ALPHA_MIN = 60
@@ -452,7 +499,13 @@ internal class DkRodLinks(top: Bitmap, rods: Bitmap? = null, base: Bitmap? = nul
         /** [splitByCaps]: ऊपर की ओर फैलना इतना महँगा (डंडी ऊपर वाली टोपी की) */
         const val UP_COST = 4
         /** Space की दो लंबी डंडियाँ (chassis x) - ऊपर typebar 6 और 13, नीचे आड़ी छड़ से आर-पार */
-        val SPACE_ROD_X = intArrayOf(532, 831)
+        /**
+         * 30 दिसंबर 2026 (मालिक: "Space की rod 3 और 11 वाली video जैसी"): पहले 532 / 831 (typebar 6 / 13). अब फ़ोटो की
+         * वह सीधी डंडी जो typebar 3 (x 398) और 11 (x 743) से नीचे hinge bracket (स्प्रिंग वाले, x ~395 / ~745) तक जाती है -
+         * वीडियो की तरह. चौड़ाई फ़ोटो से नापी: 387..407 और 727..750.
+         */
+        val SPACE_ROD_X = intArrayOf(397, 738)
+        val SPACE_ROD_HALFS = intArrayOf(11, 13)
         const val SPACE_ROD_HALF = 9
         const val SPACE_ROD_Y0 = 250
         /** टोपी का घेरा (chassis px) - Space की डंडी इसके अंदर नहीं */

@@ -62,7 +62,7 @@ class DkKbGunmetalShotsDec14Test {
         listOf(a, b, sp).forEach { it.showPressedForShot(true) }
         shot(v, "63_gm_${tag}_with_keys_pressed")
         // प्लेट कभी नहीं खिंचती: दबी डंडियों के खाने और Space-शाफ़्ट के बाहर एक भी पिक्सेल नहीं बदलता
-        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        val sx = v.chassisW / 1240f; val ox = v.chassisX; val sy = v.chassisH / 719f // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         // 17 दिसंबर 2026 (मालिक: "स्पेस में ऊपर का खांचा भी नीचे आए"): Space दबा है, तो उससे जुड़ी typebar के खाने भी
         val cols = listOf(a, b).flatMap { k -> listOf(v.barFor(k)) + v.linkedBars(k).map { it.first } }.filter { it >= 0 }.map { DKTypewriterKeyboardView.BAR_X[it] }
         val spaceCols = v.spaceBars().map { DKTypewriterKeyboardView.BAR_X[it] }
@@ -80,7 +80,7 @@ class DkKbGunmetalShotsDec14Test {
             if (cy <= DKTypewriterKeyboardView.BAR_BOTTOM + travel && spaceCols.any { kotlin.math.abs(cx - it) <= DKTypewriterKeyboardView.BAR_EDGE + 2 }) continue
             if (cx in 360..886 && cy >= DKTypewriterKeyboardView.SPRING_TOP - 2) continue
             if (linked.any { cx in it.l - 2..it.r + 2 && cy in it.t - 2..it.b + travel }) continue
-            val x = (cx * sx).toInt().coerceIn(0, v.width - 1); val yy = (v.toolbarH + cy * sy).toInt().coerceIn(0, v.height - 1)
+            val x = (ox + cx * sx).toInt().coerceIn(0, v.width - 1); val yy = (v.toolbarH + cy * sy).toInt().coerceIn(0, v.height - 1)
             seen++
             if (kotlin.math.abs(lum(rodsRest.getPixel(x, yy)) - lum(rodsDown.getPixel(x, yy))) > 6) moved++
         }

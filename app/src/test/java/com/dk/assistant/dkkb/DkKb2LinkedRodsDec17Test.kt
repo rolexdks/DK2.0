@@ -120,10 +120,10 @@ class DkKb2LinkedRodsDec17Test {
     }
 
     private fun pixelsMoved(a: Bitmap, b: Bitmap, v: DKTypewriterKeyboardView, ch: DkRodLinks.Chain): Int {
-        val sx = v.width / 1240f; val sy = v.chassisH / 719f
+        val sx = v.chassisW / 1240f; val ox = v.chassisX; val sy = v.chassisH / 719f // 30 दिसंबर 2026: chassis block अब Keyboard Size से, बीच में
         var n = 0
         for (y in ch.t until ch.b step 2) for (x in ch.l until ch.r step 2) {
-            val px = (x * sx).toInt(); val py = (v.toolbarH + y * sy).toInt()
+            val px = (ox + x * sx).toInt(); val py = (v.toolbarH + y * sy).toInt()
             if (kotlin.math.abs(lum(a.getPixel(px, py)) - lum(b.getPixel(px, py))) > 12) n++
         }
         return n

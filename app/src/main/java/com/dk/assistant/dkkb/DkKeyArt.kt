@@ -54,6 +54,21 @@ class DkKeyArt(res: Resources) {
         DkArt.SPACE to load(res, R.drawable.key_dm_space_pressed, 4, 3, 3, 3),
     )
 
+    /**
+     * 30 दिसंबर 2026 (मालिक: वीडियो जैसा): "." = स्लेटी धातु का गोल बटन (वही chrome घेरा, चेहरा धातु का) - वही insets
+     */
+    private val metalNormal = load(res, R.drawable.key_metal_normal, 2, 1, 3, 5)
+    private val metalPressed = load(res, R.drawable.key_metal_pressed, 2, 2, 2, 2)
+
+    /** धातु वाला गोल बटन ("."); Darkmatter में भी धातु ही */
+    fun drawMetal(c: Canvas, down: Boolean, body: RectF, paint: Paint) {
+        val im = if (down) metalPressed else metalNormal
+        val sx = body.width() / im.bodyW
+        val sy = body.height() / im.bodyH
+        dst.set(body.left - im.l * sx, body.top - im.t * sy, body.right + im.r * sx, body.bottom + im.b * sy)
+        c.drawBitmap(im.bmp, null, dst, paint)
+    }
+
     /** true = Darkmatter (काले बटन); ⌫ (RED) हमेशा लाल */
     var darkmatter = false
 
