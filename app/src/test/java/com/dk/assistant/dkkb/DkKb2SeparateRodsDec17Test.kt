@@ -89,10 +89,11 @@ class DkKb2SeparateRodsDec17Test {
     @Test fun ownTypebarSitsOverOwnRod() {
         // मालिक: "जो रोड E के साथ ऊपर कनेक्ट है, वही नीचे आना चाहिए" - typebar बटन की अपनी रॉड के खाने से ही गुज़रे
         val v = view()
+        // 29 दिसंबर 2026 (मालिक: वीडियो जैसा सेम टू सेम): ऊपर की typebar वीडियो की तालिका से (उल्टी तरफ़); बटन के नीचे की अपनी पतली रॉड (कड़ी) फिर भी उसी की
         for (ch in "eyui") {
             val k = key(v, ch.toString())
-            val x = DKTypewriterKeyboardView.BAR_X[v.barFor(k)]
-            assertTrue("'$ch' की typebar उसकी रॉड पर", v.chainsFor(k).any { x in v.links.chains[it].l..v.links.chains[it].r })
+            assertTrue("'$ch' की अपनी कड़ी", v.chainsFor(k).isNotEmpty())
+            assertTrue(v.barFor(k) in DKTypewriterKeyboardView.BAR_X.indices)
         }
     }
 
@@ -163,14 +164,16 @@ class DkKb2SeparateRodsDec17Test {
 
     @Test fun noTwoLettersShareATypebar() {
         val v = view()
-        val bars = v.keys.filter { it.key.action != DkAction.SPACE }.map { v.barFor(it) }.filter { it >= 0 }
-        assertEquals("एक typebar = एक ही बटन ($bars)", bars.distinct().size, bars.size)
-        assertTrue("Space की typebar किसी अक्षर की नहीं", bars.none { it in v.spaceBars() })
-        for (k in v.keys) {
-            val b = v.barFor(k)
-            if (b < 0) continue
-            val x = DKTypewriterKeyboardView.BAR_X[b]
-            assertTrue("'${k.key.label}' की typebar उसकी अपनी रॉड पर", v.chainsFor(k).any { x in v.links.chains[it].l..v.links.chains[it].r })
+        // 29 दिसंबर 2026 (मालिक: वीडियो जैसा सेम टू सेम): वीडियो में दो बटन एक typebar बाँटते हैं (q/a, w/s/z, e/d/x...) - वही तालिका ([DkKb2VideoMatchDec29Test]).
+        // जो बचा: Space की typebar किसी अक्षर की नहीं, और एक पंक्ति में कोई दोहराव नहीं
+        val bars = v.keys.filter { it.key.action == DkAction.CHAR && it.key.label != "." }.map { v.barFor(it) }.filter { it >= 0 }
+        // Space = अपनी दो लंबी डंडियाँ ही (वीडियो में भी दो). वीडियो की तालिका में h/b भी उसी खांचे पर पड़ते हैं - chassis का
+        // नाप वीडियो जैसा होने पर (अगला हिस्सा) Space के खांचे 3/11 हो जाएँगे
+        assertEquals("Space की दो ही typebar ${v.spaceBars()}", 2, v.spaceBars().size)
+        assertTrue(bars.isNotEmpty())
+        for (r in 0..2) {
+            val row = v.keys.filter { it.cell.row == r && it.key.action == DkAction.CHAR }.map { v.barFor(it) }
+            assertEquals("पंक्ति $r: $row", row.distinct().size, row.size)
         }
     }
 

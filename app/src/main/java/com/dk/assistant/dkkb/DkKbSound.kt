@@ -71,9 +71,62 @@ class DkKbSound(context: Context) {
     private val repeatId = pool.load(context, R.raw.typewriter_backspace_repeat, 1)
     private var lastKey = -1
 
+    /*
+     * 29 दिसंबर 2026 (मालिक: "इस वीडियो में जो साउंड है कीबोर्ड का... वीडियो में से ही साउंड निकालो, वही सेम टू सेम"):
+     * मालिक की screen-recording (Record_2026-12-29-21-49-10) की आवाज़ से हर बटन की अपनी खट काटी - कोई बनाई / बदली आवाज़ नहीं,
+     * सिर्फ़ DC हटाया + आख़िरी 30ms धीमा (क्लिक न हो). हर नमूने में पूरी press: हल्की टिक (0ms) → धातु की खट (~45-60ms) →
+     * छोटी वापसी (~170ms) → आख़िरी टिक. इसलिए उँगली उठने पर अलग आवाज़ नहीं (video में भी नहीं) और Enter पर घंटी नहीं.
+     * अक्षर = e / w / p / q / "." की 5 खट (बारी-बारी), Space, ⌫ (पहली खट + दबाए रखने की छोटी खट), Enter, 123 (⇧ / 😀 / ABC भी).
+     */
+    /** true = video वाली आवाज़ें (default); false = पुरानी typewriter recording */
+    var videoPack = true
+    /** फ़ोन silent / vibrate पर भी आवाज़ (⚙ पैनल) */
+    var playInSilent = false
+    /** ⚙ पैनल: Letters / Return / 123 / Delete की अलग ताक़त ([Soft]) */
+    var softLetters = Soft.DEFAULT
+    var softReturn = Soft.DEFAULT
+    var softNum = Soft.DEFAULT
+    var softDelete = Soft.DEFAULT
+    private val clickIds = intArrayOf(
+        pool.load(context, R.raw.dk_key_click, 1),
+        pool.load(context, R.raw.dk_key_click_2, 1),
+        pool.load(context, R.raw.dk_key_click_3, 1),
+        pool.load(context, R.raw.dk_key_click_4, 1),
+        pool.load(context, R.raw.dk_key_click_5, 1),
+    )
+    private val vSpace = pool.load(context, R.raw.dk_key_space, 1)
+    private val vDelete = pool.load(context, R.raw.dk_key_delete, 1)
+    private val vDeleteRepeat = pool.load(context, R.raw.dk_key_delete_repeat, 1)
+    private val vReturn = pool.load(context, R.raw.dk_key_return, 1)
+    private val vNum = pool.load(context, R.raw.dk_key_123, 1)
+    private var lastClick = -1
+
+    private fun muted() = !playInSilent && audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+
+    /** video वाली आवाज़: [num] = 123 / ABC / 😀 / #+= बटन */
+    private fun playVideo(kind: Kind, num: Boolean) {
+        if (kind == Kind.RELEASE) return
+        val (id, soft) = when {
+            num || kind == Kind.SHIFT -> vNum to softNum
+            kind == Kind.SPACE -> vSpace to softLetters
+            kind == Kind.BACKSPACE -> vDelete to softDelete
+            kind == Kind.RETURN -> vReturn to softReturn
+            else -> clickIds[nextOf(lastClick, VIDEO_VARIANTS).also { lastClick = it }] to softLetters
+        }
+        val v = volume * soft.gain
+        pool.play(id, v, v, 1, 0, pitch())
+    }
+
+    /** बटन दबा: [num] = पन्ना बदलने वाला बटन (123 / ABC / 😀) */
+    fun play(kind: Kind, num: Boolean) {
+        if (muted()) return
+        if (videoPack) playVideo(kind, num) else play(kind)
+    }
+
     fun play(kind: Kind) {
         // फ़ोन साइलेंट / वाइब्रेट पर = कोई आवाज़ नहीं
-        if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (muted()) return
+        if (videoPack) { playVideo(kind, false); return }
         val rate = rateFor(kind)
         val id = if (kind == Kind.KEY) keyIds[nextKey(lastKey).also { lastKey = it }] else ids.getValue(kind)
         val v = volume * if (kind == Kind.RELEASE) RELEASE_VOLUME else 1f
@@ -84,7 +137,7 @@ class DkKbSound(context: Context) {
     /** audio hardware जगाए रखो (कीबोर्ड दिखते ही / हर टैप पर) - खाली आवाज़, कोई सुनाई नहीं देती */
     fun warm() {
         if (warmStream != 0) return
-        if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (muted()) return
         warmStream = pool.play(silenceId, 1f, 1f, 0, -1, 1f)
     }
 
@@ -98,13 +151,25 @@ class DkKbSound(context: Context) {
 
     /** ⌫ दबाए रखा: हर हटे अक्षर पर छोटी खटक (थोड़ा धीमी, थोड़ा अलग सुर - मशीनगन जैसी एक-सी नहीं) */
     fun playRepeat() {
-        if (audio != null && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        if (muted()) return
+        if (videoPack) { val v = volume * softDelete.gain; pool.play(vDeleteRepeat, v, v, 1, 0, pitch()); return }
         pool.play(repeatId, volume * REPEAT_VOLUME, volume * REPEAT_VOLUME, 1, 0, rateFor(Kind.BACKSPACE))
     }
 
     fun release() { cool(); pool.release() }
 
+    /** 29 दिसंबर 2026 (मालिक: "Letters / Return / 123 / Delete की अलग आवाज़: Softest, Softer, Soft, Default") */
+    enum class Soft(val gain: Float) { SOFTEST(0.25f), SOFTER(0.45f), SOFT(0.7f), DEFAULT(1f) }
+
     companion object {
+        /** video वाली अक्षर-खट के नमूने (e / w / p / q / ".") */
+        const val VIDEO_VARIANTS = 5
+        /** अगला नमूना ([n] में से) - पिछला दोबारा नहीं */
+        fun nextOf(last: Int, n: Int, r: Random = Random.Default): Int {
+            if (last !in 0 until n) return r.nextInt(n)
+            val x = r.nextInt(n - 1)
+            return if (x >= last) x + 1 else x
+        }
         /**
          * 14 दिसंबर 2026 (मालिक: "SoundPool maxStreams >= 8, तेज़ टाइपिंग में आवाज़ें आपस में कटें नहीं"): 6 → 8.
          * 17 दिसंबर 2026 (मालिक: "maxStreams = 10"): 8 → 10 (Enter पर घंटी भी साथ बजती है)

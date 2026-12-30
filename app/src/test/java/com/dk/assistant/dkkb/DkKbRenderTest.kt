@@ -51,7 +51,9 @@ class DkKbRenderTest {
         // ऊपर की पट्टी off-white, नीचे #D8D8D8 रेखा
         assertEquals(DKTypewriterKeyboardView.TOOLBAR_BG, b.getPixel(v.width / 4, 4))
         val q = v.keyView("q")!!
-        val p = b.getPixel(q.left + q.width / 2 - (q.diameter * 0.25f).toInt(), q.top + q.height / 2 - (q.diameter * 0.25f).toInt())
+        // 29 दिसंबर 2026: वीडियो जैसा मोटा chrome घेरा - नमूना बटन के चेहरे के बीच से (पहले छूने के खाने के बीच से, जो घेरे पर पड़ता था)
+        val qb = q.bodyRect()
+        val p = b.getPixel(q.left + (qb.centerX() - q.diameter * 0.25f).toInt(), q.top + (qb.centerY() - q.diameter * 0.25f).toInt())
         assertTrue("क्रीम बटन ${Integer.toHexString(p)}", Color.red(p) > 200 && Color.green(p) > 195)
         val del = v.keys.first { it.key.action == DkAction.DELETE }
         val d = b.getPixel(del.left + del.width / 2 - (del.diameter * 0.45f).toInt(), del.top + del.height / 2)

@@ -149,7 +149,8 @@ class DkKb2SoundRodLockDec17Test {
         assertTrue("हुक खांचे के अंदर ($hook)", hook in DKTypewriterKeyboardView.SLOT_TOP.toFloat()..(DKTypewriterKeyboardView.SLOT_BOTTOM - 10).toFloat())
         val v = attached()
         val travel = v.rodTravel()
-        assertEquals("पहले जितनी (7dp)", TypewriterKeyView.PRESS_DP * c.resources.displayMetrics.density, travel, 0.5f)
+        // 29 दिसंबर 2026 (मालिक: वीडियो जैसा सेम टू सेम): वीडियो में हुक चौड़ाई का ~0.83% नीचे आता है
+        assertTrue("वीडियो जितनी ($travel)", travel in v.width * 0.007f..v.width * 0.011f)
         val e = v.keys.first { it.key.label == "e" }
         val t = v.keys.first { it.key.label == "t" }
         val be = v.barFor(e); val bt = v.barFor(t)

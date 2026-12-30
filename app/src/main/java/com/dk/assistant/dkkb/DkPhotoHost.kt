@@ -181,6 +181,14 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         doubleSpace = P.doubleSpace(context)
         soundOn = P.sound(context)
         sound?.volume = P.volume(context) / 100f
+        sound?.let { s ->
+            val soft = DkKbSound.Soft.values()
+            s.softLetters = soft[P.soft(context, P.SOFT_LETTERS)]
+            s.softReturn = soft[P.soft(context, P.SOFT_RETURN)]
+            s.softNum = soft[P.soft(context, P.SOFT_NUM)]
+            s.softDelete = soft[P.soft(context, P.SOFT_DELETE)]
+            s.playInSilent = P.soundInSilent(context)
+        }
         if (!soundOn) sound?.cool()
         ghostCps = P.ghostSpeed(context)
         kb.lang = TwPrefs.lang(context)
@@ -403,6 +411,8 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
                     DkAction.SHIFT -> DkKbSound.Kind.SHIFT
                     else -> DkKbSound.Kind.KEY
                 },
+                // 29 दिसंबर 2026: 123 / ABC / #+= / 😀 = video वाली "123" की अपनी आवाज़
+                num = key.action == DkAction.PAGE_NUM || key.action == DkAction.PAGE_ABC || key.action == DkAction.PAGE_SYM2 || key.action == DkAction.PAGE_EMOJI,
             )
             warm()
         }

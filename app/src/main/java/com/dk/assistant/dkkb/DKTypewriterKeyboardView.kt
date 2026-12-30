@@ -783,6 +783,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     fun barFor(k: TypewriterKeyView): Int {
         if (k.key.action == DkAction.SPACE) return SPRING_BAR
         if (width <= 0) return 0
+        // 29 दिसंबर 2026: वीडियो जैसी typebar ([barsFor]) - पहली
+        if (chassisH > 0 && !wide) videoBars(k.key, k.cell.row, charIndex(k))?.let { return it[0] }
         // 17 दिसंबर 2026 (मालिक: "जो रोड E के साथ ऊपर कनेक्ट है, वही नीचे आना चाहिए"): बटन की अपनी रॉड के ठीक ऊपर से
         // गुज़रती typebar में से बटन के सबसे पास वाली एक - बाकी पड़ोसी typebar अपनी जगह
         if (chassisH > 0 && !wide) {
@@ -868,13 +870,34 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
      */
     fun rodTravel(): Float = if (chassisH <= 0) 0f else ROD_DROP_PX * chassisH / base.height.toFloat()
 
+    /**
+     * 29 दिसंबर 2026 (मालिक: "वीडियो में देखो कौन सा बटन टिपता है तो कौन सा रॉड नीचे आता है... सेम टू सेम"): वीडियो की
+     * frame-by-frame जाँच - ऊपर के 17 खांचों में बटन की typebar उल्टी तरफ़ (बायाँ बटन = दाईं typebar): q16 w14 e12 ... p0.
+     * Shift / ⌫ / Return / '.' कई typebar साथ खींचते हैं, और दो बटन एक typebar बाँट सकते हैं - बिल्कुल वीडियो जैसा.
+     * Space = नीचे के स्प्रिंग + अपनी दो डंडियाँ ([spaceBars]). 123 / ABC / सिम्बल पन्ने = उसी पंक्ति-खाने के अक्षर की typebar.
+     */
+    fun barsFor(k: TypewriterKeyView): IntArray {
+        if (k.key.action == DkAction.SPACE) return spaceBars().toIntArray()
+        if (wide || chassisH <= 0) return barFor(k).let { if (it >= 0) intArrayOf(it) else IntArray(0) }
+        videoBars(k.key, k.cell.row, charIndex(k))?.let { return it }
+        return barFor(k).let { if (it >= 0) intArrayOf(it) else IntArray(0) }
+    }
+
+    /** पंक्ति में यह कौन सा अक्षर-बटन है (सिर्फ़ CHAR गिने जाते हैं) */
+    private fun charIndex(k: TypewriterKeyView): Int {
+        var i = 0
+        for (o in keys) {
+            if (o.cell.row != k.cell.row || o.key.action != DkAction.CHAR) continue
+            if (o === k) return i
+            i++
+        }
+        return -1
+    }
+
     /** typebar [i] अभी कितनी नीचे (px) - test / preview */
     fun barOffset(i: Int): Float {
         var f = if (i in LOCK_BARS) lockLevel else 0f
-        for (k in keys) {
-            val b = barFor(k)
-            if (b == i || (b == SPRING_BAR && i in spaceBars())) f = maxOf(f, k.rod)
-        }
+        for (k in keys) if (i in barsFor(k)) f = maxOf(f, k.rod)
         return f * rodTravel()
     }
 
@@ -893,10 +916,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
                 for (j in spaceBars()) rodOff[j] = maxOf(rodOff[j], r)
                 continue
             }
-            if (i < 0) continue
-            // 17 दिसंबर 2026 (मालिक: "सबका सेपरेट रोड"): हर बटन = सिर्फ़ उसकी अपनी एक typebar ([barFor]).
-            // 17 दिसंबर 2026: दूरी [rodTravel] (खांचे के अंदर), अपने animator ([TypewriterKeyView.rod]) पर - 45ms नीचे, 90ms ऊपर
-            rodOff[i] = maxOf(rodOff[i], r)
+            // 29 दिसंबर 2026: वीडियो जैसी typebar ([barsFor]) - दूरी [rodTravel] (खांचे के अंदर), अपने animator पर
+            for (j in barsFor(k)) rodOff[j] = maxOf(rodOff[j], r)
         }
         // Caps Lock: सबसे बाएँ की दो typebar नीचे टिकी रहें, बाकी अक्षर अपनी-अपनी रॉड से पहले जैसे
         for (i in LOCK_BARS) rodOff[i] = maxOf(rodOff[i], lockLevel * travel)
@@ -1287,7 +1308,38 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         const val BAR_TOP = 14
         const val BAR_BOTTOM = 352
         /** दबी रॉड कितने chassis px नीचे - पहले जितनी (7dp), हुक खांचे के अंदर ([rodTravel]) */
-        const val ROD_DROP_PX = 21f
+        const val ROD_DROP_PX = 11f
+
+        /** वीडियो (29 दिसंबर 2026) से: अक्षर → typebar (0 = सबसे बाईं). उल्टा क्रम, जैसा वीडियो में */
+        private val VIDEO_ROWS = arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        private val VIDEO_ROW_BARS = arrayOf(
+            intArrayOf(16, 14, 12, 10, 9, 7, 5, 4, 2, 0),
+            intArrayOf(16, 14, 12, 10, 8, 6, 4, 2, 1),
+            intArrayOf(14, 12, 10, 8, 6, 4, 2),
+        )
+
+        /** वीडियो की typebar; null = वीडियो में नहीं दिखा (पुराना तरीका) */
+        internal fun videoBars(key: DkKey, row: Int, col: Int): IntArray? {
+            when (key.action) {
+                DkAction.SHIFT -> return intArrayOf(15, 16)
+                DkAction.DELETE -> return intArrayOf(0, 1)
+                DkAction.ENTER -> return intArrayOf(0, 1, 2)
+                DkAction.PAGE_NUM, DkAction.PAGE_ABC, DkAction.PAGE_SYM2 -> return intArrayOf(13)
+                DkAction.PAGE_EMOJI -> return intArrayOf(12)
+                DkAction.SPACE -> return null
+                DkAction.CHAR -> {}
+            }
+            if (key.label == ".") return intArrayOf(4, 13)
+            val c = key.label.lowercase()
+            for (r in VIDEO_ROWS.indices) {
+                val i = VIDEO_ROWS[r].indexOf(c)
+                if (c.length == 1 && i >= 0) return intArrayOf(VIDEO_ROW_BARS[r][i])
+            }
+            // अंक / सिम्बल / दूसरी भाषा: उसी पंक्ति-खाने का अक्षर
+            val bars = VIDEO_ROW_BARS.getOrNull(row) ?: return null
+            if (col < 0) return null
+            return intArrayOf(bars[col.coerceAtMost(bars.size - 1)])
+        }
         /** ऊपर का खांचा (chassis px, हर typebar पर) और आराम में रॉड के हुक का ऊपरी सिरा */
         const val SLOT_TOP = 25
         const val SLOT_BOTTOM = 87
