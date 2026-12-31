@@ -421,11 +421,14 @@ class GeminiClient(key: String, private val model: String) : AiClient {
         }
         contents.put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", prompt))))
         // 26 नवंबर 2026 (मालिक): बातचीत (stream) का temperature - डिफ़ॉल्ट 0.75 ([VoiceTune]). JSON / खोज वाले जवाब पहले जैसे
-        val gen = JSONObject().put("maxOutputTokens", maxOut).put("temperature", com.dk.assistant.voice.engine.VoiceTune.temperature())
+        // 31 दिसंबर 2026 (मालिक): "डिटेल में समझाओ" / DK एजेंटिक मोड = लंबा जवाब (बाकी पहले जैसा 700 / 1024)
+        val out = if (com.dk.assistant.agentic.DetailAsk.asked(prompt) || com.dk.assistant.agentic.AgenticMode.lastOn)
+            maxOf(maxOut, com.dk.assistant.agentic.DetailAsk.OUT_TOKENS) else maxOut
+        val gen = JSONObject().put("maxOutputTokens", out).put("temperature", com.dk.assistant.voice.engine.VoiceTune.temperature())
         val chosen = if (thinking) ThinkLevel.geminiConfig(m, think) else null
         if (chosen != null) {
             // Settings में चुना स्तर (Low/Medium/High) - सोच के tokens भी गिने जाते हैं, इसलिए जवाब के लिए जगह बढ़ाई
-            gen.put("thinkingConfig", chosen).put("maxOutputTokens", maxOut + ThinkLevel.extraTokens(think))
+            gen.put("thinkingConfig", chosen).put("maxOutputTokens", out + ThinkLevel.extraTokens(think))
         } else {
             if (thinking && m.startsWith("gemini-3")) gen.put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal"))
             if (thinking && m.startsWith("gemini-2.5")) gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))

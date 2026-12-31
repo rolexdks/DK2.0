@@ -88,10 +88,12 @@ object LiveDeep {
         "गहरी खोज / पूरी रिसर्च करो / research karo, or asks something that needs many websites joined together (comparison, full latest " +
         "details). Takes 30-120 seconds - first say one short line like 'डीप रिसर्च कर रहा हूँ, थोड़ा समय लगेगा'. For a quick fact use web_search."
 
-    fun result(report: String, deep: Boolean): String =
+    fun result(report: String, deep: Boolean, detail: Boolean = false): String =
         (if (deep) "DEEP RESEARCH REPORT (many websites, full pages read, cross-checked): " else
             "SEARCH RESULT (deep research could not run - this is from a normal Google search; tell the user that briefly): ") +
-            WebCite.strip(report).take(3400) +
-            "\nSpeak the main answer from this report now in short natural Hindi (2-4 sentences + the confidence line). Mention the dates. " +
+            WebCite.strip(report).take(if (detail) 9000 else 3400) +
+            // 31 दिसंबर 2026 (मालिक): डिटेल माँगा = पूरी रिपोर्ट समझाकर ([com.dk.assistant.agentic.DetailAsk]); वरना पहले जैसा छोटा
+            (if (detail) "\nSpeak the answer from this report in natural Hindi." + com.dk.assistant.agentic.DetailAsk.TOOL_NOTE + " Mention the dates and the confidence line. "
+            else "\nSpeak the main answer from this report now in short natural Hindi (2-4 sentences + the confidence line). Mention the dates. ") +
             "Do not read URLs; you may name the websites."
 }

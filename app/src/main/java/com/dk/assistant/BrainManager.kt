@@ -247,8 +247,12 @@ class BrainManager(private val ctx: Context) {
         text
     }
 
+    /** 31 दिसंबर 2026: DK एजेंटिक मोड चालू = AI को ज़्यादा पुरानी बातें (बंद = पहले जितनी, [CHAT_TURNS] / [AGENT_TURNS]) */
+    private fun chatTurns(): Int = com.dk.assistant.agentic.AgenticMode.limits(ctx).chatTurns
+    private fun agentTurns(): Int = com.dk.assistant.agentic.AgenticMode.limits(ctx).agentTurns
+
     /** पुराने JSON जवाब को सादा text बनाकर (AI सादा text ही लिखे) */
-    private fun chatHist(): List<Turn> = history.takeLast(CHAT_TURNS).map { t ->
+    private fun chatHist(): List<Turn> = history.takeLast(chatTurns()).map { t ->
         if (t.role == "model" && t.text.trimStart().startsWith("{"))
             Turn("model", try { JSONObject(t.text).optString("say").ifBlank { "(phone par kaam kiya)" } } catch (_: Exception) { t.text })
         else t
@@ -259,7 +263,7 @@ class BrainManager(private val ctx: Context) {
         lastGround = null
         val system = buildChatStreamPrompt() + DkSelf.forQuestion(prompt)   // 29 नवंबर 2026: DK के बारे में सवाल = नाम / प्लान / दिखावट
         // purane JSON jawab ko saada text bana ke bhejo (AI saada text hi likhe)
-        val hist = history.takeLast(CHAT_TURNS).map { t ->
+        val hist = history.takeLast(chatTurns()).map { t ->
             if (t.role == "model" && t.text.trimStart().startsWith("{"))
                 Turn("model", try { JSONObject(t.text).optString("say").ifBlank { "(phone par kaam kiya)" } } catch (_: Exception) { t.text })
             else t
@@ -405,7 +409,7 @@ class BrainManager(private val ctx: Context) {
             // 15 नवंबर 2026: फ़ोन वाले काम में भी - अकेली key (एक-key वाली Gemini) थोड़ी देर पहले अटकी थी तो भी एक बार आज़माओ
             val tryList = good + ProviderHealth.spareTry(good.none { clientFor(it) != null }, bad, { ProviderHealth.retryable(hid(it)) }, { ProviderHealth.dailyOut(hid(it)) })
             // 20 नवंबर 2026: चिप का चुना मॉडल पहले (न चले = बताकर नीचे वाला पुराना क्रम)
-            chipComplete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(AGENT_TURNS), prompt, imageB64)?.let { answer ->
+            chipComplete(system, if (chat) history.takeLast(chatTurns()) else history.takeLast(agentTurns()), prompt, imageB64)?.let { answer ->
                 remember(memoryNote, answer)
                 return@withContext parseJson(answer)
             }
@@ -422,8 +426,8 @@ class BrainManager(private val ctx: Context) {
                     // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 4): फ़ोन के काम में हर provider को ज़्यादा से ज़्यादा 10 सेकंड (आख़िरी वाले को पूरा समय).
                     // देर = धीमा मानो (ProviderHealth पीछे रखता है) और तुरंत अगला - पहले एक अटकी key पर 35-40 सेकंड तक रुकते थे.
                     val budget = if (!chat && p != lastUsable) PHONE_PROVIDER_MS else 0L
-                    suspend fun ask(im: String?): String = if (budget <= 0L) client.complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(AGENT_TURNS), prompt, im)
-                        else kotlinx.coroutines.withTimeoutOrNull(budget) { kotlinx.coroutines.runInterruptible { client.complete(system, history.takeLast(AGENT_TURNS), prompt, im) } }
+                    suspend fun ask(im: String?): String = if (budget <= 0L) client.complete(system, if (chat) history.takeLast(chatTurns()) else history.takeLast(agentTurns()), prompt, im)
+                        else kotlinx.coroutines.withTimeoutOrNull(budget) { kotlinx.coroutines.runInterruptible { client.complete(system, history.takeLast(agentTurns()), prompt, im) } }
                             ?: throw java.net.SocketTimeoutException("${client.label}: ${budget / 1000}s में जवाब नहीं - अगला AI")
                     val answer = try {
                         // baatcheet me sirf haal ki baatein bhejo = kam data = tez jawab
@@ -448,7 +452,7 @@ class BrainManager(private val ctx: Context) {
             if (if (chat && !fromLive) AiRouter.chatFallback(lastError) else AiRouter.fallback(lastError)) {
                 try {
                     val answer = AiRouter.client(ctx, if (chat) (if (fromLive) AiRouter.Task.LIVE else AiRouter.Task.CHAT) else AiRouter.Task.COMPUTER)
-                        .complete(system, if (chat) history.takeLast(CHAT_TURNS) else history.takeLast(AGENT_TURNS), prompt, null)
+                        .complete(system, if (chat) history.takeLast(chatTurns()) else history.takeLast(agentTurns()), prompt, null)
                     if (answer.isBlank()) throw AiException(0, "khali jawab")
                     lastUsed = AiRouter.LABEL
                     remember(memoryNote, answer)
@@ -856,8 +860,10 @@ class BrainManager(private val ctx: Context) {
         // File se taaza history lekar usme jodo - warna doosre BrainManager (chat/Live/deep_think) ki baatein mit jaati thi
         synchronized(Memory.historyLock) {
             if (ver != Memory.historyVersion) try { val fresh = Memory.loadHistory(ctx); history.clear(); history.addAll(fresh) } catch (e: Exception) { Quiet.note(e) }
-            history.add(Turn("user", note.take(1500)))
-            history.add(Turn("model", answer.take(1500)))
+            // 31 दिसंबर 2026 (मालिक): हर पुरानी बात 1500 अक्षर पर कटती थी - DK एजेंटिक मोड में पूरी (40,000 तक)
+            val cut = com.dk.assistant.agentic.AgenticMode.limits(ctx).historyChars
+            history.add(Turn("user", note.take(cut)))
+            history.add(Turn("model", answer.take(cut)))
             while (history.size > KEEP_TURNS) history.removeAt(0)
             if (history.firstOrNull()?.role == "model") history.removeAt(0)
             try { Memory.saveHistory(ctx, history.toList()) } catch (e: Exception) { Quiet.note(e) }
@@ -900,7 +906,7 @@ class BrainManager(private val ctx: Context) {
             append("\nIf the user tells you a personal fact or preference worth remembering (names, numbers, likes, plans), add \"remember\": \"<the fact in short Hindi>\" to the JSON.")
             append(AssistantBrand.IDENTITY_RULE).append("\n").append(NameRule.block(Prefs.userName(ctx), Prefs.assistantName(ctx))).append(OwnerProfile.block(ctx))
             append("\n" + NowClock.line())
-            append(TALK_RULES)
+            append(TALK_RULES).append(com.dk.assistant.agentic.AgenticMode.liveLine(ctx)).append(com.dk.assistant.agentic.DetailAsk.RULE)
             append(TalkStyle.CHAT)   // v3.51: इंसान जैसी बात, झूठा "कर दिया" नहीं, notification/रुकने के नियम
             append(Memory.factsBlock(ctx))
             // v3.45: सच्चा दोस्त - लहजा + पिछली बातचीत की याद (आखिरी मुलाकात, सारांश, अधूरी बातें)
@@ -934,7 +940,7 @@ class BrainManager(private val ctx: Context) {
             append(AssistantBrand.IDENTITY_RULE).append("\n").append(NameRule.block(Prefs.userName(ctx), Prefs.assistantName(ctx))).append(OwnerProfile.block(ctx))
             append("\n" + NowClock.line())
             append("\n" + SearchPolicy.rules("[SEARCH]"))
-            append(TALK_RULES)
+            append(TALK_RULES).append(com.dk.assistant.agentic.AgenticMode.liveLine(ctx)).append(com.dk.assistant.agentic.DetailAsk.RULE)
             append(TalkStyle.CHAT)   // v3.51: इंसान जैसी बात, झूठा "कर दिया" नहीं, notification/रुकने के नियम
             append(Memory.factsBlock(ctx))
             append(CareTime.block()).append(LiveSearch.memoryBlock())   // v3.80: समय देखकर फ़िक्र + पिछली खोज के स्रोत
@@ -1120,7 +1126,7 @@ class BrainManager(private val ctx: Context) {
             append(AssistantBrand.IDENTITY_RULE).append("\n").append(NameRule.block(Prefs.userName(ctx), Prefs.assistantName(ctx))).append(OwnerProfile.block(ctx))
             append("\n" + NowClock.line())
             append("\nTIME: the line above was exact when this call started, but time keeps moving during the call. Whenever the user asks the time, date or day, or you need it (greeting, how late it is), call current_time and say exactly what it returns - never guess or reuse an old time.")
-            append(TALK_RULES)
+            append(TALK_RULES).append(com.dk.assistant.agentic.AgenticMode.liveLine(ctx)).append(com.dk.assistant.agentic.DetailAsk.RULE)
             append(TalkStyle.EMOTION)   // v3.59: आवाज़ में असली भावना
             append(TalkStyle.FRIEND_HI) // v3.60: मालिक का लिखा "करीबी दोस्त" हिस्सा (शब्दशः)
             append(TalkStyle.NATURAL); append(DoneGate.PROMPT); append(TruthCheck.PROMPT)   // v3.67: पहले tool, फिर "हो गया बॉस" • v3.51: इंसान जैसी बात, झूठा "कर दिया" नहीं, notification/रुकने के नियम
@@ -1153,7 +1159,7 @@ class BrainManager(private val ctx: Context) {
             if (user.isNotBlank()) append(" The user's name is $user.")
             append(personaLine(persona))
             append("\n").append(PrivacyGate.RULE)   // 23 नवंबर 2026 (मालिक): बिना पूछे गैलरी / स्क्रीन नहीं
-            append(LivePromptLite.rules(f, Prefs.oneKeyOn(ctx)))
+            append(LivePromptLite.rules(f, Prefs.oneKeyOn(ctx))).append(com.dk.assistant.agentic.AgenticMode.liteLine(ctx))   // 31 दिसंबर 2026: छोटे निर्देश 29,000 के अंदर
             // 9 दिसंबर 2026: इंस्टाग्राम ID वाला नियम यहाँ सबसे छोटे रूप में (ये निर्देश 29,000 की हद के पास)
             append("\n").append(AssistantBrand.IDENTITY_RULE.replace(CreatorContact.RULE, CreatorContact.LITE_RULE)).append("\n").append(NameRule.block(user, name)).append(OwnerProfile.block(ctx))
             append("\n" + NowClock.line())
@@ -1256,7 +1262,7 @@ class BrainManager(private val ctx: Context) {
             append(personaLine(persona).trim()).append("\n")
             append(PrivacyGate.RULE).append("\n")   // 23 नवंबर 2026 (मालिक): बिना पूछे गैलरी / स्क्रीन नहीं
             append(Memory.factsBlock(ctx)).append("\n")
-            append(TALK_RULES).append("\n")
+            append(TALK_RULES).append(com.dk.assistant.agentic.AgenticMode.liveLine(ctx)).append(com.dk.assistant.agentic.DetailAsk.RULE).append("\n")
             append(TaskSense.PROMPT).append("\n").append(ActFirstRule.TEXT).append("\n")   // नवंबर 2026: काम / सवाल / जवाब / बातचीत - पहले पहचानो
             if (Prefs.friendMode(ctx)) append(FriendStyle.persona(dkFemale(), user)).append(FriendTalk.block(ctx)).append("\n")
             append(AssistantBrand.IDENTITY_RULE).append("\n").append(NameRule.block(Prefs.userName(ctx), Prefs.assistantName(ctx))).append(OwnerProfile.block(ctx))

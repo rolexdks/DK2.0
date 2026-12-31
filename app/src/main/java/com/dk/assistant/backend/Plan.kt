@@ -26,6 +26,8 @@ object Plan {
         WEBSITE("वेबसाइट बनाना", Level.PREMIUM),
         STORY("स्टोरी मोड", Level.PREMIUM),
         AUTO("ऑटोनोमस मोड", Level.PREMIUM),
+        /** 31 दिसंबर 2026 (मालिक): DK एजेंटिक मोड - बेसिक और प्रीमियम दोनों लाइसेंस पर */
+        AGENTIC("DK एजेंटिक मोड", Level.BASIC),
     }
 
     private const val LEVEL = "plan_level"

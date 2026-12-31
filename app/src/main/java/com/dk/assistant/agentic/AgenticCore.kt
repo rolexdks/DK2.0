@@ -1,0 +1,255 @@
+package com.dk.assistant.agentic
+
+import org.json.JSONObject
+
+/**
+ * 31 दिसंबर 2026 (मालिक): "DK एजेंटिक मोड" - बड़े / बार-बार न होने वाले काम बिना रोक-टोक, बिना शब्दों की काट-छाँट.
+ *
+ *  - शुरू में बंद. बंद = DK ठीक पहले जैसा (सारी पुरानी सीमाएँ [NORMAL] वैसी ही).
+ *  - चालू = बड़ी सीमाएँ [AGENTIC]: कदम, बातचीत की याद, जवाब की लंबाई, अटकने की गिनती.
+ *  - DK को पता रहता है ([liveLine] / [PHONE_NOTE]): बड़ा काम दिखे या पुरानी सीमा पर रुके तो खुद कहे "एजेंटिक मोड ऑन कर दूँ?".
+ *  - "एजेंटिक मोड ऑन / बंद करो" बोलते ही ([toggle]) - बिना दो बार पूछे.
+ *  - OTP / ऑर्डर / भुगतान: मालिक की अनुमति ([Grants]) के बिना कभी नहीं. पहले से कह दिया ("OTP खुद भर लेना", "बिना पूछे सब कर देना")
+ *    = बार-बार नहीं पूछता. PIN / पासवर्ड DK कभी नहीं लिखता (वह DK के पास होता ही नहीं).
+ *  - हर कदम के बाद वही बोलता है जो सच में हुआ ([narrate]) - कदम fail हुआ = "हो गया" नहीं.
+ *
+ * Pure Kotlin (कोई Android import नहीं) -> JVM test [com.dk.assistant.agentic.AgenticCoreTest]. फ़ोन वाला हिस्सा: [AgenticMode].
+ */
+object AgenticCore {
+    const val PREF_ON = "agentic_on"
+    const val PREF_OTP = "agentic_allow_otp"
+    const val PREF_ORDER = "agentic_allow_order"
+    const val PREF_PAY = "agentic_allow_pay"
+
+    /** एक जगह सारी सीमाएँ - बंद मोड की संख्याएँ वही जो पहले कोड में थीं */
+    data class Limits(
+        /** फ़ोन वाले AI लूप के कदम ([com.dk.assistant.AgentRunner.MAX_STEPS]) */
+        val maxSteps: Int,
+        /** लगातार इतनी बार वही कदम fail = रुको */
+        val stuckFails: Int,
+        /** चैट में AI को जाने वाली हाल की बातें ([com.dk.assistant.BrainManager.CHAT_TURNS]) */
+        val chatTurns: Int,
+        /** फ़ोन के काम में AI को जाने वाली हाल की बातें ([com.dk.assistant.BrainManager.AGENT_TURNS]) */
+        val agentTurns: Int,
+        /** याद में रखी हर पुरानी बात की लंबाई (अक्षर) */
+        val historyChars: Int,
+        /** Gemini चैट जवाब की सीमा (token) */
+        val chatOutTokens: Int,
+        /** टूल एजेंट के कदम ([com.dk.assistant.tools.ToolPolicy.MAX_STEPS]) */
+        val toolSteps: Int,
+    )
+
+    val NORMAL = Limits(maxSteps = 20, stuckFails = 3, chatTurns = 20, agentTurns = 6, historyChars = 1_500, chatOutTokens = 700, toolSteps = 15)
+
+    /**
+     * "कोई रोक-टोक नहीं": कदम इतने कि कोई असली काम इन पर न रुके. अंतहीन लूप (पैसा / key की सीमा खत्म) से बचने को एक बहुत बड़ी छत,
+     * और "रोको" बोलते ही काम तुरंत बंद. बातचीत की याद = 40,000 अक्षर तक हर बात पूरी (मॉडल की अपनी context सीमा BrainManager सँभालता है).
+     */
+    val AGENTIC = Limits(maxSteps = 400, stuckFails = 6, chatTurns = 40, agentTurns = 30, historyChars = 40_000, chatOutTokens = 8_192, toolSteps = 200)
+
+    fun limits(on: Boolean): Limits = if (on) AGENTIC else NORMAL
+
+    // ------------------------------------------------------------------ बोलकर ऑन / ऑफ
+
+    enum class Toggle { ON, OFF, STATUS }
+
+    private val NAME = Regex("(एजेंटिक|एजेन्टिक|एजेंटीक|एजंटिक|agentic|agentik|एजेंटिक्स)", RegexOption.IGNORE_CASE)
+    private val OFF_W = Regex("(बंद|ऑफ|off|band|हटा|रोक दो|disable)", RegexOption.IGNORE_CASE)
+    private val ON_W = Regex("(ऑन|चालू|शुरू|on\\b|chalu|enable|लगा दो|कर दो)", RegexOption.IGNORE_CASE)
+    private val ASK_W = Regex("(है क्या|है या नहीं|चालू है|ऑन है|बंद है|status|स्टेटस|क्या हाल)", RegexOption.IGNORE_CASE)
+
+    /** "DK एजेंटिक मोड ऑन करो" -> ON, "...बंद करो" -> OFF, "...चालू है?" -> STATUS, बाकी null */
+    fun toggle(text: String): Toggle? {
+        val t = text.trim()
+        if (!NAME.containsMatchIn(t)) return null
+        return when {
+            ASK_W.containsMatchIn(t) && !Regex("(करो|कर दो|कीजिए|करिए)").containsMatchIn(t) -> Toggle.STATUS
+            OFF_W.containsMatchIn(t) -> Toggle.OFF
+            ON_W.containsMatchIn(t) -> Toggle.ON
+            else -> Toggle.STATUS
+        }
+    }
+
+    fun toggleReply(t: Toggle, wasOn: Boolean): String = when (t) {
+        Toggle.ON -> if (wasOn) "DK एजेंटिक मोड पहले से ऑन है।" else "ठीक है, DK एजेंटिक मोड ऑन कर दिया। अब बड़े काम बिना रोक-टोक पूरे करूँगा, हर कदम बोलकर बताऊँगा।"
+        Toggle.OFF -> if (!wasOn) "DK एजेंटिक मोड पहले से बंद है।" else "ठीक है, DK एजेंटिक मोड बंद कर दिया। अब पहले जैसा काम करूँगा।"
+        Toggle.STATUS -> if (wasOn) "DK एजेंटिक मोड अभी ऑन है।" else "DK एजेंटिक मोड अभी बंद है। बोलिए तो ऑन कर दूँ।"
+    }
+
+    // ------------------------------------------------------------------ बड़ा काम पहचानना (बंद मोड में DK खुद सुझाए)
+
+    private val HEAVY = Regex(
+        "(ऑर्डर|order|प्लेस|place|कार्ट|cart|कार्ड में|checkout|चेकआउट|कैश ऑन|cash on|cod\\b|बुक|book|टिकट|ticket|फॉर्म|form|" +
+            "रजिस्टर|register|sign ?up|अकाउंट बना|लॉग ?इन|login|ब्राउज़र|browser|वेबसाइट|website|लिंक पर|link)",
+        RegexOption.IGNORE_CASE
+    )
+    private val CHAIN = Regex("( और फिर | फिर | उसके बाद | then | and then |, )", RegexOption.IGNORE_CASE)
+
+    /** यह काम बड़ा / कई कदम वाला है? (सिर्फ़ सुझाव के लिए - कुछ रोकता नहीं) */
+    fun heavy(goal: String): Boolean {
+        val g = " ${goal.trim()} "
+        val words = g.trim().split(Regex("\\s+")).size
+        val chain = CHAIN.findAll(g).count()
+        return words > 60 || (HEAVY.containsMatchIn(g) && chain >= 1) || chain >= 3
+    }
+
+    const val SUGGEST_LINE = "यह बड़ा काम है। DK एजेंटिक मोड ऑन कर दूँ? उसमें यह बिना रोक-टोक पूरा करूँगा। हाँ या ना बोलिए।"
+    const val LIMIT_LINE = "बहुत सारे कदम हो गए और काम अभी पूरा नहीं हुआ। DK एजेंटिक मोड ऑन कर दूँ? उसमें बिना रोक-टोक आगे पूरा करूँगा। हाँ या ना बोलिए।"
+    const val LICENSE_LINE = "DK एजेंटिक मोड लाइसेंस (बेसिक या प्रीमियम) के साथ मिलता है। Settings → लाइसेंस की में की डालें।"
+
+    // ------------------------------------------------------------------ मालिक की अनुमति (OTP / ऑर्डर / भुगतान)
+
+    data class Grants(val otp: Boolean = false, val order: Boolean = false, val pay: Boolean = false) {
+        fun or(o: Grants) = Grants(otp || o.otp, order || o.order, pay || o.pay)
+        val any get() = otp || order || pay
+    }
+
+    private val ALL_SELF = Regex(
+        "(बिना पूछे|बिना पूछ|मत पूछ(ना|ो)|पूछना मत|खुद से सब|खुद ही सब|सब कुछ खुद|सब खुद|अपने से सब|without asking|don'?t ask|no need to ask)",
+        RegexOption.IGNORE_CASE
+    )
+    private val OTP_SELF = Regex("((ओटीपी|otp|कोड|code).{0,30}(खुद|अपने से|भर|डाल|fill|enter))|((खुद|अपने से).{0,20}(ओटीपी|otp))", RegexOption.IGNORE_CASE)
+    private val ORDER_SELF = Regex(
+        "((ऑर्डर|order|प्लेस|place|बुक|book|कैश ऑन डिलीवरी|cash on delivery|cod\\b).{0,25}(कर दो|कर देना|करो|कर दें|कर दीजिए|place|कर ही देना))|" +
+            "(ऑर्डर (भी )?(कर|प्लेस))",
+        RegexOption.IGNORE_CASE
+    )
+    private val PAY_SELF = Regex("((पेमेंट|payment|भुगतान|pay\\b).{0,25}(कर दो|कर देना|करो|खुद|अपने से))", RegexOption.IGNORE_CASE)
+    private val DENY = Regex("(मत करना|मत करो|नहीं करना|पूछ कर|पूछकर|पहले पूछ|ask me first|don'?t (place|pay|order))", RegexOption.IGNORE_CASE)
+
+    /**
+     * मालिक के अपने शब्दों से इस काम की अनुमति. "सब कुछ खुद कर लेना, बिना पूछे" = तीनों. "COD कर देना" = ऑर्डर.
+     * "पहले पूछ लेना / मत करना" वाली बात साथ हो तो कुछ नहीं (शक हो तो पूछना ही सुरक्षित).
+     */
+    fun grantsFromWords(text: String): Grants {
+        val t = text.trim()
+        if (t.isBlank() || DENY.containsMatchIn(t)) return Grants()
+        if (ALL_SELF.containsMatchIn(t)) return Grants(otp = true, order = true, pay = true)
+        return Grants(otp = OTP_SELF.containsMatchIn(t), order = ORDER_SELF.containsMatchIn(t), pay = PAY_SELF.containsMatchIn(t))
+    }
+
+    // ------------------------------------------------------------------ OTP (notification से, सिर्फ़ अनुमति हो तो)
+
+    private val OTP_HINT = Regex("(otp|ओटीपी|one[ -]?time|verification|verify|code|कोड|पासकोड|passcode)", RegexOption.IGNORE_CASE)
+    private val OTP_NUM = Regex("(?<![\\d₹.,])(\\d{4,8})(?![\\d.,])")
+
+    /** notification के पाठ से OTP (4-8 अंक, "OTP / code" शब्द के साथ). दाम / फ़ोन नंबर जैसे अंक नहीं. नहीं मिला = null */
+    fun otpFrom(text: String): String? {
+        if (!OTP_HINT.containsMatchIn(text)) return null
+        return OTP_NUM.find(text)?.groupValues?.get(1)
+    }
+
+    /** स्क्रीन OTP माँग रही है? (पासवर्ड वाली स्क्रीन नहीं - वह कभी नहीं भरते) */
+    fun asksOtp(screen: String): Boolean =
+        Regex("(enter (the )?otp|otp (भेजा|sent|डालें|दर्ज)|verification code|enter code|ओटीपी डालें|ओटीपी दर्ज|6[ -]digit|4[ -]digit)", RegexOption.IGNORE_CASE).containsMatchIn(screen)
+
+    // ------------------------------------------------------------------ हर कदम पर सच्ची बात
+
+    private val FAIL = Regex("^(ERROR|FAIL|STEP_FAILED|NOT FOUND|NO |नहीं हो|नहीं मिल)", RegexOption.IGNORE_CASE)
+
+    fun failed(result: String): Boolean {
+        val r = result.trim()
+        return r.isEmpty() || FAIL.containsMatchIn(r) || r.contains("नहीं हो पाया") || r.contains("नहीं मिला")
+    }
+
+    private val CART_L = Regex("(add to cart|add to bag|कार्ट में|cart|\\badd\\b|ऐड)", RegexOption.IGNORE_CASE)
+    private val GOCART_L = Regex("(go to cart|view cart|my cart|cart|बैग|bag|कार्ट)", RegexOption.IGNORE_CASE)
+    private val COD_L = Regex("(cash on delivery|\\bcod\\b|कैश ऑन|pay on delivery)", RegexOption.IGNORE_CASE)
+    private val ORDER_L = Regex("(place order|confirm order|ऑर्डर करें|ऑर्डर प्लेस|order now|checkout|proceed|आगे बढ़ें|continue)", RegexOption.IGNORE_CASE)
+    private val SEARCH_L = Regex("(search|सर्च|खोज|find)", RegexOption.IGNORE_CASE)
+
+    /**
+     * कदम चलने के बाद बोलने लायक एक छोटी, सच्ची लाइन. [result] fail = null (झूठा "कर दिया" नहीं - वह गलती AI को जाती है).
+     * [label] = बटन / जगह का नाम (स्क्रीन से), [female] = "रही हूँ" / "रहा हूँ".
+     */
+    fun narrate(a: JSONObject, label: String, result: String, female: Boolean = false): String? {
+        if (failed(result)) return null
+        val ra = if (female) "रही" else "रहा"
+        val l = label.replace(Regex("\\{[^}]*\\}|@\\d+,\\d+|\\[\\d+\\]"), "").replace(Regex("\\s+"), " ").trim().take(40)
+        return when (a.optString("type")) {
+            "open_app" -> "${a.optString("name", a.optString("app")).ifBlank { "ऐप" }} खोल $ra हूँ।"
+            "open_url" -> "ब्राउज़र में वेबसाइट खोल $ra हूँ।"
+            "web_search" -> "ब्राउज़र में \"${a.optString("query").take(40)}\" सर्च कर $ra हूँ।"
+            "app_search", "shop_search" -> "\"${a.optString("query").take(40)}\" सर्च कर $ra हूँ।"
+            "type" -> if (SEARCH_L.containsMatchIn(l) || a.optString("text").length <= 40) "\"${a.optString("text").take(40)}\" लिख $ra हूँ।" else "लिख $ra हूँ।"
+            "enter" -> "सर्च / Enter दबा $ra हूँ।"
+            "scroll", "swipe" -> "स्क्रीन नीचे देख $ra हूँ।"
+            "back" -> "पीछे जा $ra हूँ।"
+            "click", "tap", "click_text", "long_click" -> when {
+                l.isBlank() -> "टैप कर $ra हूँ।"
+                COD_L.containsMatchIn(l) -> "कैश ऑन डिलीवरी चुन $ra हूँ।"
+                ORDER_L.containsMatchIn(l) -> "\"$l\" दबा $ra हूँ।"
+                Regex("(add to cart|add to bag|कार्ट में (डालें|जोड़ें)|\\badd\\b|ऐड)", RegexOption.IGNORE_CASE).containsMatchIn(l) -> "कार्ट में ऐड कर $ra हूँ।"
+                GOCART_L.containsMatchIn(l) -> "कार्ट खोल $ra हूँ।"
+                SEARCH_L.containsMatchIn(l) -> "सर्च बार पर टैप कर $ra हूँ।"
+                CART_L.containsMatchIn(l) -> "कार्ट वाला बटन दबा $ra हूँ।"
+                else -> "\"$l\" पर टैप कर $ra हूँ।"
+            }
+            else -> null
+        }
+    }
+
+    // ------------------------------------------------------------------ ऐप नहीं = ब्राउज़र में उसी की वेबसाइट
+
+    /** ऐप फ़ोन में न हो तो ब्राउज़र में उसकी असली वेबसाइट (मालिक: "पिज़्ज़ा - ऐप नहीं तो ब्राउज़र में Domino's") */
+    val SITES: Map<String, String> = linkedMapOf(
+        "domino" to "https://pizzaonline.dominos.co.in/",
+        "डोमिनोज" to "https://pizzaonline.dominos.co.in/",
+        "pizza hut" to "https://www.pizzahut.co.in/",
+        "पिज़्ज़ा हट" to "https://www.pizzahut.co.in/",
+        "pizza" to "https://pizzaonline.dominos.co.in/",
+        "पिज़्ज़ा" to "https://pizzaonline.dominos.co.in/",
+        "पिज्जा" to "https://pizzaonline.dominos.co.in/",
+        "blinkit" to "https://blinkit.com/",
+        "ब्लिंकिट" to "https://blinkit.com/",
+        "zepto" to "https://www.zeptonow.com/",
+        "ज़ेप्टो" to "https://www.zeptonow.com/",
+        "जेप्टो" to "https://www.zeptonow.com/",
+        "swiggy" to "https://www.swiggy.com/",
+        "स्विगी" to "https://www.swiggy.com/",
+        "zomato" to "https://www.zomato.com/",
+        "ज़ोमैटो" to "https://www.zomato.com/",
+        "amazon" to "https://www.amazon.in/",
+        "अमेज़न" to "https://www.amazon.in/",
+        "flipkart" to "https://www.flipkart.com/",
+        "फ्लिपकार्ट" to "https://www.flipkart.com/",
+        "bigbasket" to "https://www.bigbasket.com/",
+        "meesho" to "https://www.meesho.com/",
+        "मीशो" to "https://www.meesho.com/",
+    )
+
+    /** काम में जिस ऐप / चीज़ का नाम है, उसकी वेबसाइट (पहला मेल). नहीं = null */
+    fun siteFor(goal: String): String? {
+        val g = goal.lowercase()
+        return SITES.entries.firstOrNull { g.contains(it.key.lowercase()) }?.value
+    }
+
+    // ------------------------------------------------------------------ AI को नियम
+
+    /** फ़ोन वाले AI लूप में हर बार (मोड चालू हो तभी) */
+    fun phoneNote(g: Grants): String = buildString {
+        append("\nDK AGENTIC MODE IS ON (owner's rule): finish the WHOLE task, however many steps it takes - there is no step limit. ")
+        append("Work like a careful human: 1) open the app (if the app is not installed, open its official website in the browser with open_url and do the same work there); ")
+        append("2) tap the search bar; 3) type only the item name; 4) press enter / search; 5) READ the results and pick the one that matches the request (name, size like Regular/Medium, quantity, price); ")
+        append("6) find the exact 'Add' / 'Add to cart' button of THAT result and tap it; 7) when asked, find and tap the cart button, then Proceed / Checkout; ")
+        append("8) choose the payment option the owner said (e.g. Cash on Delivery) by finding it on screen. In a browser: tap the link of the right result and keep working inside that website the same way. ")
+        append("One step at a time, look at the new screen after every step, never assume a tap worked. If a popup / login / location prompt appears, handle it and continue. ")
+        append("If one way fails, try another (scroll, a different button, the browser), never repeat the same failing step. ")
+        append("Say in 'say' only what you are doing in THIS step, in short Hindi (e.g. 'ऐप खोल रहा हूँ', 'डाइट कोक सर्च कर रहा हूँ', 'कार्ट में ऐड कर रहा हूँ'); never claim a result before the screen shows it. ")
+        append("Set done=true only when the screen proves the whole task is finished.")
+        append(if (g.otp) " The owner ALLOWED filling OTPs himself: when an OTP box appears use {\"type\":\"fill_otp\"} (the phone reads it from the SMS notification)." else " OTP boxes: ask the owner (type ask) - do not guess codes.")
+        append(if (g.order) " The owner ALLOWED placing the order / booking without asking again." else " Before Place order / Book / Confirm, the phone asks the owner once.")
+        append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN, password or card details - hand those to the owner." else " Payment: never tap Pay - hand over to the owner.")
+    }
+
+    const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit."
+
+    /** DK Live / चैट को पता रहे कि मोड है, क्या हालत है, कब सुझाना है */
+    fun liveLine(on: Boolean, g: Grants): String =
+        if (on) "\nDK AGENTIC MODE: ON. Big phone / browser / shopping / form tasks run without step or length limits through phone_task (pass the owner's full request word for word, " +
+            "including any permission he gave like 'OTP खुद भर लेना' or 'ऑर्डर भी कर देना'). Long answers are allowed when the owner asks for detail. " +
+            "Saved permissions - OTP: ${if (g.otp) "allowed" else "ask"}, place order: ${if (g.order) "allowed" else "ask"}, pay button: ${if (g.pay) "allowed" else "ask"}. " +
+            "PIN / password are never typed by DK. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task)."
+        else "\nDK AGENTIC MODE: OFF (normal limits). If the owner asks for a big multi-step task (order food, shopping with cart + checkout, booking, filling a form, long work in a browser) " +
+            "you may suggest once: 'यह बड़ा काम है, DK एजेंटिक मोड ऑन कर दूँ?'. When he says to turn it on ('एजेंटिक मोड ऑन करो'), pass exactly that to phone_task - the phone turns it on at once."
+}
