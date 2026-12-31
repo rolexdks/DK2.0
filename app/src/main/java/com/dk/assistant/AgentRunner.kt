@@ -174,9 +174,17 @@ class AgentRunner(
 
 
     // 31 दिसंबर 2026: execute() बहुत बड़ा न हो (Kotlin कोरूटीन बैकएंड क्रैश) - नए हिस्से अलग फ़ंक्शन में
-    private suspend fun waitPageSay(apps: Boolean) {
+    private suspend fun freshScreen(apps: Boolean, inApp: Boolean): DKAccessibilityService.Screen {
         val waited = svc.waitPage(apps = apps)
         if (waited >= com.dk.assistant.agentic.WebTap.SAY_AFTER_MS) com.dk.assistant.caption.CaptionBus.dk(if (dkFemaleVoice()) "पेज लोड होने का इंतज़ार कर रही हूँ" else "पेज लोड होने का इंतज़ार कर रहा हूँ")
+        var screen = svc.readScreen()
+        // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
+        if (inApp) {
+            var w = 0
+            while (w < com.dk.assistant.agent.core.AppAgent.BUSY_MAX_WAITS && com.dk.assistant.agent.core.AppAgent.busy(screen.text)) { delay(1000); screen = svc.readScreen(); w++ }
+            if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
+        }
+        return screen
     }
 
     private suspend fun narrateStep(a: JSONObject, r: String, sv: com.dk.assistant.agentic.StepVoice, seen: String, agOn: Boolean, silent: Boolean) {
@@ -942,14 +950,7 @@ class AgentRunner(
                 prompt = "CHAT MODE (no screen info).\nUSER SAYS: $goal"
             } else {
                 // 31 दिसंबर 2026 (मालिक: "वेबसाइट लोड हो रही है तो लोड होने दे, फिर टैप करे"): ब्राउज़र = पेज थमने तक रुको
-                waitPageSay(inApp || shopGoal)
-                var screen = svc.readScreen()
-                // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
-                if (inApp) {
-                    var w = 0
-                    while (w < com.dk.assistant.agent.core.AppAgent.BUSY_MAX_WAITS && com.dk.assistant.agent.core.AppAgent.busy(screen.text)) { delay(1000); screen = svc.readScreen(); w++ }
-                    if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
-                }
+                val screen = freshScreen(inApp || shopGoal, inApp)
                 seenScreen = screen.text; seenPkg = screen.packageName
                 WL.screen(WLC.AGENT)
                 val sigNow = com.dk.assistant.agent.core.ProgressGuard.screenSig(screen.packageName, screen.text)
