@@ -114,7 +114,7 @@ object DKState {
     /** [caption] = false: यह मालिक के अपने शब्द नहीं (जैसे DK लाइव का छोटा किया काम) - पट्टी और "मालिक ने कहा" की सूची में नहीं */
     fun user(t: String, caption: Boolean = true) {
         lastUser = t
-        if (t.isNotBlank() && caption) com.dk.assistant.caption.CaptionBus.user(t)   // 31 दिसंबर 2026: DK से बाहर ऊपर वाली बात-खिड़की
+        if (t.isNotBlank() && caption) com.dk.assistant.caption.CaptionBus.user(t)   // पट्टी
         if (t.isNotBlank()) ChatGreet.disarm()     // 19 नवंबर 2026: यूज़र पहले बोला = अलग से "नमस्ते" नहीं
         if (t.isNotBlank()) lastUserAt = System.currentTimeMillis()
         if (t.isNotBlank() && caption && !t.endsWith("…")) synchronized(recentUser) {
