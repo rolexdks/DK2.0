@@ -125,6 +125,15 @@ object DkSettings {
             listOf("ऑटो रिप्लाई", "auto reply", "autoreply", "ऑटो जवाब", "अपने आप जवाब"), store = STORE_CUSTOM),
         Item("autonomous", "ऑटोनोमस मोड", SettingsSearch.ACT_AUTO, "auto_on", false,
             listOf("ऑटोनोमस", "ऑटोनॉमस", "autonomous", "खुद तय करे"), store = STORE_CUSTOM),
+        // 31 दिसंबर 2026 (मालिक): DK एजेंटिक मोड - बोलकर ऑन/ऑफ बिना दो बार पूछे; अनुमति वाले switch पहले जैसे दो बार पक्का
+        Item("agentic", "DK एजेंटिक मोड", SettingsSearch.ACT_AUTO, com.dk.assistant.agentic.AgenticCore.PREF_ON, false,
+            listOf("एजेंटिक", "एजेन्टिक", "agentic", "एजंटिक", "बिना रोक-टोक", "बिना रोक टोक"), store = STORE_CUSTOM),
+        Item("agentic_otp", "एजेंटिक मोड: OTP बिना पूछे खुद भरो", SettingsSearch.ACT_AUTO, com.dk.assistant.agentic.AgenticCore.PREF_OTP, false,
+            listOf("ओटीपी खुद भर", "otp खुद भर", "ओटीपी खुद", "otp खुद", "otp भर", "ओटीपी भर")),
+        Item("agentic_order", "एजेंटिक मोड: ऑर्डर / बुकिंग बिना पूछे", SettingsSearch.ACT_AUTO, com.dk.assistant.agentic.AgenticCore.PREF_ORDER, false,
+            listOf("ऑर्डर बिना पूछे", "order बिना पूछे", "बुकिंग बिना पूछे", "ऑर्डर खुद")),
+        Item("agentic_pay", "एजेंटिक मोड: भुगतान बटन बिना पूछे", SettingsSearch.ACT_AUTO, com.dk.assistant.agentic.AgenticCore.PREF_PAY, false,
+            listOf("पेमेंट बिना पूछे", "भुगतान बिना पूछे", "payment बिना पूछे", "पेमेंट खुद")),
         // 15 नवंबर 2026 (मालिक: "जो भी बना रहे हो, DK को पता हो - चालू-बंद कर सके"): नई सुविधाएँ
         Item("face", "चेहरा पहचान (DK लाइव: देखो कौन है)", "face", FeatureFlags.FACE_ON, false,
             listOf("चेहरा पहचान", "चेहरा पहचानना", "फेस पहचान", "फेस रिकग्निशन", "face recognition", "face id", "देखो कौन है"), store = STORE_FLAGS),

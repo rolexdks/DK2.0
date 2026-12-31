@@ -120,8 +120,9 @@ internal suspend fun GeminiLive.webSearchTool(query: String): String {
     if (res.sources.isNotEmpty()) toolSources = Grounding.merge(toolSources, res.sources)
     res.g?.let { toolGround = GroundCite.merge(toolGround, it) }
     log("web_search: \"${q.take(40)}\" -> ${res.text.length} अक्षर, ${res.sources.size} स्रोत")
-    return "SEARCH RESULT (verified from several websites): " + WebCite.strip(res.text).take(3200) + "\n" + LiveSearch.sourcesLine(res.sources) +
-        "\nSpeak the answer from this result now, briefly and naturally. Do not read URLs."
+    val detail = com.dk.assistant.agentic.DetailAsk.asked(turnUser) || com.dk.assistant.agentic.DetailAsk.asked(q)   // 31 दिसंबर 2026: "डिटेल में बताओ"
+    return "SEARCH RESULT (verified from several websites): " + WebCite.strip(res.text).take(if (detail) 8000 else 3200) + "\n" + LiveSearch.sourcesLine(res.sources) +
+        (if (detail) com.dk.assistant.agentic.DetailAsk.TOOL_NOTE + " Do not read URLs." else "\nSpeak the answer from this result now, briefly and naturally. Do not read URLs.")
 }
 
 /**
@@ -146,7 +147,7 @@ internal suspend fun GeminiLive.deepResearchTool(query: String): String {
     }
     if (r.sources.isNotEmpty()) toolSources = Grounding.merge(toolSources, r.sources)
     log("deep_research: ${r.text.length} अक्षर, ${r.sources.size} स्रोत" + if (r.deep) "" else " (गहरी खोज नहीं हो पाई)")
-    return LiveDeep.result(r.text, r.deep) + "\n" + LiveSearch.sourcesLine(r.sources)
+    return LiveDeep.result(r.text, r.deep, com.dk.assistant.agentic.DetailAsk.asked(turnUser) || com.dk.assistant.agentic.DetailAsk.asked(q)) + "\n" + LiveSearch.sourcesLine(r.sources)
 }
 
 /**

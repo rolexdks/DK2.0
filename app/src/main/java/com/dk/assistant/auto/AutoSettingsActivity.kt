@@ -45,6 +45,19 @@ class AutoSettingsActivity : AppCompatActivity() {
 
         header()
 
+        // ---- 31 दिसंबर 2026 (मालिक): DK एजेंटिक मोड - शुरू में बंद; बड़े काम बिना रोक-टोक ([com.dk.assistant.agentic.AgenticCore])
+        val ag = card("DK एजेंटिक मोड", "बड़े काम (ऑर्डर, कार्ट, बुकिंग, फ़ॉर्म, ब्राउज़र में काम) बिना कदमों की सीमा और बिना शब्दों की काट-छाँट। बंद = DK ठीक पहले जैसा।")
+        lateinit var agSw: SwitchCompat
+        agSw = switch(ag, "DK एजेंटिक मोड चालू", com.dk.assistant.agentic.AgenticMode.switchOn(this)) { on ->
+            com.dk.assistant.agentic.AgenticMode.setOn(this, on)?.let { agSw.isChecked = false; toast(it) }
+        }
+        val P = com.dk.assistant.agentic.AgenticCore
+        switch(ag, "OTP मुझसे पूछे बिना खुद भरो (SMS notification से)", com.dk.assistant.Prefs.bool(this, P.PREF_OTP, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_OTP, v) } }
+        switch(ag, "ऑर्डर प्लेस / बुकिंग / कैश ऑन डिलीवरी बिना पूछे", com.dk.assistant.Prefs.bool(this, P.PREF_ORDER, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_ORDER, v) } }
+        switch(ag, "भुगतान (Pay) वाला बटन बिना पूछे", com.dk.assistant.Prefs.bool(this, P.PREF_PAY, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_PAY, v) } }
+        hint(ag, "ये तीनों बंद हों तो DK ऐसे कदम से पहले एक बार पूछता है। काम बोलते समय \"OTP खुद भर लेना\" या \"बिना पूछे सब कर देना\" कह दिया तो उस काम में दोबारा नहीं पूछता। " +
+            "UPI PIN, पासवर्ड और कार्ड नंबर DK कभी नहीं लिखता। बोलकर भी: \"एजेंटिक मोड ऑन करो / बंद करो\"। रोकने के लिए: \"रोको\"।")
+
         // ---- मुख्य switch
         val main = card("ऑटोनोमस मोड", "चालू करने पर DK खुद तय करता है कि काम कोडिंग का है या फ़ोन के ऐप का, और खुद कदम-दर-कदम करता है। बंद = DK ठीक पहले जैसा।")
         master = switch(main, "ऑटोनोमस मोड चालू", AutoPrefs.on(this)) { on -> if (on) askEnable() else { AutoPrefs.setOn(this, false); AutoMode.codingUntil = 0L } }

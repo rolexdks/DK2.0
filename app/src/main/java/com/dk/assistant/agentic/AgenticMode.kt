@@ -1,0 +1,62 @@
+package com.dk.assistant.agentic
+
+import android.app.Notification
+import android.content.Context
+import com.dk.assistant.Prefs
+
+/**
+ * DK एजेंटिक मोड का फ़ोन वाला हिस्सा (नियम [AgenticCore] में).
+ * Prefs की मुख्य फ़ाइल में - DK की बाकी सेटिंग्स जैसा, ताकि `dk_settings` / Settings स्क्रीन / बोलकर - तीनों एक ही जगह पढ़ें-लिखें.
+ * लाइसेंस: बेसिक, प्रीमियम और मालिक - सब पर ([com.dk.assistant.backend.Plan.Work.AGENTIC] = BASIC).
+ */
+object AgenticMode {
+    /** Settings में चालू है (लाइसेंस न देखे) */
+    fun switchOn(c: Context): Boolean = Prefs.bool(c, AgenticCore.PREF_ON, false)
+
+    /** अभी सच में चालू: switch + लाइसेंस */
+    fun on(c: Context): Boolean = try {
+        (switchOn(c) && com.dk.assistant.backend.Plan.check(c, com.dk.assistant.backend.Plan.Work.AGENTIC) == null).also { lastOn = it }
+    } catch (_: Exception) { false }
+
+    /** आख़िरी बार देखी हालत - जहाँ Context नहीं (जैसे [com.dk.assistant.GeminiClient] की जवाब-सीमा) */
+    @Volatile var lastOn = false
+
+    /** null = हो गया; वरना कारण (लाइसेंस) */
+    fun setOn(c: Context, v: Boolean): String? {
+        if (v) com.dk.assistant.backend.Plan.check(c, com.dk.assistant.backend.Plan.Work.AGENTIC)?.let { return it }
+        Prefs.edit(c) { putBoolean(AgenticCore.PREF_ON, v) }
+        com.dk.assistant.DKLog.d("DK एजेंटिक मोड -> " + if (v) "ऑन" else "बंद")
+        return null
+    }
+
+    fun limits(c: Context): AgenticCore.Limits = AgenticCore.limits(on(c))
+
+    /** Settings में सेव की हुई अनुमति (हमेशा के लिए) */
+    fun saved(c: Context) = AgenticCore.Grants(
+        otp = Prefs.bool(c, AgenticCore.PREF_OTP, false),
+        order = Prefs.bool(c, AgenticCore.PREF_ORDER, false),
+        pay = Prefs.bool(c, AgenticCore.PREF_PAY, false),
+    )
+
+    /** इस काम की अनुमति = सेव की हुई + मालिक ने इसी काम में जो कहा */
+    fun grants(c: Context, ownerWords: String): AgenticCore.Grants = saved(c).or(AgenticCore.grantsFromWords(ownerWords))
+
+    fun liveLine(c: Context): String = try { AgenticCore.liveLine(on(c), saved(c)) } catch (_: Exception) { "" }
+
+    /**
+     * सबसे ताज़ा (10 मिनट के अंदर) notification से OTP - सिर्फ़ जब मालिक ने अनुमति दी हो (AgentRunner यह देखता है).
+     * OTP कभी log / याद में नहीं जाता.
+     */
+    fun latestOtp(maxAgeMs: Long = 10 * 60_000L): String? {
+        val l = com.dk.assistant.DKNotifListener.instance ?: return null
+        val now = System.currentTimeMillis()
+        return try {
+            l.activeNotifications?.filter { now - it.postTime in 0..maxAgeMs }?.sortedByDescending { it.postTime }?.firstNotNullOfOrNull { sbn ->
+                val ex = sbn.notification?.extras ?: return@firstNotNullOfOrNull null
+                val t = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
+                    .joinToString(" ") { k -> ex.getCharSequence(k)?.toString().orEmpty() }
+                AgenticCore.otpFrom(t)
+            }
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
+    }
+}

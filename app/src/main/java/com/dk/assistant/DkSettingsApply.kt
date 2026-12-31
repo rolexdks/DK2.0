@@ -16,6 +16,7 @@ object DkSettingsApply {
             DkSettings.STORE_CUSTOM -> when (it.id) {
                 "autoreply" -> com.dk.assistant.autoreply.AutoReply.on(c)
                 "autonomous" -> com.dk.assistant.auto.AutoPrefs.on(c)
+                "agentic" -> com.dk.assistant.agentic.AgenticMode.switchOn(c)
                 "friday" -> AssistantPersona.active(c) == AssistantPersona.A.FRIDAY
                 "venom" -> AssistantPersona.active(c) == AssistantPersona.A.VENOM
                 "hamdard" -> AssistantPersona.active(c) == AssistantPersona.A.HAMDARD
@@ -34,6 +35,7 @@ object DkSettingsApply {
             DkSettings.STORE_CUSTOM -> when (it.id) {
                 "autoreply" -> com.dk.assistant.autoreply.AutoReply.setOn(c, on)
                 "autonomous" -> com.dk.assistant.auto.AutoPrefs.setOn(c, on)
+                "agentic" -> { com.dk.assistant.agentic.AgenticMode.setOn(c, on) }
                 // 15 नवंबर 2026: एक समय में एक ही रूप - बंद करने पर सिर्फ़ वही बंद जो चालू था
                 "friday", "venom", "hamdard" -> {
                     val a = AssistantPersona.of(it.id) ?: AssistantPersona.A.VENOM
@@ -72,6 +74,12 @@ object DkSettingsApply {
                     ?: return "not_found: no switchable setting matches '$q'. Use action=list to see all settings, or action=open to open that part of Settings."
                 val on = when (action) { "on" -> true; "off" -> false; "toggle" -> !prefOn(c, item); else -> args.optBoolean("on", true) }
                 if (prefOn(c, item) == on) return "already_${if (on) "on" else "off"}: '${item.name}' पहले से ${DkSettings.onOff(on)} है। Tell the user."
+                // 31 दिसंबर 2026 (मालिक: "ऑन करने को बोले तो DK खुद ऑन कर दे"): एजेंटिक मोड का मुख्य switch बिना दो बार पूछे
+                if (item.id == "agentic") {
+                    if (on) com.dk.assistant.backend.Plan.check(c, com.dk.assistant.backend.Plan.Work.AGENTIC)?.let { return "not_allowed_license: tell the user exactly: \"$it\"" }
+                    apply(c, item, on)
+                    return "done: " + com.dk.assistant.agentic.AgenticCore.toggleReply(if (on) com.dk.assistant.agentic.AgenticCore.Toggle.ON else com.dk.assistant.agentic.AgenticCore.Toggle.OFF, !on) + " Say exactly this."
+                }
                 val now = System.currentTimeMillis()
                 if (!args.optBoolean("confirmed", false) || !DkSettings.confirmOk(item, on, now)) return DkSettings.ask(item, on, now)
                 // 18 नवंबर 2026 (मालिक: कार्ड पॉप-अप नहीं): ऐप खुद देखता है कि पूछने के बाद मालिक ने अपनी आवाज़ में "हाँ" कहा (AI अकेले नहीं बदल सकता)
