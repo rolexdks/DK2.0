@@ -39,6 +39,6 @@ class PrivacyAnswerTest {
         assertTrue(doc.contains("**आपका डेटा आपका है।**") && doc.contains("DK सर्वर आपकी बातचीत सेव नहीं करता"))
         assertFalse(doc.contains("DK का कोई अपना server नहीं है"))
         val src = java.io.File(root, "app/src/main/java/com/dk/assistant/AgentRunner.kt").readText()
-        assertTrue(src.contains("if (PrivacyText.asks(lower)) { say(PrivacyText.ANSWER); return }"))
+        assertTrue(src.contains("if (PrivacyText.asks(lower)) { say(PrivacyText.ANSWER); return true }"))
     }
 }
