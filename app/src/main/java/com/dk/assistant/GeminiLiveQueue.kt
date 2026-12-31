@@ -58,6 +58,12 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     val src = turnUser.trim().takeIf { u -> PriceCompare.parse(req) == null && IgReply.count(req) == null && TaskQueueExtras.onlyExtra(u) } ?: req
     if (src != req) log("phone_task: दाम-तुलना / Instagram रिप्लाई - आपकी पूरी बात \"${src.take(40)}\" से")
     // 15 दिसंबर 2026 (मालिक: "पूरी बात को AI से काम-सूची में बँटवाओ"): कई हुक्म = AI योजनाकार ([TaskChain]); AI न चले / कम काम दे = फ़ोन वाला बँटवारा
+    // 31 दिसंबर 2026 (मालिक: "ब्लिंकिट खोलकर डाइट कोक सर्च तो करता है, कार्ट में ऐड नहीं"): एक ही ऐप / वेबसाइट के अंदर का
+    // सिलसिला (खोलो -> सर्च -> कार्ट / फॉर्म / टिकट) = AI योजनाकार से टुकड़े नहीं - पूरी बात एक ही एजेंट को ([WorkFlow.oneFlow])
+    if (com.dk.assistant.agentic.WorkFlow.oneFlow(src) && PriceCompare.parse(src) == null && IgReply.count(src) == null) {
+        log("phone_task: एक ही ऐप / साइट का पूरा काम - टुकड़े नहीं, एक एजेंट: \"${src.take(50)}\"")
+        return SpeedReport.track("Live: $src", trace.speechEndAt) { phoneTaskOne(src) }
+    }
     val items = planItems(src, queueExpand(src))
     // 9 दिसंबर 2026 (मालिक): अकेली "दाम की तुलना" (वेबसाइट / बैकएंड से) = कोई ऐप नहीं, इंटरनेट खोज से तुरंत
     if (items.isNotEmpty() && items.all { PriceCompare.isWeb(it) }) return if (PriceGate.fresh(src)) priceWebNow(items) else "QUEUE_OK: already running. Say nothing more - no tool call."
@@ -415,6 +421,8 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         // 6 दिसंबर 2026 (मालिक): "... सर्च करो और बताओ कौन सा है" = स्क्रीन-रिपोर्ट एजेंट (AI नहीं) तुरंत पढ़कर बताए
         if (LiveFast.ok(q.action.optString("type"), r) && ScreenReportRules.wantsReport(req)) fastReport(q, req)?.let { return it }
         // v3.33: ऐप है ही नहीं / कॉन्टैक्ट नहीं / user से पूछना है = AI से कुछ नहीं सुधरेगा -> सीधे सच
+        // 31 दिसंबर 2026 (मालिक: "वेबसाइट खुले तो उस पर क्या-क्या दिख रहा है, वह सब बताए"): खुली साइट की स्क्रीन पढ़कर DK लाइव को
+        if (LiveFast.ok(q.action.optString("type"), r) && com.dk.assistant.agentic.WorkFlow.opensSite(req)) pageReport(r)?.let { return it }
         if (LiveFast.ok(q.action.optString("type"), r) || LocalRouter.final(r)) return withSeen(q, r, LiveFast.quickResult(q, r, already = false))
     }
     DKState.set(Mode.WORKING)
@@ -434,6 +442,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             if (LiveFast.ok(pre.action.optString("type"), r) && ScreenReportRules.wantsReport(req)) fastReport(pre, req)?.let { return it }
             note = LocalRouter.DONE_NOTE + " " + LiveFast.describe(pre.action) + " -> " + r.take(160) +
                 "\nContinue the rest of the user's goal from the CURRENT screen."
+            // 31 दिसंबर 2026: "X की वेबसाइट खोलो" (पता नहीं मालूम) = खोज हुई है, खुली नहीं - एजेंट असली साइट पर टैप करे
+            if (com.dk.assistant.agentic.WorkFlow.opensSite(req) && pre.action.optString("query").endsWith("official website"))
+                note += "\n" + com.dk.assistant.agentic.WorkFlow.openSiteNote(pre.action.optString("query").removeSuffix(" official website"))
         }
     }
     val before = DKState.lastReply
@@ -446,13 +457,19 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (mPre != null) note = (note + "\n" + mPre.note).trim()
     // 6 दिसंबर 2026 (मालिक): "पिछला काम" / "वो वाला" / "फिर से करो" समझने को अब तक के काम एजेंट के संदर्भ में
     note = (note + DoneTasks.contextFor(svc)).trim()
+    // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए - ऐप ओपन कर रहा हूँ, सर्च कर रहा हूँ; जो हो रहा है वही बोले"): एजेंटिक मोड में
+    // हर असली कदम DK लाइव को जाता है, वह अपनी आवाज़ में बोलता है (पहले से बनी क्लिप नहीं); काम जितना समय ले, लेने दो
+    val agentic = com.dk.assistant.agentic.AgenticMode.on(svc)
+    if (com.dk.assistant.agentic.WorkFlow.opensSite(req)) note = (note + "\nWhen the website is open, end with a short report of what the page shows " +
+        "(site name, main headings, menus, buttons, search box, forms) so the owner can say what to do next.").trim()
     val job = agent.run(req, speak = false, note = note)
+    if (agentic && !queued) liveSteps(job)
     // v3.41: 20s -> 7s. Gemini tool ke jawab tak CHUP rehta hai - 20s chuppi = "sun hi nahi raha". Ab 7s me
     // "kar raha hoon" bolta hai; kaam peeche chalta rehta hai aur poora hote hi lateNote se batata hai.
     // v3.87: कतार में = पूरा होने तक (90s) रुको, फिर अगला काम; बाद वाला संदेश नहीं
     // 15 दिसंबर 2026 (मालिक: "वेबसाइट खोलो, लॉगिन करो - 4-5 काम में नहीं हो पाता"): कतार का काम 90s पर कट जाता था; अब काम जितना
     // समय माँगे (वेबसाइट / लॉगिन / इंस्टॉल 5 मिनट, बाकी 2 मिनट) - [TaskQueue.queueWaitMs]
-    val finished = withTimeoutOrNull(if (queued) TaskQueue.queueWaitMs(req) else AGENT_WAIT_MS) { job.join() } != null
+    val finished = withTimeoutOrNull(if (queued) TaskQueue.queueWaitMs(req) else if (agentic) com.dk.assistant.agentic.WorkFlow.AGENTIC_WAIT_MS else AGENT_WAIT_MS) { job.join() } != null
     if (queued && !finished) job.cancel()
     // 25 नवंबर 2026 (मालिक): बाद में "पेज दिखाओ" = जिस ऐप में यह काम हुआ, वही स्क्रीन
     if (finished) ShowPage.appNow(svc)
@@ -490,4 +507,36 @@ internal suspend fun GeminiLive.fastReport(q: QuickCommands.Quick, req: String):
     if (titles.isEmpty()) return null
     ShowPage.appNow(svc)
     return ScreenReportRules.note(LiveFast.describe(q.action), titles)
+}
+
+/**
+ * 31 दिसंबर 2026 (मालिक: "जो सच में हो रहा है, वही बोले"): एजेंट का हर असली कदम ([AgentRunner.stepSink]) DK लाइव को text में -
+ * वह अपनी ही आवाज़ में 3-8 शब्द बोले. tool का जवाब बाकी हो / DK बोल रहा हो = वह कदम छोड़ो (कतार नहीं - पुरानी बात बाद में नहीं).
+ */
+internal fun GeminiLive.liveSteps(job: kotlinx.coroutines.Job) {
+    var lastAt = 0L
+    val sink: (String) -> Unit = sink@{ line ->
+        val now = System.currentTimeMillis()
+        if (stopped || !ready || !com.dk.assistant.agentic.WorkFlow.stepDue(toolJobs.isNotEmpty(), isPlaying(), lastAt, now)) return@sink
+        lastAt = now
+        try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", com.dk.assistant.agentic.WorkFlow.liveStepNote(line))).toString()) } catch (e: Exception) { Quiet.note(e) }
+        log("एजेंटिक कदम DK लाइव को: $line")
+    }
+    AgentRunner.stepSink = sink
+    job.invokeOnCompletion { if (AgentRunner.stepSink === sink) AgentRunner.stepSink = null }
+}
+
+/** खुली वेबसाइट की स्क्रीन (AI नहीं) पढ़कर DK लाइव के लिए नोट: क्या-क्या दिख रहा है. null = कुछ नहीं पढ़ा */
+internal suspend fun GeminiLive.pageReport(r: String): String? {
+    delay(1500)
+    val lines = try {
+        svc.waitSettle(svc.currentPackage(), newApp = false, maxMs = 6000)
+        svc.readScreen()
+        svc.elements.sortedBy { it.bounds.top }.flatMap { e -> listOfNotNull(e.node.text?.toString(), e.node.contentDescription?.toString()) }
+    } catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); emptyList() }
+    val seen = com.dk.assistant.agentic.WorkFlow.pageLines(lines)
+    log("वेबसाइट खुली - स्क्रीन पर ${seen.size} चीज़ें पढ़ीं")
+    if (seen.isEmpty()) return null
+    ShowPage.appNow(svc)
+    return com.dk.assistant.agentic.WorkFlow.pageNote(r, seen)
 }

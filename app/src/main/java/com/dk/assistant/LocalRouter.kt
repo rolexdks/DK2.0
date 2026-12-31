@@ -178,6 +178,9 @@ object LocalRouter {
         if (t0.length < 2 || negated(t0)) return Split(null, raw)
         // "चलो ठीक है, होम स्क्रीन पे आओ": भराव वाला हिस्सा काम नहीं - उसकी वजह से पूरी बात Gemini को जाती थी
         val t = Filler.stripLead(t0)
+        // 31 दिसंबर 2026 (मालिक: "वेबसाइट ओपन करने को बोलता हूँ तो सर्च कर देता है और बोलता है ओपन कर दिया"):
+        // "X की वेबसाइट खोलो" = असली साइट. पता मालूम = सीधे वही; नहीं = खोज, फिर एजेंट असली साइट का लिंक खोले
+        siteOpen(t, raw)?.let { return it }
         // v4: "मैप खोलो और X का डायरेक्शन लगा दो" = एक ही मैप वाला काम (दो टुकड़ों में X का मैप-संदर्भ खो जाता था)
         Maps.mergeOpen(t)?.let { m -> Maps.parse(m)?.let { return Split(it, null) } }
         val clauses = clausesOf(t).filter { !Filler.isFiller(it) }.ifEmpty { clausesOf(t) }
@@ -244,6 +247,20 @@ object LocalRouter {
         youtube(t, fg)?.let { return it }
         inAppSearch(t)?.let { return it }
         return null
+    }
+
+    /** "X की वेबसाइट खोलो" -> असली साइट ([com.dk.assistant.agentic.WorkFlow]); आगे का काम (फॉर्म / कार्ट) = rest एजेंट को */
+    fun siteOpen(t: String, raw: String): Split? {
+        val wf = com.dk.assistant.agentic.WorkFlow
+        if (!wf.opensSite(t) || ytWord(t) && !DOMAIN.containsMatchIn(t)) return null
+        val more = wf.oneFlow(t) || clausesOf(t).size > 1     // "…खोलो और फॉर्म भरो / डाउनलोड करो" = आगे का काम एजेंट
+        wf.siteUrl(t)?.let { u ->
+            val host = u.removePrefix("https://").removePrefix("http://").trimEnd('/')
+            return Split(QuickCommands.Quick(a("browser_search", "query" to host, "browser" to browserOf(t)), ""), if (more) raw else null)
+        }
+        val name = wf.openSiteName(t)
+        if (name.length < 2) return null
+        return Split(QuickCommands.Quick(a("browser_search", "query" to "$name official website", "browser" to browserOf(t)), ""), raw)
     }
 
     /** v3.75: "क्रोम पर X सर्च करो" / "गूगल पर X खोजो" / "क्रोम में amazon.in वेबसाइट खोलो" -> सीधे ब्राउज़र में */
@@ -564,7 +581,9 @@ object LocalRouter {
     fun buyGoal(t: String): Boolean = isCartGoal(t) ||
         hasAny(noShop(t.lowercase()), listOf("buy", "खरीद", "order", "ऑर्डर", "आर्डर", "मँगा", "मंगा", "मँगवा", "मंगवा", "ऐड कर", "add to"))
 
-    fun isCartGoal(goal: String) = hasAny(noShop(goal.lowercase()), listOf("cart", "कार्ट", "basket", "बास्केट", "bag me", "बैग में"))
+    // 31 दिसंबर 2026 (मालिक: "कार्ड में ऐड"): बोलने पर फ़ोन "कार्ट" को अक्सर "कार्ड" लिख देता है - "कार्ड में ऐड / डाल / जोड़" = कार्ट
+    fun isCartGoal(goal: String) = hasAny(noShop(goal.lowercase()), listOf("cart", "कार्ट", "basket", "बास्केट", "bag me", "बैग में",
+        "कार्ड में ऐड", "कार्ड में एड", "कार्ड में डाल", "कार्ड में जोड़", "कार्ड मे ऐड", "कार्ड मे डाल", "card me add", "card mein add", "add to card", "add in card"))
 
     /** स्क्रीन पर सच में "कार्ट में जुड़ गया" दिख रहा है? (नहीं दिखा = "जोड़ दिया" नहीं बोलना) */
     fun cartConfirmed(screen: String): Boolean {

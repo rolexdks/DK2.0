@@ -176,6 +176,30 @@ class BrainManager(private val ctx: Context) {
             ProviderHealth.spareTry(good.isEmpty(), bad, { ProviderHealth.retryable(it.first.id) }, { ProviderHealth.dailyOut(it.first.id) })
     }
 
+    /**
+     * 31 दिसंबर 2026: एजेंटिक मोड - AI दिमाग के हर हिस्से की हर key (एक key एक बार). [tried] = जिन कंपनियों की चैट वाली key ऊपर
+     * आज़माई जा चुकी. लाइव वाली Gemini key = text मॉडल (आवाज़ वाला मॉडल text नहीं देता) और सबसे आख़िर में (DK लाइव की आवाज़ बची रहे).
+     */
+    private fun agenticSpares(tried: Set<String>): List<AiClient> {
+        val out = mutableListOf<AiClient>(); val seen = HashSet<String>()
+        val one = Prefs.oneKeyOn(ctx)
+        for (sc in com.dk.assistant.agentic.AgenticCore.SPARE_SCOPES) for (p in Providers.all) {
+            if (ApiScopes.oneKeySkip(one, p.id)) continue
+            val key = try { Prefs.scopeKey(ctx, sc, p.id) } catch (_: Exception) { "" }
+            if (key.isBlank() || !seen.add(p.id + "|" + key)) continue
+            if (sc == ApiScopes.CHAT && p.id in tried) continue
+            val own = Prefs.scopeModel(ctx, sc, p.id)
+            out += if (p.isGemini) GeminiClient(key, if (sc == ApiScopes.LIVE || own.isBlank() || own.contains("live") || own.contains("audio")) p.defaultModel else own)
+                .apply { lane = OneKeyLanes.Lane.PHONE }
+            else {
+                val base = Prefs.scopeBase(ctx, sc, p.id).ifBlank { p.baseUrl }
+                if (base.isBlank()) continue
+                OpenAiCompatClient(p.name, base, key, ApiScopes.chatModel(own, p.defaultModel))
+            }
+        }
+        return out
+    }
+
     /** कोई key आज़माने लायक नहीं बची - साफ़ कारण के साथ (बिना नेट पर गए) */
     private fun exhausted(list: List<Provider>): AllFailedException =
         AllFailedException(list.filter { clientFor(it) != null }.map { it to AiException(429, ProviderHealth.reason(it.id).ifBlank { "limit" }) })
@@ -446,6 +470,23 @@ class BrainManager(private val ctx: Context) {
                     ProviderHealth.fail(hid(p), e)
                     lastError = e
                     DKStatus.post(DKStatus.forCode((e as? AiException)?.code ?: -1))
+                }
+            }
+            // 31 दिसंबर 2026 (मालिक: "एजेंटिक मोड में ज़्यादा API लगे तो फ़ोन में लगी सारी API से काम हो - आवाज़ Google की ही; ऐप की
+            // API की लिमिट खत्म = सीधे बैकएंड"): फ़ोन के काम में, मोड चालू = AI दिमाग के हर हिस्से (चैट / कोडिंग / कंप्यूटर / लाइव)
+            // में डली हर key बारी-बारी से; सब फ़ेल = नीचे DK का सर्वर (बैकएंड)
+            if (!chat && override == null && com.dk.assistant.agentic.AgenticMode.lastOn) {
+                for (client in agenticSpares(tryList.filter { clientFor(it) != null }.map { it.id }.toSet())) {
+                    try {
+                        val answer = kotlinx.coroutines.withTimeoutOrNull(PHONE_PROVIDER_MS) { kotlinx.coroutines.runInterruptible { client.complete(system, history.takeLast(agentTurns()), prompt, null) } }
+                            ?: throw java.net.SocketTimeoutException("${client.label}: ${PHONE_PROVIDER_MS / 1000}s में जवाब नहीं - अगली key")
+                        if (answer.isBlank()) throw AiException(0, "khali jawab")
+                        lastUsed = client.label
+                        DKLog.d("AI (एजेंटिक, दूसरे हिस्से की key): ${client.label}")
+                        remember(memoryNote, answer)
+                        return@withContext parseJson(answer)
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e
+                    } catch (e: Exception) { DKLog.d("एजेंटिक key ${client.label} fail: ${e.message?.take(80)}"); lastError = e }
                 }
             }
             // 17 नवंबर 2026 ([AiRouter]): अपनी keys नहीं/फ़ेल = DK का सर्वर (फ़ोन के काम = premium; बातचीत = मुफ़्त सीमा में)

@@ -56,7 +56,9 @@ object TaskPad {
     private val onTask = TaskStatus.Listener { _, _ -> poke() }
     private val onState: () -> Unit = { poke() }
 
-    fun on(c: Context) = Prefs.bool(c, PREF, true)
+    /** 31 दिसंबर 2026 (मालिक: "काम करते समय छोटा विंडो, जिसमें स्टॉप का ऑप्शन आता है - वह स्क्रीन पर नहीं आना चाहिए"):
+     *  डिफ़ॉल्ट अब बंद. रोकना = "DK रुको / सब काम रोक दो" बोलकर (वही [StopAll.now]) */
+    fun on(c: Context) = Prefs.bool(c, PREF, false)
 
     fun start(s: DKAccessibilityService) {
         svc = s; wm = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager

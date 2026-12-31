@@ -32,6 +32,13 @@ object SlowAck {
 
     @Volatile var lastAt = 0L
 
+    /**
+     * 31 दिसंबर 2026 (मालिक: "कमांड के बाद 'ठीक है सर, कर रहा हूँ' बोलता है - रिकॉर्ड की हुई आवाज़ जैसा. वह नहीं, सिर्फ़ DK लाइव बोले"):
+     * फ़ोन के काम ([WORK_TOOLS]) पर पहले से बनी क्लिप अब कभी नहीं - DK लाइव खुद अपनी आवाज़ में असली कदम बताता है
+     * ([com.dk.assistant.agentic.WorkFlow.liveStepNote]). धीमी खोज / देखना वाली छोटी लाइन पहले जैसी.
+     */
+    fun clip(tool: String): Boolean = wants(tool) && tool !in WORK_TOOLS
+
     /** pure: इस tool पर "एक मिनट" बोलना है? */
     fun wants(tool: String): Boolean = tool in SLOW_TOOLS || tool in WORK_TOOLS
 

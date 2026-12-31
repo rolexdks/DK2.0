@@ -738,7 +738,7 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
         DKState.refresh()       // v3.90: अब सच में काम चल रहा है = "Thinking" दिखे
         j.start()
         // 30 नवंबर 2026 (मालिक: "टाइम लग रहा है तो पहले बता दे - 1 मिनट देखती हूँ"): धीमा tool + कोई आवाज़ नहीं = DK खुद छोटा वाक्य ([SlowAck])
-        if (SlowAck.wants(name)) {
+        if (SlowAck.wants(name) && SlowAck.clip(name)) {
             val startedAt = System.currentTimeMillis()
             svc.scope.launch {
                 // 30 नवंबर 2026 (मालिक: "जो तुरंत हो जाए उसमें नहीं"): फ़ोन का काम लंबी देर ([SlowAck.WORK_DELAY_MS]) बाद भी चले तभी;

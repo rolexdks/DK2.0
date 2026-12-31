@@ -50,7 +50,22 @@ object StopAll {
      * "रुको" / "stop" / "बस करो" (कतार के बाहर) Gemini के भरोसे था - वह कभी tool नहीं बुलाता = काम चलता रहता.
      * अब कोई काम सच में चल रहा हो [busy] तो छोटा "रुको" भी = सब तुरंत बंद. pure.
      */
-    fun quick(raw: String, busy: Boolean): Boolean = match(raw) || (busy && TaskQueue.isStop(raw.trimEnd('…')))
+    fun quick(raw: String, busy: Boolean): Boolean = match(raw) || (busy && (TaskQueue.isStop(raw.trimEnd('…')) || dropWork(raw.trimEnd('…'))))
+
+    /**
+     * 31 दिसंबर 2026 (मालिक: "स्टॉप बोले या 'सब काम रोक दो' तो तुरंत सब रुके; 'यह काम छोड़ दो' / 'वह काम छोड़ दो' भी सुन ले"):
+     * काम चलते समय छोटा "यह काम छोड़ दो / रहने दो / स्टॉप स्टॉप / DK रुको / कैंसल करो" = रोकना. pure.
+     */
+    fun dropWork(raw: String): Boolean {
+        val t = raw.lowercase().replace(Regex("[^\\p{L}\\p{M}\\p{N}]+"), " ").trim()
+        if (t.isEmpty() || t.split(' ').size > 7) return false
+        if (t.split(' ').any { it in NOT }) return false
+        return DROP.containsMatchIn(t)
+    }
+
+    private val DROP = Regex("^(?:(?:अरे|ओ|dk|डीके|डी के|भाई|यार)\\s+)*(?:(?:ये|यह|वो|वह|इस|उस|इसे|उसे|अभी\\s+का|ye|yeh|wo|woh|is|us)\\s+)?(?:(?:काम|टास्क|task|kaam)\\s+(?:को\\s+)?)?" +
+        "(?:छोड़\\s*दो|छोड़ो|छोड़\\s*दीजिए|छोड़िए|रहने\\s*दो|रहने\\s*दीजिए|रोक\\s*दो|रोको|रुको|रुक\\s*जाओ|स्टॉप(?:\\s+करो)?|स्टॉप\\s+स्टॉप|stop(?:\\s+it)?|stop\\s+stop|" +
+        "कैंसल\\s*करो|कैंसिल\\s*करो|cancel(?:\\s+it)?|chhod\\s*do|chodo|rehne\\s*do|band\\s*karo|बंद\\s*करो|मत\\s*करो)(?:\\s+(?:दो|ना|अभी|प्लीज|please|यार|भाई|बस))*$")
 
     /** अभी फ़ोन पर सच में कोई काम चल रहा है? (DK का फ़ोन वाला काम / कतार / DK कंप्यूटर / कोडिंग…) */
     fun busy(svc: DKAccessibilityService?): Boolean = try {

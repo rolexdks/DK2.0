@@ -1202,6 +1202,8 @@ class AgentRunner(
                     ran.add(a)
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
                     if (agOn && !silent && !chatMode) com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { sayQuick(it) }
+                    // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए"): DK लाइव से आया काम (चुप एजेंट) = कदम DK लाइव को, वह अपनी आवाज़ में बोले
+                    else if (agOn && silent) stepSink?.let { sink -> com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { sink(it) } }
                     // ऐप फ़ोन में नहीं = उसी की असली वेबसाइट ब्राउज़र में (मालिक: "ऐप नहीं तो ब्राउज़र में Domino's")
                     if (agOn && a.optString("type") == "open_app" && HonestGuard.actionFailed(r))
                         com.dk.assistant.agentic.AgenticCore.siteFor(goal + " " + a.optString("name"))?.let { results.append("NOTE: the app is not installed - open this website in the browser instead: {\"type\":\"open_url\",\"url\":\"$it\"} and do the same work there.\n") }
@@ -1594,6 +1596,8 @@ class AgentRunner(
         const val MAX_STEPS = 20
         /** 31 दिसंबर 2026: बड़ा काम देखकर "एजेंटिक मोड ऑन कर दूँ?" वाला सुझाव 10 मिनट में एक बार से ज़्यादा नहीं */
         @Volatile var agSuggestedAt = 0L
+        /** 31 दिसंबर 2026: एजेंटिक मोड में हर असली कदम की छोटी बात (DK लाइव लगाता है, वह अपनी आवाज़ में बोलता है) */
+        @Volatile var stepSink: ((String) -> Unit)? = null
         /** Ye actions naya app/screen kholte hain - agle kadam se pehle uske khulne ka intezaar */
         val APP_OPENERS = setOf("open_app", "youtube_search", "youtube_play", "music_play", "web_search", "open_url", "shop_search",
             "directions", "navigate", "map_search", "nearby_go", "open_settings", "dial")
