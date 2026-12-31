@@ -172,6 +172,29 @@ class AgentRunner(
         com.dk.assistant.agent.master.ActionLog.add(svc, kind, com.dk.assistant.agent.core.AppAgent.mask(text))
     }
 
+
+    // 31 दिसंबर 2026: execute() बहुत बड़ा न हो (Kotlin कोरूटीन बैकएंड क्रैश) - नए हिस्से अलग फ़ंक्शन में
+    private suspend fun waitPageSay(apps: Boolean) {
+        val waited = svc.waitPage(apps = apps)
+        if (waited >= com.dk.assistant.agentic.WebTap.SAY_AFTER_MS) com.dk.assistant.caption.CaptionBus.dk(if (dkFemaleVoice()) "पेज लोड होने का इंतज़ार कर रही हूँ" else "पेज लोड होने का इंतज़ार कर रहा हूँ")
+    }
+
+    private suspend fun narrateStep(a: JSONObject, r: String, sv: com.dk.assistant.agentic.StepVoice, seen: String, agOn: Boolean, silent: Boolean) {
+        val secretBox = a.optString("type") == "type" && (svc.element(a.optInt("id", -1))?.node?.isPassword ?: svc.hasPasswordField())
+        val line = com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seen), r, dkFemaleVoice(), secret = secretBox)
+            ?.takeIf { sv.allow(it, System.currentTimeMillis()) } ?: return
+        com.dk.assistant.caption.CaptionBus.dk(line)
+        if (agOn && !silent) sayQuick(line) else if (agOn) stepSink?.invoke(line)
+    }
+
+    private suspend fun cartEnd(ok: Boolean, proved: com.dk.assistant.agent.core.ShopCards.Card?, sayText: String, claims: Boolean) {
+        if (ok) {
+            val line = if (proved != null) com.dk.assistant.agent.core.ShopCards.addedLine(proved) else sayText.ifBlank { "कार्ट में जोड़ दिया।" }
+            say(line); com.dk.assistant.caption.CaptionBus.finish(true, line)
+        } else sayFailed("मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी, इसलिए 'हो गया' नहीं कह रहा।" +
+            (if (!claims && sayText.isNotBlank()) " (अब तक: ${sayText.take(80)})" else "") + " एक बार कार्ट खोलकर देख लीजिए।")
+    }
+
     private suspend fun sayFailed(text: String) {
         WL.said(WLC.AGENT, text); WL.fail(WLC.AGENT, text)
         DKState.replyFailed(text)
@@ -919,8 +942,7 @@ class AgentRunner(
                 prompt = "CHAT MODE (no screen info).\nUSER SAYS: $goal"
             } else {
                 // 31 दिसंबर 2026 (मालिक: "वेबसाइट लोड हो रही है तो लोड होने दे, फिर टैप करे"): ब्राउज़र = पेज थमने तक रुको
-                val waited = if (chatMode) 0L else svc.waitPage(apps = inApp || shopGoal)
-                if (waited >= com.dk.assistant.agentic.WebTap.SAY_AFTER_MS) com.dk.assistant.caption.CaptionBus.dk(if (dkFemaleVoice()) "पेज लोड होने का इंतज़ार कर रही हूँ" else "पेज लोड होने का इंतज़ार कर रहा हूँ")
+                waitPageSay(inApp || shopGoal)
                 var screen = svc.readScreen()
                 // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
                 if (inApp) {
@@ -1215,13 +1237,7 @@ class AgentRunner(
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
                     // 31 दिसंबर 2026 (मालिक: "एक चीज़ पे टैप कर रहा है तो एक ही बार बोले"): वही लाइन दोबारा नहीं ([com.dk.assistant.agentic.StepVoice]);
                     // पट्टी में हर असली कदम (मोड चाहे जो हो), पासवर्ड वाले खाने का लिखा कभी नहीं
-                    val secretBox = a.optString("type") == "type" && (svc.element(a.optInt("id", -1))?.node?.isPassword ?: svc.hasPasswordField())
-                    val stepLine = if (chatMode) null else com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice(), secret = secretBox)
-                        ?.takeIf { stepVoice.allow(it, System.currentTimeMillis()) }
-                    if (stepLine != null) com.dk.assistant.caption.CaptionBus.dk(stepLine)
-                    if (stepLine != null && agOn && !silent) sayQuick(stepLine)
-                    // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए"): DK लाइव से आया काम (चुप एजेंट) = कदम DK लाइव को, वह अपनी आवाज़ में बोले
-                    else if (stepLine != null && agOn && silent) stepSink?.invoke(stepLine)
+                    if (!chatMode) narrateStep(a, r, stepVoice, seenScreen, agOn, silent)
                     // ऐप फ़ोन में नहीं = उसी की असली वेबसाइट ब्राउज़र में (मालिक: "ऐप नहीं तो ब्राउज़र में Domino's")
                     if (agOn && a.optString("type") == "open_app" && HonestGuard.actionFailed(r))
                         com.dk.assistant.agentic.AgenticCore.siteFor(goal + " " + a.optString("name"))?.let { results.append("NOTE: the app is not installed - open this website in the browser instead: {\"type\":\"open_url\",\"url\":\"$it\"} and do the same work there.\n") }
@@ -1295,11 +1311,7 @@ class AgentRunner(
                     feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
                     continue
                 }
-                if (ok) {
-                    val line = if (cartProved != null) com.dk.assistant.agent.core.ShopCards.addedLine(cartProved!!) else sayText.ifBlank { "कार्ट में जोड़ दिया।" }
-                    say(line); com.dk.assistant.caption.CaptionBus.finish(true, line)
-                } else sayFailed("मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी, इसलिए 'हो गया' नहीं कह रहा।" +
-                    (if (!claims && sayText.isNotBlank()) " (अब तक: ${sayText.take(80)})" else "") + " एक बार कार्ट खोलकर देख लीजिए।")
+                cartEnd(ok, cartProved, sayText, claims)
                 return
             }
             if (done && delCheck) {
