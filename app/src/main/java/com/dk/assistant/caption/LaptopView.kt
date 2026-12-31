@@ -35,7 +35,11 @@ class LaptopView(c: Context) : View(c) {
         val res = CaptionCore.result
         val st = LaptopNote.state(CaptionBus.items(), CaptionBus.dkAt(), res, CaptionCore.showCard(res, DKState.lastUserAt, now),
             m == Mode.WORKING || m == Mode.THINKING, now)
-        if (st.show == LaptopNote.Show.NONE) { sig = ""; if (isAttachedToWindow) postInvalidateDelayed(400L); return }
+        if (st.show == LaptopNote.Show.NONE) {
+            sig = ""
+            if (isAttachedToWindow) postInvalidateDelayed(400L)
+            return
+        }
         val s = st.show.name + st.lines.joinToString("|")
         if (s != sig) { sig = s; startedAt = SystemClock.uptimeMillis() }
         val ms = SystemClock.uptimeMillis() - startedAt

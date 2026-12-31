@@ -1575,7 +1575,7 @@ class DKAccessibilityService : AccessibilityService() {
         if (p == null) {
             try { e.node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) } catch (x: Exception) { Quiet.note(x) }
             kotlinx.coroutines.delay(450)
-            try { e.node.refresh() } catch (_: Exception) { }
+            try { e.node.refresh() } catch (x: Exception) { Quiet.note(x) }
             e.node.getBoundsInScreen(r)
             p = com.dk.assistant.agentic.WebTap.tapPoint(r.left, r.top, r.right, r.bottom, dm.widthPixels, dm.heightPixels, top, bottom)
         }
