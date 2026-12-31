@@ -174,6 +174,7 @@ class AgentRunner(
     private suspend fun sayFailed(text: String) {
         WL.said(WLC.AGENT, text); WL.fail(WLC.AGENT, text)
         DKState.replyFailed(text)
+        com.dk.assistant.caption.CaptionBus.finish(false, text)   // 31 दिसंबर 2026: बात-खिड़की में ⚠ + सच्चा कारण, ✓ कभी नहीं
         if (!silent) speaker.speak(text)
     }
 
@@ -1203,7 +1204,7 @@ class AgentRunner(
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
                     if (agOn && !silent && !chatMode) com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { sayQuick(it) }
                     // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए"): DK लाइव से आया काम (चुप एजेंट) = कदम DK लाइव को, वह अपनी आवाज़ में बोले
-                    else if (agOn && silent) stepSink?.let { sink -> com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { sink(it) } }
+                    else if (agOn && silent) stepSink?.let { sink -> com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { com.dk.assistant.caption.CaptionBus.dk(it); sink(it) } }
                     // ऐप फ़ोन में नहीं = उसी की असली वेबसाइट ब्राउज़र में (मालिक: "ऐप नहीं तो ब्राउज़र में Domino's")
                     if (agOn && a.optString("type") == "open_app" && HonestGuard.actionFailed(r))
                         com.dk.assistant.agentic.AgenticCore.siteFor(goal + " " + a.optString("name"))?.let { results.append("NOTE: the app is not installed - open this website in the browser instead: {\"type\":\"open_url\",\"url\":\"$it\"} and do the same work there.\n") }
@@ -1290,7 +1291,7 @@ class AgentRunner(
                 val failed = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
                 val ok = !failed && com.dk.assistant.agent.core.AppAgent.proofOk(resp.optString("proof"), svc.readScreen().text)
                 DKLog.d("सबूत-जाँच: ${if (ok) "स्क्रीन पर दिखा" else "नहीं दिखा"} (\"${resp.optString("proof").take(40)}\")")
-                if (ok) { say(sayText); return }
+                if (ok) { say(sayText); com.dk.assistant.caption.CaptionBus.finish(true, sayText); return }
                 if (!proofAsked && step < MAX_STEPS) {
                     proofAsked = true; done = false
                     if (failed) results.append("NOTE: an action above FAILED, so the task is NOT done yet.\n")
@@ -1302,13 +1303,21 @@ class AgentRunner(
             }
             if (holdSay && done) {
                 val failed = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
-                if (!failed) { say(sayText); return }
+                if (!failed) { say(sayText); com.dk.assistant.caption.CaptionBus.finish(true, sayText); return }
                 DKLog.d("सच-जाँच: कदम फेल हुआ - \"${sayText.take(40)}\" नहीं बोला, AI से फिर देखने को कहा")
                 WL.note(WLC.AGENT, "सच-जाँच", "कदम फेल था, इसलिए \"${sayText.take(60)}\" (हो गया) नहीं बोला - AI से फिर कोशिश करवाई", false)
                 done = false
                 results.append("NOTE: an action above FAILED, so the task is NOT done yet. Fix it, or tell the user honestly that it could not be done - never say it is done.\n")
             }
-            if (done) { speakJob?.join(); return }
+            if (done) {
+                speakJob?.join()
+                // 31 दिसंबर 2026 (मालिक: "झूठ-मूठ का 'हो गया' नहीं"): ✓ सिर्फ़ तब जब कोई कदम फेल नहीं हुआ; वरना ⚠
+                if (!chatMode && (hasActions || step > 1)) {
+                    val failedEnd = results.lines().any { HonestGuard.actionFailed(it.substringAfter("-> ", "")) }
+                    com.dk.assistant.caption.CaptionBus.finish(!failedEnd, if (failedEnd) "कोई कदम पूरा नहीं हुआ, इसलिए काम पक्का नहीं हुआ।" else sayText.ifBlank { DKState.lastReply })
+                }
+                return
+            }
             if (chatMode) chatMode = false   // AI ne actions diye - ab screen dekh kar kaam karo
             svc.waitSettle(prevPkg, opensApp) // naya app khule + screen tham jaye, tab agla kadam
             feedback = "USER GOAL (same task, continue): $goal\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote

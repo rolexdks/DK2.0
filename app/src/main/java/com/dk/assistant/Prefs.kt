@@ -279,7 +279,8 @@ object Prefs {
         putFloat("float_orb_fx", fx.coerceIn(0f, 1f)); putFloat("float_orb_fy", fy.coerceIn(0f, 1f))
     }
     // ---- 26 दिसंबर 2026 (मालिक): तैरने वाला पात्र चुनो - ORB या DK चंदू (3D). अलग आकार / जगह
-    fun floatChar(c: Context): String = FloatChar.clean(sp(c).getString("float_char", FloatChar.ORB))
+    /** 31 दिसंबर 2026 (मालिक: "वीडियो जैसा छोटा 3D पात्र"): शुरू से चंदू; 3D न चले (GPU / फ़ाइल) = अपने-आप ORB ([FloatBuddy.broken]) */
+    fun floatChar(c: Context): String = FloatChar.clean(sp(c).getString("float_char", FloatChar.CHANDU))
     fun setFloatChar(c: Context, id: String) = edit(c) { putString("float_char", FloatChar.clean(id)) }
     /** 27 दिसंबर 2026 (मालिक): island में DK के निशान की जगह चंदू */
     fun islandChandu(c: Context) = sp(c).getBoolean("island_chandu", true)
