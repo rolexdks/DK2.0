@@ -236,7 +236,8 @@ class HybridAgent(
         if (node == null) node = try { svc.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) } catch (e: Exception) { null }
         if (node == null) node = screen.readTree().let { t -> t.nodes.indexOfFirst { it.editable }.takeIf { it >= 0 }?.let { t.raw.getOrNull(it) } }
         val n = node ?: return "no input box"
-        if (n.isPassword) return "password box - not typed"
+        // 31 दिसंबर 2026 (मालिक: "वेबसाइट पर लॉगिन करो"): पासवर्ड सिर्फ़ तब जब मालिक ने वही खुद बोला हो
+        if (n.isPassword && !com.dk.assistant.agentic.OwnerNote.said(com.dk.assistant.DKState.userTurns(), text, System.currentTimeMillis())) return "password box - not typed (owner did not say it)"
         n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         val b = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }

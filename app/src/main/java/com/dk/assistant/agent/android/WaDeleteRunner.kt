@@ -30,7 +30,10 @@ object WaDeleteRunner {
         val onWa = svc.currentPackage().startsWith(Platform.WHATSAPP.pkg)
         val openChat: Boolean
         var digits = ""
+        // 31 दिसंबर 2026 (मालिक: "डिलीट करना है तो वहीं रहकर"): उसी की चैट सामने खुली = वहीं से, फिर से खोलना नहीं
+        val here = onWa && said.isNotBlank() && WaHere.openChat(svc, said) != null
         when {
+            here -> { openChat = false; if (want.isEmpty() && recent != null && sameName(said, recent.name)) want = recent.text }
             said.isNotBlank() && recent != null && sameName(said, recent.name) -> { digits = recent.digits; who = recent.name; if (want.isEmpty()) want = recent.text; openChat = true }
             said.isNotBlank() -> when (val c = SocialAgent.contact(svc, said)) {
                 is SocialAgent.Contact.Found -> { digits = c.digits; who = c.name; openChat = true }

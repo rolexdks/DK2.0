@@ -1536,15 +1536,52 @@ class DKAccessibilityService : AccessibilityService() {
 
     internal suspend fun click(id: Int): String {
         val e = element(id) ?: return "ERROR: id $id screen par nahi hai"
+        // 31 दिसंबर 2026 (मालिक: "वेबसाइट पर कर्सर जाता है, टैप नहीं होता"): वेबसाइट के अंदर = उसी चीज़ की ताज़ा जगह पर असली टैप
+        // (ऊपर वाले डिब्बे का ACTION_CLICK वहाँ "true" लौटाकर भी कुछ नहीं करता था) - [com.dk.assistant.agentic.WebTap]
+        if (inWeb(e.node)) return webTap(e, id)
         var n: AccessibilityNodeInfo? = e.node
         while (n != null && !n.isClickable) n = n.parent
-        if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "clicked $id"
+        val dm0 = resources.displayMetrics
+        val big = n != null && n != e.node && android.graphics.Rect().also { n.getBoundsInScreen(it) }.let {
+            com.dk.assistant.agentic.WebTap.tooBig(it.width(), it.height(), e.bounds.width(), e.bounds.height(), dm0.widthPixels, dm0.heightPixels)
+        }
+        if (n != null && !big && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "clicked $id"
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): पुरानी जगह पर अंधा टैप नहीं - element स्क्रीन से हट चुका (स्क्रीन बदली) = उस जगह अब कुछ और
         // (जैसे Send) हो सकता है. अब भी है = उसकी *ताज़ा* जगह पर टैप (पहले पढ़ी हुई पुरानी जगह नहीं)
         val fresh = try { e.node.refresh() } catch (_: Exception) { false }
         if (!fresh) return "ERROR_STALE: element $id अब स्क्रीन पर नहीं (स्क्रीन बदल गई) - नई स्क्रीन पढ़कर दोबारा चुनो"
         val r = android.graphics.Rect().also { e.node.getBoundsInScreen(it) }.takeIf { !it.isEmpty } ?: e.bounds
         return if (tap(r.exactCenterX(), r.exactCenterY())) "tapped $id" else "ERROR click $id"
+    }
+
+    /** यह चीज़ वेबसाइट (WebView / Chrome का पेज) के अंदर है? */
+    internal fun inWeb(node: AccessibilityNodeInfo?): Boolean {
+        var n = node; var k = 0
+        while (n != null && k < 60) {
+            if (com.dk.assistant.agentic.WebTap.isWeb(n.className?.toString())) return true
+            n = try { n.parent } catch (_: Exception) { null }; k++
+        }
+        return false
+    }
+
+    /** वेबसाइट की चीज़ पर असली टैप: ताज़ा जगह, स्क्रीन से बाहर हो तो पहले सामने लाओ */
+    internal suspend fun webTap(e: Element, id: Int): String {
+        val fresh = try { e.node.refresh() } catch (_: Exception) { false }
+        if (!fresh) return "ERROR_STALE: element $id अब स्क्रीन पर नहीं (पेज बदल गया) - नई स्क्रीन पढ़कर दोबारा चुनो"
+        val dm = resources.displayMetrics
+        val top = (24 * dm.density).toInt(); val bottom = (40 * dm.density).toInt()
+        val r = android.graphics.Rect().also { e.node.getBoundsInScreen(it) }
+        var p = com.dk.assistant.agentic.WebTap.tapPoint(r.left, r.top, r.right, r.bottom, dm.widthPixels, dm.heightPixels, top, bottom)
+        if (p == null) {
+            try { e.node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id) } catch (x: Exception) { Quiet.note(x) }
+            kotlinx.coroutines.delay(450)
+            try { e.node.refresh() } catch (_: Exception) { }
+            e.node.getBoundsInScreen(r)
+            p = com.dk.assistant.agentic.WebTap.tapPoint(r.left, r.top, r.right, r.bottom, dm.widthPixels, dm.heightPixels, top, bottom)
+        }
+        if (p == null) return "ERROR: element $id स्क्रीन पर दिख नहीं रहा - पहले scroll करो"
+        com.dk.assistant.agentic.TapCursor.at(this, p.first.toInt(), p.second.toInt())
+        return if (tap(p.first, p.second)) "tapped $id (web)" else "ERROR tap $id"
     }
 
     private suspend fun scroll(dir: String): String {

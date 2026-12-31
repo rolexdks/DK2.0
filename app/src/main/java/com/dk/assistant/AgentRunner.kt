@@ -501,7 +501,10 @@ class AgentRunner(
         autoS = null; brain.override = null
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
-        DKState.user(goal)
+        // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
+        // पट्टी में मालिक की बात की जगह नहीं दिखता, और मालिक के अपने शब्द (पहले से) हर कदम पर एजेंट के साथ ([com.dk.assistant.agentic.OwnerNote])
+        val ownNote = if (silent) com.dk.assistant.agentic.OwnerNote.text(DKState.userTurns(), System.currentTimeMillis()) else ""
+        DKState.user(goal, caption = !silent)
         // 31 दिसंबर 2026 (मालिक): "DK एजेंटिक मोड ऑन / बंद करो" = तुरंत, बिना दो बार पूछे (लाइसेंस न हो = साफ़ बताओ)
         com.dk.assistant.agentic.AgenticCore.toggle(goal)?.let { t ->
             val was = com.dk.assistant.agentic.AgenticMode.switchOn(svc)
@@ -736,7 +739,10 @@ class AgentRunner(
         val agGrants = if (agOn) com.dk.assistant.agentic.AgenticMode.grants(svc, goal + " " + ownerWords(goal)) else com.dk.assistant.agentic.AgenticCore.Grants()
         val agNote = if (agOn) com.dk.assistant.agentic.AgenticCore.phoneNote(agGrants) else ""
         if (agOn) DKLog.d("एजेंटिक मोड: चालू (कदम ${agLim.maxSteps}, अनुमति OTP=${agGrants.otp} ऑर्डर=${agGrants.order} भुगतान=${agGrants.pay})")
-        var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal" + agNote
+        val stepVoice = com.dk.assistant.agentic.StepVoice()   // 31 दिसंबर 2026: एक ही कदम-लाइन दोबारा नहीं
+        // 31 दिसंबर 2026 (मालिक: "जो स्क्रीन खुली है, वहीं काम करो - पीछे जाकर फिर सर्च नहीं")
+        val hereNote = com.dk.assistant.agentic.OwnerNote.hereNote(svc.currentPackage())
+        var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal" + ownNote + hereNote + agNote
         // v3.33: कार्ट - सही प्रोडक्ट पक्का करके ही "Add", और स्क्रीन पर पुष्टि दिखे तभी "जोड़ दिया"
         val cartGoal = LocalRouter.isCartGoal(goal)
         // 4 दिसंबर 2026 (मालिक): "ज़ेप्टो से एक किलो चीनी मँगाओ" जैसा खरीदारी का काम (कार्ट शब्द न हो तब भी)
@@ -887,6 +893,7 @@ class AgentRunner(
         val firstSeen = HashMap<String, String>()   // 4 दिसंबर 2026: हर ऐप की पहली पढ़ी स्क्रीन = कार्ट जाँच की शुरुआती हालत
         val stuck = if (agOn) com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE) else com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
         var proofAsked = false
+        var cartRetried = false   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
         val progress = com.dk.assistant.agent.core.ProgressGuard()
@@ -910,6 +917,9 @@ class AgentRunner(
             if (chatMode) {
                 prompt = "CHAT MODE (no screen info).\nUSER SAYS: $goal"
             } else {
+                // 31 दिसंबर 2026 (मालिक: "वेबसाइट लोड हो रही है तो लोड होने दे, फिर टैप करे"): ब्राउज़र = पेज थमने तक रुको
+                val waited = if (chatMode) 0L else svc.waitPage(apps = inApp || shopGoal)
+                if (waited >= com.dk.assistant.agentic.WebTap.SAY_AFTER_MS) com.dk.assistant.caption.CaptionBus.dk(if (dkFemaleVoice()) "पेज लोड होने का इंतज़ार कर रही हूँ" else "पेज लोड होने का इंतज़ार कर रहा हूँ")
                 var screen = svc.readScreen()
                 // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
                 if (inApp) {
@@ -1202,9 +1212,15 @@ class AgentRunner(
                     val r = svc.perform(a)
                     ran.add(a)
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
-                    if (agOn && !silent && !chatMode) com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { sayQuick(it) }
+                    // 31 दिसंबर 2026 (मालिक: "एक चीज़ पे टैप कर रहा है तो एक ही बार बोले"): वही लाइन दोबारा नहीं ([com.dk.assistant.agentic.StepVoice]);
+                    // पट्टी में हर असली कदम (मोड चाहे जो हो), पासवर्ड वाले खाने का लिखा कभी नहीं
+                    val secretBox = a.optString("type") == "type" && (svc.element(a.optInt("id", -1))?.node?.isPassword ?: svc.hasPasswordField())
+                    val stepLine = if (chatMode) null else com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice(), secret = secretBox)
+                        ?.takeIf { stepVoice.allow(it, System.currentTimeMillis()) }
+                    if (stepLine != null) com.dk.assistant.caption.CaptionBus.dk(stepLine)
+                    if (stepLine != null && agOn && !silent) sayQuick(stepLine)
                     // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए"): DK लाइव से आया काम (चुप एजेंट) = कदम DK लाइव को, वह अपनी आवाज़ में बोले
-                    else if (agOn && silent) stepSink?.let { sink -> com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { com.dk.assistant.caption.CaptionBus.dk(it); sink(it) } }
+                    else if (stepLine != null && agOn && silent) stepSink?.invoke(stepLine)
                     // ऐप फ़ोन में नहीं = उसी की असली वेबसाइट ब्राउज़र में (मालिक: "ऐप नहीं तो ब्राउज़र में Domino's")
                     if (agOn && a.optString("type") == "open_app" && HonestGuard.actionFailed(r))
                         com.dk.assistant.agentic.AgenticCore.siteFor(goal + " " + a.optString("name"))?.let { results.append("NOTE: the app is not installed - open this website in the browser instead: {\"type\":\"open_url\",\"url\":\"$it\"} and do the same work there.\n") }
@@ -1268,12 +1284,21 @@ class AgentRunner(
                 trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "स्क्रीन पर कार्ट में जुड़ने का संदेश / गिनती" else "पुष्टि नहीं दिखी")
                 DKLog.d("जाँच: कार्ट ${if (ok) "में जुड़ना स्क्रीन पर दिखा" else "की पुष्टि स्क्रीन पर नहीं दिखी"} (${System.currentTimeMillis() - tv} ms)")
                 val claims = Regex("(?i)cart|कार्ट|जोड़|डाल दिया|added").containsMatchIn(sayText)
-                say(when {
-                    ok && cartProved != null -> com.dk.assistant.agent.core.ShopCards.addedLine(cartProved!!)
-                    ok -> sayText.ifBlank { "कार्ट में जोड़ दिया।" }
-                    claims || sayText.isBlank() -> "मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी। एक बार कार्ट खोलकर देख लीजिए।"
-                    else -> sayText
-                })
+                // 31 दिसंबर 2026 (मालिक: "Flipkart खोला, सर्च नहीं किया, कार्ट में नहीं डाला और बोल दिया कर दिया"): पुष्टि नहीं = काम पूरा नहीं.
+                // पहले AI की कोई और बात (जैसे "Flipkart खोल दिया") सफलता बनकर DK लाइव तक जाती थी - अब पहले एक बार और कोशिश, फिर साफ़ FAILED
+                if (!ok && !cartRetried && step < MAX_STEPS) {
+                    cartRetried = true
+                    results.append("NOTE: the item is NOT in the cart yet (no 'added' message, cart count did not grow). The task is NOT done. " +
+                        "Search the product in this app's search box, open the right result and tap Add to cart, then check the screen.\n")
+                    svc.waitSettle(prevPkg, opensApp)
+                    feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
+                    continue
+                }
+                if (ok) {
+                    val line = if (cartProved != null) com.dk.assistant.agent.core.ShopCards.addedLine(cartProved!!) else sayText.ifBlank { "कार्ट में जोड़ दिया।" }
+                    say(line); com.dk.assistant.caption.CaptionBus.finish(true, line)
+                } else sayFailed("मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी, इसलिए 'हो गया' नहीं कह रहा।" +
+                    (if (!claims && sayText.isNotBlank()) " (अब तक: ${sayText.take(80)})" else "") + " एक बार कार्ट खोलकर देख लीजिए।")
                 return
             }
             if (done && delCheck) {
@@ -1320,7 +1345,7 @@ class AgentRunner(
             }
             if (chatMode) chatMode = false   // AI ne actions diye - ab screen dekh kar kaam karo
             svc.waitSettle(prevPkg, opensApp) // naya app khule + screen tham jaye, tab agla kadam
-            feedback = "USER GOAL (same task, continue): $goal\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
+            feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
         }
         // v3.51: यह "पूरा" नहीं - Live को FAILED जाए ताकि वह "कर दिया" न बोले
         // 31 दिसंबर 2026 (मालिक): मोड बंद था और पुरानी 20 कदम की सीमा पर रुका = पूछो "एजेंटिक मोड ऑन कर दूँ?"; हाँ = ऑन करके वही काम फिर

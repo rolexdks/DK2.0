@@ -111,12 +111,13 @@ object DKState {
     /** 23 नवंबर 2026 ([PrivacyGate]): मालिक की पिछली पूरी बातें (पुरानी से नई, समय के साथ) */
     fun userTurns(): List<Pair<String, Long>> = synchronized(recentUser) { recentUser.toList() }
 
-    fun user(t: String) {
+    /** [caption] = false: यह मालिक के अपने शब्द नहीं (जैसे DK लाइव का छोटा किया काम) - पट्टी और "मालिक ने कहा" की सूची में नहीं */
+    fun user(t: String, caption: Boolean = true) {
         lastUser = t
-        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.user(t)   // 31 दिसंबर 2026: DK से बाहर ऊपर वाली बात-खिड़की
+        if (t.isNotBlank() && caption) com.dk.assistant.caption.CaptionBus.user(t)   // 31 दिसंबर 2026: DK से बाहर ऊपर वाली बात-खिड़की
         if (t.isNotBlank()) ChatGreet.disarm()     // 19 नवंबर 2026: यूज़र पहले बोला = अलग से "नमस्ते" नहीं
         if (t.isNotBlank()) lastUserAt = System.currentTimeMillis()
-        if (t.isNotBlank() && !t.endsWith("…")) synchronized(recentUser) {
+        if (t.isNotBlank() && caption && !t.endsWith("…")) synchronized(recentUser) {
             if (recentUser.peekLast()?.first != t) recentUser.addLast(t to lastUserAt)
             while (recentUser.size > 8) recentUser.removeFirst()
         }
@@ -182,7 +183,6 @@ object DKState {
         private set
     fun hint(t: String) {
         hintText = t
-        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(t)
         emit()
     }
     /** 12 दिसंबर 2026 (चार किरदार): बदलाव का 1.5 सेकंड वाला ORB एनीमेशन - कब और किसका */
@@ -220,10 +220,7 @@ object DKState {
     }
     /** Jawab abhi ban raha hai (tukdon me) - screen par dikhao, chat list me abhi mat jodo */
     /** 13 नवंबर 2026: टुकड़ों में आते जवाब में [n] निशान (और आख़िर का अधूरा "[1") नहीं दिखते - चिप जवाब पूरा होने पर */
-    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(PersonaSwitchParser.streamSafe(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false)
-        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(WebCite.strip(t))
-        emit()
-    }
+    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(PersonaSwitchParser.streamSafe(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false); emit() }
     private fun trim() { while (messages.size > 200) messages.removeAt(0); persist() }
 
     // ---- chat phone me save (app band/restart ke baad bhi baatcheet dikhe)
