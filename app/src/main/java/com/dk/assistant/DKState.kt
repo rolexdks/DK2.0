@@ -180,7 +180,11 @@ object DKState {
     /** Chat ke typing indicator me kya likhen (khoj/gehri soch = lamba samay theek hai) */
     @Volatile var hintText: String = ""
         private set
-    fun hint(t: String) { hintText = t; if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(t); emit() }
+    fun hint(t: String) {
+        hintText = t
+        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(t)
+        emit()
+    }
     /** 12 दिसंबर 2026 (चार किरदार): बदलाव का 1.5 सेकंड वाला ORB एनीमेशन - कब और किसका */
     @Volatile var personaFxAt: Long = 0L
         private set
@@ -216,7 +220,10 @@ object DKState {
     }
     /** Jawab abhi ban raha hai (tukdon me) - screen par dikhao, chat list me abhi mat jodo */
     /** 13 नवंबर 2026: टुकड़ों में आते जवाब में [n] निशान (और आख़िर का अधूरा "[1") नहीं दिखते - चिप जवाब पूरा होने पर */
-    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(PersonaSwitchParser.streamSafe(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false); if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(WebCite.strip(t)); emit() }
+    fun replyLive(raw: String) { val t0 = com.dk.assistant.voice.engine.ExprTags.strip(ReplyShape.live(PersonaSwitchParser.streamSafe(raw))); val t = WebCite.streamSafe(t0); if (liveReply.isEmpty()) { lastSources = emptyList(); lastGround = null }; lastReply = t; liveReply = t; TeacherBoard.onReply(t, final = false)
+        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(WebCite.strip(t))
+        emit()
+    }
     private fun trim() { while (messages.size > 200) messages.removeAt(0); persist() }
 
     // ---- chat phone me save (app band/restart ke baad bhi baatcheet dikhe)

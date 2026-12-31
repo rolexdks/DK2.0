@@ -132,7 +132,12 @@ object LiveCaption {
     @SuppressLint("ClickableViewAccessibility")
     private fun showCap(s: DKAccessibilityService) {
         val w = wm ?: return
-        cap?.let { c -> if (c.alpha < 1f && c.tag != "in") { c.tag = "in"; c.animate().cancel(); c.animate().alpha(1f).translationY(0f).setDuration(180).start() }; return }
+        val old = cap
+        if (old != null) {
+            // छिपते-छिपते फिर बात आई = वहीं वापस
+            if (old.tag != "in") { old.tag = "in"; old.animate().cancel(); old.animate().alpha(1f).translationY(0f).setDuration(180).start() }
+            return
+        }
         val dm = s.resources.displayMetrics
         val width = minOf(px(s, W_DP), (dm.widthPixels * 0.9f).roundToInt())
         val root = LinearLayout(s).apply {
