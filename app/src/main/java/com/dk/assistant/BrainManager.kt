@@ -1159,7 +1159,7 @@ class BrainManager(private val ctx: Context) {
             if (user.isNotBlank()) append(" The user's name is $user.")
             append(personaLine(persona))
             append("\n").append(PrivacyGate.RULE)   // 23 नवंबर 2026 (मालिक): बिना पूछे गैलरी / स्क्रीन नहीं
-            append(LivePromptLite.rules(f, Prefs.oneKeyOn(ctx))).append(com.dk.assistant.agentic.AgenticMode.liveLine(ctx)).append(com.dk.assistant.agentic.DetailAsk.RULE)
+            append(LivePromptLite.rules(f, Prefs.oneKeyOn(ctx))).append(com.dk.assistant.agentic.AgenticMode.liteLine(ctx))   // 31 दिसंबर 2026: छोटे निर्देश 29,000 के अंदर
             // 9 दिसंबर 2026: इंस्टाग्राम ID वाला नियम यहाँ सबसे छोटे रूप में (ये निर्देश 29,000 की हद के पास)
             append("\n").append(AssistantBrand.IDENTITY_RULE.replace(CreatorContact.RULE, CreatorContact.LITE_RULE)).append("\n").append(NameRule.block(user, name)).append(OwnerProfile.block(ctx))
             append("\n" + NowClock.line())

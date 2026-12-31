@@ -242,6 +242,8 @@ object AgenticCore {
         append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN, password or card details - hand those to the owner." else " Payment: never tap Pay - hand over to the owner.")
     }
 
+    const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit."
+
     /** DK Live / चैट को पता रहे कि मोड है, क्या हालत है, कब सुझाना है */
     fun liveLine(on: Boolean, g: Grants): String =
         if (on) "\nDK AGENTIC MODE: ON. Big phone / browser / shopping / form tasks run without step or length limits through phone_task (pass the owner's full request word for word, " +

@@ -23,9 +23,9 @@ object DetailAsk {
     /** DK Live / चैट के निर्देश में एक बार */
     const val RULE = "\n- DETAIL: normal answers stay short. But when the owner asks for detail (डिटेल में / विस्तार से / अच्छे से समझाओ / " +
         "पूरा समझाओ / step by step), give a truly detailed, complete answer: every important part in order, steps, examples, reasons, numbers / dates, " +
-        "and a one-line summary at the end. Do not cut it to 2-4 sentences and do not stop halfway."
+        "and a one-line summary at the end. Do not cut it short and do not stop halfway."
 
     /** web_search / deep_research के नतीजे के साथ (डिटेल माँगा हो तभी) */
     const val TOOL_NOTE = "\nThe owner asked for DETAIL: explain this fully and in depth from the result above - all key points in order, steps, " +
-        "examples, numbers and dates - not just 2-4 sentences. Finish the whole explanation."
+        "examples, numbers and dates - not a short summary. Finish the whole explanation."
 }

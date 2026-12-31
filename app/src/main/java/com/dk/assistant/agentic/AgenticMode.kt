@@ -41,6 +41,9 @@ object AgenticMode {
     /** इस काम की अनुमति = सेव की हुई + मालिक ने इसी काम में जो कहा */
     fun grants(c: Context, ownerWords: String): AgenticCore.Grants = saved(c).or(AgenticCore.grantsFromWords(ownerWords))
 
+    /** DK Live के छोटे निर्देश (29,000 अक्षर की सीमा) - सिर्फ़ चालू हो तो एक छोटी लाइन */
+    fun liteLine(c: Context): String = try { if (on(c)) AgenticCore.LITE_ON else "" } catch (_: Exception) { "" }
+
     fun liveLine(c: Context): String = try { AgenticCore.liveLine(on(c), saved(c)) } catch (_: Exception) { "" }
 
     /**
