@@ -67,8 +67,8 @@ class AutoSettingsActivity : AppCompatActivity() {
                     val v = pr + P.CURSOR_SIZE_MIN; curText.text = "कर्सर का साइज़: $v"
                     if (fromUser) com.dk.assistant.Prefs.edit(this@AutoSettingsActivity) { putInt(P.CURSOR_SIZE_KEY, v) }
                 }
-                override fun onStartTrackingTouch(b: android.widget.SeekBar?) {}
-                override fun onStopTrackingTouch(b: android.widget.SeekBar?) {}
+                override fun onStartTrackingTouch(b: android.widget.SeekBar?) = Unit
+                override fun onStopTrackingTouch(b: android.widget.SeekBar?) = Unit
             })
         })
         hint(ag, "ये तीनों बंद हों तो DK ऐसे कदम से पहले एक बार पूछता है। काम बोलते समय \"OTP खुद भर लेना\" या \"बिना पूछे सब कर देना\" कह दिया तो उस काम में दोबारा नहीं पूछता। " +
