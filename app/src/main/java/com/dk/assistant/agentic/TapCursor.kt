@@ -33,6 +33,15 @@ object TapCursor {
         main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
     }
 
+    /** वेबसाइट वाला टैप असल में इस जगह (चीज़ का दिखता हिस्सा) - cursor भी ठीक वहीं */
+    suspend fun at(s: DKAccessibilityService, x: Int, y: Int) {
+        val c = cur ?: return
+        if (!on(s)) return
+        main.removeCallbacks(hider)
+        try { c.show(); c.moveTo(x, y) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
+    }
+
     private fun target(s: DKAccessibilityService, a: JSONObject): Pair<Int, Int>? = when (a.optString("type")) {
         "tap" -> if (a.has("x") && a.has("y")) a.optDouble("x").toInt() to a.optDouble("y").toInt() else null
         "click", "long_click", "type" -> a.optInt("id", -1).takeIf { it >= 0 }?.let { id ->

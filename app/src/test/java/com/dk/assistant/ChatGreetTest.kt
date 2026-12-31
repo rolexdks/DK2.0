@@ -44,7 +44,7 @@ class ChatGreetTest {
         ChatGreet.disarm()                          // यूज़र बोला / लिखा (DKState.user / userNow यही बुलाते हैं)
         assertFalse(ChatGreet.take(7, 10L))
         val st = src("DKState.kt")
-        assertTrue(st.substringAfter("fun user(t: String) {").take(200).contains("ChatGreet.disarm()"))
+        assertTrue(st.substringAfter("fun user(t: String, caption: Boolean = true) {").take(200).contains("ChatGreet.disarm()"))
         assertTrue(st.substringAfter("fun userNow(t: String) {").take(200).contains("ChatGreet.disarm()"))
     }
 

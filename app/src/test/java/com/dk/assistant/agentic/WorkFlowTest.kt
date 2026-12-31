@@ -129,7 +129,7 @@ class WorkFlowTest {
         assertFalse(WorkFlow.stepDue(false, true, 0, 10_000))
         assertFalse(WorkFlow.stepDue(false, false, 9_000, 10_000))
         assertTrue(WorkFlow.stepDue(false, false, 0, 10_000))
-        assertTrue(src("AgentRunner.kt").contains("stepSink?.let"))
+        assertTrue(src("AgentRunner.kt").contains("stepSink?.invoke(line)"))
         assertTrue(src("GeminiLiveQueue.kt").contains("if (agentic && !queued) liveSteps(job)"))
     }
 

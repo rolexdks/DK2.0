@@ -1,5 +1,6 @@
 package com.dk.assistant
 
+import com.dk.assistant.agentic.waitPage
 import com.dk.assistant.worklog.WorkLog as WL
 import com.dk.assistant.worklog.WorkLogCore as WLC
 import kotlinx.coroutines.channels.Channel
@@ -169,6 +170,37 @@ class AgentRunner(
         DKLog.d("कदम-लॉग • $kind: $text")
         WL.note(WLC.AGENT, kind, text)
         com.dk.assistant.agent.master.ActionLog.add(svc, kind, com.dk.assistant.agent.core.AppAgent.mask(text))
+    }
+
+
+    // 31 दिसंबर 2026: execute() बहुत बड़ा न हो (Kotlin कोरूटीन बैकएंड क्रैश) - नए हिस्से अलग फ़ंक्शन में
+    private suspend fun freshScreen(apps: Boolean, inApp: Boolean): DKAccessibilityService.Screen {
+        val waited = svc.waitPage(apps = apps)
+        if (waited >= com.dk.assistant.agentic.WebTap.SAY_AFTER_MS) com.dk.assistant.caption.CaptionBus.dk(if (dkFemaleVoice()) "पेज लोड होने का इंतज़ार कर रही हूँ" else "पेज लोड होने का इंतज़ार कर रहा हूँ")
+        var screen = svc.readScreen()
+        // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
+        if (inApp) {
+            var w = 0
+            while (w < com.dk.assistant.agent.core.AppAgent.BUSY_MAX_WAITS && com.dk.assistant.agent.core.AppAgent.busy(screen.text)) { delay(1000); screen = svc.readScreen(); w++ }
+            if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
+        }
+        return screen
+    }
+
+    private suspend fun narrateStep(a: JSONObject, r: String, sv: com.dk.assistant.agentic.StepVoice, seen: String, agOn: Boolean, silent: Boolean) {
+        val secretBox = a.optString("type") == "type" && (svc.element(a.optInt("id", -1))?.node?.isPassword ?: svc.hasPasswordField())
+        val line = com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seen), r, dkFemaleVoice(), secret = secretBox)
+            ?.takeIf { sv.allow(it, System.currentTimeMillis()) } ?: return
+        com.dk.assistant.caption.CaptionBus.dk(line)
+        if (agOn && !silent) sayQuick(line) else if (agOn) stepSink?.invoke(line)
+    }
+
+    private suspend fun cartEnd(ok: Boolean, proved: com.dk.assistant.agent.core.ShopCards.Card?, sayText: String, claims: Boolean) {
+        if (ok) {
+            val line = if (proved != null) com.dk.assistant.agent.core.ShopCards.addedLine(proved) else sayText.ifBlank { "कार्ट में जोड़ दिया।" }
+            say(line); com.dk.assistant.caption.CaptionBus.finish(true, line)
+        } else sayFailed("मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी, इसलिए 'हो गया' नहीं कह रहा।" +
+            (if (!claims && sayText.isNotBlank()) " (अब तक: ${sayText.take(80)})" else "") + " एक बार कार्ट खोलकर देख लीजिए।")
     }
 
     private suspend fun sayFailed(text: String) {
@@ -495,13 +527,110 @@ class AgentRunner(
         return true
     }
 
+    // 31 दिसंबर 2026: execute() छोटा रखने को (Kotlin बैकएंड StackOverflow) - सीधे जवाब वाले हुक्म यहाँ; true = संभाल लिया
+    private suspend fun quickHandled(goal: String, lower: String, bare: String): Boolean {
+        if (ComputerSession.ask != null) ComputerVoice.yesNo(goal)?.let { yes ->
+            ComputerSession.answer(yes); say(if (yes) "ठीक है, कर रही हूँ।" else "ठीक है, नहीं करूँगी।"); return true
+        }
+        // 9 दिसंबर 2026 (मालिक): "चुप रहो" जैसा = आवाज़ बंद, कोई जवाब नहीं ("ठीक है" भी नहीं) ([HushCmd])
+        if (HushCmd.match(goal, Prefs.wakeWords(svc))) {
+            speaker.stop(); DKState.hint(""); DKLog.d("चुप कराया: \"${goal.take(30)}\" - जवाब नहीं"); return true
+        }
+        if (bare in listOf("stop", "रुको", "बस", "ruko", "cancel", "चुप", "चुप हो जाओ", "बस करो", "रुक जाओ", "ठीक है बस", "बस बस", "रहने दो", "chup")) {
+            speaker.stop(); DKState.reply("ठीक है।"); return true
+        }
+        // ऑटोनोमस मोड: "इमरजेंसी स्टॉप" = सारा ऑटोनोमस काम (कोडिंग भी) तुरंत बंद
+        if (com.dk.assistant.auto.AutoPrefs.on(svc) && bare in com.dk.assistant.auto.AutoSafety.STOP_WORDS) {
+            com.dk.assistant.auto.AutoMode.emergencyStop(svc); say("ठीक है, सारा ऑटोनोमस काम रोक दिया।"); return true
+        }
+        if (memoryCommand(goal)) return true
+        // नवंबर 2026 (मालिक): "WhatsApp पर गलती से गया मैसेज डिलीट करो" = सीधे सबके लिए डिलीट (AI एजेंट नहीं)
+        if (com.dk.assistant.agent.social.WaDelete.isDelete(goal, com.dk.assistant.agent.social.WaDelete.recent() != null)) {
+            DKState.set(Mode.WORKING)
+            say(MediaPick.spoken(com.dk.assistant.agent.android.WaDeleteRunner.run(svc, goal))); return true
+        }
+        // 30 नवंबर 2026 (मालिक: "Play Store से इंस्टॉल कहूँ तो सिर्फ़ सर्च करता है"): अलग इंस्टॉल एजेंट - Install दबाए, पूरा होने तक देखे,
+        // फ़ोन बताए कि ऐप आ गया तभी "इंस्टॉल हो गया" (AI स्क्रीन-एजेंट नहीं)
+        com.dk.assistant.agent.core.PlayInstall.want(goal)?.let { app ->
+            DKState.set(Mode.WORKING)
+            if (!silent) speaker.speakQuick("ठीक है, Play Store में ढूँढ रही हूँ।")   // 4 दिसंबर 2026: "इंस्टॉल हो रहा है" सिर्फ़ स्क्रीन पर सबूत के बाद
+            val r = com.dk.assistant.agent.android.PlayInstallAgent.run(svc, goal, app) { DKState.hint(it) }
+            if (r.ok || r.ask) say(r.text) else sayFailed(r.text)
+            return true
+        }
+        // नवंबर 2026: "आज के सारे स्क्रीनशॉट / ऊपर से 50 फोटो / नीचे से 10 फोटो डिलीट करो" = सीधे (ट्रैश में); गोल-मोल = पूछो
+        when (val m = MediaPick.quick(goal)) {
+            is MediaPick.Out.Go -> { DKState.set(Mode.WORKING); say(MediaPick.spoken(svc.perform(m.spec.toJson()))); return true }
+            is MediaPick.Out.Ask -> { say(m.msg); return true }
+            null -> {}
+        }
+        // DK AI Website Forge: "ek cafe ki website banao" -> लाइव 3D build स्क्रीन (कोडिंग एजेंट वाली बात यहाँ नहीं पकड़ी जाती)
+        // नवंबर 2026: "गेम बनाओ" = DK कंप्यूटर गेम बनाता है, फिर DK उसे Chrome में चलाकर दिखाती है
+        com.dk.assistant.forge.GameMaker.extract(goal)?.let { g ->
+            if (!confirmVoice("गेम बनाना: ${g.take(80)}")) return true
+            say(com.dk.assistant.forge.GameMaker.startForUser(svc, g)); return true
+        }
+        // नवंबर 2026 (ऐप स्टूडियो): "DK, एक todo ऐप बनाओ" = DK कंप्यूटर फ़ोन पर ही ऐप बनाता है, स्टूडियो में चलता preview (वेबसाइट = Forge, गेम = ऊपर)
+        // नवंबर 2026 (मालिक): "स्टूडियो में क्या बन रहा है / उसमें X बदलो / रोको" - स्टूडियो की असली हालत से
+        com.dk.assistant.studio.StudioLink.parse(goal)?.let { cmd ->
+            // दिसंबर 2026: नया ऐप = पहले छोटी योजना सुनाओ, हाँ के बाद ही बनाओ
+            if (cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD) {
+                if (!confirmVoice("योजना - ${com.dk.assistant.studio.StudioPlan.short(cmd.text)}. बना दूँ")) return true
+                val err = com.dk.assistant.studio.StudioSession.startFrom(svc, cmd.text, com.dk.assistant.studio.StudioSession.WHO_COMPUTER, voice = true)
+                say(err ?: com.dk.assistant.studio.StudioRoute.STARTED_VOICE); return true
+            }
+            if ((cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD || cmd.act == com.dk.assistant.studio.StudioLink.Act.CHANGE) && !confirmVoice("ऐप स्टूडियो: ${goal.take(80)}")) return true
+            val r = com.dk.assistant.studio.StudioLink.handle(svc, goal, com.dk.assistant.studio.StudioSession.WHO_COMPUTER)
+            if (r != null) { say(if (cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD && r.second) com.dk.assistant.studio.StudioRoute.STARTED_VOICE else r.first.take(600)); return true }
+        }
+        com.dk.assistant.studio.StudioRoute.voiceApp(goal)?.let { want ->
+            if (!confirmVoice("योजना - ${com.dk.assistant.studio.StudioPlan.short(want)}. बना दूँ")) return true
+            val err = com.dk.assistant.studio.StudioSession.startFrom(svc, want, com.dk.assistant.studio.StudioSession.WHO_COMPUTER, voice = true)
+            say(err ?: com.dk.assistant.studio.StudioRoute.STARTED_VOICE); return true
+        }
+        com.dk.assistant.forge.ForgeIntent.extract(goal)?.let { p0 ->
+            // नवंबर 2026: बात बहुत छोटी ("वेबसाइट बनाओ") = पहले पूरा डिटेल पूछो, फिर उसी हिसाब से बनाओ
+            var p = p0
+            if (com.dk.assistant.forge.ForgeBrief.vagueText(p0)) {
+                say(com.dk.assistant.forge.ForgeBrief.TEXT_QUESTION)
+                DKState.set(Mode.LISTENING)
+                val ans = svc.hearForAgent()?.trim().orEmpty()
+                DKState.set(Mode.WORKING)
+                if (ans.isNotBlank()) { DKState.user(ans); p = com.dk.assistant.forge.ForgeBrief.fullPrompt(com.dk.assistant.forge.ForgeBrief.Brief(p0, "", "", "", "", ""), ans) }
+            }
+            if (!confirmVoice("वेबसाइट बनाना: ${p.take(80)}")) return true
+            say(com.dk.assistant.forge.ForgeLauncher.launch(svc, p).second); return true
+        }
+        // कोडिंग टीम: "सुझाव जोड़ दो / नहीं" और "कोडिंग एजेंट, ... बनाओ"
+        if (Prefs.coderOn(svc)) {
+            CoderTeam.voiceDecision(svc, goal)?.let { say(it); return true }
+            codingTask(goal)?.let { task ->
+                if (!confirmVoice("कोडिंग का काम: ${task.take(80)}")) return true
+                val err = CoderTeam.start(svc, task, fromVoice = true)
+                say(err ?: Lang.pick("ठीक है, कोडिंग एजेंट (सिंगल एजेंट) काम समझकर शुरू कर रहा है। कुछ साफ़ नहीं होगा तो पहले आपसे पूछेगा, पूरा होने पर मैं बताऊँगी।",
+                    "Okay, the coding agent (single agent) is understanding the task and starting. If something is unclear it will ask you first; I will tell you when it is done."))
+                return true
+            }
+        }
+        // "डीके कंप्यूटर, ... करो" / "रिसर्च करके PDF बनाओ" -> DK कंप्यूटर (कदम-दर-कदम, फ़ाइलें, रिपोर्ट)
+        ComputerVoice.parse(goal)?.let { cmd -> if (computerFromVoice(cmd)) return true }
+        // "tumhe kisne banaya?" - sirf poochhne par
+        if (asksCreator(lower)) { say(CREATOR_ANSWER); return true }
+        // 20 नवंबर 2026 (मालिक): "मेरा डेटा कहाँ रखते हो / लीक होता है क्या" = हमेशा वही पक्का, सच्चा जवाब (बिना AI के भी)
+        if (PrivacyText.asks(lower)) { say(PrivacyText.ANSWER); return true }
+        return false
+    }
+
     private suspend fun execute(goal0: String, note0: String = "") {
         var goal = goal0
         var note = note0
         autoS = null; brain.override = null
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
-        DKState.user(goal)
+        // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
+        // पट्टी में मालिक की बात की जगह नहीं दिखता, और मालिक के अपने शब्द (पहले से) हर कदम पर एजेंट के साथ ([com.dk.assistant.agentic.OwnerNote])
+        val ownNote = if (silent) com.dk.assistant.agentic.OwnerNote.text(DKState.userTurns(), System.currentTimeMillis()) else ""
+        DKState.user(goal, caption = !silent)
         // 31 दिसंबर 2026 (मालिक): "DK एजेंटिक मोड ऑन / बंद करो" = तुरंत, बिना दो बार पूछे (लाइसेंस न हो = साफ़ बताओ)
         com.dk.assistant.agentic.AgenticCore.toggle(goal)?.let { t ->
             val was = com.dk.assistant.agentic.AgenticMode.switchOn(svc)
@@ -571,95 +700,7 @@ class AgentRunner(
         val lower = goal.lowercase().trim()
         val bare = lower.trim(' ', '.', '!', '।', ',')
         // DK कंप्यूटर इजाज़त माँग रहा हो: "हाँ" / "नहीं"
-        if (ComputerSession.ask != null) ComputerVoice.yesNo(goal)?.let { yes ->
-            ComputerSession.answer(yes); say(if (yes) "ठीक है, कर रही हूँ।" else "ठीक है, नहीं करूँगी।"); return
-        }
-        // 9 दिसंबर 2026 (मालिक): "चुप रहो" जैसा = आवाज़ बंद, कोई जवाब नहीं ("ठीक है" भी नहीं) ([HushCmd])
-        if (HushCmd.match(goal, Prefs.wakeWords(svc))) {
-            speaker.stop(); DKState.hint(""); DKLog.d("चुप कराया: \"${goal.take(30)}\" - जवाब नहीं"); return
-        }
-        if (bare in listOf("stop", "रुको", "बस", "ruko", "cancel", "चुप", "चुप हो जाओ", "बस करो", "रुक जाओ", "ठीक है बस", "बस बस", "रहने दो", "chup")) {
-            speaker.stop(); DKState.reply("ठीक है।"); return
-        }
-        // ऑटोनोमस मोड: "इमरजेंसी स्टॉप" = सारा ऑटोनोमस काम (कोडिंग भी) तुरंत बंद
-        if (com.dk.assistant.auto.AutoPrefs.on(svc) && bare in com.dk.assistant.auto.AutoSafety.STOP_WORDS) {
-            com.dk.assistant.auto.AutoMode.emergencyStop(svc); say("ठीक है, सारा ऑटोनोमस काम रोक दिया।"); return
-        }
-        if (memoryCommand(goal)) return
-        // नवंबर 2026 (मालिक): "WhatsApp पर गलती से गया मैसेज डिलीट करो" = सीधे सबके लिए डिलीट (AI एजेंट नहीं)
-        if (com.dk.assistant.agent.social.WaDelete.isDelete(goal, com.dk.assistant.agent.social.WaDelete.recent() != null)) {
-            DKState.set(Mode.WORKING)
-            say(MediaPick.spoken(com.dk.assistant.agent.android.WaDeleteRunner.run(svc, goal))); return
-        }
-        // 30 नवंबर 2026 (मालिक: "Play Store से इंस्टॉल कहूँ तो सिर्फ़ सर्च करता है"): अलग इंस्टॉल एजेंट - Install दबाए, पूरा होने तक देखे,
-        // फ़ोन बताए कि ऐप आ गया तभी "इंस्टॉल हो गया" (AI स्क्रीन-एजेंट नहीं)
-        com.dk.assistant.agent.core.PlayInstall.want(goal)?.let { app ->
-            DKState.set(Mode.WORKING)
-            if (!silent) speaker.speakQuick("ठीक है, Play Store में ढूँढ रही हूँ।")   // 4 दिसंबर 2026: "इंस्टॉल हो रहा है" सिर्फ़ स्क्रीन पर सबूत के बाद
-            val r = com.dk.assistant.agent.android.PlayInstallAgent.run(svc, goal, app) { DKState.hint(it) }
-            if (r.ok || r.ask) say(r.text) else sayFailed(r.text)
-            return
-        }
-        // नवंबर 2026: "आज के सारे स्क्रीनशॉट / ऊपर से 50 फोटो / नीचे से 10 फोटो डिलीट करो" = सीधे (ट्रैश में); गोल-मोल = पूछो
-        when (val m = MediaPick.quick(goal)) {
-            is MediaPick.Out.Go -> { DKState.set(Mode.WORKING); say(MediaPick.spoken(svc.perform(m.spec.toJson()))); return }
-            is MediaPick.Out.Ask -> { say(m.msg); return }
-            null -> {}
-        }
-        // DK AI Website Forge: "ek cafe ki website banao" -> लाइव 3D build स्क्रीन (कोडिंग एजेंट वाली बात यहाँ नहीं पकड़ी जाती)
-        // नवंबर 2026: "गेम बनाओ" = DK कंप्यूटर गेम बनाता है, फिर DK उसे Chrome में चलाकर दिखाती है
-        com.dk.assistant.forge.GameMaker.extract(goal)?.let { g ->
-            if (!confirmVoice("गेम बनाना: ${g.take(80)}")) return
-            say(com.dk.assistant.forge.GameMaker.startForUser(svc, g)); return
-        }
-        // नवंबर 2026 (ऐप स्टूडियो): "DK, एक todo ऐप बनाओ" = DK कंप्यूटर फ़ोन पर ही ऐप बनाता है, स्टूडियो में चलता preview (वेबसाइट = Forge, गेम = ऊपर)
-        // नवंबर 2026 (मालिक): "स्टूडियो में क्या बन रहा है / उसमें X बदलो / रोको" - स्टूडियो की असली हालत से
-        com.dk.assistant.studio.StudioLink.parse(goal)?.let { cmd ->
-            // दिसंबर 2026: नया ऐप = पहले छोटी योजना सुनाओ, हाँ के बाद ही बनाओ
-            if (cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD) {
-                if (!confirmVoice("योजना - ${com.dk.assistant.studio.StudioPlan.short(cmd.text)}. बना दूँ")) return
-                val err = com.dk.assistant.studio.StudioSession.startFrom(svc, cmd.text, com.dk.assistant.studio.StudioSession.WHO_COMPUTER, voice = true)
-                say(err ?: com.dk.assistant.studio.StudioRoute.STARTED_VOICE); return
-            }
-            if ((cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD || cmd.act == com.dk.assistant.studio.StudioLink.Act.CHANGE) && !confirmVoice("ऐप स्टूडियो: ${goal.take(80)}")) return
-            val r = com.dk.assistant.studio.StudioLink.handle(svc, goal, com.dk.assistant.studio.StudioSession.WHO_COMPUTER)
-            if (r != null) { say(if (cmd.act == com.dk.assistant.studio.StudioLink.Act.BUILD && r.second) com.dk.assistant.studio.StudioRoute.STARTED_VOICE else r.first.take(600)); return }
-        }
-        com.dk.assistant.studio.StudioRoute.voiceApp(goal)?.let { want ->
-            if (!confirmVoice("योजना - ${com.dk.assistant.studio.StudioPlan.short(want)}. बना दूँ")) return
-            val err = com.dk.assistant.studio.StudioSession.startFrom(svc, want, com.dk.assistant.studio.StudioSession.WHO_COMPUTER, voice = true)
-            say(err ?: com.dk.assistant.studio.StudioRoute.STARTED_VOICE); return
-        }
-        com.dk.assistant.forge.ForgeIntent.extract(goal)?.let { p0 ->
-            // नवंबर 2026: बात बहुत छोटी ("वेबसाइट बनाओ") = पहले पूरा डिटेल पूछो, फिर उसी हिसाब से बनाओ
-            var p = p0
-            if (com.dk.assistant.forge.ForgeBrief.vagueText(p0)) {
-                say(com.dk.assistant.forge.ForgeBrief.TEXT_QUESTION)
-                DKState.set(Mode.LISTENING)
-                val ans = svc.hearForAgent()?.trim().orEmpty()
-                DKState.set(Mode.WORKING)
-                if (ans.isNotBlank()) { DKState.user(ans); p = com.dk.assistant.forge.ForgeBrief.fullPrompt(com.dk.assistant.forge.ForgeBrief.Brief(p0, "", "", "", "", ""), ans) }
-            }
-            if (!confirmVoice("वेबसाइट बनाना: ${p.take(80)}")) return
-            say(com.dk.assistant.forge.ForgeLauncher.launch(svc, p).second); return
-        }
-        // कोडिंग टीम: "सुझाव जोड़ दो / नहीं" और "कोडिंग एजेंट, ... बनाओ"
-        if (Prefs.coderOn(svc)) {
-            CoderTeam.voiceDecision(svc, goal)?.let { say(it); return }
-            codingTask(goal)?.let { task ->
-                if (!confirmVoice("कोडिंग का काम: ${task.take(80)}")) return
-                val err = CoderTeam.start(svc, task, fromVoice = true)
-                say(err ?: Lang.pick("ठीक है, कोडिंग एजेंट (सिंगल एजेंट) काम समझकर शुरू कर रहा है। कुछ साफ़ नहीं होगा तो पहले आपसे पूछेगा, पूरा होने पर मैं बताऊँगी।",
-                    "Okay, the coding agent (single agent) is understanding the task and starting. If something is unclear it will ask you first; I will tell you when it is done."))
-                return
-            }
-        }
-        // "डीके कंप्यूटर, ... करो" / "रिसर्च करके PDF बनाओ" -> DK कंप्यूटर (कदम-दर-कदम, फ़ाइलें, रिपोर्ट)
-        ComputerVoice.parse(goal)?.let { cmd -> if (computerFromVoice(cmd)) return }
-        // "tumhe kisne banaya?" - sirf poochhne par
-        if (asksCreator(lower)) { say(CREATOR_ANSWER); return }
-        // 20 नवंबर 2026 (मालिक): "मेरा डेटा कहाँ रखते हो / लीक होता है क्या" = हमेशा वही पक्का, सच्चा जवाब (बिना AI के भी)
-        if (PrivacyText.asks(lower)) { say(PrivacyText.ANSWER); return }
+        if (quickHandled(goal, lower, bare)) return
         // टेम्पलेट कमांड (साँचे): बिना API key / AI के - पहला मिला साँचा चलता है; न मिले तो नीचे पहले जैसा रास्ता
         if (!note.contains(LocalRouter.DONE_NOTE)) {
             var tg = goal.trim()
@@ -736,7 +777,10 @@ class AgentRunner(
         val agGrants = if (agOn) com.dk.assistant.agentic.AgenticMode.grants(svc, goal + " " + ownerWords(goal)) else com.dk.assistant.agentic.AgenticCore.Grants()
         val agNote = if (agOn) com.dk.assistant.agentic.AgenticCore.phoneNote(agGrants) else ""
         if (agOn) DKLog.d("एजेंटिक मोड: चालू (कदम ${agLim.maxSteps}, अनुमति OTP=${agGrants.otp} ऑर्डर=${agGrants.order} भुगतान=${agGrants.pay})")
-        var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal" + agNote
+        val stepVoice = com.dk.assistant.agentic.StepVoice()   // 31 दिसंबर 2026: एक ही कदम-लाइन दोबारा नहीं
+        // 31 दिसंबर 2026 (मालिक: "जो स्क्रीन खुली है, वहीं काम करो - पीछे जाकर फिर सर्च नहीं")
+        val hereNote = com.dk.assistant.agentic.OwnerNote.hereNote(svc.currentPackage())
+        var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal" + ownNote + hereNote + agNote
         // v3.33: कार्ट - सही प्रोडक्ट पक्का करके ही "Add", और स्क्रीन पर पुष्टि दिखे तभी "जोड़ दिया"
         val cartGoal = LocalRouter.isCartGoal(goal)
         // 4 दिसंबर 2026 (मालिक): "ज़ेप्टो से एक किलो चीनी मँगाओ" जैसा खरीदारी का काम (कार्ट शब्द न हो तब भी)
@@ -887,6 +931,7 @@ class AgentRunner(
         val firstSeen = HashMap<String, String>()   // 4 दिसंबर 2026: हर ऐप की पहली पढ़ी स्क्रीन = कार्ट जाँच की शुरुआती हालत
         val stuck = if (agOn) com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE) else com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
         var proofAsked = false
+        var cartRetried = false   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
         val progress = com.dk.assistant.agent.core.ProgressGuard()
@@ -910,13 +955,8 @@ class AgentRunner(
             if (chatMode) {
                 prompt = "CHAT MODE (no screen info).\nUSER SAYS: $goal"
             } else {
-                var screen = svc.readScreen()
-                // 4 दिसंबर 2026: लोडिंग / स्पिनर = रुककर फिर देखो (अधिकतम सीमा)
-                if (inApp) {
-                    var w = 0
-                    while (w < com.dk.assistant.agent.core.AppAgent.BUSY_MAX_WAITS && com.dk.assistant.agent.core.AppAgent.busy(screen.text)) { delay(1000); screen = svc.readScreen(); w++ }
-                    if (w > 0) DKLog.d("लोडिंग: $w सेकंड रुका")
-                }
+                // 31 दिसंबर 2026 (मालिक: "वेबसाइट लोड हो रही है तो लोड होने दे, फिर टैप करे"): ब्राउज़र = पेज थमने तक रुको
+                val screen = freshScreen(inApp || shopGoal, inApp)
                 seenScreen = screen.text; seenPkg = screen.packageName
                 WL.screen(WLC.AGENT)
                 val sigNow = com.dk.assistant.agent.core.ProgressGuard.screenSig(screen.packageName, screen.text)
@@ -1202,9 +1242,9 @@ class AgentRunner(
                     val r = svc.perform(a)
                     ran.add(a)
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
-                    if (agOn && !silent && !chatMode) com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { sayQuick(it) }
-                    // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए"): DK लाइव से आया काम (चुप एजेंट) = कदम DK लाइव को, वह अपनी आवाज़ में बोले
-                    else if (agOn && silent) stepSink?.let { sink -> com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seenScreen), r, dkFemaleVoice())?.let { com.dk.assistant.caption.CaptionBus.dk(it); sink(it) } }
+                    // 31 दिसंबर 2026 (मालिक: "एक चीज़ पे टैप कर रहा है तो एक ही बार बोले"): वही लाइन दोबारा नहीं ([com.dk.assistant.agentic.StepVoice]);
+                    // पट्टी में हर असली कदम (मोड चाहे जो हो), पासवर्ड वाले खाने का लिखा कभी नहीं
+                    if (!chatMode) narrateStep(a, r, stepVoice, seenScreen, agOn, silent)
                     // ऐप फ़ोन में नहीं = उसी की असली वेबसाइट ब्राउज़र में (मालिक: "ऐप नहीं तो ब्राउज़र में Domino's")
                     if (agOn && a.optString("type") == "open_app" && HonestGuard.actionFailed(r))
                         com.dk.assistant.agentic.AgenticCore.siteFor(goal + " " + a.optString("name"))?.let { results.append("NOTE: the app is not installed - open this website in the browser instead: {\"type\":\"open_url\",\"url\":\"$it\"} and do the same work there.\n") }
@@ -1268,12 +1308,17 @@ class AgentRunner(
                 trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "स्क्रीन पर कार्ट में जुड़ने का संदेश / गिनती" else "पुष्टि नहीं दिखी")
                 DKLog.d("जाँच: कार्ट ${if (ok) "में जुड़ना स्क्रीन पर दिखा" else "की पुष्टि स्क्रीन पर नहीं दिखी"} (${System.currentTimeMillis() - tv} ms)")
                 val claims = Regex("(?i)cart|कार्ट|जोड़|डाल दिया|added").containsMatchIn(sayText)
-                say(when {
-                    ok && cartProved != null -> com.dk.assistant.agent.core.ShopCards.addedLine(cartProved!!)
-                    ok -> sayText.ifBlank { "कार्ट में जोड़ दिया।" }
-                    claims || sayText.isBlank() -> "मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी। एक बार कार्ट खोलकर देख लीजिए।"
-                    else -> sayText
-                })
+                // 31 दिसंबर 2026 (मालिक: "Flipkart खोला, सर्च नहीं किया, कार्ट में नहीं डाला और बोल दिया कर दिया"): पुष्टि नहीं = काम पूरा नहीं.
+                // पहले AI की कोई और बात (जैसे "Flipkart खोल दिया") सफलता बनकर DK लाइव तक जाती थी - अब पहले एक बार और कोशिश, फिर साफ़ FAILED
+                if (!ok && !cartRetried && step < MAX_STEPS) {
+                    cartRetried = true
+                    results.append("NOTE: the item is NOT in the cart yet (no 'added' message, cart count did not grow). The task is NOT done. " +
+                        "Search the product in this app's search box, open the right result and tap Add to cart, then check the screen.\n")
+                    svc.waitSettle(prevPkg, opensApp)
+                    feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
+                    continue
+                }
+                cartEnd(ok, cartProved, sayText, claims)
                 return
             }
             if (done && delCheck) {
@@ -1320,7 +1365,7 @@ class AgentRunner(
             }
             if (chatMode) chatMode = false   // AI ne actions diye - ab screen dekh kar kaam karo
             svc.waitSettle(prevPkg, opensApp) // naya app khule + screen tham jaye, tab agla kadam
-            feedback = "USER GOAL (same task, continue): $goal\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
+            feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
         }
         // v3.51: यह "पूरा" नहीं - Live को FAILED जाए ताकि वह "कर दिया" न बोले
         // 31 दिसंबर 2026 (मालिक): मोड बंद था और पुरानी 20 कदम की सीमा पर रुका = पूछो "एजेंटिक मोड ऑन कर दूँ?"; हाँ = ऑन करके वही काम फिर

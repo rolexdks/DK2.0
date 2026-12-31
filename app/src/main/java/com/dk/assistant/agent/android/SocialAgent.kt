@@ -126,6 +126,12 @@ object SocialAgent {
                 is FileFinder.Result.Ask -> return err(f.code, f.msg)
             }
         } else null
+        // 31 दिसंबर 2026 (मालिक: "चैट खुली है तो वहीं टाइप करके तुरंत भेजो - पीछे जाकर फिर सर्च नहीं"): [WaHere]
+        if (req.platform == Platform.WHATSAPP && req.action == SocialAction.SEND_MESSAGE && media == null && req.message.isNotBlank() &&
+            (Prefs.waAutoSend(svc) || ownerAsked || !com.dk.assistant.agent.core.LiveWaGate.ownerNeedsAsk(DKState.ownerSaid(), com.dk.assistant.plus.ConfirmGate.untrustedNow()) ||
+                com.dk.assistant.plus.ConfirmGate.justPassed("WhatsApp send")) && !ownConfirm) {
+            WaHere.send(svc, req.contact, req.message)?.let { return it }
+        }
         // WhatsApp: नाम -> नंबर
         var phone: String? = null; var who = req.contact
         if (req.platform == Platform.WHATSAPP && req.action !in setOf(SocialAction.READ_UNREAD, SocialAction.SEARCH_CHAT, SocialAction.POST_STORY)) {

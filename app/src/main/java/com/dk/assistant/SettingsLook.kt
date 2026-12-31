@@ -111,6 +111,15 @@ internal fun SettingsActivity.secUi() {
                 }
             }
             box.addView(on, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            // 31 दिसंबर 2026 (मालिक): DK लाइव के दौरान ही चंदू (लैपटॉप के साथ) - बाकी समय नहीं
+            box.addView(SwitchCompat(this).apply {
+                text = UiLang.s("DK लाइव में चंदू (लैपटॉप के साथ)"); isChecked = Prefs.bool(this@secUi, FloatBuddy.LIVE_PREF, true); textSize = 14f
+                setTextColor(0xFFFFFFFF.toInt()); setPadding((4 * dp).toInt(), (6 * dp).toInt(), 0, (6 * dp).toInt())
+                setOnCheckedChangeListener { _, v ->
+                    Prefs.edit(this@secUi) { putBoolean(FloatBuddy.LIVE_PREF, v) }
+                    DKAccessibilityService.instance?.refreshOrb()
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             val charBtn = Button(this).apply {
                 isAllCaps = false; textSize = 13f
                 fun label() { text = UiLang.s("तैरने वाला पात्र") + ": " + UiLang.s(FloatChar.label(Prefs.floatChar(this@secUi))) }

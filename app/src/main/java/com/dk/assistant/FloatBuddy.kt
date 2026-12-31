@@ -64,6 +64,13 @@ object FloatChar {
     fun wanted(chosen: Boolean, ready: Boolean, screenOn: Boolean, inApp: Boolean, popup: Boolean, onHome: Boolean, talking: Boolean): Boolean =
         chosen && ready && screenOn && !inApp && !popup && (onHome || talking)
 
+    /**
+     * 31 दिसंबर 2026 (मालिक: "DK चालू रहे या बंद, चंदू हमेशा स्क्रीन पर दिखता है - वैसा नहीं; जब DK लाइव चालू रहे तभी दिखे"):
+     * चंदू सिर्फ़ DK लाइव के दौरान (होम हो या कोई भी ऐप), DK ऐप सामने / popup / स्क्रीन बंद = नहीं. तैरने वाला ORB अपनी सेटिंग से पहले जैसा.
+     */
+    fun wantedLive(chosen: Boolean, ready: Boolean, screenOn: Boolean, inApp: Boolean, popup: Boolean, live: Boolean): Boolean =
+        chosen && ready && screenOn && !inApp && !popup && live
+
     /** उँगली आगे-पीछे (कम से कम 3 बार दिशा बदली) पर कुल खिसकी कम = सहलाना, खींचना नहीं */
     fun isPetting(reversals: Int, netPx: Float, widthPx: Int): Boolean = reversals >= 3 && netPx < widthPx * 0.30f
 }
@@ -78,6 +85,10 @@ object FloatChar {
  * स्क्रीन बंद / होम से बाहर = हरकत रुकी (GPU शून्य); 60 सेकंड बाहर = खिड़की ही हटी (मेमोरी भी ख़ाली).
  */
 class FloatBuddy(private val svc: AccessibilityService) {
+    companion object {
+        /** 31 दिसंबर 2026: DK लाइव के दौरान चंदू (लैपटॉप के साथ) - Settings से बंद */
+        const val LIVE_PREF = "live_buddy_on"
+    }
     private val wm = svc.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = svc.resources.displayMetrics.density
     private val main = Handler(Looper.getMainLooper())
@@ -118,6 +129,8 @@ class FloatBuddy(private val svc: AccessibilityService) {
     }
     private val onState: () -> Unit = { main.post { stateChanged() } }
     private val ticker = Runnable { tick() }
+    /** DK का अपना टैप चंदू के नीचे गिरे = उस पल चंदू आर-पार ([com.dk.assistant.caption.GesturePass]) */
+    private val passHook: (Boolean) -> Unit = { on -> if (root?.visibility == View.VISIBLE) setTouchable(!on) }
 
     init {
         try {
@@ -127,14 +140,18 @@ class FloatBuddy(private val svc: AccessibilityService) {
         screenOn = try { (svc.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive } catch (_: Exception) { true }
         DKState.listen(onState)
         BuddyBus.onStar = { main.post { view?.brain?.star() } }
+        com.dk.assistant.caption.GesturePass.add(passHook)
     }
 
     /** चंदू चुना है और (फ़ाइलें तैयार) - तब FloatOrb नहीं दिखता */
-    fun chosen(): Boolean = Prefs.floatOrbOn(svc) && Prefs.floatChar(svc) == FloatChar.CHANDU && !broken
-    fun replacesOrb(): Boolean = chosen() && MascotNative.ready(svc, MascotFiles.CHANDU)
+    fun chosen(): Boolean = (Prefs.bool(svc, LIVE_PREF, true) || Prefs.floatOrbOn(svc) && Prefs.floatChar(svc) == FloatChar.CHANDU) && !broken
+    /** ORB की जगह चंदू तभी जब चंदू सच में दिख रहा (DK लाइव) - बाकी समय ORB अपनी सेटिंग से */
+    fun replacesOrb(): Boolean = chosen() && DKState.live && MascotNative.ready(svc, MascotFiles.CHANDU)
+    private var wasLive = false
 
     fun release() {
         DKState.unlisten(onState)
+        com.dk.assistant.caption.GesturePass.remove(passHook)
         BuddyBus.onStar = null
         main.removeCallbacks(ticker)
         try { svc.unregisterReceiver(screen) } catch (e: Exception) { Quiet.note(e) }
@@ -149,7 +166,6 @@ class FloatBuddy(private val svc: AccessibilityService) {
         if (home != onHome) { onHome = home; sync() }
     }
 
-    private fun talking(): Boolean = DKState.live || DKState.shownMode() != Mode.IDLE
 
     private fun stateChanged() {
         val m = DKState.shownMode()
@@ -168,11 +184,12 @@ class FloatBuddy(private val svc: AccessibilityService) {
             MascotNative.fetch(svc, MascotFiles.CHANDU) { ok -> if (ok) sync() }
             return
         }
-        val want = FloatChar.wanted(true, true, screenOn, AppVisible.visible, OrbRules.popupShowing, onHome, talking())
+        val want = FloatChar.wantedLive(true, true, screenOn, AppVisible.visible, OrbRules.popupShowing, DKState.live)
+        if (DKState.live != wasLive) { wasLive = DKState.live; main.post { (svc as? DKAccessibilityService)?.refreshOrb() } }
         if (want) {
             if (root == null) show()
             root?.visibility = View.VISIBLE
-            setTouchable(true)
+            setTouchable(!com.dk.assistant.caption.GesturePass.passing)
             view?.resume()
             hiddenAt = 0L
             val d = Prefs.floatBuddyDp(svc).toFloat()
@@ -243,6 +260,9 @@ class FloatBuddy(private val svc: AccessibilityService) {
         if (fx >= 0f) v.brain.placeAt(fx)
         val box = FrameLayout(svc)
         box.addView(v, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // 31 दिसंबर 2026 (मालिक): चंदू के हाथ में लैपटॉप - काम = उस पर कदम, नतीजा = नोटपैड ([com.dk.assistant.caption.LaptopView])
+        box.addView(com.dk.assistant.caption.LaptopView(svc).apply { isClickable = false; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
+            laptopLp(w, h))
         attachTouch(box, p)
         try { wm.addView(box, p) } catch (e: Exception) { DKLog.d("चंदू नहीं लगा: ${e.javaClass.simpleName}"); return }
         root = box; view = v; lp = p
@@ -285,12 +305,18 @@ class FloatBuddy(private val svc: AccessibilityService) {
         }
     }
 
+    private fun laptopLp(w: Int, h: Int) = FrameLayout.LayoutParams((w * 0.62f).roundToInt(), (w * 0.46f).roundToInt(),
+        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (h * 0.085f).roundToInt() }
+
     private fun applySize(dp: Float, save: Boolean) {
         val r = root ?: return; val p = lp ?: return
         val nd = dp.coerceIn(FloatChar.MIN_DP.toFloat(), FloatChar.MAX_DP.toFloat())
         val cx = p.x + p.width / 2; val cy = p.y + p.height / 2
         curDp = nd
         p.width = winW(); p.height = winH(); p.x = cx - p.width / 2; p.y = cy - p.height / 2
+        for (i in 0 until r.childCount) (r.getChildAt(i) as? com.dk.assistant.caption.LaptopView)?.let { lv ->
+            lv.layoutParams = laptopLp(p.width, p.height)
+        }
         try { wm.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) }
         mark()
         if (save) Prefs.setFloatBuddyDp(svc, nd.roundToInt())

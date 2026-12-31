@@ -57,7 +57,8 @@ object LiveCaption {
     private const val TEXT_SP = 14.5f
     private const val INK = 0xFF1F2430.toInt()
     private const val INK_SOFT = 0xFF5B6170.toInt()
-    private const val GLASS = 0xEFF4F4F7.toInt()
+    // 31 दिसंबर 2026 (मालिक: "पीछे का थोड़ा ट्रांसपेरेंट, ताकि पीछे की चीज़ें दिखें")
+    private const val GLASS = 0xB8F4F4F7.toInt()
 
     private val main = Handler(Looper.getMainLooper())
     private var svc: DKAccessibilityService? = null
@@ -85,12 +86,14 @@ object LiveCaption {
         svc = s; wm = s.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         DKState.listen(onState)
         CaptionBus.onChange = { poke() }
+        GesturePass.add(pass)
         poke()
     }
 
     fun stop() {
         DKState.unlisten(onState)
         CaptionBus.onChange = null
+        GesturePass.remove(pass)
         main.removeCallbacks(ticker)
         main.post { removeAll() }
         svc = null
@@ -124,7 +127,9 @@ object LiveCaption {
         }
         showCap(s)
         if (card && r != null) renderCard(s, r) else renderText(s, items)
-        renderBubble(s, if (card) "" else CaptionBus.bubble())
+        // 31 दिसंबर 2026 (मालिक: "दो अलग पट्टियाँ नहीं, एक ही"): अलग bubble नहीं - कदम इसी पट्टी में (और चंदू के लैपटॉप पर)
+        hideBubble()
+        if (!card) follow(s)
         main.postDelayed(ticker, 250L)
     }
 
@@ -139,7 +144,8 @@ object LiveCaption {
             return
         }
         val dm = s.resources.displayMetrics
-        val width = minOf(px(s, W_DP), (dm.widthPixels * 0.9f).roundToInt())
+        // 31 दिसंबर 2026 (मालिक: "पूरा स्क्रीन में नहीं आ रहा"): किनारों से 12dp अंदर, कभी बाहर नहीं
+        val width = minOf(px(s, W_DP), dm.widthPixels - px(s, 24f), if (FloatAnchor.shown) (dm.widthPixels * 0.78f).roundToInt() else Int.MAX_VALUE)
         val root = LinearLayout(s).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(s, 12f), px(s, 10f), px(s, 14f), px(s, 10f))
@@ -177,8 +183,11 @@ object LiveCaption {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.TOP or Gravity.START
+            x = (dm.widthPixels - width) / 2
             y = capY(s)
+            // कार्ड (बटन वाला) न हो तो पट्टी छूने लायक नहीं - नीचे वाला ऐप / DK का टैप सीधे पहुँचे
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
         root.alpha = 0f; root.translationY = -px(s, 10f).toFloat(); root.tag = "in"
         try { w.addView(root, p) } catch (e: Exception) { DKLog.d("बात वाली खिड़की नहीं लगी: ${e.javaClass.simpleName}"); return }
@@ -218,17 +227,35 @@ object LiveCaption {
         }
         tv.text = sb
         // नई लाइन = नीचे तक खिसको (पुरानी ऊपर निकल जाएँ) - layout होने के बाद
-        scroll?.let { sc -> sc.post { sc.fullScroll(View.FOCUS_DOWN) } }
-        follow(s)
+        scroll?.let { sc -> sc.post { sc.fullScroll(View.FOCUS_DOWN); follow(s) } }
     }
 
-    /** पात्र खिसका = खिड़की भी उसके ऊपर */
-    private fun follow(c: Context) {
+    /**
+     * 31 दिसंबर 2026 (मालिक: "चंदू के साइड में एक पट्टी"): चंदू दिख रहा = उसके सिर के पास ([StripPlace]); नहीं = ऊपर बीच में.
+     * हमेशा स्क्रीन के अंदर. कार्ड (बटन) हो तभी छूने लायक.
+     */
+    private fun follow(c: Context, touch: Boolean = false) {
         val r = cap ?: return; val p = capLp ?: return
-        val ny = capY(c)
-        if (kotlin.math.abs(ny - p.y) < px(c, 6f)) return
-        p.y = ny
+        val dm = c.resources.displayMetrics
+        val h = r.height.takeIf { it > 0 } ?: r.measuredHeight
+        val (nx, ny) = if (FloatAnchor.shown && h > 0)
+            StripPlace.place(FloatAnchor.x, FloatAnchor.y, FloatAnchor.w, FloatAnchor.h, dm.widthPixels, dm.heightPixels, p.width, h, px(c, 40f))
+        else ((dm.widthPixels - p.width) / 2) to capY(c)
+        val f = if (touch) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        val ff = if (GesturePass.passing) f or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else f
+        if (kotlin.math.abs(ny - p.y) < px(c, 4f) && kotlin.math.abs(nx - p.x) < px(c, 4f) && ff == p.flags) return
+        p.x = nx; p.y = ny; p.flags = ff
         try { wm?.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) }
+    }
+
+    /** DK का अपना टैप (gesture) = उस पल पट्टी आर-पार ([GesturePass]) */
+    private val pass: (Boolean) -> Unit = { on ->
+        val r = cap; val p = capLp
+        if (r != null && p != null) {
+            val f = if (on) p.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else if (cardBox?.visibility == View.VISIBLE) p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else p.flags
+            if (f != p.flags) { p.flags = f; try { wm?.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) } }
+        }
     }
 
     private fun renderCard(s: DKAccessibilityService, r: CaptionCore.Result) {
@@ -240,6 +267,7 @@ object LiveCaption {
         if (sig == cardSig) return
         cardSig = sig; shownSig = ""
         cb.removeAllViews()
+        cap?.post { follow(s, touch = true) }
         val head = LinearLayout(s).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val mark = TextView(s).apply {
             text = if (r.ok) "✓" else "!"; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt()); textSize = 13f; setTypeface(typeface, Typeface.BOLD)
@@ -269,7 +297,6 @@ object LiveCaption {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(s, 8f) })
         mark.scaleX = 0.4f; mark.scaleY = 0.4f
         mark.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(2.2f)).start()
-        follow(s)
     }
 
     private fun openChat(s: DKAccessibilityService) {
@@ -288,37 +315,6 @@ object LiveCaption {
     private fun removeCap() {
         cap?.let { r -> try { wm?.removeView(r) } catch (e: Exception) { Quiet.note(e) } }
         cap = null; capLp = null; scroll = null; body = null; waves = null; cardBox = null; talkRow = null; shownSig = ""; cardSig = ""
-    }
-
-    // ------------------------------------------------------------ पात्र के पास bubble
-    private fun renderBubble(s: DKAccessibilityService, text: String) {
-        if (text.isBlank() || !FloatAnchor.shown || DKState.shownMode() == Mode.LISTENING && DKState.level > 0.08f) { hideBubble(); return }
-        val w = wm ?: return
-        val dm = s.resources.displayMetrics
-        val tv = bub ?: TextView(s).apply {
-            setTextColor(INK); textSize = 12f; maxLines = 1; setPadding(px(s, 10f), px(s, 5f), px(s, 10f), px(s, 5f))
-            background = GradientDrawable().apply { setColor(0xF7FFFFFF.toInt()); cornerRadius = px(s, 12f).toFloat(); setStroke(px(s, 1f), 0x1F000000) }
-            elevation = px(s, 4f).toFloat()
-        }.also { nv ->
-            val p = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT
-            ).apply { gravity = Gravity.TOP or Gravity.START }
-            try { w.addView(nv, p) } catch (e: Exception) { Quiet.note(e); return }
-            bub = nv; bubLp = p
-            nv.alpha = 0f; nv.animate().alpha(1f).setDuration(160).start()
-        }
-        if (tv.text.toString() != text) tv.text = text
-        val p = bubLp ?: return
-        tv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val bw = tv.measuredWidth
-        // पात्र के बाएँ-ऊपर (दाईं ओर हो तो), बाईं ओर हो तो दाएँ-ऊपर
-        val leftSide = FloatAnchor.x + FloatAnchor.w / 2 > dm.widthPixels / 2
-        val nx = (if (leftSide) FloatAnchor.x - bw + FloatAnchor.w / 4 else FloatAnchor.x + FloatAnchor.w * 3 / 4).coerceIn(0, (dm.widthPixels - bw).coerceAtLeast(0))
-        val ny = (FloatAnchor.y + FloatAnchor.h / 8).coerceAtLeast(0)
-        if (nx != p.x || ny != p.y) { p.x = nx; p.y = ny; try { w.updateViewLayout(tv, p) } catch (e: Exception) { Quiet.note(e) } }
     }
 
     private fun hideBubble() {

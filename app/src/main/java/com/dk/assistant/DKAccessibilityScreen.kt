@@ -425,8 +425,15 @@ internal suspend fun DKAccessibilityService.longClick(id: Int): String {
 }
 
 internal suspend fun DKAccessibilityService.typeText(id: Int, text: String): String {
-    var target: AccessibilityNodeInfo? = element(id)?.node
-    if (target != null && !target.isEditable) {
+    val e = element(id)
+    var target: AccessibilityNodeInfo? = e?.node
+    // 31 दिसंबर 2026 (मालिक: वेबसाइट पर लॉगिन नहीं हो पाता): वेबसाइट का खाना = पहले उस पर असली टैप (पेज को सच में focus मिले),
+    // फिर लिखो, फिर देखो कि खाने में सच में आया; न आया = clipboard से चिपकाओ. "लिख दिया" तभी जब खाने में दिखे.
+    val web = e != null && inWeb(e.node)
+    if (web) {
+        webTap(e!!, id); delay(350)
+        target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable } ?: target
+    } else if (target != null && !target.isEditable) {
         click(id); delay(500)
         target = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: target
     }
@@ -436,7 +443,30 @@ internal suspend fun DKAccessibilityService.typeText(id: Int, text: String): Str
     val args = Bundle().apply {
         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
     }
-    return if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "typed" else "ERROR type"
+    val set = target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+    if (!web) return if (set) "typed" else "ERROR type"
+    delay(200)
+    if (set && typedOk(target, text)) return "typed"
+    // वेबसाइट ने SET_TEXT नहीं माना = चिपकाओ
+    return try {
+        val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val old = cm.primaryClip
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("DK", text))
+        val sel = Bundle().apply { putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0); putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, (target.text?.length ?: 0)) }
+        target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+        val pasted = target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        delay(200)
+        // पासवर्ड clipboard में न रहे
+        if (target.isPassword) try { if (old != null) cm.setPrimaryClip(old) else cm.setPrimaryClip(android.content.ClipData.newPlainText("", "")) } catch (x: Exception) { Quiet.note(x) }
+        if (pasted && typedOk(target, text) || target.isPassword && (set || pasted)) "typed" else "ERROR type: वेबसाइट के खाने में लिखा नहीं गया - खाने पर टैप करके दोबारा लिखो"
+    } catch (x: Exception) { Quiet.note(x); "ERROR type" }
+}
+
+/** खाने में सच में लिखा आया? (पासवर्ड = सिर्फ़ लंबाई, क्योंकि अक्षर •••• दिखते हैं) */
+private fun typedOk(n: AccessibilityNodeInfo, text: String): Boolean {
+    try { n.refresh() } catch (_: Exception) { return true }
+    val now = n.text?.toString().orEmpty()
+    return if (n.isPassword) now.isNotEmpty() else now.contains(text.trim().take(40))
 }
 
 internal fun DKAccessibilityService.pressEnter(): String {
@@ -736,7 +766,11 @@ internal fun DKAccessibilityService.global(action: Int): String = if (performGlo
 
 internal suspend fun DKAccessibilityService.tap(x: Float, y: Float): Boolean = swipe(x, y, x, y, 60)
 
-internal suspend fun DKAccessibilityService.swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long): Boolean {
+internal suspend fun DKAccessibilityService.swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long): Boolean =
+    // 31 दिसंबर 2026 (मालिक: "कर्सर गया पर टैप नहीं हुआ"): gesture के पल चंदू / DK की पट्टी आर-पार - टैप नीचे वाले ऐप को ही मिले
+    com.dk.assistant.caption.GesturePass.around { swipeNow(x1, y1, x2, y2, duration) }
+
+private suspend fun DKAccessibilityService.swipeNow(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long): Boolean {
     val path = Path().apply { moveTo(x1, y1); lineTo(x2, y2) }
     val gesture = GestureDescription.Builder()
         .addStroke(GestureDescription.StrokeDescription(path, 0, duration))

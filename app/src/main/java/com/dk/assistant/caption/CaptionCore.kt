@@ -16,9 +16,9 @@ object CaptionCore {
     data class Item(val kind: Kind, val text: String)
 
     /** खिड़की में एक साथ दिखने वाली लाइनें - बाकी अंदर स्क्रॉल */
-    const val MAX_LINES = 4
-    /** आख़िरी बदलाव के बाद खिड़की इतनी देर रुके */
-    const val HOLD_MS = 6_000L
+    const val MAX_LINES = 3   // 31 दिसंबर 2026 (मालिक: "3 ही लाइन रखो")
+    /** आख़िरी बदलाव के बाद खिड़की इतनी देर रुके (31 दिसंबर 2026, मालिक: "जब नहीं बोल रहा, पट्टी नहीं दिखे" = कम) */
+    const val HOLD_MS = 3_500L
     /** "हो गया" / "नहीं हो पाया" कार्ड इतनी देर */
     const val DONE_MS = 15_000L
     /** पात्र के पास वाला bubble (अक्षर) */
@@ -39,6 +39,8 @@ object CaptionCore {
         private var userOpen = false
         /** आख़िरी बदलाव (ms) - [LiveCaption] इसी से रुकने / छिपने का समय गिनता है */
         var changedAt = 0L; private set
+        /** DK की आख़िरी (काम / जवाब) लाइन कब - लैपटॉप पर टाइपिंग इसी से */
+        var dkAt = 0L; private set
         val items: List<Item> get() = list.toList()
         val isEmpty: Boolean get() = list.isEmpty()
 
@@ -80,12 +82,13 @@ object CaptionCore {
             val prev = list.lastOrNull()
             if (prev != null && prev.kind == Kind.DK) {
                 if (prev.text == t) return
-                if (t.startsWith(prev.text) && t.length > prev.text.length) { list[list.lastIndex] = Item(Kind.DK, t); touch(now); return }
+                if (t.startsWith(prev.text) && t.length > prev.text.length) { list[list.lastIndex] = Item(Kind.DK, t); dkAt = now; touch(now); return }
                 if (prev.text.startsWith(t)) return     // पुराना छोटा टुकड़ा फिर आया
             }
             if (list.any { it.kind == Kind.DK && it.text == t }) return   // वही कदम दोबारा नहीं
             list += Item(Kind.DK, t)
             while (list.size > MAX_ITEMS) list.removeAt(0)
+            dkAt = now
             touch(now)
         }
 
@@ -159,6 +162,50 @@ object CaptionBus {
     fun items(): List<CaptionCore.Item> = synchronized(feed) { feed.items }
     fun bubble(): String = synchronized(feed) { feed.bubble() }
     fun changedAt(): Long = synchronized(feed) { feed.changedAt }
+    fun dkAt(): Long = synchronized(feed) { feed.dkAt }
 
     private fun poke() { runCatching { onChange?.invoke() } }
+}
+
+/**
+ * 31 दिसंबर 2026 (मालिक: "चंदू के साइड में एक पट्टी, 4 लाइन वाली - दो अलग पट्टियाँ नहीं"): चंदू दिख रहा = पट्टी उसके सिर के पास,
+ * स्क्रीन के बीच की ओर (चंदू दाईं ओर = पट्टी उसके बाएँ-ऊपर; बाईं ओर = दाएँ-ऊपर), पट्टी का निचला किनारा उसके सिर तक. Pure.
+ * [ax],[ay],[aw],[ah] = चंदू की खिड़की, [sw],[sh] = स्क्रीन, [w],[h] = पट्टी, [top] = status bar के नीचे की सीमा. लौटाता है x, y (ऊपर-बाएँ कोना).
+ */
+object StripPlace {
+    fun place(ax: Int, ay: Int, aw: Int, ah: Int, sw: Int, sh: Int, w: Int, h: Int, top: Int): Pair<Int, Int> {
+        val right = ax + aw / 2 > sw / 2
+        val x0 = if (right) ax + (aw * 0.55f).toInt() - w else ax + (aw * 0.45f).toInt()
+        val x = x0.coerceIn(0, (sw - w).coerceAtLeast(0))
+        val bottom = ay + (ah * 0.30f).toInt()
+        var y = bottom - h
+        // ऊपर जगह नहीं (चंदू बहुत ऊपर) = चंदू के नीचे
+        if (y < top) y = ay + ah - (ah * 0.05f).toInt()
+        y = y.coerceIn(top.coerceAtMost((sh - h).coerceAtLeast(0)), (sh - h).coerceAtLeast(0))
+        return x to y
+    }
+}
+
+/**
+ * 31 दिसंबर 2026 (मालिक: "चंदू के हाथ में छोटा लैपटॉप - काम करे तो उस पर दिखे, डन हो तो नोटपैड में लिखे"). Pure.
+ * WORK = अभी के असली कदम (आख़िरी 3) काली स्क्रीन पर टाइप होते; NOTE = सच्चा नतीजा नोटपैड पर; NONE = लैपटॉप नहीं.
+ */
+object LaptopNote {
+    enum class Show { NONE, WORK, NOTE }
+    data class State(val show: Show, val lines: List<String>)
+    /** आख़िरी कदम के बाद लैपटॉप इतनी देर खुला */
+    const val WORK_HOLD_MS = 6_000L
+    const val LINES = 3
+    const val CHARS = 26
+
+    fun state(items: List<CaptionCore.Item>, dkAt: Long, card: CaptionCore.Result?, cardOn: Boolean, working: Boolean, now: Long): State {
+        if (cardOn && card != null) return State(Show.NOTE, listOf((if (card.ok) "✓ " else "! ") + CaptionCore.shortLine(CaptionCore.cardText(card), CHARS * 3)))
+        val steps = items.filter { it.kind == CaptionCore.Kind.DK }.takeLast(LINES).map { CaptionCore.shortLine(it.text, CHARS) }
+        if (steps.isEmpty()) return State(Show.NONE, emptyList())
+        if (!working && now - dkAt !in 0..WORK_HOLD_MS) return State(Show.NONE, emptyList())
+        return State(Show.WORK, steps)
+    }
+
+    /** अक्षर-अक्षर टाइप: शुरू होने के [ms] बाद कितने अक्षर दिखें (हर अक्षर 35 ms) */
+    fun typed(text: String, ms: Long): String = text.take((ms / 35L).toInt().coerceIn(0, text.length))
 }

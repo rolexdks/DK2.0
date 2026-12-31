@@ -172,9 +172,11 @@ object AgenticCore {
      * कदम चलने के बाद बोलने लायक एक छोटी, सच्ची लाइन. [result] fail = null (झूठा "कर दिया" नहीं - वह गलती AI को जाती है).
      * [label] = बटन / जगह का नाम (स्क्रीन से), [female] = "रही हूँ" / "रहा हूँ".
      */
-    fun narrate(a: JSONObject, label: String, result: String, female: Boolean = false): String? {
+    fun narrate(a: JSONObject, label: String, result: String, female: Boolean = false, secret: Boolean = false): String? {
         if (failed(result)) return null
         val ra = if (female) "रही" else "रहा"
+        // 31 दिसंबर 2026: पासवर्ड वाले खाने में लिखा = लाइन में अक्षर नहीं (पट्टी / आवाज़ में पासवर्ड कभी नहीं)
+        if (secret && a.optString("type") == "type") return "पासवर्ड भर $ra हूँ।"
         val l = label.replace(Regex("\\{[^}]*\\}|@\\d+,\\d+|\\[\\d+\\]"), "").replace(Regex("\\s+"), " ").trim().take(40)
         return when (a.optString("type")) {
             "open_app" -> "${a.optString("name", a.optString("app")).ifBlank { "ऐप" }} खोल $ra हूँ।"
@@ -249,7 +251,7 @@ object AgenticCore {
         append("Set done=true only when the screen proves the whole task is finished.")
         append(if (g.otp) " The owner ALLOWED filling OTPs himself: when an OTP box appears use {\"type\":\"fill_otp\"} (the phone reads it from the SMS notification)." else " OTP boxes: ask the owner (type ask) - do not guess codes.")
         append(if (g.order) " The owner ALLOWED placing the order / booking without asking again." else " Before Place order / Book / Confirm, the phone asks the owner once.")
-        append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN, password or card details - hand those to the owner." else " Payment: never tap Pay - hand over to the owner.")
+        append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN or card details - hand those to the owner (a site login password only if the owner himself said it)." else " Payment: never tap Pay - hand over to the owner.")
     }
 
     const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit. Talk only about the work; say only real steps."
@@ -259,7 +261,7 @@ object AgenticCore {
         if (on) "\nDK AGENTIC MODE: ON. Big phone / browser / shopping / form tasks run without step or length limits through phone_task (pass the owner's full request word for word, " +
             "including any permission he gave like 'OTP खुद भर लेना' or 'ऑर्डर भी कर देना'). Long answers are allowed when the owner asks for detail. " +
             "Saved permissions - OTP: ${if (g.otp) "allowed" else "ask"}, place order: ${if (g.order) "allowed" else "ask"}, pay button: ${if (g.pay) "allowed" else "ask"}. " +
-            "PIN / password are never typed by DK. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task). " +
+            "UPI / ATM PIN is never typed by DK. A website / app login password is typed only when the owner himself said it for that login (pass his words to phone_task) - never repeat it aloud. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task). " +
             "While this mode is ON: talk ONLY about the work (no jokes, no small talk, no extra questions, no stories) unless the owner himself starts " +
             "a normal chat. Say only what really happened - [PHONE WORK UPDATE] notes are the real steps; say each in a few words in your own voice. " +
             "Never say a website / app / cart / form / booking is done until phone_task or a later note says DONE / FINISHED. " +
