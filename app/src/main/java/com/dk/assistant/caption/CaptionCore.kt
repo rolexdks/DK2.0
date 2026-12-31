@@ -1,0 +1,164 @@
+package com.dk.assistant.caption
+
+/**
+ * 31 दिसंबर 2026 (मालिक, वीडियो देखकर): "DK से बाहर (होम / Chrome / WhatsApp) बोलूँ तो ऊपर छोटी सी खिड़की में मेरी बात लिखती जाए -
+ * 4 लाइन तक, उससे ज़्यादा = उसी में ऊपर की ओर स्क्रॉल होती जाए. DK जो काम कर रहा है वह भी उसी में लिखे ('Chrome खोल रहा हूँ'),
+ * तैरते पात्र के पास छोटा bubble, और काम सच में पूरा हो तभी ✓ 'हो गया' - झूठ-मूठ नहीं."
+ *
+ * Pure Kotlin (कोई Android import नहीं) -> JVM test [com.dk.assistant.caption.CaptionCoreTest]. खिड़कियाँ: [LiveCaption].
+ *
+ * पुरानी कमी (क्यों स्क्रॉल नहीं होता था): DK के पास बाहर बोलने वाली बात लिखने की खिड़की थी ही नहीं; [com.dk.assistant.TaskPad]
+ * (शुरू में बंद) हर काम की 1 लाइन काटकर (ellipsize) दिखाता था और स्क्रॉल पहले चलते काम पर (ऊपर) जाता था, नई लाइन (नीचे) पर नहीं.
+ * यहाँ हर नई लाइन = नीचे जुड़े, खिड़की सबसे नीचे तक खिसके (पुरानी ऊपर चली जाएँ).
+ */
+object CaptionCore {
+    enum class Kind { USER, DK }
+    data class Item(val kind: Kind, val text: String)
+
+    /** खिड़की में एक साथ दिखने वाली लाइनें - बाकी अंदर स्क्रॉल */
+    const val MAX_LINES = 4
+    /** आख़िरी बदलाव के बाद खिड़की इतनी देर रुके */
+    const val HOLD_MS = 6_000L
+    /** "हो गया" / "नहीं हो पाया" कार्ड इतनी देर */
+    const val DONE_MS = 15_000L
+    /** पात्र के पास वाला bubble (अक्षर) */
+    const val BUBBLE_MAX = 30
+    /** याद में ज़्यादा से ज़्यादा पंक्तियाँ (एक बारी) */
+    const val MAX_ITEMS = 40
+
+    private val SPACE = Regex("\\s+")
+    fun clean(t: String): String = t.replace(SPACE, " ").trim()
+
+    /**
+     * एक बारी (मालिक बोला -> DK ने काम किया / जवाब दिया) की सारी लाइनें.
+     * मालिक की आधी बात ("…" वाली) = वही लाइन बढ़ती है; DK की बहती (streaming) बात = वही लाइन बढ़ती है.
+     * DK के बोलने के बाद मालिक फिर बोला = नई बारी, खिड़की साफ़.
+     */
+    class Feed {
+        private val list = ArrayList<Item>()
+        private var userOpen = false
+        /** आख़िरी बदलाव (ms) - [LiveCaption] इसी से रुकने / छिपने का समय गिनता है */
+        var changedAt = 0L; private set
+        val items: List<Item> get() = list.toList()
+        val isEmpty: Boolean get() = list.isEmpty()
+
+        fun user(raw: String, now: Long) {
+            val partial = raw.trimEnd().endsWith("…") || raw.trimEnd().endsWith("...")
+            val t = clean(raw.trimEnd().removeSuffix("…").removeSuffix("..."))
+            if (t.isEmpty()) return
+            val last = list.lastOrNull()
+            if (last != null && last.kind == Kind.DK) list.clear()          // नई बारी
+            val prev = list.lastOrNull()
+            if (prev != null && prev.kind == Kind.USER && (userOpen || t.startsWith(prev.text) || prev.text.startsWith(t))) {
+                if (prev.text == t && userOpen == partial) return
+                list[list.lastIndex] = Item(Kind.USER, t)
+            } else {
+                if (prev?.text == t) return
+                list += Item(Kind.USER, t)
+            }
+            userOpen = partial
+            touch(now)
+        }
+
+        /** मालिक की आख़िरी बात का पक्का (सुधरा) text - वहीं बदलो, नई बारी नहीं ([com.dk.assistant.DKState.fixLastUser]) */
+        fun fixUser(raw: String, now: Long) {
+            val t = clean(raw)
+            if (t.isEmpty()) return
+            val i = list.indexOfLast { it.kind == Kind.USER }
+            if (i < 0) { list += Item(Kind.USER, t); touch(now); return }
+            if (list[i].text == t) return
+            list[i] = Item(Kind.USER, t)
+            if (i == list.lastIndex) userOpen = false
+            touch(now)
+        }
+
+        /** DK की लाइन: काम का कदम ("Chrome खोल रहा हूँ") या जवाब. बहती बात = वही लाइन लंबी */
+        fun dk(raw: String, now: Long) {
+            val t = clean(raw)
+            if (t.isEmpty()) return
+            userOpen = false
+            val prev = list.lastOrNull()
+            if (prev != null && prev.kind == Kind.DK) {
+                if (prev.text == t) return
+                if (t.startsWith(prev.text) && t.length > prev.text.length) { list[list.lastIndex] = Item(Kind.DK, t); touch(now); return }
+                if (prev.text.startsWith(t)) return     // पुराना छोटा टुकड़ा फिर आया
+            }
+            if (list.any { it.kind == Kind.DK && it.text == t }) return   // वही कदम दोबारा नहीं
+            list += Item(Kind.DK, t)
+            while (list.size > MAX_ITEMS) list.removeAt(0)
+            touch(now)
+        }
+
+        fun clear() { list.clear(); userOpen = false }
+
+        private fun touch(now: Long) { changedAt = now }
+
+        /** पात्र के पास वाला छोटा bubble = DK की आख़िरी लाइन (छोटी करके) */
+        fun bubble(): String = list.lastOrNull { it.kind == Kind.DK }?.text?.let(::shortLine).orEmpty()
+    }
+
+    /** "Chrome खोल रहा हूँ। फिर Aadhaar की साइट…" -> पहला वाक्य, [BUBBLE_MAX] अक्षर तक, शब्द पर कटे */
+    fun shortLine(t: String, max: Int = BUBBLE_MAX): String {
+        val first = clean(t).split(Regex("(?<=[।.!?])\\s+")).firstOrNull().orEmpty().trimEnd('।', '.', '!')
+        if (first.length <= max) return first
+        val cut = first.take(max).substringBeforeLast(' ', first.take(max))
+        return cut.trimEnd(',', ' ') + "…"
+    }
+
+    /** खिड़की दिखे? चालू + DK ऐप सामने नहीं + (बात / काम चल रहा या हाल ही में कुछ बदला) */
+    fun wanted(on: Boolean, inApp: Boolean, hasText: Boolean, active: Boolean, sinceChangeMs: Long): Boolean =
+        on && !inApp && hasText && (active || sinceChangeMs in 0..HOLD_MS)
+
+    // ------------------------------------------------------------------ काम का सच्चा नतीजा
+
+    /**
+     * काम खत्म होने का नतीजा - सिर्फ़ [com.dk.assistant.AgentRunner] की असली जाँच (स्क्रीन पर सबूत / कोई कदम फेल नहीं) से आता है.
+     * ok = true तभी ✓ और "हो गया"; वरना ⚠ और सच्चा कारण. AI का अपना "done" कभी सीधे ✓ नहीं बनता.
+     */
+    data class Result(val ok: Boolean, val text: String, val at: Long)
+
+    @Volatile var result: Result? = null; private set
+    fun finish(ok: Boolean, text: String, now: Long = System.currentTimeMillis()) { result = Result(ok, clean(text), now) }
+    fun clearResult() { result = null }
+
+    /** कार्ड अभी दिखे? (नतीजा ताज़ा है और उसके बाद मालिक नया कुछ नहीं बोला) */
+    fun showCard(r: Result?, userAt: Long, now: Long): Boolean = r != null && now - r.at in 0..DONE_MS && userAt <= r.at
+
+    /** कार्ड पर क्या लिखें: ok = DK की आख़िरी सच्ची बात; नहीं = कारण. खाली न रहे */
+    fun cardText(r: Result): String = r.text.ifBlank { if (r.ok) "काम पूरा हो गया।" else "काम पूरा नहीं हो पाया।" }
+}
+
+/**
+ * तैरते पात्र (चंदू / ORB) की स्क्रीन पर जगह - [com.dk.assistant.FloatBuddy] लिखता है, [LiveCaption] का bubble पढ़ता है.
+ * Pure (सिर्फ़ संख्याएँ).
+ */
+object FloatAnchor {
+    @Volatile var x = 0
+    @Volatile var y = 0
+    @Volatile var w = 0
+    @Volatile var h = 0
+    @Volatile var shown = false
+    fun set(x: Int, y: Int, w: Int, h: Int, shown: Boolean) { this.x = x; this.y = y; this.w = w; this.h = h; this.shown = shown }
+    fun hide() { shown = false }
+}
+
+/**
+ * एक ही जगह से खिड़की को बात पहुँचे: [com.dk.assistant.DKState] (मालिक की बात, DK का जवाब / कदम) और
+ * [com.dk.assistant.AgentRunner] (DK लाइव वाले चुप एजेंट के असली कदम) यहाँ डालते हैं. Pure + thread-safe.
+ */
+object CaptionBus {
+    private val feed = CaptionCore.Feed()
+    @Volatile var onChange: (() -> Unit)? = null
+
+    fun user(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.user(t, now) }; poke() }
+    fun fixUser(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.fixUser(t, now) }; poke() }
+    fun dk(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.dk(t, now) }; poke() }
+    fun finish(ok: Boolean, t: String) { CaptionCore.finish(ok, t); poke() }
+    fun clear() { synchronized(feed) { feed.clear() }; CaptionCore.clearResult(); poke() }
+
+    fun items(): List<CaptionCore.Item> = synchronized(feed) { feed.items }
+    fun bubble(): String = synchronized(feed) { feed.bubble() }
+    fun changedAt(): Long = synchronized(feed) { feed.changedAt }
+
+    private fun poke() { runCatching { onChange?.invoke() } }
+}

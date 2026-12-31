@@ -97,6 +97,13 @@ class FloatBuddy(private val svc: AccessibilityService) {
     private var lastMode = Mode.IDLE
 
     private fun px(dp: Float) = (dp * density).roundToInt()
+
+    /** 31 दिसंबर 2026: पात्र की जगह [com.dk.assistant.caption.LiveCaption] को (उसके पास bubble, ऊपर बात-खिड़की) */
+    private fun mark() {
+        val p = lp
+        if (p == null || root?.visibility != View.VISIBLE) { com.dk.assistant.caption.FloatAnchor.hide(); return }
+        com.dk.assistant.caption.FloatAnchor.set(p.x, p.y, p.width, p.height, true)
+    }
     private val launcher: String? by lazy {
         try {
             svc.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
@@ -170,9 +177,11 @@ class FloatBuddy(private val svc: AccessibilityService) {
             hiddenAt = 0L
             val d = Prefs.floatBuddyDp(svc).toFloat()
             if (abs(d - curDp) >= 1f) applySize(d, save = false)
+            mark()
         } else if (root != null) {
             view?.pause()
             root?.visibility = View.INVISIBLE
+            mark()
             setTouchable(false)
             if (hiddenAt == 0L) hiddenAt = SystemClock.uptimeMillis()
         }
@@ -237,6 +246,7 @@ class FloatBuddy(private val svc: AccessibilityService) {
         attachTouch(box, p)
         try { wm.addView(box, p) } catch (e: Exception) { DKLog.d("चंदू नहीं लगा: ${e.javaClass.simpleName}"); return }
         root = box; view = v; lp = p
+        mark()
         loadSound()
         followBrain()
     }
@@ -244,6 +254,7 @@ class FloatBuddy(private val svc: AccessibilityService) {
     fun remove() {
         val r = root ?: return
         root = null; view = null; lp = null
+        com.dk.assistant.caption.FloatAnchor.hide()
         main.removeCallbacks(ticker)
         try { wm.removeView(r) } catch (e: Exception) { Quiet.note(e) }
     }
@@ -270,6 +281,7 @@ class FloatBuddy(private val svc: AccessibilityService) {
         if (abs(nx - p.x) >= 1) {
             p.x = nx
             try { wm.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) }
+            mark()
         }
     }
 
@@ -280,6 +292,7 @@ class FloatBuddy(private val svc: AccessibilityService) {
         curDp = nd
         p.width = winW(); p.height = winH(); p.x = cx - p.width / 2; p.y = cy - p.height / 2
         try { wm.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) }
+        mark()
         if (save) Prefs.setFloatBuddyDp(svc, nd.roundToInt())
     }
 
@@ -381,6 +394,7 @@ class FloatBuddy(private val svc: AccessibilityService) {
         val (nx, ny) = OrbRules.clampPos(x, y, p.width, p.height, dm.widthPixels, dm.heightPixels)
         p.x = nx; p.y = ny
         try { wm.updateViewLayout(r, p) } catch (e: Exception) { Quiet.note(e) }
+        mark()
     }
 
     /** पात्र के बाहर का छूना: खिड़की कुछ पल आर-पार, वही टैप / स्वाइप नीचे वाले ऐप को */
