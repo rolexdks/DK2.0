@@ -55,6 +55,22 @@ class AutoSettingsActivity : AppCompatActivity() {
         switch(ag, "OTP मुझसे पूछे बिना खुद भरो (SMS notification से)", com.dk.assistant.Prefs.bool(this, P.PREF_OTP, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_OTP, v) } }
         switch(ag, "ऑर्डर प्लेस / बुकिंग / कैश ऑन डिलीवरी बिना पूछे", com.dk.assistant.Prefs.bool(this, P.PREF_ORDER, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_ORDER, v) } }
         switch(ag, "भुगतान (Pay) वाला बटन बिना पूछे", com.dk.assistant.Prefs.bool(this, P.PREF_PAY, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_PAY, v) } }
+        // 31 दिसंबर 2026 (मालिक: "माउस का कर्सर - सेटिंग से बाय डिफ़ॉल्ट ऑफ़, साइज़ कम-ज़्यादा"): DK जहाँ टैप करे, cursor वहीं
+        switch(ag, "माउस कर्सर दिखाओ (DK जहाँ टैप करे, वहीं जाए)", com.dk.assistant.Prefs.bool(this, P.CURSOR_KEY, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.CURSOR_KEY, v) } }
+        val curNow = P.cursorSize(com.dk.assistant.Prefs.int(this, P.CURSOR_SIZE_KEY, P.CURSOR_SIZE_DEF))
+        val curText = TextView(this).apply { textSize = 13f; setTextColor(0xCCFFFFFF.toInt()); setPadding((4 * dp).toInt(), (6 * dp).toInt(), 0, 0); text = "कर्सर का साइज़: $curNow" }
+        ag.addView(curText)
+        ag.addView(android.widget.SeekBar(this).apply {
+            max = P.CURSOR_SIZE_MAX - P.CURSOR_SIZE_MIN; progress = curNow - P.CURSOR_SIZE_MIN
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: android.widget.SeekBar?, pr: Int, fromUser: Boolean) {
+                    val v = pr + P.CURSOR_SIZE_MIN; curText.text = "कर्सर का साइज़: $v"
+                    if (fromUser) com.dk.assistant.Prefs.edit(this@AutoSettingsActivity) { putInt(P.CURSOR_SIZE_KEY, v) }
+                }
+                override fun onStartTrackingTouch(b: android.widget.SeekBar?) {}
+                override fun onStopTrackingTouch(b: android.widget.SeekBar?) {}
+            })
+        })
         hint(ag, "ये तीनों बंद हों तो DK ऐसे कदम से पहले एक बार पूछता है। काम बोलते समय \"OTP खुद भर लेना\" या \"बिना पूछे सब कर देना\" कह दिया तो उस काम में दोबारा नहीं पूछता। " +
             "UPI PIN, पासवर्ड और कार्ड नंबर DK कभी नहीं लिखता। बोलकर भी: \"एजेंटिक मोड ऑन करो / बंद करो\"। रोकने के लिए: \"रोको\"।")
 

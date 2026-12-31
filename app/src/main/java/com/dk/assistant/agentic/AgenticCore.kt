@@ -20,6 +20,16 @@ object AgenticCore {
     const val PREF_OTP = "agentic_allow_otp"
     const val PREF_ORDER = "agentic_allow_order"
     const val PREF_PAY = "agentic_allow_pay"
+    /** 31 दिसंबर 2026 (मालिक): DK का टैप दिखाने वाला माउस-cursor - शुरू में बंद, साइज़ dp में ([TapCursor]) */
+    /** 31 दिसंबर 2026: एजेंटिक मोड में फ़ोन के काम का AI - इन हिस्सों की keys बारी-बारी से (लाइव सबसे आख़िर) */
+    val SPARE_SCOPES = listOf(com.dk.assistant.ApiScopes.CHAT, com.dk.assistant.ApiScopes.PC, com.dk.assistant.ApiScopes.CODER, com.dk.assistant.ApiScopes.LIVE)
+    const val CURSOR_KEY = "agentic_cursor"
+    const val CURSOR_SIZE_KEY = "agentic_cursor_size"
+    const val CURSOR_SIZE_DEF = 28
+    const val CURSOR_SIZE_MIN = 16
+    const val CURSOR_SIZE_MAX = 64
+    const val CURSOR_HIDE_MS = 4_000L
+    fun cursorSize(dp: Int): Int = dp.coerceIn(CURSOR_SIZE_MIN, CURSOR_SIZE_MAX)
 
     /** एक जगह सारी सीमाएँ - बंद मोड की संख्याएँ वही जो पहले कोड में थीं */
     data class Limits(
@@ -242,14 +252,18 @@ object AgenticCore {
         append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN, password or card details - hand those to the owner." else " Payment: never tap Pay - hand over to the owner.")
     }
 
-    const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit."
+    const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit. Talk only about the work; say only real steps."
 
     /** DK Live / चैट को पता रहे कि मोड है, क्या हालत है, कब सुझाना है */
     fun liveLine(on: Boolean, g: Grants): String =
         if (on) "\nDK AGENTIC MODE: ON. Big phone / browser / shopping / form tasks run without step or length limits through phone_task (pass the owner's full request word for word, " +
             "including any permission he gave like 'OTP खुद भर लेना' or 'ऑर्डर भी कर देना'). Long answers are allowed when the owner asks for detail. " +
             "Saved permissions - OTP: ${if (g.otp) "allowed" else "ask"}, place order: ${if (g.order) "allowed" else "ask"}, pay button: ${if (g.pay) "allowed" else "ask"}. " +
-            "PIN / password are never typed by DK. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task)."
+            "PIN / password are never typed by DK. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task). " +
+            "While this mode is ON: talk ONLY about the work (no jokes, no small talk, no extra questions, no stories) unless the owner himself starts " +
+            "a normal chat. Say only what really happened - [PHONE WORK UPDATE] notes are the real steps; say each in a few words in your own voice. " +
+            "Never say a website / app / cart / form / booking is done until phone_task or a later note says DONE / FINISHED. " +
+            "When a website opens, tell the owner what the page shows and ask what to do next."
         else "\nDK AGENTIC MODE: OFF (normal limits). If the owner asks for a big multi-step task (order food, shopping with cart + checkout, booking, filling a form, long work in a browser) " +
             "you may suggest once: 'यह बड़ा काम है, DK एजेंटिक मोड ऑन कर दूँ?'. When he says to turn it on ('एजेंटिक मोड ऑन करो'), pass exactly that to phone_task - the phone turns it on at once."
 }

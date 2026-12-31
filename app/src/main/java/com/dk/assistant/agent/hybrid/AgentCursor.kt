@@ -26,7 +26,7 @@ import kotlin.coroutines.resume
  * FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE - असली उँगली या DK का gesture कभी नहीं रोकता.
  * DK की Accessibility सेवा से = TYPE_ACCESSIBILITY_OVERLAY (कोई अलग इजाज़त नहीं); नहीं तो SYSTEM_ALERT_WINDOW वाला TYPE_APPLICATION_OVERLAY.
  */
-class AgentCursor(private val ctx: Context) {
+class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
     private val main = Handler(Looper.getMainLooper())
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: ImageView? = null
@@ -46,7 +46,7 @@ class AgentCursor(private val ctx: Context) {
         if (view != null) return@withContext
         val t = type() ?: run { DKLog.d("एजेंट cursor: overlay की इजाज़त नहीं"); return@withContext }
         val dm = ctx.resources.displayMetrics
-        val size = (28 * dm.density).toInt()
+        val size = (sizeDp * dm.density).toInt()
         curX = dm.widthPixels / 2; curY = dm.heightPixels / 2
         val p = WindowManager.LayoutParams(
             size, size, t,
