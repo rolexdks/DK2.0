@@ -114,8 +114,8 @@ class WebTapDec31Test {
 
     @Test fun wiring() {
         val ar = src("AgentRunner.kt")
-        assertTrue(ar.contains("svc.waitPage(apps = inApp || shopGoal)"))
-        assertTrue(ar.contains("stepVoice.allow(it, System.currentTimeMillis())"))
+        assertTrue(ar.contains("svc.waitPage(apps = apps)") && ar.contains("freshScreen(inApp || shopGoal, inApp)"))
+        assertTrue(ar.contains("sv.allow(it, System.currentTimeMillis())"))
         assertTrue(ar.contains("DKState.user(goal, caption = !silent)"))
         assertTrue("कार्ट की पुष्टि नहीं = FAILED", ar.contains("sayFailed(\"मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी"))
         assertTrue(src("DKAccessibilityScreen.kt").contains("GesturePass.around"))
