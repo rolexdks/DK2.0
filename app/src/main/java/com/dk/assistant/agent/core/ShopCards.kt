@@ -215,4 +215,35 @@ object ShopCards {
         if (said.all { it in real }) return say
         return top(cards).ifBlank { "स्क्रीन पर दाम पक्का नहीं पढ़ पाई, इसलिए दाम नहीं बता रही।" }
     }
+
+    // ------------------------------------------------------------------ 1 जनवरी 2027: प्रोडक्ट का पेज
+    // मालिक: "सर्च के बाद प्रोडक्ट स्क्रीन पर आए तो पहले उस पर टैप करे, पेज खुलने के बाद Add to cart वाला बटन ढूँढे और दबाए.
+    // सूची वाला ADD एक बार में न चले तो दूसरी बार सीधे प्रोडक्ट पर टैप, अंदर Add to cart"
+
+    private val PAGE_ADD_STRONG = Regex("(?i)^(?:\\+\\s*)?(?:add to (?:cart|bag|basket|trolley)|add item|कार्ट में (?:जोड़ें|जोड़े|डालें)|बैग में (?:जोड़ें|डालें))(?:\\s.*)?")
+    private val PAGE_ADD_NOT = Regex("(?i)go to|view|remove|added|wishlist|विशलिस्ट|हटाएँ|हटाएं|देखें")
+
+    /** प्रोडक्ट के पेज का कार्ट बटन? 2 = "Add to cart / Add to bag", 1 = सिर्फ़ "ADD", 0 = नहीं. pure */
+    fun pageAddRank(text: String): Int {
+        val t = norm(text).replace(Regex("\\s+"), " ")
+        if (t.isEmpty() || t.length > 40 || PAGE_ADD_NOT.containsMatchIn(t)) return 0
+        if (PAGE_ADD_STRONG.matches(t)) return 2
+        return if (t in ADD_L) 1 else 0
+    }
+
+    /** पेज के नोड में से कार्ट बटन: पहले "Add to cart" वाला, फिर चौड़ा, फिर नीचे वाला (पेज का मुख्य बटन). [sh] = स्क्रीन की ऊँचाई. pure */
+    fun pageAddButton(nodes: List<Node>, sh: Int): Node? = nodes
+        .filter { pageAddRank(it.text) > 0 && it.r > it.l && it.b > it.t && it.t >= 0 && (sh <= 0 || it.b <= sh + 4) }
+        .maxWithOrNull(compareBy<Node>({ pageAddRank(it.text) }, { (it.r - it.l) / 40 }, { it.b }))
+
+    /** सूची के कार्ड को खोलने की जगह: कार्ड के ऊपर वाले हिस्से (तस्वीर / नाम) का बीच, ADD बटन से दूर. pure */
+    fun openPoint(c: Card): Pair<Int, Int> = Pair((c.l + c.r) / 2, c.t + maxOf(8, (c.b - c.t) / 3))
+
+    /** नोट: सूची का ADD न चले = प्रोडक्ट खोलकर अंदर Add to cart (AI के लिए) */
+    const val OPEN_FLOW = "CART FLOW (any shop app, every product): 1) type ONLY the product name in the app's search box and press enter; " +
+        "2) when results show, pick the card that matches his words - if it has its own ADD / Add to cart button tap it once; " +
+        "3) if that ADD did not work, or the card has no ADD, tap the product itself (its picture or name) to open its page; " +
+        "4) on the product page find the 'Add to cart' / 'Add to bag' / 'ADD' button (scroll down if you do not see it) and tap it; " +
+        "5) a size / pack sheet = choose what he said (else the first / single one) and tap its ADD; " +
+        "6) done only when the screen shows 'Added to cart' / 'Go to cart' / '- 1 +' / the cart count went up."
 }

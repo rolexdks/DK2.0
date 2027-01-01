@@ -401,7 +401,6 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         null -> {}
     }
     // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = काम के समय DK लाइव चुप, कदम + नतीजा फ़ोन की आवाज़ में
-    val agVoice = com.dk.assistant.agentic.AgenticMode.on(svc)
     if (agent.isBusy && com.dk.assistant.agentic.AgenticCore.addsMore(req)) log("phone_task: पिछला काम चल रहा - \"${req.take(30)}\" उसके बाद (काटा नहीं, AgentRunner.run)")
     val wake = Prefs.wakeWords(svc)
     val fg = svc.currentPackage()
@@ -426,7 +425,6 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             // तुरंत वाला नहीं चला (ऐप नहीं मिला / वीडियो सीधे नहीं चला) -> AgentRunner संभाले
         } else if (r == null) return "STARTED just now and still opening. Tell the user in 2-5 words."
     } else if (q != null && fastMemo.begin(q, System.currentTimeMillis())) {
-        if (agVoice) com.dk.assistant.agentic.AgenticVoice.begin()
         DKState.set(Mode.WORKING)
         val r = try { NativeActionEngine.exec(svc, q, "Live phone_task") } catch (e: CancellationException) { throw e } catch (e: Exception) { "ERROR ${e.message}" }
         fastMemo.finish(q, r)
@@ -437,12 +435,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         // v3.33: ऐप है ही नहीं / कॉन्टैक्ट नहीं / user से पूछना है = AI से कुछ नहीं सुधरेगा -> सीधे सच
         // 31 दिसंबर 2026 (मालिक: "वेबसाइट खुले तो उस पर क्या-क्या दिख रहा है, वह सब बताए"): खुली साइट की स्क्रीन पढ़कर DK लाइव को
         if (LiveFast.ok(q.action.optString("type"), r) && com.dk.assistant.agentic.WorkFlow.opensSite(req)) pageReport(r)?.let { return it }
-        if (agVoice) com.dk.assistant.agentic.AgenticVoice.say(svc, LocalRouter.userText(r)
-            ?: if (LiveFast.ok(q.action.optString("type"), r)) "हो गया।" else "यह नहीं हो पाया।")   // 1 जनवरी 2027: "खुल गया" फ़ोन की आवाज़ में
         if (LiveFast.ok(q.action.optString("type"), r) || LocalRouter.final(r)) return withSeen(q, r, LiveFast.quickResult(q, r, already = false))
     }
     DKState.set(Mode.WORKING)
-    if (agVoice) com.dk.assistant.agentic.AgenticVoice.begin()
     // v3.33: आधा काम फ़ोन पर ("Flipkart खोलो, X सर्च करो") + बाकी ("पहला प्रोडक्ट कार्ट में डालो") AgentRunner को
     var note = ""
     if (q == null && !install) {

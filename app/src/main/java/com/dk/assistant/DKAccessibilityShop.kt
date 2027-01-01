@@ -48,3 +48,23 @@ internal fun DKAccessibilityService.shopScan(): ShopScan = try {
     }
     ShopScan(cards, ids, rects)
 } catch (e: Exception) { Quiet.note(e); ShopScan.EMPTY }
+
+/**
+ * 1 जनवरी 2027 (मालिक: "प्रोडक्ट खुलने के बाद Add to cart वाला बटन ढूँढे"): खुले पेज का कार्ट बटन ([ShopCards.pageAddButton]).
+ * null = इस स्क्रीन पर नहीं दिखा
+ */
+internal fun DKAccessibilityService.pageCartButton(): Rect? = try {
+    val nodes = ArrayList<ShopCards.Node>()
+    val rects = HashMap<Int, Rect>()
+    fun walk(n: AccessibilityNodeInfo, parent: Int, d: Int) {
+        if (nodes.size >= 1500 || d > 40 || !n.isVisibleToUser) return
+        val r = Rect(); n.getBoundsInScreen(r)
+        val tx = (n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: n.contentDescription?.toString()?.trim()).orEmpty()
+        val id = nodes.size
+        nodes += ShopCards.Node(id, parent, tx, r.left, r.top, r.right, r.bottom, n.isClickable)
+        rects[id] = r
+        for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, id, d + 1) }
+    }
+    allRoots().filter { it.packageName?.toString() != packageName }.forEach { walk(it, -1, 0) }
+    ShopCards.pageAddButton(nodes, resources.displayMetrics.heightPixels)?.let { rects[it.id] }
+} catch (e: Exception) { Quiet.note(e); null }
