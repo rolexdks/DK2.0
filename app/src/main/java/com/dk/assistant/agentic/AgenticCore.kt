@@ -168,6 +168,9 @@ object AgenticCore {
     private val ORDER_L = Regex("(place order|confirm order|ऑर्डर करें|ऑर्डर प्लेस|order now|checkout|proceed|आगे बढ़ें|continue)", RegexOption.IGNORE_CASE)
     private val SEARCH_L = Regex("(search|सर्च|खोज|find)", RegexOption.IGNORE_CASE)
 
+    /** "ViewGroup (4)", "FrameLayout", "android.widget.ImageView" जैसे अंदरूनी नाम - बोलने लायक नहीं */
+    internal val RAW_VIEW = Regex("\\b(?:[a-z]+\\.)*(?:ViewGroup|FrameLayout|LinearLayout|RelativeLayout|ConstraintLayout|ImageView|ImageButton|TextView|RecyclerView|ScrollView|LayoutView|CardView|ComposeView)\\b(?:\\s*\\(\\d+\\))?")
+
     /**
      * कदम चलने के बाद बोलने लायक एक छोटी, सच्ची लाइन. [result] fail = null (झूठा "कर दिया" नहीं - वह गलती AI को जाती है).
      * [label] = बटन / जगह का नाम (स्क्रीन से), [female] = "रही हूँ" / "रहा हूँ".
@@ -177,7 +180,8 @@ object AgenticCore {
         val ra = if (female) "रही" else "रहा"
         // 31 दिसंबर 2026: पासवर्ड वाले खाने में लिखा = लाइन में अक्षर नहीं (पट्टी / आवाज़ में पासवर्ड कभी नहीं)
         if (secret && a.optString("type") == "type") return "पासवर्ड भर $ra हूँ।"
-        val l = label.replace(Regex("\\{[^}]*\\}|@\\d+,\\d+|\\[\\d+\\]"), "").replace(Regex("\\s+"), " ").trim().take(40)
+        // 1 जनवरी 2027 (issue #778: "ViewGroup (4) पर टैप कर रही हूँ"): Android के खाने का अंदरूनी नाम मालिक को नहीं
+        val l = label.replace(Regex("\\{[^}]*\\}|@\\d+,\\d+|\\[\\d+\\]"), "").replace(RAW_VIEW, "").replace(Regex("\\s+"), " ").trim().take(40)
         return when (a.optString("type")) {
             "open_app" -> "${a.optString("name", a.optString("app")).ifBlank { "ऐप" }} खोल $ra हूँ।"
             "open_url" -> "ब्राउज़र में वेबसाइट खोल $ra हूँ।"

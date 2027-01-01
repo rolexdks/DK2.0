@@ -54,6 +54,9 @@ object WaDeleteRunner {
             if (c.pkg.startsWith(Platform.WHATSAPP.pkg) && WaDelete.target(c, want) != null) { o = c; break }
         }
         val obs = o ?: return "FAILED: ${if (who.isNotBlank()) "$who की " else ""}चैट में आपका भेजा कोई मैसेज स्क्रीन पर नहीं दिखा - कुछ डिलीट नहीं किया।"
+        // 1 जनवरी 2027 (issue #778): "दोनों / 2 मैसेज डिलीट" = आख़िरी उतने भेजे मैसेज एक साथ (एक ही पुष्टि)
+        val many = maxOf(WaDelete.howMany(request), WaDelete.ownerMany(com.dk.assistant.DKState.ownerSaid(MANY_SAID_MS)))
+        if (many > 1) return runMany(svc, d, obs, many, who, forMe, recent, digits)
         val first = WaDelete.target(obs, want)!!
         val gone = first.text
         // 16 नवंबर 2026 (ऑडिट A1, मालिक): डिलीट = वापस नहीं आता -> ऐप का अपना "हाँ / ना" कार्ड, मिटने वाला असली मैसेज दिखाकर
@@ -106,6 +109,70 @@ object WaDeleteRunner {
                 }
             }
             return "SUBMITTED_UNVERIFIED: डिलीट दबा दिया, पर स्क्रीन पर पक्का नहीं दिखा - WhatsApp में एक बार देख लीजिए।"
+        }
+        d.back()
+        return "FAILED: Delete दबाने के बाद \"सबके लिए डिलीट\" वाली खिड़की नहीं आई - कुछ डिलीट नहीं किया।"
+    }
+
+    private const val MANY_SAID_MS = 45_000L
+
+    private suspend fun runMany(svc: DKAccessibilityService, d: AccessibilityScreenDriver, obs: ScreenObservation, n: Int, who: String,
+                                forMe: Boolean, recent: WaDelete.Sent?, digits: String): String {
+        val list = WaDelete.targets(obs, n)
+        if (list.size < n) return "NEEDS USER CHOICE (nothing was deleted): स्क्रीन पर आपके भेजे ${list.size} ही मैसेज दिखे, $n नहीं - कौन-से मिटाऊँ? Ask the user"
+        val gone = list.map { it.text }
+        com.dk.assistant.plus.ConfirmGate.check(svc, com.dk.assistant.agent.core.LiveWaGate.deleteTitle(who),
+            com.dk.assistant.agent.core.LiveWaGate.deleteDetail(gone.joinToString("\" + \""), forMe), "WhatsApp message delete")?.let { return it }
+        // पुष्टि के बाद फिर से वही मैसेज ढूँढो (स्क्रीन हिल सकती है)
+        var now: List<com.dk.assistant.agent.core.UiElement> = emptyList()
+        for (i in 0 until 8) {
+            delay(300)
+            val c = d.capture() ?: continue
+            if (!c.pkg.startsWith(Platform.WHATSAPP.pkg)) continue
+            val found = WaDelete.targets(c, n + 2).filter { it.text in gone }.distinctBy { it.text }
+            if (found.size == gone.size) { now = found; break }
+        }
+        if (now.size != gone.size) return "FAILED: पुष्टि के बाद वे $n मैसेज स्क्रीन पर एक साथ नहीं दिखे - कुछ डिलीट नहीं किया।"
+        // पहला लंबा दबाओ (चुनना शुरू), बाकी पर एक टैप = चुनाव में जुड़ें
+        val f = now.first()
+        svc.swipe(f.bounds.centerX.toFloat(), f.bounds.centerY.toFloat(), f.bounds.centerX.toFloat(), f.bounds.centerY.toFloat(), 850)
+        delay(450)
+        for (b in now.drop(1)) {
+            svc.swipe(b.bounds.centerX.toFloat(), b.bounds.centerY.toFloat(), b.bounds.centerX.toFloat(), b.bounds.centerY.toFloat(), 60)
+            delay(350)
+        }
+        var del: Pair<ScreenObservation, com.dk.assistant.agent.core.UiElement>? = null
+        for (i in 0 until 6) {
+            delay(300)
+            val c = d.capture() ?: continue
+            WaDelete.deleteButton(c)?.let { del = c to it }
+            if (del != null) break
+        }
+        val found = del
+        if (found == null) { d.back(); return "FAILED: मैसेज चुनने के बाद Delete का बटन नहीं मिला - कुछ डिलीट नहीं किया।" }
+        d.click(found.first, found.second)
+        for (i in 0 until 8) {
+            delay(300)
+            val c = d.capture() ?: continue
+            val every = WaDelete.everyoneButton(c)
+            val me = WaDelete.forMeButton(c)
+            if (every == null && me == null) continue
+            val pickBtn = if (forMe) me else every
+            if (pickBtn == null) {
+                WaDelete.cancelButton(c)?.let { d.click(c, it) } ?: d.back()
+                return "NEEDS USER CHOICE (nothing was deleted): इन मैसेज पर \"सबके लिए डिलीट\" नहीं बचा (शायद कोई बहुत पुराना है) - सिर्फ़ अपने फ़ोन से हटाऊँ? Ask the user"
+            }
+            d.click(c, pickBtn)
+            for (j in 0 until 8) {
+                delay(350)
+                val after = d.capture() ?: continue
+                if (WaDelete.allDeleted(after, gone) || (forMe && WaDelete.bubbles(after).none { it.text in gone })) {
+                    DKLog.d("WhatsApp: $n भेजे मैसेज डिलीट (${if (forMe) "मेरे लिए" else "सबके लिए"})")
+                    if (recent != null && (digits == recent.digits || recent.text in gone)) WaDelete.forget()
+                    return WaDelete.doneMany(who, n, !forMe)
+                }
+            }
+            return "SUBMITTED_UNVERIFIED: डिलीट दबा दिया, पर सभी $n मैसेज मिटे - यह स्क्रीन पर पक्का नहीं दिखा। WhatsApp में एक बार देख लीजिए।"
         }
         d.back()
         return "FAILED: Delete दबाने के बाद \"सबके लिए डिलीट\" वाली खिड़की नहीं आई - कुछ डिलीट नहीं किया।"
