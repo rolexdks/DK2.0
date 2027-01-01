@@ -1216,13 +1216,7 @@ class AgentRunner(
                 }
                 com.dk.assistant.plus.ConfirmGate.markUntrusted()   // 16 नवंबर 2026 (G2): दूसरों की लिखावट अभी-अभी AI ने पढ़ी
                 // ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन पर कुछ नहीं - रुककर बताओ
-                autoS?.let { s ->
-                    s.screen = screen.text; s.pkg = screen.packageName
-                    com.dk.assistant.auto.AutoSafety.blockReason(screen.text, screen.packageName, svc.hasPasswordField())?.let { r ->
-                        com.dk.assistant.auto.AutoLog.add(svc, "रुका: $r"); sayFailed(r); return
-                    }
-                    com.dk.assistant.auto.AutoLog.add(svc, "कदम $step: स्क्रीन पढ़ी (${screen.packageName})")
-                }
+                if (autoBlocked(screen, step)) return   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
                 if (wantShot && !Prefs.screenshot(svc) && !shotWarned) {
                     shotWarned = true
                     DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
@@ -1232,19 +1226,7 @@ class AgentRunner(
                     !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 if (shot != null && wantShot && selfLooks == 0) stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))   // 1 जनवरी 2027: "स्क्रीनशॉट ले रहा हूँ" भी बोले
                 wantShot = false
-                prompt = buildString {
-                    append(feedback)
-                    if (guardNote.isNotEmpty()) append("\n").append(guardNote)
-                    append("\n\nSTEP: $step\nFOREGROUND APP: ${screen.packageName}")
-                    append("\nSCREEN SIZE: ${screen.width}x${screen.height}")
-                    // 16 दिसंबर 2026: screenshot छोटा (540px) भेजा जाता है - x,y असली pixels में चाहिए, AI को साफ़ बताओ
-                    if (shot != null) append("\n").append(com.dk.assistant.agent.core.TapGuard.shotNote(screen.width, screen.height))
-                    com.dk.assistant.agent.android.AppAgentStore.hint(svc, screen.packageName)?.let { append("\nAPP HINTS: ").append(it) }   // ऐप-संकेत सूची (न हो = सामान्य)
-                    append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
-                    append("\nSCREEN ELEMENTS:\n")
-                    append(com.dk.assistant.agent.core.AppAgent.mask(screen.text).ifBlank { "(kuch nahi mila)" })   // OTP / कार्ड / CVV के अंक छिपे
-                    if (scan.cards.isNotEmpty()) append(com.dk.assistant.agent.core.ShopCards.note(scan.cards) { scan.idOf(it) })
-                }
+                prompt = stepPrompt(feedback, guardNote, step, screen, shot, scan)   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
             }
 
             val t0 = System.currentTimeMillis()
@@ -1255,23 +1237,7 @@ class AgentRunner(
                     memoryNote = if (chatMode) "USER SAYS: $goal" else feedback, chat = chatMode)
             } catch (e: Exception) {
                 filler?.cancel()
-                DKLog.d("AI error: ${e.javaClass.simpleName} ${e.message}")
-                // v3.88: फ़ोन पर इंटरनेट ही नहीं = काम कतार में (खोए नहीं), नेटवर्क आते ही अपने-आप आगे
-                if (e !is kotlinx.coroutines.CancellationException && !NetProbe.online(svc) && OfflineQueue.add(svc, goal)) {
-                    val q = "इंटरनेट नहीं है। आपका काम सँभाल कर रख लिया है — नेटवर्क आते ही अपने-आप आगे करूँगी।"
-                    DKState.replyFailed(q)
-                    if (!silent) speaker.speak(q)
-                    return
-                }
-                // 15 नवंबर 2026 (मालिक: "चैट में प्रॉब्लम नहीं आना चाहिए"): बातचीत थी तो पहले DK का अपना दिमाग;
-                // गलती का संदेश साफ़ हिंदी में (पहले नीचे अंग्रेज़ी तकनीकी लाइन "(HTTP 404 …)" जुड़ती थी)
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                // 17 नवंबर 2026: आज की मुफ़्त बातचीत पूरी = DK तय शब्द बोले-लिखे और रुके (अपना दिमाग़ भी नहीं)
-                if (AiRouter.stopsTalk(e)) { AiRouter.stopped(e, speak = !silent); return }
-                if (chatMode) ownMind(goal)?.let { say(it); return }
-                val msg = ChatFlow.plain(brain.explainAll(e))
-                DKState.replyFailed(msg)
-                if (!silent) speaker.speak(msg)
+                aiError(e, goal, chatMode)   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
                 return
             }
             SpeedReport.ai(System.currentTimeMillis() - t0); SpeedReport.path(if (chatMode) "AI बातचीत" else "AI एजेंट")
@@ -1613,6 +1579,53 @@ class AgentRunner(
             return
         }
         sayFailed("बहुत सारे स्टेप हो गए, मैंने काम यहीं रोक दिया - काम पूरा नहीं हुआ।")
+    }
+
+    /** AI से जवाब नहीं आया: इंटरनेट नहीं = कतार, मुफ़्त सीमा, बातचीत = अपना दिमाग, नहीं तो साफ़ हिंदी में गलती. ([execute] से बाहर - 1 जनवरी 2027) */
+    private suspend fun aiError(e: Exception, goal: String, chatMode: Boolean) {
+        DKLog.d("AI error: ${e.javaClass.simpleName} ${e.message}")
+        // v3.88: फ़ोन पर इंटरनेट ही नहीं = काम कतार में (खोए नहीं), नेटवर्क आते ही अपने-आप आगे
+        if (e !is kotlinx.coroutines.CancellationException && !NetProbe.online(svc) && OfflineQueue.add(svc, goal)) {
+            val q = "इंटरनेट नहीं है। आपका काम सँभाल कर रख लिया है — नेटवर्क आते ही अपने-आप आगे करूँगी।"
+            DKState.replyFailed(q)
+            if (!silent) speaker.speak(q)
+            return
+        }
+        // 15 नवंबर 2026 (मालिक: "चैट में प्रॉब्लम नहीं आना चाहिए"): बातचीत थी तो पहले DK का अपना दिमाग;
+        // गलती का संदेश साफ़ हिंदी में (पहले नीचे अंग्रेज़ी तकनीकी लाइन "(HTTP 404 …)" जुड़ती थी)
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        // 17 नवंबर 2026: आज की मुफ़्त बातचीत पूरी = DK तय शब्द बोले-लिखे और रुके (अपना दिमाग़ भी नहीं)
+        if (AiRouter.stopsTalk(e)) { AiRouter.stopped(e, speak = !silent); return }
+        if (chatMode) ownMind(goal)?.let { say(it); return }
+        val msg = ChatFlow.plain(brain.explainAll(e))
+        DKState.replyFailed(msg)
+        if (!silent) speaker.speak(msg)
+    }
+
+    /** ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन = रुककर बताओ (true = रुको). [execute] से बाहर - 1 जनवरी 2027 */
+    private suspend fun autoBlocked(screen: DKAccessibilityService.Screen, step: Int): Boolean {
+        val s = autoS ?: return false
+        s.screen = screen.text; s.pkg = screen.packageName
+        com.dk.assistant.auto.AutoSafety.blockReason(screen.text, screen.packageName, svc.hasPasswordField())?.let { r ->
+            com.dk.assistant.auto.AutoLog.add(svc, "रुका: $r"); sayFailed(r); return true
+        }
+        com.dk.assistant.auto.AutoLog.add(svc, "कदम $step: स्क्रीन पढ़ी (${screen.packageName})")
+        return false
+    }
+
+    /** हर कदम पर AI को जाने वाला संदेश (1 जनवरी 2027: [execute] से बाहर - वह फ़ंक्शन बहुत बड़ा है, कंपाइलर StackOverflow) */
+    private fun stepPrompt(feedback: String, guardNote: String, step: Int, screen: DKAccessibilityService.Screen, shot: String?, scan: ShopScan): String = buildString {
+        append(feedback)
+        if (guardNote.isNotEmpty()) append("\n").append(guardNote)
+        append("\n\nSTEP: $step\nFOREGROUND APP: ${screen.packageName}")
+        append("\nSCREEN SIZE: ${screen.width}x${screen.height}")
+        // 16 दिसंबर 2026: screenshot छोटा (540px) भेजा जाता है - x,y असली pixels में चाहिए, AI को साफ़ बताओ
+        if (shot != null) append("\n").append(com.dk.assistant.agent.core.TapGuard.shotNote(screen.width, screen.height))
+        com.dk.assistant.agent.android.AppAgentStore.hint(svc, screen.packageName)?.let { append("\nAPP HINTS: ").append(it) }   // ऐप-संकेत सूची (न हो = सामान्य)
+        append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
+        append("\nSCREEN ELEMENTS:\n")
+        append(com.dk.assistant.agent.core.AppAgent.mask(screen.text).ifBlank { "(kuch nahi mila)" })   // OTP / कार्ड / CVV के अंक छिपे
+        if (scan.cards.isNotEmpty()) append(com.dk.assistant.agent.core.ShopCards.note(scan.cards) { scan.idOf(it) })
     }
 
     /** इस आदेश में "आगे आप करें" एक बार बोल दिया */
