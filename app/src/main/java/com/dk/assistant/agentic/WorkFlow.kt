@@ -121,6 +121,15 @@ object WorkFlow {
     /** एजेंटिक मोड में DK लाइव phone_task का इतनी देर इंतज़ार करे, फिर \"कर रहा हूँ\" + हर कदम बोले */
     const val AGENTIC_WAIT_MS = 1_200L
 
+    /**
+     * 1 जनवरी 2027 (मालिक: "बीच में मत रोकना", चरण 1 की जड़): एजेंटिक काम 2 मिनट (SiteWork.waitMs) पर `job.cancel()` से कट जाता था -
+     * 4 काम वाला आदेश आधे में मर जाता. अब एजेंटिक में 30 मिनट तक (मालिक का "रोको" पहले की तरह तुरंत). बाकी मोड वैसे ही.
+     */
+    const val AGENTIC_LATE_MS = 30 * 60_000L
+
+    /** pure: phone_task का काम कितनी देर चलने दें, फिर रोकें */
+    fun lateWaitMs(agentic: Boolean, normal: Long): Long = if (agentic) maxOf(normal, AGENTIC_LATE_MS) else normal
+
     /** एजेंटिक मोड में phone_task शुरू हुआ (अभी पूरा नहीं): DK लाइव सिर्फ़ "ठीक है" बोले, फिर असली कदम ही (वीडियो जैसा) */
     const val AGENTIC_STARTED = "STARTED - it is NOT finished yet. Say only \"ठीक है।\" (nothing more) and then stay quiet: every real step comes to you " +
         "as a PHONE WORK UPDATE (say exactly those words) and the final result as a SYSTEM NOTE. Never say anything is opened, searched, added or done before that note."
