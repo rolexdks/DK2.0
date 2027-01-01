@@ -150,6 +150,8 @@ internal suspend fun DKAccessibilityService.verifySearch(r: String): String {
 internal suspend fun DKAccessibilityService.appSearch(app: String, query: String): String {
     val q0 = query.trim()
     if (app.isBlank() || q0.isEmpty()) return "ERROR: app ya query khali"
+    // 1 जनवरी 2027 (मालिक): ऐप पहले से सामने = बंद-चालू नहीं, इसी ऐप में खोज ([searchHere])
+    searchHere(app, q0)?.let { return it }
     val opened = AppLauncher.open(this, app)
     if (!opened.startsWith("opened")) return opened
     val pkg = AppLauncher.lastPkg
@@ -168,6 +170,8 @@ internal suspend fun DKAccessibilityService.appSearch(app: String, query: String
 
 /** 4 दिसंबर 2026: link से खोज (दुकान वाले ऐप) - स्क्रीन पर शब्द न दिखे तो ऐप में खुद खोज-बॉक्स ढूँढकर लिखो */
 internal suspend fun DKAccessibilityService.shopSearchChecked(app: String, query: String): String {
+    // 1 जनवरी 2027 (मालिक): ऐप पहले से खुला = link से ऐप दोबारा नहीं खोलना, वहीं खोज-बॉक्स में लिखो
+    searchHere(app, query)?.let { return it }
     val r = AppLauncher.shopSearch(this, app, query)
     if (r.startsWith("ERROR")) return r
     val q = com.dk.assistant.agent.core.ShopQuery.forSearch(query)
@@ -175,6 +179,40 @@ internal suspend fun DKAccessibilityService.shopSearchChecked(app: String, query
         return "SEARCHED: $app में \"$q\" खोज दिया (स्क्रीन पर दिखा)।"
     DKLog.d("दुकान-खोज: link से \"${q.take(30)}\" स्क्रीन पर नहीं दिखा - ऐप में खुद लिखता हूँ")
     return appSearch(app, query)
+}
+
+/**
+ * 1 जनवरी 2027 (मालिक: "रेड बुल ऐड करने के बाद बोलूँ डाइट कोक भी ऐड करो तो नहीं कर पाता / ऐप बंद-चालू करता है"):
+ * [app] पहले से सामने = उसी पेज पर खोज-बॉक्स; न दिखे तो ऐप के अंदर ही BACK ([com.dk.assistant.agentic.SameApp.BACK_MAX] बार तक),
+ * ऐप से बाहर निकल जाए तो उसे वापस सामने लाओ (reset नहीं). ऐप कभी बंद नहीं. null = ऐप सामने नहीं / यहाँ बॉक्स नहीं मिला
+ * (तब पुराना रास्ता: ऐप खोलकर खोज).
+ */
+internal suspend fun DKAccessibilityService.searchHere(app: String, q0: String): String? {
+    val pkg = currentPackage()
+    if (pkg.isBlank() || pkg == packageName || !AppLauncher.isOpen(this, app, pkg)) return null
+    val label = AppLauncher.labelOf(this, pkg).ifBlank { app }
+    val q = if (com.dk.assistant.agent.core.ShopQuery.shopApp(pkg) || com.dk.assistant.agent.core.ShopQuery.shopApp(app))
+        com.dk.assistant.agent.core.ShopQuery.forSearch(q0.trim()) else q0.trim()
+    for (i in 0..com.dk.assistant.agentic.SameApp.BACK_MAX) {
+        var box: AccessibilityNodeInfo? = null
+        val t0 = System.currentTimeMillis()
+        while (box == null && System.currentTimeMillis() - t0 < 900) { box = findSearchNode() ?: topEditable(); if (box == null) delay(250) }
+        if (box != null) {
+            DKLog.d("ऐप-खोज: $label पहले से खुला - इसी ऐप में खोज (${i} बार पीछे गया)")
+            val r = typeSearch(label, q)
+            if (!r.startsWith("STEP_FAILED")) return r
+        }
+        if (i == com.dk.assistant.agentic.SameApp.BACK_MAX) break
+        performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        delay(900)
+        if (currentPackage() != pkg) {
+            DKLog.d("ऐप-खोज: पीछे जाने पर $label से बाहर - वापस सामने ला रहा हूँ")
+            if (!AppLauncher.bringBack(this, pkg) || !waitForeground(3000) { it == pkg }) return null
+            delay(500)
+        }
+    }
+    DKLog.d("ऐप-खोज: $label में खोज-बॉक्स नहीं मिला - ऐप फिर से खोलकर खोज")
+    return null
 }
 
 /** [ms] तक स्क्रीन पर [q] दिखा? */

@@ -162,7 +162,8 @@ class DKNotifListener : NotificationListenerService() {
             // chat ऐप: सबसे नया संदेश (MessagingStyle) - नहीं तो big text / text
             val msgs = ex.getParcelableArray(Notification.EXTRA_MESSAGES)
             val last = msgs?.lastOrNull()?.let { (it as? Bundle)?.getCharSequence("text")?.toString() }
-            val text = last ?: (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: ""
+            // 1 जनवरी 2027 (मालिक): बैंक / पैसे वाला OTP कभी न बताए - अंक यहीं छिप जाते हैं (न बोले, न Live, न याद) ([com.dk.assistant.agentic.OtpRule.hideBank])
+            val text = com.dk.assistant.agentic.OtpRule.hideBank(last ?: (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString() ?: "", sbn.packageName.orEmpty())
             val app = try {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
             } catch (_: Exception) { sbn.packageName }
