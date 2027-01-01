@@ -158,7 +158,7 @@ object CaptionBus {
     fun dk(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.dk(t, now) }; poke() }
     fun finish(ok: Boolean, t: String) {
         CaptionCore.finish(ok, t); poke()
-        try { onFinish?.invoke(ok) } catch (_: Exception) { }
+        try { onFinish?.invoke(ok) } catch (ignored: Exception) { /* cursor का hook - caption पर असर नहीं */ }
     }
     /** 1 जनवरी 2027: काम खत्म का सुनने वाला (Android हिस्सा - [com.dk.assistant.agentic.TapCursor] cursor हटाता है); यहाँ Android import नहीं */
     @Volatile var onFinish: ((Boolean) -> Unit)? = null
