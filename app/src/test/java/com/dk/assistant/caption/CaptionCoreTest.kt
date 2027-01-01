@@ -81,7 +81,7 @@ class CaptionCoreTest {
         assertTrue(ar.contains("com.dk.assistant.caption.CaptionBus.finish(false, text)"))
         assertTrue(ar.contains("CaptionBus.finish(!failedEnd"))
         val st = src("DKState.kt")
-        assertTrue(st.contains("CaptionBus.user(t)") && st.contains("CaptionBus.fixUser(t)") && st.contains("CaptionBus.dk("))
+        assertTrue(st.contains("CaptionBus.user(t)") && st.contains("CaptionBus.fixUser(t)") && st.contains("CaptionBus.talk("))
         val lc = src("caption/LiveCaption.kt")
         assertTrue("नई लाइन तक नीचे स्क्रॉल", lc.contains("fullScroll(View.FOCUS_DOWN)"))
         assertTrue("4 लाइन की ऊँचाई", lc.contains("tv.lineHeight * CaptionCore.MAX_LINES"))

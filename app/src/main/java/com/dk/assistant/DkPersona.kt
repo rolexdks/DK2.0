@@ -52,7 +52,14 @@ object DkPersona {
         private set
 
     /** 15 नवंबर 2026 (हिस्सा 3): बोलने में असल स्वभाव - "रोमांटिक (18+)" चालू = गर्लफ्रेंड वाला अंदाज़ + [RomanticPersona.BLOCK] */
-    fun effective(c: Context): P = (if (RomanticPersona.on(c)) P.GIRLFRIEND else get(c)).also { loving = it == P.GIRLFRIEND }
+    fun effective(c: Context): P = workPick(com.dk.assistant.agentic.AgenticMode.on(c), if (RomanticPersona.on(c)) P.GIRLFRIEND else get(c))
+        .also { loving = it == P.GIRLFRIEND }
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "एजेंटिक मोड ऑन = ज़्यादा बातें नहीं, अपने-आप प्रोफ़ेशनल पर; ऑफ़ = फिर दोस्ताना / गर्लफ्रेंड वाला"):
+     * एजेंटिक मोड चालू रहते स्वभाव हमेशा [P.PRO]; बंद होते ही मालिक का अपना चुना स्वभाव (Settings में कुछ नहीं बदलता). pure
+     */
+    fun workPick(agentic: Boolean, chosen: P): P = if (agentic) P.PRO else chosen
 
     /** बदलना + चलते Live को नए स्वभाव से जोड़ना. JARVIS चालू हो तो वह बंद (स्वभाव DK का है) */
     fun set(c: Context, p: P) {

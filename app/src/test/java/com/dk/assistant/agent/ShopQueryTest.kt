@@ -79,7 +79,7 @@ class ShopQueryTest {
         assertTrue(screen.contains("ShopQuery.shopApp(pkg)") && screen.contains("ShopQuery.forSearch(q0)"))
         val runner = src("AgentRunner.kt")
         assertTrue(runner.contains("ShopQuery.agentRule(goal)"))
-        assertTrue(runner.contains("ShopQuery.cartAdded(base, svc.readScreen().text)"))
+        assertTrue(runner.contains("ShopQuery.cartGrew(addTapCount, base, svc.readScreen().text)"))
         assertTrue(runner.contains("if (shopGoal && moved)") && runner.contains("ShopQuery.SKIP_NOTE"))
         assertTrue(runner.contains("CART RULE"))   // पुराना नियम बना रहे
     }

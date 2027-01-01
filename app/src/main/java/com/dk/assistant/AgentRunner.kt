@@ -80,6 +80,7 @@ class AgentRunner(
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
                     autoS = null; brain.override = null
                     DKState.set(Mode.IDLE); silent = false; currentGoal = null; speaker.offlineFirst = false
+                    com.dk.assistant.caption.CaptionBus.workOnly = false
                 }
             }
         }
@@ -231,6 +232,10 @@ class AgentRunner(
      * ADD का सबूत: 1-2 सेकंड बाद उसी कार्ड पर "− 1 +" या कार्ट की गिनती बढ़ी; साइज़ वाली खिड़की = सही साइज़ ([sheetAdd]);
      * न दिखे = ADD की जगह पर सीधा टैप (तीसरा तरीका) और फिर देखो. true = कार्ट में पक्का
      */
+    /** 1 जनवरी 2027: हर दुकान-ऐप में आख़िरी बार दिखी कार्ट की गिनती (काम से काम तक याद) - कार्ट-बार छिपा हो तब भी पुराना सामान गिने */
+    private val cartKnown = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private fun cartBase(screen: String, pkg: String): Int = maxOf(com.dk.assistant.agent.core.ShopQuery.cartCount(screen), cartKnown[pkg] ?: 0)
+
     private suspend fun addProof(goal: String, addCard: com.dk.assistant.agent.core.ShopCards.Card, scan: ShopScan, cartBefore: Int, r: String, results: StringBuilder): Boolean {
         trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
         suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
@@ -273,7 +278,7 @@ class AgentRunner(
                 com.dk.assistant.agentic.TapCursor.clicked()
                 delay(1600)
                 val after = svc.readScreen().text
-                val ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(before, after) || com.dk.assistant.agent.core.ShopQuery.cartCount(after) > cartBefore
+                val ok = com.dk.assistant.agent.core.ShopQuery.cartGrew(cartBefore, before, after)
                 trace("प्रोडक्ट-पेज", if (ok) "Add to cart के बाद कार्ट में जुड़ना दिखा" else "Add to cart दबाया, पुष्टि नहीं दिखी")
                 return ok
             }
@@ -1060,6 +1065,7 @@ class AgentRunner(
         var selfLooks = 0   // 1 जनवरी 2027: "नहीं दिख रहा" से पहले खुद screenshot ([com.dk.assistant.agentic.SelfLook])
         var popupsClosed = 0
         val popupSigs = HashSet<String>()
+        var addTapCount = 0
         var addTapBase: String? = null   // 1 जनवरी 2027: पहले ADD / Add to cart टैप से ठीक पहले की स्क्रीन = कार्ट जाँच की असली शुरुआत
         var cartRetried = false   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
@@ -1073,6 +1079,9 @@ class AgentRunner(
             agSuggestedAt = System.currentTimeMillis()
             DKState.hint(com.dk.assistant.agentic.AgenticCore.SUGGEST_LINE.substringBefore("हाँ या ना"))   // सिर्फ़ सुझाव (लिखा) - काम पहले जैसा चलता रहे
         }
+        // 1 जनवरी 2027 (मालिक: "बॉक्स में बाकी चीज़ें नहीं - जो काम कर रहा है वही, और यूज़र बीच में बोले तो वह"): एजेंटिक काम चलते
+        // समय DK लाइव की अपनी बातें बॉक्स में नहीं, सिर्फ़ असली कदम ([stepLine]) + मालिक की बात
+        if (agOn && !chatMode) com.dk.assistant.caption.CaptionBus.workOnly = true
         while (step < MAX_STEPS) {
             step++
             coroutineContext.ensureActive()
@@ -1088,6 +1097,7 @@ class AgentRunner(
                 // 31 दिसंबर 2026 (मालिक: "वेबसाइट लोड हो रही है तो लोड होने दे, फिर टैप करे"): ब्राउज़र = पेज थमने तक रुको
                 val screen = freshScreen(inApp || shopGoal, inApp)
                 seenScreen = screen.text; seenPkg = screen.packageName
+                com.dk.assistant.agent.core.ShopQuery.cartCount(screen.text).takeIf { it > 0 }?.let { cartKnown[screen.packageName] = it }
                 WL.screen(WLC.AGENT)
                 val sigNow = com.dk.assistant.agent.core.ProgressGuard.screenSig(screen.packageName, screen.text)
                 // 1 जनवरी 2027 (मालिक: "कोई पॉपअप / ऐड आ रहा है तो उसे पहले हटाए"): एजेंटिक मोड में "Not now / No thanks / बाद में"
@@ -1366,7 +1376,8 @@ class AgentRunner(
                         if (field.isNotEmpty()) trace("खोज", "${a.optString("type")}: \"${a.optString(field).take(40)}\"")
                     }
                     val addCard = if (shopGoal && a.optString("type") == "click") scan.cardForElement(a.optInt("id", -1)) else null
-                    val cartBefore = if (addCard != null) com.dk.assistant.agent.core.ShopQuery.cartCount(seenScreen) else 0
+                    // 1 जनवरी 2027: कार्ट-बार छिपा हो तो भी पहले से पड़ी चीज़ें गिनो (इस ऐप में आख़िरी देखी गिनती)
+                    val cartBefore = if (addCard != null) cartBase(seenScreen, seenPkg) else 0
                     // 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता
                     if (a.optString("type") == "fill_otp") {
                         speakJob?.join()
@@ -1377,7 +1388,7 @@ class AgentRunner(
                     // 1 जनवरी 2027 (मालिक, वीडियो: "जो सच में हो रहा था, वही बोल रहा था - ऐप ओपन कर रहा हूँ, फिर ऐप ओपन हो गया"):
                     // कदम की लाइन कदम से पहले ("... कर रहा हूँ"), और नतीजा देखकर बाद में ("... खुल गया") - पहले से या बाद में झूठा नहीं
                     if (cartGoal && addTapBase == null && (addCard != null || com.dk.assistant.agent.core.ShopCards.isAddTap(a.optString("type"),
-                            com.dk.assistant.agent.core.OutsideText.label(a, seenScreen)))) addTapBase = seenScreen
+                            com.dk.assistant.agent.core.OutsideText.label(a, seenScreen)))) { addTapBase = seenScreen; addTapCount = cartBase(seenScreen, seenPkg) }
                     if (!chatMode && a.optString("type") != "fill_otp") narrateStep(a, "OK", stepVoice, seenScreen, agOn, silent)
                     val ta = System.currentTimeMillis()
                     val r = svc.perform(a)
@@ -1436,7 +1447,7 @@ class AgentRunner(
                 suspend fun check(): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
                     val card = com.dk.assistant.agent.core.ShopCards.inCart(svc.shopScan().cards, want)
                     val base = addTapBase
-                    return Pair(cartProved != null || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text)), card)
+                    return Pair(cartProved != null || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartGrew(addTapCount, base, svc.readScreen().text)), card)
                 }
                 var (ok, seenCard) = check()
                 if (!ok) { delay(800); check().let { ok = it.first; seenCard = it.second } }
