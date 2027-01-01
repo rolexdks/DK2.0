@@ -54,6 +54,7 @@ class AgenticProCartJan01Test {
         val ar = src("AgentRunner.kt")
         assertTrue(ar.contains("CaptionBus.workOnly = true") && ar.contains("CaptionBus.workOnly = false"))
         assertTrue(ar.contains("cartBase(seenScreen, seenPkg)") && ar.contains("ShopQuery.cartGrew(cartBefore, before, after)"))
-        assertTrue(src("agentic/AgenticMode.kt").contains("VoiceEngines.liveChanged()"))
+        // issues #795 / #793: एजेंटिक ऑन/बंद पर चलता Live नहीं टूटता - PRO अंदाज़ अगले connection से ([AgenticLiveNoDropJan01Test])
+        assertFalse(src("agentic/AgenticMode.kt").contains("VoiceEngines.liveChanged()"))
     }
 }
