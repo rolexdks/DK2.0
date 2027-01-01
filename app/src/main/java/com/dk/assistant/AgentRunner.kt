@@ -1035,59 +1035,11 @@ class AgentRunner(
         var cartProved: com.dk.assistant.agent.core.ShopCards.Card? = null
         if (inApp) {
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
+            // 1 जनवरी 2027: मतलब / नुस्खा [inAppIntent] में (execute() बहुत बड़ा - कंपाइलर StackOverflow)
             if (autoS == null) {
-                val AA = com.dk.assistant.agent.core.AppAgent
-                val needQuery = !viewCart && memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
-                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
-                // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
-                val local0 = AA.localIntent(goal)
-                val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
-                    goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then|aur|phir|fir)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ") &&   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
-                    !AA.needsCatalogName(local0)   // 16 दिसंबर 2026: दुकान / खाने के ऐप में हिंदी पकवान / ब्रांड ("पनीर बटर मसाला") = AI ऐप के कैटलॉग वाला नाम दे
-                val tAi = System.currentTimeMillis()
-                val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
-                    try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
-                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-                }
-                if (!clear) SpeedReport.ai(System.currentTimeMillis() - tAi) else SpeedReport.path("मतलब फ़ोन पर (AI नहीं)")
-                // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
-                val fromAi = AA.parseIntent(raw)
-                var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
-                    ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
-                // 16 दिसंबर 2026: बोली गई सामान-सूची (आलू, प्याज, टमाटर) AI के जवाब में छूटे नहीं - हर चीज़ योजना में
-                if (intent.steps.isEmpty() && local0.steps.isNotEmpty()) intent = intent.copy(steps = local0.steps)
-                if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
-                trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
-                    " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
-                if (intent.ask.isNotBlank()) {
-                    say(intent.ask)
-                    DKState.set(Mode.LISTENING)
-                    val ans = svc.hearForAgent()
-                    ans?.let { DKState.user(it) }
-                    if (ans.isNullOrBlank()) { say("ठीक है, जब साफ़ बताएँगे तब आगे करूँगी।"); return }
-                    DKState.set(Mode.WORKING)
-                    feedback += "\nUSER CLARIFIED: \"$ans\""
-                    if (needQuery && intent.query.isBlank()) {
-                        val q2 = AA.cleanQuery(ans)
-                        if (!AA.queryOk(q2, "")) { trace("रुका", "खोज-शब्द साफ़ नहीं मिला"); sayFailed("खोज का शब्द साफ़ नहीं मिला, इसलिए खोज-बॉक्स में कुछ नहीं लिखा। चीज़ का नाम एक बार फिर बताइए।"); return }
-                        intent = intent.copy(query = q2); trace("मतलब", "मालिक ने बताया: खोज=\"$q2\"")
-                    }
-                }
-                feedback += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
-                searchTerm = intent.query
-                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3e): "<ऐप> में X खोजो (और पहला खोलो)" = तय नुस्खा, AI नहीं. अटके = नीचे पहले जैसा AI एजेंट
-                com.dk.assistant.agent.core.AppRecipe.plan(goal, intent.app, intent.query)?.let { rcp ->
-                    DKState.set(Mode.WORKING)
-                    val r1 = svc.perform(JSONObject().put("type", "app_search").put("app", rcp.app).put("query", rcp.query))
-                    trace("नुस्खा", "खोज -> ${r1.take(60)}")
-                    if (r1.startsWith("SEARCHED:")) {
-                        if (!rcp.openFirst) { SpeedReport.path("नुस्खा: ऐप में खोज"); say(LocalRouter.userText(r1) ?: "खोज दिया।"); return }
-                        val r2 = svc.perform(JSONObject().put("type", "open_first").put("kind", if (rcp.video) "video" else "any"))
-                        trace("नुस्खा", "पहला नतीजा -> ${r2.take(60)}")
-                        if (r2.startsWith("OPENED_FIRST:")) { SpeedReport.path("नुस्खा: खोज + पहला नतीजा"); say(LocalRouter.userText(r2) ?: "पहला नतीजा खोल दिया।"); return }
-                        feedback += "\nRECIPE DONE: searched \"${rcp.query}\" in ${rcp.app}; opening the first result did not work ($r2). Continue from the current screen."
-                    } else feedback += "\nRECIPE TRIED: app_search -> ${r1.take(120)}. Continue from the current screen."
-                }
+                val io = inAppIntent(goal, viewCart, memoPrev, memoNow, shopGoal)
+                feedback += io.add; searchTerm = io.term
+                if (io.stop) return
             }
         }
         var step = 0
@@ -1611,6 +1563,69 @@ class AgentRunner(
         }
         com.dk.assistant.auto.AutoLog.add(svc, "कदम $step: स्क्रीन पढ़ी (${screen.packageName})")
         return false
+    }
+
+    private class IntentOut(val add: String, val term: String, val stop: Boolean)
+
+    /**
+     * ऐप के अंदर का काम: पहले फ़ोन पर मतलब (ऐप + खोज-शब्द), साफ़ न हो तो AI से; ज़रूरत हो तो मालिक से पूछो; तय नुस्खा.
+     * [IntentOut.add] = AI के लिए नोट, [IntentOut.stop] = काम यहीं पूरा / रुका. ([execute] से बाहर - 1 जनवरी 2027)
+     */
+    private suspend fun inAppIntent(goal: String, viewCart: Boolean, memoPrev: com.dk.assistant.agent.core.AppAgent.Memo?, memoNow: Long, shopGoal: Boolean): IntentOut {
+        var add = ""; var term = ""
+        val AA = com.dk.assistant.agent.core.AppAgent
+        val needQuery = !viewCart && memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
+        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
+        // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
+        val local0 = AA.localIntent(goal)
+        val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
+            goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then|aur|phir|fir)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ") &&   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
+            !AA.needsCatalogName(local0)   // 16 दिसंबर 2026: दुकान / खाने के ऐप में हिंदी पकवान / ब्रांड ("पनीर बटर मसाला") = AI ऐप के कैटलॉग वाला नाम दे
+        val tAi = System.currentTimeMillis()
+        val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
+            try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+        }
+        if (!clear) SpeedReport.ai(System.currentTimeMillis() - tAi) else SpeedReport.path("मतलब फ़ोन पर (AI नहीं)")
+        // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
+        val fromAi = AA.parseIntent(raw)
+        var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
+            ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
+        // 16 दिसंबर 2026: बोली गई सामान-सूची (आलू, प्याज, टमाटर) AI के जवाब में छूटे नहीं - हर चीज़ योजना में
+        if (intent.steps.isEmpty() && local0.steps.isNotEmpty()) intent = intent.copy(steps = local0.steps)
+        if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
+        trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
+            " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
+        if (intent.ask.isNotBlank()) {
+            say(intent.ask)
+            DKState.set(Mode.LISTENING)
+            val ans = svc.hearForAgent()
+            ans?.let { DKState.user(it) }
+            if (ans.isNullOrBlank()) { say("ठीक है, जब साफ़ बताएँगे तब आगे करूँगी।"); return IntentOut(add, term, true) }
+            DKState.set(Mode.WORKING)
+            add += "\nUSER CLARIFIED: \"$ans\""
+            if (needQuery && intent.query.isBlank()) {
+                val q2 = AA.cleanQuery(ans)
+                if (!AA.queryOk(q2, "")) { trace("रुका", "खोज-शब्द साफ़ नहीं मिला"); sayFailed("खोज का शब्द साफ़ नहीं मिला, इसलिए खोज-बॉक्स में कुछ नहीं लिखा। चीज़ का नाम एक बार फिर बताइए।"); return IntentOut(add, term, true) }
+                intent = intent.copy(query = q2); trace("मतलब", "मालिक ने बताया: खोज=\"$q2\"")
+            }
+        }
+        add += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
+        term = intent.query
+        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3e): "<ऐप> में X खोजो (और पहला खोलो)" = तय नुस्खा, AI नहीं. अटके = नीचे पहले जैसा AI एजेंट
+        com.dk.assistant.agent.core.AppRecipe.plan(goal, intent.app, intent.query)?.let { rcp ->
+            DKState.set(Mode.WORKING)
+            val r1 = svc.perform(JSONObject().put("type", "app_search").put("app", rcp.app).put("query", rcp.query))
+            trace("नुस्खा", "खोज -> ${r1.take(60)}")
+            if (r1.startsWith("SEARCHED:")) {
+                if (!rcp.openFirst) { SpeedReport.path("नुस्खा: ऐप में खोज"); say(LocalRouter.userText(r1) ?: "खोज दिया।"); return IntentOut(add, term, true) }
+                val r2 = svc.perform(JSONObject().put("type", "open_first").put("kind", if (rcp.video) "video" else "any"))
+                trace("नुस्खा", "पहला नतीजा -> ${r2.take(60)}")
+                if (r2.startsWith("OPENED_FIRST:")) { SpeedReport.path("नुस्खा: खोज + पहला नतीजा"); say(LocalRouter.userText(r2) ?: "पहला नतीजा खोल दिया।"); return IntentOut(add, term, true) }
+                add += "\nRECIPE DONE: searched \"${rcp.query}\" in ${rcp.app}; opening the first result did not work ($r2). Continue from the current screen."
+            } else add += "\nRECIPE TRIED: app_search -> ${r1.take(120)}. Continue from the current screen."
+        }
+        return IntentOut(add, term, false)
     }
 
     /** हर कदम पर AI को जाने वाला संदेश (1 जनवरी 2027: [execute] से बाहर - वह फ़ंक्शन बहुत बड़ा है, कंपाइलर StackOverflow) */
