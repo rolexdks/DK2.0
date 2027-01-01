@@ -45,10 +45,11 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
         if (view != null) return@withContext
         val t = type() ?: run { DKLog.d("एजेंट cursor: overlay की इजाज़त नहीं"); return@withContext }
         val dm = ctx.resources.displayMetrics
-        // 1 जनवरी 2027: Skydive जैसा - आसमानी नीला तीर + चमक + टैप-अंगूठी + काम की पट्टी ([SkyCursorView])
+        // 1 जनवरी 2027: Skydive जैसा - नीले बादल का sticker + नेवी तीर + टैप-अंगूठी + कदम का बुलबुला ([SkyCursorView])
         val iv = SkyCursorView(ctx, sizeDp * dm.density * 0.8f)
         sw = dm.widthPixels
-        curX = dm.widthPixels / 2; curY = dm.heightPixels / 2
+        // पिछली बार जहाँ छिपा था वहीं से (हर बार बीच स्क्रीन से कूदकर नहीं)
+        curX = if (lastX >= 0) lastX else dm.widthPixels / 2; curY = if (lastY >= 0) lastY else dm.heightPixels / 2
         val p = WindowManager.LayoutParams(
             iv.wantW(), iv.wantH(), t,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -59,7 +60,7 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
             x = curX - iv.tipX; y = curY - iv.pad
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        iv.flip = curX > sw * 0.55
+        iv.flip = flipFor(curX, sw, iv.rightNeed())
         try { wm.addView(iv, p); view = iv; lp = p } catch (e: Exception) { DKLog.d("एजेंट cursor नहीं दिखा: ${e.javaClass.simpleName}") }
     }
 
@@ -79,7 +80,8 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
                 val bend = (dist * 0.12).coerceAtMost(90.0)
                 // बीच में लंब दिशा में हल्का मोड़
                 val nx = if (dist > 1) -(y - sy) / dist else 0.0; val ny = if (dist > 1) (x - sx) / dist else 0.0
-                v.flip = x > sw * 0.55
+                v.flip = flipFor(x, sw, v.rightNeed())
+                v.motion(true, (x - sx).toFloat())
                 val a = ValueAnimator.ofFloat(0f, 1f).apply {
                     duration = travelMs(dist, ms)
                     interpolator = PathInterpolator(0.3f, 0f, 0.2f, 1f)
@@ -91,7 +93,8 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
                     }
                     addListener(object : android.animation.AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: android.animation.Animator) {
-                            curX = x; curY = y
+                            curX = x; curY = y; lastX = x; lastY = y
+                            v.motion(false)
                             if (cont.isActive) cont.resume(Unit)
                         }
                     })
@@ -107,7 +110,7 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
     fun pulse() { main.post { view?.pulse() } }
 
     /** अभी का काम तीर के बगल में छोटी पट्टी में ("Add to cart पर टैप"); खाली = पट्टी नहीं */
-    fun label(t: String) { main.post { view?.label(t) } }
+    fun label(t: String) { main.post { view?.let { v -> v.label(t); v.flip = flipFor(curX, sw, v.rightNeed()) } } }
 
     /** तुरंत छिपाओ (काम पूरा / रद्द / गलती) - किसी भी thread से */
     fun hide() {
@@ -119,6 +122,13 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
     }
 
     companion object {
+        /** आख़िरी जगह (अगला cursor यहीं से शुरू) */
+        @Volatile var lastX = -1
+        @Volatile var lastY = -1
+
+        /** बुलबुला बाएँ? दाएँ जगह कम हो और बाएँ ज़्यादा = हाँ (स्क्रीन से बाहर न कटे). pure */
+        fun flipFor(x: Int, screenW: Int, need: Int): Boolean = screenW - x < need && x > screenW - x
+
         /** Skydive जैसा log समय: पास = [base], दूर = थोड़ा ज़्यादा (ज़्यादा से ज़्यादा 2.2x). pure */
         fun travelMs(dist: Double, base: Long): Long =
             (base * (0.6 + 0.35 * kotlin.math.ln(1.0 + dist / 60.0))).toLong().coerceIn(base / 2, base * 22 / 10)

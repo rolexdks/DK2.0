@@ -958,6 +958,7 @@ class BrainManager(private val ctx: Context) {
             append(AssistantPersona.block(ctx)).append(PersonaCore.chatLite(ctx))   // 15 नवंबर 2026: FRIDAY / VENOM (चालू न हो = कुछ नहीं)
             append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)
+            append(com.dk.assistant.agentic.AgenticMode.tailLine(ctx))   // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = सिर्फ़ काम, "और कुछ?" नहीं
             append(NameRule.placement(Prefs.userName(ctx)))   // 22 नवंबर 2026 (मालिक): नाम सिर्फ़ वाक्य की शुरुआत में - आख़िर में ताकि यही चले
         }
     }
@@ -991,6 +992,7 @@ class BrainManager(private val ctx: Context) {
             append(exprTagsBlock())   // 30 नवंबर 2026 (मालिक): आवाज़ के नियम - [laugh]/[breath] सिर्फ़ Supertonic में
             append(WorkChatMode.block(live = false)).append(TeacherBoard.block()).append(LocalMemory.promptBlock(ctx)).append(NetProbe.refresh(ctx).let { NetSpeed.promptNote() })   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + टीचर बोर्ड (स्वभाव वही)
             append(com.dk.assistant.connect.ConnectorRoute.chatLine(ctx))   // 22 दिसंबर 2026 (मालिक): जुड़े खाते = "नहीं देख सकता" नहीं, [SCREEN] से कनेक्टर
+            append(com.dk.assistant.agentic.AgenticMode.tailLine(ctx))   // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = सिर्फ़ काम, "और कुछ?" नहीं
             append(NameRule.placement(Prefs.userName(ctx)))   // 22 नवंबर 2026 (मालिक): नाम सिर्फ़ वाक्य की शुरुआत में - आख़िर में ताकि यही चले
         }
     }
@@ -1183,6 +1185,7 @@ class BrainManager(private val ctx: Context) {
             if (SideTalk.on(ctx)) append(SideTalk.PROMPT)   // नवंबर 2026: बॉस किसी और से बात करे = DK सुने, जवाब नहीं
             append(awarenessBlock())   // 21 नवंबर 2026: अवेयरनेस मोड (बंद = कुछ नहीं)
             append(TaskFirst.prompt(f))   // v3.7 (मालिक): फ़ोन का काम = पहले काम (चुप), फिर "हो गया सर" + "और कुछ?" - आख़िर में ताकि यही चले   // v3.88: लोकल याददाश्त का छोटा सार | v3.87: काम/बातचीत मोड + कई काम की कतार + टीचर बोर्ड (स्वभाव वही)
+            append(com.dk.assistant.agentic.AgenticMode.tailLine(ctx))   // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = सिर्फ़ काम, "और कुछ?" नहीं
             append(NameRule.placement(Prefs.userName(ctx)))   // 22 नवंबर 2026 (मालिक): नाम सिर्फ़ वाक्य की शुरुआत में ("और कुछ करना है सर?" वाले उदाहरण से भी ऊपर)
         }
     }
@@ -1215,6 +1218,7 @@ class BrainManager(private val ctx: Context) {
             if (Prefs.dkOnly(ctx)) append(DkOnly.PROMPT)
             if (SideTalk.on(ctx)) append(SideTalk.PROMPT)
             append(awarenessBlock())
+            append(com.dk.assistant.agentic.AgenticMode.tailLine(ctx))   // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = सिर्फ़ काम, "और कुछ?" नहीं
             append(NameRule.placementShort(Prefs.userName(ctx)))   // छोटे निर्देश: छोटा नियम, TAIL सबसे आख़िर में ही
             append(LivePromptLite.TAIL)
         }
@@ -1253,6 +1257,7 @@ class BrainManager(private val ctx: Context) {
             if (SideTalk.on(ctx)) append(LiveDiet.SIDE_TALK)
             append(awarenessBlock())
             append(LiveDiet.setupPacks(TeacherBoard.open))
+            append(com.dk.assistant.agentic.AgenticMode.tailLine(ctx))   // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = सिर्फ़ काम, "और कुछ?" नहीं
             append(NameRule.placementShort(user))
             append(LivePromptLite.TAIL)
         }

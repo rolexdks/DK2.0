@@ -192,6 +192,7 @@ class AgentRunner(
         val line = com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seen), r, dkFemaleVoice(), secret = secretBox)
             ?.takeIf { sv.allow(it, System.currentTimeMillis()) } ?: return
         com.dk.assistant.caption.CaptionBus.dk(line)
+        com.dk.assistant.agentic.TapCursor.say(line)
         // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए भी"): हर मोड में - एजेंटिक चालू हो या नहीं
         if (!silent) sayQuick(line) else stepSink?.invoke(line)
     }
@@ -275,6 +276,7 @@ class AgentRunner(
     /** कदम की छोटी लाइन: पट्टी में + आवाज़ (Live में DK लाइव खुद बोलता है) */
     private suspend fun stepLine(line: String) {
         com.dk.assistant.caption.CaptionBus.dk(line)
+        com.dk.assistant.agentic.TapCursor.say(line)
         if (!silent) sayQuick(line) else stepSink?.invoke(line)
     }
 

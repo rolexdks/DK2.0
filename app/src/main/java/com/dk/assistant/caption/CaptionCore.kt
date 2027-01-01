@@ -156,7 +156,12 @@ object CaptionBus {
     fun user(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.user(t, now) }; poke() }
     fun fixUser(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.fixUser(t, now) }; poke() }
     fun dk(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.dk(t, now) }; poke() }
-    fun finish(ok: Boolean, t: String) { CaptionCore.finish(ok, t); poke() }
+    fun finish(ok: Boolean, t: String) {
+        CaptionCore.finish(ok, t); poke()
+        try { onFinish?.invoke(ok) } catch (_: Exception) { }
+    }
+    /** 1 जनवरी 2027: काम खत्म का सुनने वाला (Android हिस्सा - [com.dk.assistant.agentic.TapCursor] cursor हटाता है); यहाँ Android import नहीं */
+    @Volatile var onFinish: ((Boolean) -> Unit)? = null
     fun clear() { synchronized(feed) { feed.clear() }; CaptionCore.clearResult(); poke() }
 
     fun items(): List<CaptionCore.Item> = synchronized(feed) { feed.items }

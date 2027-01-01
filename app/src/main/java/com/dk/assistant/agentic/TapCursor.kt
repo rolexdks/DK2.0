@@ -28,9 +28,29 @@ object TapCursor {
         val p = target(s, a) ?: return
         val size = AgenticCore.cursorSize(Prefs.int(s, AgenticCore.CURSOR_SIZE_KEY, AgenticCore.CURSOR_SIZE_DEF))
         main.removeCallbacks(hider)
+        if (com.dk.assistant.caption.CaptionBus.onFinish == null) com.dk.assistant.caption.CaptionBus.onFinish = { ok -> done(if (ok) "हो गया" else "") }
         val c = cur?.takeIf { curSize == size } ?: run { cur?.hide(); AgentCursor(s, size).also { cur = it; curSize = size } }
         try { c.show(); c.label(labelFor(s, a)); c.moveTo(p.first, p.second); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
         main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
+    }
+
+    /**
+     * 1 जनवरी 2027 (मालिक, "भविष्य" वाला वीडियो): जो कदम बोला / ऊपर लिखा, वही पूरा वाक्य cursor के बुलबुले में भी
+     * ("Blinkit खोल रहा हूँ", "'biryani' लिख रहा हूँ"). cursor दिख रहा हो तभी; वह थोड़ा और देर रुकता है.
+     */
+    fun say(line: String) {
+        val c = cur ?: return
+        main.removeCallbacks(hider)
+        c.label(line)
+        main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
+    }
+
+    /** काम पूरा / रुका - "हो गया" थोड़ी देर दिखाकर cursor हटाओ */
+    fun done(line: String = "") {
+        val c = cur ?: return
+        main.removeCallbacks(hider)
+        if (line.isNotBlank()) c.label(line)
+        main.postDelayed(hider, if (line.isNotBlank()) 2_500L else 600L)
     }
 
     /** 1 जनवरी 2027: DK ने खुद (AI के कदम के बाहर) टैप किया - अंगूठी दिखाओ */
