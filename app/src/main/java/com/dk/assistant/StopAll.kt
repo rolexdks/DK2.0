@@ -103,6 +103,7 @@ object StopAll {
     /** सब कुछ तुरंत बंद. return = कितनी चीज़ें सच में चल रही थीं (0 = कुछ नहीं चल रहा था, फिर भी island में दिखता है) */
     fun now(svc: DKAccessibilityService?, why: String, keep: kotlinx.coroutines.Job? = null): Int {
         var n = 0
+        try { com.dk.assistant.agentic.AgenticVoice.stop(); com.dk.assistant.agentic.AgenticVoice.release("सब रोका") } catch (e: Exception) { Quiet.note(e) }
         fun tryStop(name: String, f: () -> Boolean) {
             try { if (f()) { n++; DKLog.d("सब काम रोको: $name रोका") } } catch (e: Exception) { Quiet.note(e) }
         }

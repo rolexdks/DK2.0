@@ -283,8 +283,28 @@ object AgenticCore {
      */
     const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
         "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
-        "Pass his whole request (every task in it, word for word) to phone_task at once. While it runs, say only the real steps from the notes in a few words. " +
-        "When it finishes: one short result line, then stay quiet and listen."
+        "Pass his whole request (every task in it, word for word) to phone_task at once - also when he adds one more thing ('X भी ऐड करो') while a task runs. " +
+        "The phone itself speaks every step and the result in its own voice, so after calling phone_task say NOTHING; stay quiet and listen."
+
+    /** फ़ोन की आवाज़ में बोलने लायक छोटी लाइन ([AgenticVoice]): emoji / निशान हटे, ज़्यादा से ज़्यादा 120 अक्षर. pure */
+    fun spokenLine(line: String): String {
+        val t = line.replace(Regex("[\\p{So}\\p{Cn}✓✔✅⚠•→]"), " ").replace(Regex("\\s+"), " ").trim()
+        return if (t.length <= 120) t else t.take(120).substringBeforeLast(' ').trimEnd(',', ' ') + "।"
+    }
+
+    private val MORE = Regex("(?i)(?:^|\\s)(?:भी|bhi|also|too|साथ में|और भी|एक और|another)(?=\\s|$)")
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "डाइट कोक ऐड कर दिया, उसी टाइम बोला Red Bull सर्च करके उसे भी कार्ट में ऐड कर दो - नहीं कर पा रहा"):
+     * पहले वाला काम चलते हुए "X भी ..." = पिछला काम बीच में काटना नहीं, उसके पूरा होने के बाद यह. pure
+     */
+    fun addsMore(req: String): Boolean = MORE.containsMatchIn(" $req ")
+
+    /** उसी दुकान-ऐप में दूसरा सामान (ऐप का नाम नहीं बोला): एजेंट के लिए नोट. pure */
+    fun sameAppNote(pkg: String): String =
+        "\nSAME APP, ANOTHER ITEM (owner is adding one more thing in the app already open: $pkg): the earlier items already in the cart STAY - never remove them. " +
+            "Do not open another app and do not go home. Tap this app's search box at the top (clear any old text first), type ONLY the new item's name, " +
+            "then tap ADD on the right product and check the cart count went up."
 
     const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit. Talk only about the work; say only real steps."
 
