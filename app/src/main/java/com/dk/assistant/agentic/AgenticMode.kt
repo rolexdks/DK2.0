@@ -39,7 +39,7 @@ object AgenticMode {
     fun saved(c: Context) = AgenticCore.Grants(
         otp = Prefs.bool(c, AgenticCore.PREF_OTP, false),
         order = Prefs.bool(c, AgenticCore.PREF_ORDER, false),
-        pay = Prefs.bool(c, AgenticCore.PREF_PAY, false),
+        pay = false,   // 1 जनवरी 2027 (मालिक): भुगतान की अनुमति कभी नहीं - पुरानी सेव की हुई सेटिंग भी नहीं चलती ([MoneyLock])
     )
 
     /** इस काम की अनुमति = सेव की हुई + मालिक ने इसी काम में जो कहा */
