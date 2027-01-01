@@ -196,6 +196,53 @@ class AgentRunner(
         if (!silent) sayQuick(line) else stepSink?.invoke(line)
     }
 
+    /** 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता. false = OTP नहीं मिला */
+    private suspend fun fillOtp(allowed: Boolean, results: StringBuilder): Boolean {
+        val code = if (allowed) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
+        if (code == null) {
+            say(if (allowed) "OTP का मैसेज नहीं मिला। OTP बोलिए या खुद भर दीजिए।" else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
+            DKState.set(Mode.LISTENING)
+            val ans = svc.hearForAgent().orEmpty()
+            val spoken = com.dk.assistant.agentic.AgenticCore.otpFrom("otp " + ans.replace(Regex("\\s+"), ""))
+            val fill = spoken ?: if (com.dk.assistant.agent.core.ConfirmGate.isYes(ans)) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
+            DKState.set(Mode.WORKING)
+            if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give / allow it). Ask him or stop.\n"); return false }
+            svc.perform(JSONObject().put("type", "type").put("text", fill))
+        } else svc.perform(JSONObject().put("type", "type").put("text", code))
+        if (!silent) sayQuick(if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।")
+        results.append("fill_otp -> OK, the OTP was typed into the focused box (digits hidden). Now tap Verify / Continue if needed.\n")
+        return true
+    }
+
+    /** 1 जनवरी 2027: AI ने "नहीं दिख रहा / आप टैप करो" कहा? = हाँ तो बोलो "स्क्रीनशॉट लेकर देख रहा हूँ" ([com.dk.assistant.agentic.SelfLook]) */
+    private suspend fun selfLook(resp: JSONObject): Boolean {
+        if (!com.dk.assistant.agentic.SelfLook.gaveUp(resp)) return false
+        trace("खुद-देखो", "AI ने कहा नहीं दिख रहा / जगह पूछी - screenshot लेकर दोबारा")
+        stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))
+        return true
+    }
+
+    /**
+     * ADD का सबूत: 1-2 सेकंड बाद उसी कार्ड पर "− 1 +" या कार्ट की गिनती बढ़ी; साइज़ वाली खिड़की = सही साइज़ ([sheetAdd]);
+     * न दिखे = ADD की जगह पर सीधा टैप (तीसरा तरीका) और फिर देखो. true = कार्ट में पक्का
+     */
+    private suspend fun addProof(goal: String, addCard: com.dk.assistant.agent.core.ShopCards.Card, scan: ShopScan, cartBefore: Int, r: String, results: StringBuilder): Boolean {
+        trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
+        suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
+            return com.dk.assistant.agent.core.ShopCards.added(addCard, sc.cards, cartBefore, com.dk.assistant.agent.core.ShopQuery.cartCount(txt)) }
+        var ok = proof()
+        // 1 जनवरी 2027 (मालिक: "ADD के बाद 3 साइज़ आते हैं, एक ही टैप करके बोल दिया"): साइज़ वाली खिड़की = सही साइज़ का ADD, फिर सबूत
+        val sheet = if (!ok) sheetAdd(goal, addCard, scan, cartBefore, results) else null
+        if (sheet != null) ok = sheet
+        else if (!ok) addCard.addId?.let { scan.rectOf(it) }?.let { rc ->
+            trace("ADD", "असर नहीं दिखा - बटन की जगह पर सीधा टैप"); svc.tap(rc.exactCenterX(), rc.exactCenterY()); ok = proof()
+        }
+        trace("सबूत", if (ok) "कार्ट में जुड़ना स्क्रीन पर दिखा (− 1 + / गिनती बढ़ी)" else "टैप का असर नहीं दिखा")
+        results.append(if (ok) "CART PROOF: \"${addCard.name}\" is now in the cart (stepper / cart count seen).\n"
+            else "NOTE: tapped ADD of \"${addCard.name}\" but no '- 1 +' or cart count change appeared - the item is NOT in the cart yet.\n")
+        return ok
+    }
+
     /**
      * 1 जनवरी 2027: ADD के बाद साइज़ / पैक चुनने की खिड़की ([com.dk.assistant.agent.core.VariantSheet]) खुली? तो मालिक ने जो माँगा
      * (सिंगल / ट्रिपल / 6 पैक / 250 ml; न बोला = 1 पीस) उसी पंक्ति का ADD, फिर उसी पंक्ति पर "− 1 +" या कार्ट गिनती बढ़ी तभी true.
@@ -1106,10 +1153,8 @@ class AgentRunner(
             val actions = resp.optJSONArray("actions")
             val hasActions = actions != null && actions.length() > 0
             var done = resp.optBoolean("done", !hasActions)
-            if (!chatMode && selfLooks < com.dk.assistant.agentic.SelfLook.MAX && com.dk.assistant.agentic.SelfLook.gaveUp(resp)) {
+            if (!chatMode && selfLooks < com.dk.assistant.agentic.SelfLook.MAX && selfLook(resp)) {
                 selfLooks++; wantShot = true
-                trace("खुद-देखो", "AI ने कहा नहीं दिख रहा / जगह पूछी - screenshot लेकर दोबारा")
-                stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))
                 feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\n" + com.dk.assistant.agentic.SelfLook.NOTE + agNote
                 continue
             }
@@ -1266,20 +1311,8 @@ class AgentRunner(
                     val cartBefore = if (addCard != null) com.dk.assistant.agent.core.ShopQuery.cartCount(seenScreen) else 0
                     // 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता
                     if (a.optString("type") == "fill_otp") {
-                        val code = if (agGrants.otp) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
-                        if (code == null) {
-                            speakJob?.join()
-                            say(if (agGrants.otp) "OTP का मैसेज नहीं मिला। OTP बोलिए या खुद भर दीजिए।" else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
-                            DKState.set(Mode.LISTENING)
-                            val ans = svc.hearForAgent().orEmpty()
-                            val spoken = com.dk.assistant.agentic.AgenticCore.otpFrom("otp " + ans.replace(Regex("\\s+"), ""))
-                            val fill = spoken ?: if (com.dk.assistant.agent.core.ConfirmGate.isYes(ans)) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
-                            DKState.set(Mode.WORKING)
-                            if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give / allow it). Ask him or stop.\n"); done = false; break }
-                            svc.perform(JSONObject().put("type", "type").put("text", fill))
-                        } else svc.perform(JSONObject().put("type", "type").put("text", code))
-                        if (!silent) sayQuick(if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।")
-                        results.append("fill_otp -> OK, the OTP was typed into the focused box (digits hidden). Now tap Verify / Continue if needed.\n")
+                        speakJob?.join()
+                        if (!fillOtp(agGrants.otp, results)) { done = false; break }
                         ran.add(a); moved = true
                         continue
                     }
@@ -1296,23 +1329,7 @@ class AgentRunner(
                     // 16 दिसंबर 2026 (Inspector): कदम नंबर + ऐप + समय; लिखा गया text log में नहीं (सिर्फ़ लंबाई)
                     WL.action(WLC.AGENT, "$step [${seenPkg.ifBlank { "?" }}] " + (if (a.has("text") && svc.hasPasswordField()) "${a.optString("type")} (छिपा - पासवर्ड वाली स्क्रीन)" else com.dk.assistant.agent.core.AppAgent.mask(com.dk.assistant.auto.AutoSafety.describe(a, seenScreen)).take(120)), r)
                     DKLog.d("PC-कदम $step [${seenPkg.ifBlank { "?" }}] ${a.optString("type")}${if (a.has("text")) " (${a.optString("text").length} अक्षर)" else ""} -> ${com.dk.assistant.agent.core.AppAgent.mask(r.take(120))} (${System.currentTimeMillis() - ta}ms)")
-                    if (addCard != null) {
-                        // सबूत: 1-2 सेकंड बाद उसी कार्ड पर "− 1 +" या कार्ट की गिनती बढ़ी; न दिखे = ADD की जगह पर सीधा टैप (तीसरा तरीका) और फिर देखो
-                        trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
-                        suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
-                            return com.dk.assistant.agent.core.ShopCards.added(addCard, sc.cards, cartBefore, com.dk.assistant.agent.core.ShopQuery.cartCount(txt)) }
-                        var ok = proof()
-                        // 1 जनवरी 2027 (मालिक: "ADD के बाद 3 साइज़ आते हैं, एक ही टैप करके बोल दिया"): साइज़ वाली खिड़की = सही साइज़ का ADD, फिर सबूत
-                        val sheet = if (!ok) sheetAdd(goal, addCard, scan, cartBefore, results) else null
-                        if (sheet != null) ok = sheet
-                        else if (!ok) addCard.addId?.let { scan.rectOf(it) }?.let { rc ->
-                            trace("ADD", "असर नहीं दिखा - बटन की जगह पर सीधा टैप"); svc.tap(rc.exactCenterX(), rc.exactCenterY()); ok = proof()
-                        }
-                        trace("सबूत", if (ok) "कार्ट में जुड़ना स्क्रीन पर दिखा (− 1 + / गिनती बढ़ी)" else "टैप का असर नहीं दिखा")
-                        if (ok) cartProved = addCard
-                        results.append(if (ok) "CART PROOF: \"${addCard.name}\" is now in the cart (stepper / cart count seen).\n"
-                            else "NOTE: tapped ADD of \"${addCard.name}\" but no '- 1 +' or cart count change appeared - the item is NOT in the cart yet.\n")
-                    }
+                    if (addCard != null && addProof(goal, addCard, scan, cartBefore, r, results)) cartProved = addCard
                     if (a.optString("type") == "youtube_play" && r.startsWith("PLAYING")) done = true
                     results.append("${a.optString("type")} -> $r\n")
                     if (com.dk.assistant.agent.core.ShopQuery.movesScreen(a.optString("type"))) moved = true
