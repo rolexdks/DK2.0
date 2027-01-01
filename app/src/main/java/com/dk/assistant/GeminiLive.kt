@@ -1236,6 +1236,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         curKeys = keys; curModels = models
         if (stopped) return@withContext "जुड़ने से पहले बंद"
         mi = 0; var fails = 0
+        var unreachTried = false        // 1 जनवरी 2027 (#797): बीच बातचीत Google तक नहीं पहुँचा = एक बार और ([LiveRecover.unreachRetry])
         var freshTried = false          // 28 दिसंबर 2026 (#763): handle वाला resume लटका = एक बार नई बातचीत ([LiveRecover.freshRetry])
         restoreHandle(keys, key, models, dkServer)?.let { mi = it }
         var softQuota = 0                                 // 14 नवंबर 2026: एक key पर छोटी रोक (प्रति मिनट / एक साथ सत्र) कितनी बार
@@ -1396,8 +1397,16 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         // चाबी/मॉडल/limit की गलती नहीं - फ़ोन से Google के server तक रास्ता बंद/अटका. साफ़ यही कारण, तुरंत बैकअप
                         val unreached = rc.config == null && rc.atts.isNotEmpty() && rc.opened.get() == 0 && NetProbe.online(svc)
                         if (!stopped && unreached) {
-                            fails++
                             if (stillTrying) cancelRace(rc, "Google तक नहीं पहुँचा")
+                            // issue #797: बीच बातचीत (अभी-अभी जुड़ा था) = एक बार और, नए पतों पर - बातचीत तुरंत बंद नहीं
+                            if (LiveRecover.unreachRetry(lostAt > 0L, unreachTried)) {
+                                unreachTried = true
+                                log("Google तक socket नहीं खुला (${rc.atts.size} जोड़ियाँ) - बातचीत चल रही थी, ${LiveRecover.UNREACH_RETRY_MS} ms रुककर नए पतों (DoH) पर एक बार और")
+                                com.dk.assistant.voicereport.VoiceReport.event("Google तक नहीं पहुँचा - नए पतों पर एक बार और")
+                                delay(LiveRecover.UNREACH_RETRY_MS)
+                                continue
+                            }
+                            fails++
                             throw Fatal("Google के server तक connection खुला ही नहीं (${rc.atts.size} जोड़ियाँ, ${LiveFailWhy.detail(code, reason)})",
                                 recoverable = true, kind = LiveFailWhy.Kind.UNREACHABLE)
                         }
@@ -1482,6 +1491,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                     connTicketUntil = if (dkServer) LiveDkServer.until() else 0L
                     val resumedConn = handle != null
                     // नवंबर 2026: कितनी देर टूटा रहा - 12s तक = यूज़र को पता नहीं चला (अपने-आप संभला); ज़्यादा = सच में रुकावट
+                    unreachTried = false            // #797: जुड़ गया = अगली रुकावट पर फिर एक मौका
                     if (lostAt > 0L) {
                         val gap = upAt - lostAt; lostAt = 0L
                         if (gap > LiveRecover.RECOVER_MS) { slowReconnects++; log("Live: connection टूटा रहा ${gap / 1000}s - यूज़र को रुकावट दिखी (#$slowReconnects)") }
