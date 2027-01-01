@@ -33,7 +33,8 @@ class AssistInstantOrbTest {
         assertTrue(OrbRules.talkingNow(Mode.SPEAKING, 0f))
         assertFalse(OrbRules.talkingNow(Mode.IDLE, 0.9f))
         val f = src("FloatOrb.kt")
-        assertTrue(f.contains("OrbRules.talkWanted(DKState.shownMode(), DKState.live"))
+        assertTrue(f.contains("OrbRules.liveOnly(DKState.live)"))
+        assertTrue(OrbRules.liveOnly(true)); assertFalse(OrbRules.liveOnly(false))
         assertTrue(f.contains("DKState.listen(onState)") && f.contains("DKState.unlisten(onState)"))
         assertTrue(src("DKAccessibilityService.kt").contains("floatOrb?.release()"))
     }
