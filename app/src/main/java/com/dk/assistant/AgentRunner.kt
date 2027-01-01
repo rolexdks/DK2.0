@@ -163,7 +163,9 @@ class AgentRunner(
         say(YtBrief.spoken(r, title, out.first, out.second))
     }
 
-    private suspend fun say(text: String) {
+    private suspend fun say(text0: String) {
+        // 1 जनवरी 2027 (मालिक): "ऑर्डर हो गया / भुगतान कर दिया" DK कभी सच नहीं बोल सकता - वह वाक्य "आगे आप करें" ([com.dk.assistant.agentic.MoneyLock.honest])
+        val text = com.dk.assistant.agentic.MoneyLock.honest(text0)
         WL.said(WLC.AGENT, text)
         DKState.reply(text)
         if (!silent) speaker.speak(text)
@@ -830,7 +832,7 @@ class AgentRunner(
     private suspend fun execute(goal0: String, note0: String = "") {
         var goal = goal0
         var note = note0
-        autoS = null; brain.override = null
+        autoS = null; brain.override = null; moneyHanded = false
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
         // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
@@ -843,6 +845,12 @@ class AgentRunner(
             if (t == com.dk.assistant.agentic.AgenticCore.Toggle.STATUS) { say(com.dk.assistant.agentic.AgenticCore.toggleReply(t, was)); return }
             val err = com.dk.assistant.agentic.AgenticMode.setOn(svc, t == com.dk.assistant.agentic.AgenticCore.Toggle.ON)
             say(err ?: com.dk.assistant.agentic.AgenticCore.toggleReply(t, was)); return
+        }
+        // 1 जनवरी 2027 (मालिक: "हाँ, पैसे भेज दो" = साफ़ मना): पैसा भेजना / भुगतान / ऑर्डर पक्का = कभी नहीं; बाकी अलग काम चलते रहें
+        if (com.dk.assistant.agentic.MoneyLock.asksMoney(goal)) {
+            say(com.dk.assistant.agentic.MoneyLock.REFUSE)
+            if (com.dk.assistant.agentic.MoneyLock.onlyMoney(goal)) return
+            note = (note + "\n" + com.dk.assistant.agentic.MoneyLock.AI_NOTE).trim()
         }
         // 9 दिसंबर 2026 (मालिक): "बॉस / क्रिएटर / डेवलपर से कैसे बात करें" = इंस्टाग्राम ID (बोलकर + चैट में) + प्रोफ़ाइल खोलने की पेशकश;
         // "हाँ / ले चलो" = इंस्टाग्राम पर वही प्रोफ़ाइल. बिना पूछे ID नहीं ([CreatorContact])
@@ -1351,6 +1359,8 @@ class AgentRunner(
                         break
                     }
                     if (a.optString("type") in APP_OPENERS) opensApp = true
+                    // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक - "हाँ / ना" पूछने से पहले ही (Pay / Place order / COD / UPI ऐप = मालिक को सौंपो)
+                    if (moneyStop(a, seenScreen, seenPkg, results)) { speakJob?.join(); done = false; break }
                     // ऑटोनोमस: भेजना / पोस्ट / डिलीट जैसा कदम = पुष्टि वाला switch चालू हो तो पहले एक बार पूछो
                     autoS?.let { s ->
                         if (s.confirm && com.dk.assistant.auto.AutoSafety.irreversible(a, s.screen, s.pkg)) {
@@ -1468,6 +1478,7 @@ class AgentRunner(
                     if (!chatMode && a.optString("type") != "fill_otp") narrateStep(a, "OK", stepVoice, seenScreen, agOn, silent)
                     val ta = System.currentTimeMillis()
                     val r = svc.perform(a)
+                    if (moneyStop(a, seenScreen, seenPkg, results, r)) { speakJob?.join(); done = false; break }
                     ran.add(a)
                     if (!chatMode) afterStep(a, r, seenScreen, results)
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
@@ -1602,6 +1613,27 @@ class AgentRunner(
             return
         }
         sayFailed("बहुत सारे स्टेप हो गए, मैंने काम यहीं रोक दिया - काम पूरा नहीं हुआ।")
+    }
+
+    /** इस आदेश में "आगे आप करें" एक बार बोल दिया */
+    @Volatile private var moneyHanded = false
+
+    /**
+     * 1 जनवरी 2027 (मालिक, एजेंटिक चरण 5): पैसे की पक्की रोक. [done] = [svc.perform] का नतीजा (रोक वहीं लगी हो), नहीं तो पहले से जाँच.
+     * true = यह कदम नहीं चला / नहीं चलेगा: भुगतान वाला पेज मालिक को (एक बार "आगे आप करें"), AI को नोट - बाकी अलग काम चलते रहें.
+     */
+    private suspend fun moneyStop(a: JSONObject, screen: String, pkg: String, results: StringBuilder, done: String? = null): Boolean {
+        val why = if (done != null) done.takeIf { com.dk.assistant.agentic.MoneyLock.hit(it) }
+            else com.dk.assistant.agentic.MoneyLock.check(a, com.dk.assistant.agent.core.OutsideText.label(a, screen), screen, pkg)
+        if (why == null) return false
+        trace("पैसे की रोक", "${a.optString("type")} रोका - मालिक को सौंपा")
+        results.append("${a.optString("type")} -> ${why.take(200)}\nNOTE: ${com.dk.assistant.agentic.MoneyLock.AI_NOTE}\n")
+        if (!moneyHanded) {
+            moneyHanded = true
+            try { ShowPage.appNow(svc, pay = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
+            say(com.dk.assistant.agentic.MoneyLock.HANDOVER)
+        }
+        return true
     }
 
     private enum class ChatOut { DONE, SCREEN, SEARCH, THINK, SMALL }

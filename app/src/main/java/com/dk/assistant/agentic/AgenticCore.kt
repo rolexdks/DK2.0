@@ -125,7 +125,6 @@ object AgenticCore {
             "(ऑर्डर (भी )?(कर|प्लेस))",
         RegexOption.IGNORE_CASE
     )
-    private val PAY_SELF = Regex("((पेमेंट|payment|भुगतान|pay\\b).{0,25}(कर दो|कर देना|करो|खुद|अपने से))", RegexOption.IGNORE_CASE)
     private val DENY = Regex("(मत करना|मत करो|नहीं करना|पूछ कर|पूछकर|पहले पूछ|ask me first|don'?t (place|pay|order))", RegexOption.IGNORE_CASE)
 
     /**
@@ -135,8 +134,10 @@ object AgenticCore {
     fun grantsFromWords(text: String): Grants {
         val t = text.trim()
         if (t.isBlank() || DENY.containsMatchIn(t)) return Grants()
-        if (ALL_SELF.containsMatchIn(t)) return Grants(otp = true, order = true, pay = true)
-        return Grants(otp = OTP_SELF.containsMatchIn(t), order = ORDER_SELF.containsMatchIn(t), pay = PAY_SELF.containsMatchIn(t))
+        // 1 जनवरी 2027 (मालिक: "DK कभी पैसा न भेजे, न भुगतान पक्का करे - मेरे हाँ कहने पर भी नहीं"): भुगतान की अनुमति कभी नहीं बनती
+        //; असली रोक कोड में - [MoneyLock]
+        if (ALL_SELF.containsMatchIn(t)) return Grants(otp = true, order = true, pay = false)
+        return Grants(otp = OTP_SELF.containsMatchIn(t), order = ORDER_SELF.containsMatchIn(t), pay = false)
     }
 
     // ------------------------------------------------------------------ OTP (notification से, सिर्फ़ अनुमति हो तो)
@@ -350,13 +351,13 @@ object AgenticCore {
         append("\nDK AGENTIC MODE IS ON (owner's rule): finish the WHOLE task, however many steps it takes - there is no step limit. ")
         append("Work like a careful human: 1) open the app (if the app is not installed, open its official website in the browser with open_url and do the same work there); ")
         append("2) tap the search bar; 3) type only the item name; 4) press enter / search; 5) READ the results and pick the one that matches the request (name, size like Regular/Medium, quantity, price); ")
-        append("6) find the exact 'Add' / 'Add to cart' button of THAT result and tap it; 7) when asked, find and tap the cart button, then Proceed / Checkout; ")
-        append("8) choose the payment option the owner said (e.g. Cash on Delivery) by finding it on screen. In a browser: tap the link of the right result and keep working inside that website the same way. ")
+        append("6) find the exact 'Add' / 'Add to cart' button of THAT result and tap it; 7) when asked, find and tap the cart button, then Proceed / Checkout up to the payment page; ")
+        append("8) STOP at the payment / place-order page: DK never taps Pay, Place order, Confirm order, Buy now or a Cash on Delivery order (the phone blocks it in code) - set done=true and hand it to the owner. In a browser: tap the link of the right result and keep working inside that website the same way. ")
         append("One step at a time, look at the new screen after every step, never assume a tap worked. If a popup / login / location prompt appears, handle it and continue. ")
         append("If one way fails, try another (scroll, a different button, the browser), never repeat the same failing step. ")
         append("Say in 'say' only what you are doing in THIS step, in short Hindi (e.g. 'ऐप खोल रहा हूँ', 'डाइट कोक सर्च कर रहा हूँ', 'कार्ट में ऐड कर रहा हूँ'); never claim a result before the screen shows it. ")
         // 1 जनवरी 2027 (मालिक, "भविष्य" वाला वीडियो): कई काम एक साथ, ऐप install + login, पॉपअप - सब बिना रुके
-        append("SEVERAL TASKS IN ONE REQUEST (e.g. 'biryani और gulab jamun डालो, फिर घर का पता चुनो, फिर Proceed to pay'): do EVERY part in the owner's order; after each part check the screen, then start the next one. Never stop after the first part. ")
+        append("SEVERAL TASKS IN ONE REQUEST (e.g. 'biryani और gulab jamun डालो, फिर घर का पता चुनो, फिर अलार्म लगाओ'): do EVERY part in the owner's order; after each part check the screen, then start the next one. Never stop after the first part. ")
         append("APP NOT INSTALLED but the owner said to install it / use the app: open the Play Store (open_app 'Play Store'), search the app, tap Install, wait until 'Open' shows, tap Open and continue the same task inside the app. Otherwise use its website. ")
         append("LOGIN: 'Continue with Google' / Google account chooser = pick the phone's Google account (the one the owner said, else the first). Login with mobile number = if Google's 'Choose a phone number' sheet appears tap the phone's own number shown there, else type the number the owner said; then tap Continue / Get OTP. ")
         append("Google's sheet 'Allow <app> to read the message below and enter the code' = tap Allow when OTP filling is allowed, otherwise ask the owner. Never type a password the owner did not say. ")
@@ -364,8 +365,9 @@ object AgenticCore {
         append("NO CHIT-CHAT: 'say' is one short Hindi line about THIS step only (it is shown in the cursor bubble and spoken), e.g. 'Swiggy खोल रहा हूँ', 'Allow कर रहा हूँ', 'घर का पता चुन रहा हूँ'. No greetings, no 'और कुछ?', no questions unless you are truly blocked. ")
         append("Set done=true only when the screen proves the whole task is finished; then 'say' one short summary of what is done (items, total, what is left for the owner, like payment).")
         append(if (g.otp) " The owner ALLOWED filling OTPs himself: when an OTP box appears use {\"type\":\"fill_otp\"} (the phone reads it from the SMS notification)." else " OTP boxes: ask the owner (type ask) - do not guess codes.")
-        append(if (g.order) " The owner ALLOWED placing the order / booking without asking again." else " Before Place order / Book / Confirm, the phone asks the owner once.")
-        append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN or card details - hand those to the owner (a site login password only if the owner himself said it)." else " Payment: never tap Pay - hand over to the owner.")
+        append(if (g.order) " The owner ALLOWED adding to cart / booking steps without asking again (never the final order or payment)." else " Before Add to cart / Book, the phone asks the owner once.")
+        append(" Payment: never tap Pay, Place order or a Cash on Delivery order and NEVER type a UPI PIN or card details - even if the owner says yes; the phone blocks it. ")
+        append("Hand the payment page to the owner with 'भुगतान का कदम आ गया है — आगे आप करें।' (a site login password only if the owner himself said it).")
     }
 
     /**
@@ -376,6 +378,7 @@ object AgenticCore {
     const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
         "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
         CAN_DO + " " +
+        "DK NEVER sends money, pays or places an order - not even when he says yes; say clearly 'मैं पैसे नहीं भेज सकता, भुगतान आप खुद करें।'. " +
         "Pass his whole request (every task in it, word for word) to phone_task at once - also when he adds one more thing ('X भी ऐड करो') while a task runs. " +
         "Any 'search / खोजो / सर्च करो' while a shop or food app is named or already open (Blinkit, Zepto, Swiggy, Amazon, Flipkart ...) means search INSIDE that app: " +
         "use phone_task, never web_search or shop_search for it. " +
@@ -408,7 +411,7 @@ object AgenticCore {
     fun liveLine(on: Boolean, g: Grants): String =
         if (on) "\nDK AGENTIC MODE: ON. Big phone / browser / shopping / form tasks run without step or length limits through phone_task (pass the owner's full request word for word, " +
             "including any permission he gave like 'OTP खुद भर लेना' or 'ऑर्डर भी कर देना'). Long answers are allowed when the owner asks for detail. " +
-            "Saved permissions - OTP: ${if (g.otp) "allowed" else "ask"}, place order: ${if (g.order) "allowed" else "ask"}, pay button: ${if (g.pay) "allowed" else "ask"}. " +
+            "Saved permissions - OTP: ${if (g.otp) "allowed" else "ask"}, cart / booking: ${if (g.order) "allowed" else "ask"}, pay / place order: NEVER (blocked in code, even if the owner says yes - refuse clearly). " +
             "UPI / ATM PIN is never typed by DK. A website / app login password is typed only when the owner himself said it for that login (pass his words to phone_task) - never repeat it aloud. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task). " +
             "While this mode is ON: talk ONLY about the work (no jokes, no small talk, no extra questions, no stories) unless the owner himself starts " +
             "a normal chat. While a task runs never add 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' and never tell the owner to tap or do a step himself - " +
