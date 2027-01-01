@@ -34,4 +34,23 @@ object SameApp {
      * भले "भी" न बोला हो ("एक डाइट कोक सर्च करके ऐड कर दो"). "नहीं / मत / हटाओ" = सुधार, तब पुराना नियम (काटो).
      */
     fun moreItem(prevCart: Boolean, newCart: Boolean, cmd: String): Boolean = prevCart && newCart && !FIX.containsMatchIn(cmd)
+
+    /** सामान जोड़ने वाला शब्द ("ऐड कर दो", "डाल दो", "जोड़ दो", "add", "मंगा दो") */
+    private val ADD = Regex("(?i)(ऐड|एड कर|\\badd\\b|डाल|जोड़|जोड|मंगा|मँगा|मंगवा|मँगवा|\\bdaal|\\bdal do|\\bjod|\\bmanga)")
+    private val ASKING = Regex("(?i)(कैसे|kaise|\\bhow\\b|क्यों|\\bwhy\\b|\\?)")
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "उसी ऐप में रह के बोला 'एक रेड बुल भी ऐड कर दो' - DK बोला 'सीधे ऐप में डालने का सिस्टम नहीं'"):
+     * ऐप / कार्ट का नाम लिए बिना सामान जोड़ने की बात? (जड़: "ऐड" फ़ोन-काम वाले शब्दों में नहीं था = बातचीत वाला AI जवाब देता था). pure
+     */
+    fun addItem(cmd: String): Boolean = ADD.containsMatchIn(cmd) && !FIX.containsMatchIn(cmd) && !ASKING.containsMatchIn(cmd)
+
+    private val TAIL = Regex("(?i)\\s+(भी|bhi|also|too)$")
+    private val LEAD = Regex("(?i)^(एक|1|one|a|an|ek)\\s+")
+
+    /** pure: खुले ऐप के लिए साफ़ कार्ट वाला काम ("रेड बुल सर्च करके उसे भी कार्ट में ऐड कर दो"). [item] = साफ़ खोज-शब्द (खाली = पूरी बात) */
+    fun cartGoal(cmd: String, item: String): String {
+        val it = TAIL.replace(LEAD.replace(item.trim(), ""), "").trim()
+        return if (it.isNotBlank()) "$it सर्च करके उसे भी कार्ट में ऐड कर दो" else "${cmd.trim()} - उसे भी कार्ट में ऐड कर दो"
+    }
 }
