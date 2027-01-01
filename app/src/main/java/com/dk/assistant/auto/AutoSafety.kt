@@ -107,7 +107,9 @@ object AutoSafety {
 
     /** बार-बार fail / वही कदम बार-बार = अटक गया */
     class Stuck(private val maxFails: Int = 3, private val maxSame: Int = 3) {
-        private var fails = 0
+        /** लगातार कितनी बार नाकाम (1 जनवरी 2027: 2 के बाद AI को "दूसरा तरीका" बताया जाता है) */
+        var fails = 0
+            private set
         private var lastSig = ""
         private var same = 0
         /** true = अब रुको */

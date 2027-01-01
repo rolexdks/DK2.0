@@ -10,7 +10,13 @@ import com.dk.assistant.agent.core.ShopCards
  * 4 दिसंबर 2026 (मालिक: "दाम स्क्रीन से असली पढ़ो, उसी कार्ड से"): UI tree को parent के साथ पढ़कर [ShopCards] के कार्ड.
  * [idOf] = कार्ड के ADD नोड का readScreen() वाला element id (AI उसी id पर टैप करे); [rect] = ADD की जगह (आख़िरी तरीका: वहाँ टैप).
  */
-class ShopScan(val cards: List<ShopCards.Card>, private val ids: Map<Int, Int>, private val rects: Map<Int, Rect>) {
+class ShopScan(val cards: List<ShopCards.Card>, private val ids: Map<Int, Int>, private val rects: Map<Int, Rect>,
+               private val els: Map<Int, Rect> = emptyMap()) {
+    /** 1 जनवरी 2027: ADD का नोड element से न जुड़ा हो (Instamart) = element की जगह जिस कार्ड के अंदर है (सबसे छोटा कार्ड) */
+    fun cardAround(elementId: Int): ShopCards.Card? {
+        val r = els[elementId] ?: return null
+        return cards.filter { c -> r.centerX() in c.l..c.r && r.centerY() in c.t..c.b }.minByOrNull { (it.r - it.l).toLong() * (it.b - it.t) }
+    }
     fun idOf(node: Int): Int? = ids[node]
     fun rectOf(node: Int): Rect? = rects[node]
     /** AI ने जिस element id पर टैप किया, वह किस कार्ड का ADD है */
@@ -46,7 +52,7 @@ internal fun DKAccessibilityService.shopScan(): ShopScan = try {
         val e = els.firstOrNull { it.bounds == r } ?: els.firstOrNull { it.bounds.contains(r.centerX(), r.centerY()) && it.bounds.width() <= r.width() * 3 && it.bounds.height() <= r.height() * 3 }
         if (e != null) ids[a] = e.id
     }
-    ShopScan(cards, ids, rects)
+    ShopScan(cards, ids, rects, els.associate { it.id to it.bounds })
 } catch (e: Exception) { Quiet.note(e); ShopScan.EMPTY }
 
 /**

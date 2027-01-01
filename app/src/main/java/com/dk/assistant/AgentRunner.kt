@@ -252,6 +252,21 @@ class AgentRunner(
         return true
     }
 
+    /** ADD किस कार्ड का: पहले पक्का जोड़ा ADD, नहीं तो (ADD जैसा नाम हो तो) जिस कार्ड के अंदर टैप है */
+    private fun addCardFor(scan: ShopScan, a: JSONObject, screen: String): com.dk.assistant.agent.core.ShopCards.Card? {
+        val id = a.optInt("id", -1)
+        return scan.cardForElement(id) ?: if (com.dk.assistant.agent.core.ShopCards.isAddTap(a.optString("type"),
+                com.dk.assistant.agent.core.OutsideText.label(a, screen))) scan.cardAround(id) else null
+    }
+
+    /** ग़लत चीज़ का ADD = रोको, AI को सच्चा कारण (null = ठीक है) */
+    private fun wrongAddNote(card: com.dk.assistant.agent.core.ShopCards.Card, want: String): String? {
+        if (!com.dk.assistant.agent.core.ShopCards.wrongItem(card, want)) return null
+        trace("ग़लत-चीज़", "\"${card.name.take(40)}\" का ADD नहीं दबाया - मालिक ने \"${want.take(30)}\" कहा")
+        return "NOTE: BLOCKED - that ADD belongs to \"${card.name.take(60)}\", not \"$want\". Never add other items. " +
+            "Search \"$want\" in this app's search box first, then tap ADD on the card whose name matches.\n"
+    }
+
     private suspend fun cartProof(want: String, proved: Boolean, base: String?, baseCount: Int): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
         for (i in 0 until 2) {
             if (i > 0) delay(800)
@@ -1086,14 +1101,14 @@ class AgentRunner(
             }.run(SiteWork.hint(goal)?.let { "$goal\n\n$it" } ?: goal)
             if (handled) return
         }
-        val stuck = if (agOn) com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE) else com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
+        val stuck = if (agOn) com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE) else com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
         var proofAsked = false
         var selfLooks = 0   // 1 जनवरी 2027: "नहीं दिख रहा" से पहले खुद screenshot ([com.dk.assistant.agentic.SelfLook])
         var popupsClosed = 0
         val popupSigs = HashSet<String>()
         var addTapCount = 0
         var addTapBase: String? = null   // 1 जनवरी 2027: पहले ADD / Add to cart टैप से ठीक पहले की स्क्रीन = कार्ट जाँच की असली शुरुआत
-        var cartRetried = false   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
+        var cartTries = 0   // 1 जनवरी 2027 (मालिक: "3 नहीं, 5 बार - और हर बार बदलकर"): कार्ट की पुष्टि नहीं = अगला अलग तरीका   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
         val progress = com.dk.assistant.agent.core.ProgressGuard()
@@ -1393,7 +1408,9 @@ class AgentRunner(
                         }
                         if (field.isNotEmpty()) trace("खोज", "${a.optString("type")}: \"${a.optString(field).take(40)}\"")
                     }
-                    val addCard = if (shopGoal && a.optString("type") == "click") scan.cardForElement(a.optInt("id", -1)) else null
+                    val addCard = if (shopGoal && a.optString("type") == "click") addCardFor(scan, a, seenScreen) else null
+                    val wrongAdd = if (cartGoal && addCard != null) wrongAddNote(addCard, searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }) else null
+                    if (wrongAdd != null) { results.append(wrongAdd); continue }
                     // 1 जनवरी 2027: कार्ट-बार छिपा हो तो भी पहले से पड़ी चीज़ें गिनो (इस ऐप में आख़िरी देखी गिनती)
                     val cartBefore = if (addCard != null) cartBase(seenScreen, seenPkg) else 0
                     // 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता
@@ -1431,10 +1448,11 @@ class AgentRunner(
                     }
                     if (autoS == null && inApp && stuck.note(com.dk.assistant.auto.AutoSafety.sig(a, step), HonestGuard.actionFailed(r))) {
                         speakJob?.join()
-                        sayFailed("मैं अटक गई — यह कदम लगातार 3 बार नहीं हो पाया: " + com.dk.assistant.auto.AutoSafety.describe(a, seenScreen) +
+                        sayFailed("मैं अटक गई — यह कदम लगातार ${stuck.fails} बार (हर बार अलग तरीके से) नहीं हो पाया: " + com.dk.assistant.auto.AutoSafety.describe(a, seenScreen) +
                             "। इसलिए काम यहीं रोक दिया।")
                         return
                     }
+                    if (HonestGuard.actionFailed(r)) com.dk.assistant.agentic.AgenticCore.otherWay(stuck.fails)?.let { results.append(it) }
                     // ऑटोनोमस: हर कदम लॉग में; बार-बार fail / वही कदम बार-बार = रुककर बताओ (अंतहीन कोशिश नहीं)
                     autoS?.let { s ->
                         com.dk.assistant.auto.AutoLog.add(svc, "कदम: " + com.dk.assistant.auto.AutoSafety.describe(a, s.screen) + " → " + r.take(120))
@@ -1468,11 +1486,10 @@ class AgentRunner(
                 val claims = Regex("(?i)cart|कार्ट|जोड़|डाल दिया|added").containsMatchIn(sayText)
                 // 31 दिसंबर 2026 (मालिक: "Flipkart खोला, सर्च नहीं किया, कार्ट में नहीं डाला और बोल दिया कर दिया"): पुष्टि नहीं = काम पूरा नहीं.
                 // पहले AI की कोई और बात (जैसे "Flipkart खोल दिया") सफलता बनकर DK लाइव तक जाती थी - अब पहले एक बार और कोशिश, फिर साफ़ FAILED
-                if (!ok && !cartRetried && step < MAX_STEPS) {
-                    cartRetried = true
-                    results.append("NOTE: the item is NOT in the cart yet (no 'added' message, cart count did not grow). The task is NOT done. " +
-                        "Tap the product itself (its picture or name) to open its page, find the 'Add to cart' / 'ADD' button there (scroll down if needed) and tap it, then check the screen. " +
-                        "If the product is not on screen, search it again in this app's search box first.\n")
+                if (!ok && cartTries < com.dk.assistant.agentic.AgenticCore.CART_TRIES && step < MAX_STEPS) {
+                    cartTries++
+                    trace("कार्ट-जाँच", "पुष्टि नहीं - कोशिश $cartTries/${com.dk.assistant.agentic.AgenticCore.CART_TRIES}, नया तरीका")
+                    results.append(com.dk.assistant.agentic.AgenticCore.cartWay(cartTries, searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }))
                     svc.waitSettle(prevPkg, opensApp)
                     feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
                     continue

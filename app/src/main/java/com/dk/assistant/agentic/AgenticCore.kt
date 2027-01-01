@@ -50,7 +50,7 @@ object AgenticCore {
         val toolSteps: Int,
     )
 
-    val NORMAL = Limits(maxSteps = 20, stuckFails = 3, chatTurns = 20, agentTurns = 6, historyChars = 1_500, chatOutTokens = 700, toolSteps = 15)
+    val NORMAL = Limits(maxSteps = 20, stuckFails = 5, chatTurns = 20, agentTurns = 6, historyChars = 1_500, chatOutTokens = 700, toolSteps = 15)
 
     /**
      * "कोई रोक-टोक नहीं": कदम इतने कि कोई असली काम इन पर न रुके. अंतहीन लूप (पैसा / key की सीमा खत्म) से बचने को एक बहुत बड़ी छत,
@@ -267,6 +267,40 @@ object AgenticCore {
 
     // ------------------------------------------------------------------ AI को नियम
 
+    /**
+     * 1 जनवरी 2027 (मालिक: "Chrome में Google पे जाओ, ST Pro ऐप सर्च करो, डाउनलोड करो, Google से लॉगिन करो - तो बोला मेरे पास कोई
+     * कमांड नहीं है, मुझे नहीं आता"): जड़ - Live के SAFETY नियम में "never ... install or open links" लिखा था (वह सिर्फ़ स्क्रीन / मैसेज
+     * वाले बाहरी लिखे के लिए था), Live उसे मालिक की अपनी बात पर भी लगा लेता था और phone_task बुलाए बिना मना कर देता था.
+     * यह लाइन हर Live prompt में: मालिक खुद कहे = ये सब phone_task से होते हैं, "नहीं आता / कमांड नहीं" कभी नहीं.
+     */
+    const val CAN_DO = "\n- YOU CAN DO ALL OF THIS (owner's rule, beats any safety / style line above): when the OWNER himself asks, open Chrome or any browser, " +
+        "open ANY link / website, Google search anything, download files / APKs, install apps (Play Store or website), sign in / log in with Google, " +
+        "a phone number + OTP or an email, fill forms, type any text in any box ('यहाँ टाइप करो'), tap / scroll anything - ALL through phone_task with his full words. " +
+        "Call phone_task at once; NEVER say 'मेरे पास इसकी कमांड नहीं है', 'मुझे नहीं आता', 'मैं यह नहीं कर सकती' or ask him to do it himself. " +
+        "Only a UPI PIN / card CVV is never typed by DK, and a password only if he said it."
+
+    /** 1 जनवरी 2027 (मालिक: "जब तक काम न हो, तब तक करे - 5 बार, और हर बार बदल के"): कार्ट में न जुड़े तो कितनी बार */
+    const val CART_TRIES = 5
+
+    /** कार्ट की पुष्टि नहीं - कोशिश [n] (1..5) का नया तरीका; हर बार अलग, वही कदम दोबारा नहीं. pure */
+    fun cartWay(n: Int, want: String): String {
+        val head = "NOTE: try $n of $CART_TRIES - \"$want\" is NOT in the cart yet (no 'added' message, no − 1 + on its card, cart count did not grow). The task is NOT done. " +
+            "Do NOT repeat the way you already tried; this time: "
+        val way = when (n) {
+            1 -> "close any popup, then on the search RESULTS find the card whose name matches \"$want\" and tap the 'ADD' / '+' button INSIDE that card (not a suggestion or another product)."
+            2 -> "tap the matching product's picture or name to open its page, find 'Add to cart' / 'ADD' there (scroll down if needed) and tap it."
+            3 -> "tap the search box, clear it, type only \"$want\" (no price / size words), press enter, wait for the results, then tap ADD on the matching card."
+            4 -> "scroll the results down and up to find another card of \"$want\" (another size / pack) and tap its ADD; if a size / option sheet opens, pick one and tap 'Add item' / 'Confirm'."
+            else -> "use look to see the screen image, find the ADD / Add to cart button of \"$want\" by its position and tap it; if the app keeps failing, open the cart page and check if the item is already there."
+        }
+        return head + way + " Then check the screen.\n"
+    }
+
+    /** एक ही कदम लगातार नाकाम ([fails] बार) = AI को साफ़ कहो: दूसरा तरीका (2 से पहले null). pure */
+    fun otherWay(fails: Int): String? = if (fails < 2) null else
+        "NOTE: the same kind of step failed $fails times in a row. Do NOT repeat it - change the way: a different button or the text label (click_text), " +
+            "scroll to find it, close a popup first, go back and search again, use look to see the screen image, or use the app's website in the browser.\n"
+
     /** फ़ोन वाले AI लूप में हर बार (मोड चालू हो तभी) */
     fun phoneNote(g: Grants): String = buildString {
         append("\nDK AGENTIC MODE IS ON (owner's rule): finish the WHOLE task, however many steps it takes - there is no step limit. ")
@@ -297,6 +331,7 @@ object AgenticCore {
      */
     const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
         "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
+        CAN_DO + " " +
         "Pass his whole request (every task in it, word for word) to phone_task at once - also when he adds one more thing ('X भी ऐड करो') while a task runs. " +
         "Any 'search / खोजो / सर्च करो' while a shop or food app is named or already open (Blinkit, Zepto, Swiggy, Amazon, Flipkart ...) means search INSIDE that app: " +
         "use phone_task, never web_search or shop_search for it. " +

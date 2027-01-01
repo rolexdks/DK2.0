@@ -12,7 +12,7 @@ import java.io.File
 class AgenticCoreTest {
     @Test fun offKeepsOldLimits() {
         val n = AgenticCore.limits(false)
-        assertEquals(20, n.maxSteps); assertEquals(3, n.stuckFails); assertEquals(20, n.chatTurns)
+        assertEquals(20, n.maxSteps); assertEquals(5, n.stuckFails); assertEquals(20, n.chatTurns)
         assertEquals(6, n.agentTurns); assertEquals(1500, n.historyChars); assertEquals(700, n.chatOutTokens)
         val a = AgenticCore.limits(true)
         assertTrue(a.maxSteps > n.maxSteps && a.historyChars > n.historyChars && a.agentTurns > n.agentTurns)
