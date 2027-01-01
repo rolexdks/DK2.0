@@ -906,7 +906,9 @@ class AgentRunner(
         val hereNote = com.dk.assistant.agentic.OwnerNote.hereNote(svc.currentPackage())
         var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal" + ownNote + hereNote + agNote
         // v3.33: कार्ट - सही प्रोडक्ट पक्का करके ही "Add", और स्क्रीन पर पुष्टि दिखे तभी "जोड़ दिया"
-        val cartGoal = LocalRouter.isCartGoal(goal)
+        // 1 जनवरी 2027 (मालिक: "कार्ट में ऐड नहीं करता, बोलता है कर दिया"): दुकान-ऐप में "ऐड कर दो" भी कार्ट का काम = कार्ट की जाँच ज़रूर
+        val cartGoal = LocalRouter.isCartGoal(goal) || (com.dk.assistant.agent.master.ShopRules.cartAsked(goal) &&
+            (com.dk.assistant.agent.shop.ShopCore.namedApp(goal) != null || com.dk.assistant.agent.core.ShopQuery.shopApp(svc.currentPackage())))
         // 4 दिसंबर 2026 (मालिक): "ज़ेप्टो से एक किलो चीनी मँगाओ" जैसा खरीदारी का काम (कार्ट शब्द न हो तब भी)
         val shopGoal = cartGoal || com.dk.assistant.agent.core.ShopQuery.shopGoal(goal)
         val deleteGoal = ActionCheck.isDeleteMessage(goal)
@@ -1053,10 +1055,12 @@ class AgentRunner(
             }.run(SiteWork.hint(goal)?.let { "$goal\n\n$it" } ?: goal)
             if (handled) return
         }
-        val firstSeen = HashMap<String, String>()   // 4 दिसंबर 2026: हर ऐप की पहली पढ़ी स्क्रीन = कार्ट जाँच की शुरुआती हालत
         val stuck = if (agOn) com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE) else com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
         var proofAsked = false
         var selfLooks = 0   // 1 जनवरी 2027: "नहीं दिख रहा" से पहले खुद screenshot ([com.dk.assistant.agentic.SelfLook])
+        var popupsClosed = 0
+        val popupSigs = HashSet<String>()
+        var addTapBase: String? = null   // 1 जनवरी 2027: पहले ADD / Add to cart टैप से ठीक पहले की स्क्रीन = कार्ट जाँच की असली शुरुआत
         var cartRetried = false   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
@@ -1086,6 +1090,19 @@ class AgentRunner(
                 seenScreen = screen.text; seenPkg = screen.packageName
                 WL.screen(WLC.AGENT)
                 val sigNow = com.dk.assistant.agent.core.ProgressGuard.screenSig(screen.packageName, screen.text)
+                // 1 जनवरी 2027 (मालिक: "कोई पॉपअप / ऐड आ रहा है तो उसे पहले हटाए"): एजेंटिक मोड में "Not now / No thanks / बाद में"
+                // जैसा सुरक्षित बटन दिखा = पहले वही दबाओ, फिर नई स्क्रीन पढ़कर आगे (हर स्क्रीन पर एक बार, पूरे काम में 5 तक)
+                if (agOn && !chatMode && popupsClosed < com.dk.assistant.agentic.AgenticCore.POPUP_MAX && popupSigs.add(sigNow)) {
+                    val els = svc.elements.filter { e -> e.node.isClickable }
+                    val pi = com.dk.assistant.agentic.AgenticCore.popupClose(els.map { e -> (e.node.text ?: e.node.contentDescription ?: "").toString() })
+                    if (pi >= 0) {
+                        popupsClosed++
+                        stepLine(com.dk.assistant.agentic.AgenticCore.POPUP_LINE)
+                        svc.perform(JSONObject().put("type", "click").put("id", els[pi].id))
+                        delay(700)
+                        continue
+                    }
+                }
                 guardNote = ""
                 if (lastKey.isNotEmpty()) {
                     val o = progress.record(lastBefore, lastKey, lastEffectful, lastFailed, sigNow)
@@ -1108,7 +1125,6 @@ class AgentRunner(
                         if (scan.cards.any { it.suspicious && it.price != null }) { wantShot = true; trace("दाम-जाँच", "कुछ दाम अजीब / जोड़कर पढ़े - स्क्रीनशॉट से दोबारा देखने को कहा") }
                     }
                 }
-                if (screen.packageName.isNotBlank()) firstSeen.putIfAbsent(screen.packageName, screen.text)
                 com.dk.assistant.plus.ConfirmGate.markUntrusted()   // 16 नवंबर 2026 (G2): दूसरों की लिखावट अभी-अभी AI ने पढ़ी
                 // ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन पर कुछ नहीं - रुककर बताओ
                 autoS?.let { s ->
@@ -1123,7 +1139,7 @@ class AgentRunner(
                     DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
                 }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
-                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = true) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
+                if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = !agOn) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
                     !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 if (shot != null && wantShot && selfLooks == 0) stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))   // 1 जनवरी 2027: "स्क्रीनशॉट ले रहा हूँ" भी बोले
                 wantShot = false
@@ -1358,13 +1374,18 @@ class AgentRunner(
                         ran.add(a); moved = true
                         continue
                     }
+                    // 1 जनवरी 2027 (मालिक, वीडियो: "जो सच में हो रहा था, वही बोल रहा था - ऐप ओपन कर रहा हूँ, फिर ऐप ओपन हो गया"):
+                    // कदम की लाइन कदम से पहले ("... कर रहा हूँ"), और नतीजा देखकर बाद में ("... खुल गया") - पहले से या बाद में झूठा नहीं
+                    if (cartGoal && addTapBase == null && (addCard != null || com.dk.assistant.agent.core.ShopCards.isAddTap(a.optString("type"),
+                            com.dk.assistant.agent.core.OutsideText.label(a, seenScreen)))) addTapBase = seenScreen
+                    if (!chatMode && a.optString("type") != "fill_otp") narrateStep(a, "OK", stepVoice, seenScreen, agOn, silent)
                     val ta = System.currentTimeMillis()
                     val r = svc.perform(a)
                     ran.add(a)
+                    if (!chatMode) com.dk.assistant.agentic.AgenticCore.after(a, r)?.let { stepLine(it) }
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
                     // 31 दिसंबर 2026 (मालिक: "एक चीज़ पे टैप कर रहा है तो एक ही बार बोले"): वही लाइन दोबारा नहीं ([com.dk.assistant.agentic.StepVoice]);
                     // पट्टी में हर असली कदम (मोड चाहे जो हो), पासवर्ड वाले खाने का लिखा कभी नहीं
-                    if (!chatMode) narrateStep(a, r, stepVoice, seenScreen, agOn, silent)
                     // ऐप फ़ोन में नहीं = उसी की असली वेबसाइट ब्राउज़र में (मालिक: "ऐप नहीं तो ब्राउज़र में Domino's")
                     if (agOn && a.optString("type") == "open_app" && HonestGuard.actionFailed(r))
                         com.dk.assistant.agentic.AgenticCore.siteFor(goal + " " + a.optString("name"))?.let { results.append("NOTE: the app is not installed - open this website in the browser instead: {\"type\":\"open_url\",\"url\":\"$it\"} and do the same work there.\n") }
@@ -1408,11 +1429,19 @@ class AgentRunner(
             if (done && cartCheck) {
                 val tv = System.currentTimeMillis()
                 if (hasActions) svc.waitSettle(prevPkg, false, 3000)
-                // 4 दिसंबर 2026: पहले / बाद की स्क्रीन की तुलना (कार्ट में पहले से सामान = "View cart" से झूठा "जोड़ दिया" नहीं)
-                val base = firstSeen[svc.currentPackage()] ?: seenScreen
-                var ok = cartProved != null || com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text)
-                if (!ok) { delay(800); ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text) }
-                trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "स्क्रीन पर कार्ट में जुड़ने का संदेश / गिनती" else "पुष्टि नहीं दिखी")
+                // 1 जनवरी 2027 (मालिक: "कार्ट में ऐड कर दे रहा है, पर बोलता है पुष्टि नहीं मिली" / "ऐड नहीं किया, पर बोला कर दिया"):
+                // पहले पूरे काम की पहली स्क्रीन से तुलना होती थी - पहले से कार्ट में सामान हो तो "View cart" से झूठा हाँ, और ADD के बाद
+                // कार्ड पर "− 1 +" दिखे तो भी ना. अब: (1) मालिक की चीज़ वाले कार्ड पर "− 1 +" (2) पहले ADD टैप से ठीक पहले की स्क्रीन से तुलना
+                val want = searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }
+                suspend fun check(): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
+                    val card = com.dk.assistant.agent.core.ShopCards.inCart(svc.shopScan().cards, want)
+                    val base = addTapBase
+                    return Pair(cartProved != null || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartAdded(base, svc.readScreen().text)), card)
+                }
+                var (ok, seenCard) = check()
+                if (!ok) { delay(800); check().let { ok = it.first; seenCard = it.second } }
+                if (cartProved == null && seenCard != null) cartProved = seenCard
+                trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "ADD के बाद कार्ट में जुड़ने का संदेश / गिनती" else if (addTapBase == null) "ADD / Add to cart टैप ही नहीं हुआ" else "पुष्टि नहीं दिखी")
                 DKLog.d("जाँच: कार्ट ${if (ok) "में जुड़ना स्क्रीन पर दिखा" else "की पुष्टि स्क्रीन पर नहीं दिखी"} (${System.currentTimeMillis() - tv} ms)")
                 val claims = Regex("(?i)cart|कार्ट|जोड़|डाल दिया|added").containsMatchIn(sayText)
                 // 31 दिसंबर 2026 (मालिक: "Flipkart खोला, सर्च नहीं किया, कार्ट में नहीं डाला और बोल दिया कर दिया"): पुष्टि नहीं = काम पूरा नहीं.

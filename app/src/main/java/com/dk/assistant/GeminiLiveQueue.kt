@@ -510,7 +510,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             log("phone_task बाद में पूरा (${if (done) "हुआ" else "रोका"}) - Gemini को बताया")
         }
     }
-    return LiveFast.agentResult(finished, reply, failed = finished && DKState.failedAt != failBefore)
+    // 1 जनवरी 2027 (मालिक, वीडियो): एजेंटिक मोड में काम अभी चल रहा = सिर्फ़ "ठीक है", आगे असली कदम ही बोले
+    return (if (agentic && !finished && !queued) com.dk.assistant.agentic.WorkFlow.AGENTIC_STARTED
+        else LiveFast.agentResult(finished, reply, failed = finished && DKState.failedAt != failBefore))
         .also { if (mPre != null) com.dk.assistant.agent.master.DkMaster.after(svc, if (finished) it else "चल रहा है: ${req.take(60)}") }
 }
 
@@ -529,15 +531,24 @@ internal suspend fun GeminiLive.fastReport(q: QuickCommands.Quick, req: String):
  * वह अपनी ही आवाज़ में 3-8 शब्द बोले. tool का जवाब बाकी हो / DK बोल रहा हो = वह कदम छोड़ो (कतार नहीं - पुरानी बात बाद में नहीं).
  */
 internal fun GeminiLive.liveSteps(job: kotlinx.coroutines.Job) {
-    var lastAt = 0L
-    val sink: (String) -> Unit = sink@{ line ->
-        val now = System.currentTimeMillis()
-        if (stopped || !ready || !com.dk.assistant.agentic.WorkFlow.stepDue(toolJobs.isNotEmpty(), isPlaying(), lastAt, now)) return@sink
-        lastAt = now
-        try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", com.dk.assistant.agentic.WorkFlow.liveStepNote(line))).toString()) } catch (e: Exception) { Quiet.note(e) }
-        log("एजेंटिक कदम DK लाइव को: $line")
-    }
+    // 1 जनवरी 2027 (मालिक: "जो सच में हो रहा था, वही बोल रहा था"): पहले DK बोल रहा हो / tool बाकी हो तो कदम गिर जाता था
+    // ("ऐप खुल गया" कभी नहीं बोला, फिर DK लाइव अपने मन से बोलता था). अब कदम कतार में - DK चुप होते ही क्रम से
+    val steps = com.dk.assistant.agentic.WorkFlow.StepQueue()
+    val sink: (String) -> Unit = { line -> steps.add(line) }
     AgentRunner.stepSink = sink
+    svc.scope.launch {
+        var lastAt = 0L
+        while (job.isActive && !stopped) {
+            val now = System.currentTimeMillis()
+            if (ready && steps.size() > 0 && com.dk.assistant.agentic.WorkFlow.stepDue(toolJobs.isNotEmpty(), isPlaying(), lastAt, now)) {
+                val line = steps.next() ?: continue
+                lastAt = now
+                try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", com.dk.assistant.agentic.WorkFlow.liveStepNote(line))).toString()) } catch (e: Exception) { Quiet.note(e) }
+                log("एजेंटिक कदम DK लाइव को: $line")
+            }
+            delay(120)
+        }
+    }
     job.invokeOnCompletion { if (AgentRunner.stepSink === sink) AgentRunner.stepSink = null }
 }
 

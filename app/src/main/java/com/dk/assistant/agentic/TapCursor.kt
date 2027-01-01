@@ -22,6 +22,9 @@ object TapCursor {
 
     fun on(s: DKAccessibilityService) = Prefs.bool(s, AgenticCore.CURSOR_KEY, false)
 
+    /** 1 जनवरी 2027 (मालिक: "जहाँ टैप कर रहा है, तुरंत वहाँ दिखना चाहिए"): cursor का सफ़र छोटा (पहले 350ms) */
+    const val FAST_MS = 160L
+
     /** असली टैप से पहले: cursor वहाँ तक ले जाओ (बंद हो / जगह न मिले = कुछ नहीं) */
     suspend fun before(s: DKAccessibilityService, a: JSONObject) {
         if (!on(s)) return
@@ -30,7 +33,7 @@ object TapCursor {
         main.removeCallbacks(hider)
         if (com.dk.assistant.caption.CaptionBus.onFinish == null) com.dk.assistant.caption.CaptionBus.onFinish = { ok -> done(if (ok) "हो गया" else "") }
         val c = cur?.takeIf { curSize == size } ?: run { cur?.hide(); AgentCursor(s, size).also { cur = it; curSize = size } }
-        try { c.show(); c.label(labelFor(s, a)); c.moveTo(p.first, p.second); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        try { c.show(); c.label(labelFor(s, a)); c.moveTo(p.first, p.second, FAST_MS); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
         main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
     }
 
@@ -78,7 +81,7 @@ object TapCursor {
         val c = cur ?: return
         if (!on(s)) return
         main.removeCallbacks(hider)
-        try { c.show(); c.moveTo(x, y); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        try { c.show(); c.moveTo(x, y, FAST_MS); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
         main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
     }
 
