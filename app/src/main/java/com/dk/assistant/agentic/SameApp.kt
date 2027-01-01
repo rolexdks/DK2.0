@@ -35,8 +35,9 @@ object SameApp {
      */
     fun moreItem(prevCart: Boolean, newCart: Boolean, cmd: String): Boolean = prevCart && newCart && !FIX.containsMatchIn(cmd)
 
+    // issue #808/#811: फ़ोन "ऐड कर दो" को अक्सर "ड कर दो" लिखता है ("कार्ड में ड कर दो")
     /** सामान जोड़ने वाला शब्द ("ऐड कर दो", "डाल दो", "जोड़ दो", "add", "मंगा दो") */
-    private val ADD = Regex("(?i)(ऐड|एड कर|\\badd\\b|डाल|जोड़|जोड|मंगा|मँगा|मंगवा|मँगवा|\\bdaal|\\bdal do|\\bjod|\\bmanga)")
+    private val ADD = Regex("(?i)(ऐड|एड कर|(?:^|\\s)ड कर|\\badd\\b|डाल|जोड़|जोड|मंगा|मँगा|मंगवा|मँगवा|\\bdaal|\\bdal do|\\bjod|\\bmanga)")
     private val ASKING = Regex("(?i)(कैसे|kaise|\\bhow\\b|क्यों|\\bwhy\\b|\\?)")
 
     /**

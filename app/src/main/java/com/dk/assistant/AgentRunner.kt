@@ -83,6 +83,9 @@ class AgentRunner(
             com.dk.assistant.agentic.SameApp.cartGoal(goal, com.dk.assistant.agent.core.AppAgent.cleanQuery(goal)) else null
     } catch (e: Exception) { Quiet.note(e); null }
 
+    /** 1 जनवरी 2027 (issue #811): वही टैप बार-बार की गिनती (हर काम पर नई) */
+    private val repeatTap = com.dk.assistant.agentic.RepeatTap()
+
     /** 1 जनवरी 2027: उसी खुले दुकान-ऐप में काम (खाली = कोई रोक नहीं) */
     @Volatile private var holdPkg = ""
 
@@ -108,6 +111,13 @@ class AgentRunner(
                 results.append(com.dk.assistant.agentic.SameApp.note(hold)).append('\n')
                 return com.dk.assistant.agentic.SameApp.blocked(type, hold)
             }
+        }
+        // 1 जनवरी 2027 (issue #811): वही चीज़ पर वही टैप, स्क्रीन जस की तस = बार-बार नहीं ([com.dk.assistant.agentic.RepeatTap])
+        val tapLabel = try { if (a.has("id")) svc.elements.firstOrNull { it.id == a.optInt("id", -1) }?.node?.let { n -> (n.text ?: n.contentDescription ?: "").toString() }.orEmpty() else a.optString("text") } catch (e: Exception) { Quiet.note(e); "" }
+        val shotHash = try { svc.elements.joinToString("|") { (it.node.text ?: it.node.contentDescription ?: "").toString() }.hashCode() } catch (e: Exception) { Quiet.note(e); 0 }
+        if (repeatTap.block(com.dk.assistant.agentic.RepeatTap.key(type, tapLabel, a.optDouble("x", Double.NaN), a.optDouble("y", Double.NaN)), shotHash)) {
+            DKLog.d("वही टैप बार-बार (स्क्रीन नहीं बदली) - रोका: ${tapLabel.take(40)}")
+            return com.dk.assistant.agentic.RepeatTap.blocked(tapLabel.ifBlank { type })
         }
         val r = svc.perform(a)
         if (com.dk.assistant.agentic.MoneyLock.hit(r)) results.append(com.dk.assistant.agentic.MoneyLock.AI_NOTE).append('\n')
@@ -918,7 +928,7 @@ class AgentRunner(
         var goal = goal0
         var note = note0
         autoS = null; brain.override = null
-        idleN = 0; holdPkg = holdFor(goal0); if (holdPkg.isNotBlank()) note = (note + com.dk.assistant.agentic.SameApp.note(holdPkg)).trim()   // 1 जनवरी 2027 (मालिक): दुकान-ऐप पहले से खुला = उसी में अगला सामान ([performStay])
+        idleN = 0; repeatTap.reset(); holdPkg = holdFor(goal0); if (holdPkg.isNotBlank()) note = (note + com.dk.assistant.agentic.SameApp.note(holdPkg)).trim()   // 1 जनवरी 2027 (मालिक): दुकान-ऐप पहले से खुला = उसी में अगला सामान ([performStay])
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
         // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
@@ -1954,7 +1964,7 @@ class AgentRunner(
             "देख", "क्या लिखा", "क्या है स्क्रीन", "जाओ", "जा ", "रोक", "pause", "अगला", "next", "आवाज़ बढ़ा", "आवाज़ कम",
             "साइलेंट", "silent", "स्क्रीनशॉट", "screenshot", "हटाओ", "जोड़", "add",
             // 1 जनवरी 2027 (मालिक: "एक रेड बुल भी ऐड कर दो" = बातचीत मान लिया जाता था)
-            "ऐड कर", "एड कर", "डाल दो", "डालो", "मंगा", "मँगा"
+            "ऐड कर", "एड कर", "में ड कर", "डाल दो", "डालो", "मंगा", "मँगा"
         )
         return words.any { t.contains(it) }
     }
