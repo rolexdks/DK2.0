@@ -540,7 +540,8 @@ internal fun GeminiLive.liveSteps(job: kotlinx.coroutines.Job) {
         var lastAt = 0L
         while (job.isActive && !stopped) {
             val now = System.currentTimeMillis()
-            if (ready && steps.size() > 0 && com.dk.assistant.agentic.WorkFlow.stepDue(toolJobs.isNotEmpty(), isPlaying(), lastAt, now)) {
+            if (ready && steps.size() > 0 && com.dk.assistant.agentic.WorkFlow.stepDue(toolJobs.isNotEmpty(), isPlaying(), lastAt, now,
+                    com.dk.assistant.agentic.WorkFlow.userTurnOpen(turnDet.inSpeech, generating, timeline.active, timeline.endpointAt, timeline.eventAt))) {
                 val line = steps.next() ?: continue
                 lastAt = now
                 try { ws?.tx(JSONObject().put("realtimeInput", JSONObject().put("text", com.dk.assistant.agentic.WorkFlow.liveStepNote(line))).toString()) } catch (e: Exception) { Quiet.note(e) }

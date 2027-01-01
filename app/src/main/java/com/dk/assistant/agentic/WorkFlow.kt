@@ -126,8 +126,17 @@ object WorkFlow {
         "as a PHONE WORK UPDATE (say exactly those words) and the final result as a SYSTEM NOTE. Never say anything is opened, searched, added or done before that note."
 
     /** pure: यह कदम-बोल अभी भेजें? ([toolBusy] = कोई tool अभी जवाब का इंतज़ार कर रहा = मॉडल बोल नहीं सकता) */
-    fun stepDue(toolBusy: Boolean, speaking: Boolean, lastAt: Long, now: Long): Boolean =
-        !toolBusy && !speaking && now - lastAt >= STEP_GAP_MS
+    fun stepDue(toolBusy: Boolean, speaking: Boolean, lastAt: Long, now: Long, userTurn: Boolean = false): Boolean =
+        !toolBusy && !speaking && !userTurn && now - lastAt >= STEP_GAP_MS
+
+    /**
+     * 1 जनवरी 2027 (issues #789, #794 - "session अटका"): एजेंटिक कदम का text तब भी चला जाता था जब मालिक बोल रहा था /
+     * उसकी बात का जवाब अभी शुरू नहीं हुआ था / Gemini जवाब बना रहा था. बीच में आया text Gemini के लिए नई बारी = मालिक की
+     * आवाज़ वाली बारी पर न लिखावट न जवाब -> 4s बाद "session अटका" -> connection बदला (बातचीत बीच में कटी).
+     * true = मालिक की बारी चल रही है, कदम कतार में रुके (बाद में क्रम से). pure
+     */
+    fun userTurnOpen(inSpeech: Boolean, generating: Boolean, turnActive: Boolean, endpointAt: Long, eventAt: Long): Boolean =
+        inSpeech || generating || (turnActive && endpointAt > 0L && eventAt == 0L)
 
     // ------------------------------------------------------------------ खुली वेबसाइट पर क्या दिख रहा है
 

@@ -989,7 +989,9 @@ class AgentRunner(
         var feedback = (if (note.isNotBlank()) "$note\n" else "") + "USER GOAL: $goal" + ownNote + hereNote + agNote
         // v3.33: कार्ट - सही प्रोडक्ट पक्का करके ही "Add", और स्क्रीन पर पुष्टि दिखे तभी "जोड़ दिया"
         // 1 जनवरी 2027 (मालिक: "कार्ट में ऐड नहीं करता, बोलता है कर दिया"): दुकान-ऐप में "ऐड कर दो" भी कार्ट का काम = कार्ट की जाँच ज़रूर
-        val cartGoal = LocalRouter.isCartGoal(goal) || (com.dk.assistant.agent.master.ShopRules.cartAsked(goal) &&
+        val viewCart = com.dk.assistant.agent.master.ShopRules.viewCart(goal)   // issue #797: "कार्ट दिखाओ" = खोज / ऐड नहीं
+        if (viewCart) feedback += com.dk.assistant.agent.master.ShopRules.VIEW_CART_RULE
+        val cartGoal = !viewCart && LocalRouter.isCartGoal(goal) || (!viewCart && com.dk.assistant.agent.master.ShopRules.cartAsked(goal) &&
             (com.dk.assistant.agent.shop.ShopCore.namedApp(goal) != null || com.dk.assistant.agent.core.ShopQuery.shopApp(svc.currentPackage())))
         // 4 दिसंबर 2026 (मालिक): "ज़ेप्टो से एक किलो चीनी मँगाओ" जैसा खरीदारी का काम (कार्ट शब्द न हो तब भी)
         val shopGoal = cartGoal || com.dk.assistant.agent.core.ShopQuery.shopGoal(goal)
@@ -1027,7 +1029,7 @@ class AgentRunner(
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
             if (autoS == null) {
                 val AA = com.dk.assistant.agent.core.AppAgent
-                val needQuery = memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
+                val needQuery = !viewCart && memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
                 // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
                 // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
                 val local0 = AA.localIntent(goal)
