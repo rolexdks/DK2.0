@@ -79,7 +79,7 @@ class InstamartCartJan01Test {
     }
 
     @Test fun chromeLoginNeverRefused() {
-        assertTrue(AgenticCore.CAN_DO.contains("log in with Google") && AgenticCore.CAN_DO.contains("मुझे नहीं आता"))
+        assertTrue(AgenticCore.CAN_DO.contains("login (Google") && AgenticCore.CAN_DO.contains("मुझे नहीं आता"))
         assertTrue(AgenticCore.TAIL_ON.contains(AgenticCore.CAN_DO))
         val diet = src("LiveDiet.kt")
         val lite = src("LivePromptLite.kt")
