@@ -205,6 +205,8 @@ class AgentRunner(
 
     /** कदम के बाद: सच में हुआ तो बीता हुआ काम बोलो ("ऐप खुल गया", "सर्च बार पर टैप कर दिया", "ADD दबा दिया, जाँच रहा हूँ") */
     private suspend fun afterStep(a: JSONObject, r: String, seen: String, results: StringBuilder) {
+        // 1 जनवरी 2027 (मालिक: "संदेश दो बार न जाए"): भेजना / मिटाना हो गया = तुरंत निशान (दोबारा शुरू होने पर फिर नहीं)
+        if (!HonestGuard.actionFailed(r) && com.dk.assistant.auto.AutoSafety.irreversible(a, seen, svc.currentPackage())) QueueSave.markSent(svc)
         val secret = a.optString("type") == "type" && svc.hasPasswordField()
         if (!HonestGuard.actionFailed(r) && !checkedTwice(a, seen, secret)) {
             trace("दोबारा-जाँच", "${a.optString("type")} का असर स्क्रीन पर नहीं दिखा - \"हो गया\" नहीं बोला")
