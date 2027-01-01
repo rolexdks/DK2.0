@@ -53,7 +53,7 @@ class AgenticFollowUpJan01Test {
         assertFalse(src("AgentRunner.kt").contains("phoneVoice()"))
         assertTrue(src("AgentRunner.kt").contains("if (!silent) sayQuick(line) else stepSink?.invoke(line)"))
         assertFalse(AgenticCore.TAIL_ON.contains("say NOTHING"))
-        assertTrue(AgenticCore.TAIL_ON.contains("say ONLY the short step lines"))
+        assertTrue(AgenticCore.TAIL_ON.contains("say ONLY the exact words"))
         assertEquals("हो गया", AgenticCore.spokenLine("✅ हो गया"))
     }
 }

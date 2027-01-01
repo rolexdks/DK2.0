@@ -97,14 +97,33 @@ object WorkFlow {
 
     /** हर कदम DK लाइव को (वह अपनी आवाज़ में बोले) - पहले से बनी क्लिप नहीं */
     fun liveStepNote(line: String): String =
-        "[PHONE WORK UPDATE - real step happening now] $line Say ONLY this step in your own voice in 3-8 Hindi words " +
-            "(no question, no small talk, never say it is finished, no tool call)."
+        "[PHONE WORK UPDATE - real step happening now] Say exactly these words in Hindi and nothing else: \"$line\" " +
+            "(do not add, change or guess any step; no question, no small talk, never say it is finished, no tool call)."
 
-    /** एक कदम-बोल और अगले के बीच कम से कम इतना (ताकि DK लगातार न बोले) */
-    const val STEP_GAP_MS = 3_500L
+    /**
+     * 1 जनवरी 2027 (मालिक: "जो सच में हो रहा था, वही बोल रहा था"): कदम-लाइनें गिरती नहीं - क्रम से कतार में; ज़्यादा जमा हों तो
+     * सबसे पुरानी हटे (पुराना कदम बहुत बाद में न बोले). pure
+     */
+    class StepQueue(private val max: Int = 3) {
+        private val q = ArrayDeque<String>()
+        @Synchronized fun add(line: String) {
+            val t = line.trim()
+            if (t.isEmpty() || q.lastOrNull() == t) return
+            q.addLast(t)
+            while (q.size > max) q.removeFirst()
+        }
+        @Synchronized fun next(): String? = q.removeFirstOrNull()
+        @Synchronized fun size(): Int = q.size
+    }
+
+    const val STEP_GAP_MS = 1_500L
 
     /** एजेंटिक मोड में DK लाइव phone_task का इतनी देर इंतज़ार करे, फिर \"कर रहा हूँ\" + हर कदम बोले */
-    const val AGENTIC_WAIT_MS = 2_500L
+    const val AGENTIC_WAIT_MS = 1_200L
+
+    /** एजेंटिक मोड में phone_task शुरू हुआ (अभी पूरा नहीं): DK लाइव सिर्फ़ "ठीक है" बोले, फिर असली कदम ही (वीडियो जैसा) */
+    const val AGENTIC_STARTED = "STARTED - it is NOT finished yet. Say only \"ठीक है।\" (nothing more) and then stay quiet: every real step comes to you " +
+        "as a PHONE WORK UPDATE (say exactly those words) and the final result as a SYSTEM NOTE. Never say anything is opened, searched, added or done before that note."
 
     /** pure: यह कदम-बोल अभी भेजें? ([toolBusy] = कोई tool अभी जवाब का इंतज़ार कर रहा = मॉडल बोल नहीं सकता) */
     fun stepDue(toolBusy: Boolean, speaking: Boolean, lastAt: Long, now: Long): Boolean =

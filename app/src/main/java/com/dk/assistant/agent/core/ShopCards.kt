@@ -246,4 +246,20 @@ object ShopCards {
         "4) on the product page find the 'Add to cart' / 'Add to bag' / 'ADD' button (scroll down if you do not see it) and tap it; " +
         "5) a size / pack sheet = choose what he said (else the first / single one) and tap its ADD; " +
         "6) done only when the screen shows 'Added to cart' / 'Go to cart' / '- 1 +' / the cart count went up."
+
+    /** यह कदम ADD / Add to cart पर टैप है? ([type] = कदम, [label] = जिस चीज़ पर). pure */
+    fun isAddTap(type: String, label: String): Boolean =
+        type in setOf("click", "tap", "click_text", "tap_text") && pageAddRank(label) > 0
+
+    /**
+     * 1 जनवरी 2027: मालिक की चीज़ ([query]) वाला कार्ड अब "− 1 +" दिखा रहा है = कार्ट में है (ADD के बाद सबसे पक्का सबूत). null = नहीं दिखा. pure
+     */
+    fun inCart(cards: List<Card>, query: String): Card? {
+        val words = query.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length >= 2 }
+        if (words.isEmpty()) return null
+        return cards.firstOrNull { c ->
+            val n = c.name.lowercase()
+            c.stepper && words.count { n.contains(it) } * 2 >= words.size
+        }
+    }
 }

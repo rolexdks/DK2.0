@@ -216,6 +216,20 @@ object AgenticCore {
         }
     }
 
+    /**
+     * 1 जनवरी 2027 (मालिक, वीडियो: "ऐप ओपन कर रहा हूँ ... हाँ, ऐप ओपन हो गया"): कदम के बाद उसका सच्चा नतीजा - सिर्फ़ तब जब
+     * कदम सच में हुआ (नतीजा fail नहीं). बाकी कदमों का "हो गया" नहीं (स्क्रीन पर पक्का न हो तो नहीं बोलना). pure
+     */
+    fun after(a: JSONObject, result: String): String? {
+        if (failed(result)) return null
+        return when (a.optString("type")) {
+            "open_app" -> "${a.optString("name", a.optString("app")).ifBlank { "ऐप" }} खुल गया।"
+            "open_url" -> "वेबसाइट खुल गई।"
+            "app_search", "shop_search" -> "सर्च के नतीजे आ गए।"
+            else -> null
+        }
+    }
+
     // ------------------------------------------------------------------ ऐप नहीं = ब्राउज़र में उसी की वेबसाइट
 
     /** ऐप फ़ोन में न हो तो ब्राउज़र में उसकी असली वेबसाइट (मालिक: "पिज़्ज़ा - ऐप नहीं तो ब्राउज़र में Domino's") */
@@ -284,8 +298,10 @@ object AgenticCore {
     const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
         "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
         "Pass his whole request (every task in it, word for word) to phone_task at once - also when he adds one more thing ('X भी ऐड करो') while a task runs. " +
-        "While it runs, say ONLY the short step lines and the result phone_task sends you, in 2-6 words each ('ऐप खोल रहा हूँ', 'लिख रहा हूँ', " +
-        "'प्रोडक्ट पर टैप कर रहा हूँ', 'कार्ट में जोड़ दिया') - nothing else, and keep listening for his next words."
+        "Any 'search / खोजो / सर्च करो' while a shop or food app is named or already open (Blinkit, Zepto, Swiggy, Amazon, Flipkart ...) means search INSIDE that app: " +
+        "use phone_task, never web_search or shop_search for it. " +
+        "When phone_task starts say only 'ठीक है।'. After that say ONLY the exact words of each PHONE WORK UPDATE and the final result note - " +
+        "never make up, guess or announce a step yourself, and never say anything is opened, searched, added to cart or done unless that note says so. Keep listening for his next words."
 
     /** बोलने लायक छोटी लाइन: emoji / निशान हटे, ज़्यादा से ज़्यादा 120 अक्षर. pure */
     fun spokenLine(line: String): String {
@@ -323,4 +339,52 @@ object AgenticCore {
             "When a website opens, tell the owner what the page shows and ask what to do next."
         else "\nDK AGENTIC MODE: OFF (normal limits). If the owner asks for a big multi-step task (order food, shopping with cart + checkout, booking, filling a form, long work in a browser) " +
             "you may suggest once: 'यह बड़ा काम है, DK एजेंटिक मोड ऑन कर दूँ?'. When he says to turn it on ('एजेंटिक मोड ऑन करो'), pass exactly that to phone_task - the phone turns it on at once."
+
+    // ------------------------------------------------------------------ 1 जनवरी 2027: ऐप के अंदर सर्च, पॉपअप हटाना
+
+    private val COMPARE = Regex("(?i)compare|कंपेयर|तुलना|review|रिव्यू|सबसे सस्ता|कहाँ सस्ता|किस पर सस्ता|price|दाम")
+    private val APP_WORDS = Regex("(?i)ऐप|app")
+
+    /**
+     * मालिक: "ब्लिंकिट में दूसरा प्रोडक्ट सर्च करो तो वह वेबसाइट पर सर्च करके यहाँ बता देता है, ऐप के अंदर सर्च नहीं करता".
+     * एजेंटिक मोड में Gemini ने web_search / shop_search चुना, पर बात किसी दुकान-ऐप की है (नाम लिया या वही ऐप सामने खुला) =
+     * फ़ोन पर उसी ऐप में असली काम (phone_task) की request. null = रोको मत. [fgApp] = सामने खुले दुकान-ऐप का नाम (या null). pure
+     */
+    fun inAppSearch(tool: String, user: String, query: String, fgApp: String?): String? {
+        if (tool != "web_search" && tool != "shop_search") return null
+        val u = user.trim()
+        val q = query.trim()
+        if (COMPARE.containsMatchIn(u) || COMPARE.containsMatchIn(q)) return null
+        val named = com.dk.assistant.agent.shop.ShopCore.namedApp(u)?.name ?: com.dk.assistant.agent.shop.ShopCore.namedApp(q)?.name
+        val app = named ?: fgApp?.takeIf { it.isNotBlank() } ?: return null
+        val what = u.ifBlank { q }
+        if (what.isBlank()) return null
+        return if (com.dk.assistant.agent.shop.ShopCore.namedApp(what) != null || APP_WORDS.containsMatchIn(what)) what
+        else "$app ऐप में $what"
+    }
+
+    /** दुकान-ऐप का नाम उसके package से (null = दुकान-ऐप नहीं). pure */
+    fun shopAppName(pkg: String): String? =
+        if (pkg.isBlank()) null else com.dk.assistant.agent.shop.ShopCore.APPS.firstOrNull { a -> a.pkgs.any { it == pkg } }?.name
+
+    /** बीच में आया पॉपअप / विज्ञापन हटाने वाले सुरक्षित बटन (कभी "Allow" / "Buy" / "Order" नहीं) */
+    const val POPUP_LINE = "पॉपअप हटा रहा हूँ।"
+    // "close" / "✕" / "cancel" जानबूझकर नहीं - वे प्रोडक्ट वाली खिड़की या "हटाएँ?" वाला सवाल भी बंद कर देते
+    val POPUP_CLOSE = listOf("not now", "no thanks", "no, thanks", "maybe later", "later", "dismiss", "got it", "ok, got it",
+        "skip ad", "अभी नहीं", "बाद में", "बाद में करें", "नहीं, धन्यवाद")
+    /** एक काम में ज़्यादा से ज़्यादा इतने पॉपअप हटाए */
+    const val POPUP_MAX = 5
+
+    /**
+     * मालिक: "कोई पॉपअप / ऐड आ रहा है तो वह उसे पहले हटाए". [labels] = स्क्रीन पर दबाए जा सकने वाले बटनों के नाम (उसी क्रम में).
+     * लौटाता है हटाने वाले बटन का index, या -1. सिर्फ़ पूरा-मेल (छोटे शब्द किसी बड़े बटन के अंदर नहीं पकड़ते). pure
+     */
+    fun popupClose(labels: List<String>): Int {
+        val clean = labels.map { it.trim().lowercase().trimEnd('.', '!') }
+        for (want in POPUP_CLOSE) {
+            val i = clean.indexOf(want)
+            if (i >= 0) return i
+        }
+        return -1
+    }
 }

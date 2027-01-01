@@ -38,7 +38,7 @@ class SkyCursorView(ctx: Context, private val arrowPx: Float) : View(ctx) {
     /** बादल का आधा-व्यास (तीर से बड़ा - sticker जैसा) */
     private val cloudR = arrowPx * 0.92f
     /** बादल का केंद्र सिरे से इतना दाएँ-नीचे (तीर का सिरा बादल के ऊपर-बाएँ हिस्से में) */
-    private val cOff = arrowPx * 0.42f
+    private val cOff = arrowPx * 0.5f
     val pad: Int = (cloudR + arrowPx * 0.55f).toInt()
     private val bubbleMaxW = 220 * d
     /** सिरे से बाएँ / दाएँ बुलबुले की जगह (सिरा = (tipX, pad)) */
@@ -62,9 +62,13 @@ class SkyCursorView(ctx: Context, private val arrowPx: Float) : View(ctx) {
     }
     private val cloudFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val shine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val arrowFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.rgb(12, 30, 70) }
+    private val arrowFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL_AND_STROKE; color = Color.rgb(12, 30, 70); strokeWidth = arrowPx * 0.08f
+        strokeJoin = Paint.Join.ROUND; pathEffect = android.graphics.CornerPathEffect(arrowPx * 0.12f)
+    }
     private val arrowEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE; color = Color.argb(200, 255, 255, 255); strokeWidth = arrowPx * 0.05f; strokeJoin = Paint.Join.ROUND
+        style = Paint.Style.STROKE; color = Color.WHITE; strokeWidth = arrowPx * 0.2f; strokeJoin = Paint.Join.ROUND
+        pathEffect = android.graphics.CornerPathEffect(arrowPx * 0.12f)
     }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Color.rgb(70, 170, 255) }
     private val bubble = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(238, 255, 255, 255) }
@@ -100,15 +104,13 @@ class SkyCursorView(ctx: Context, private val arrowPx: Float) : View(ctx) {
         cloudFill.shader = LinearGradient(cx, cy - cloudR, cx, cy + cloudR, Color.rgb(150, 215, 255), Color.rgb(58, 158, 246), Shader.TileMode.CLAMP)
         shine.shader = RadialGradient(cx - cloudR * 0.3f, cy - cloudR * 0.4f, cloudR * 0.7f,
             Color.argb(150, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
-        // गहरा नेवी तीर - सिरा hotspot पर, बादल के अंदर
-        val s = arrowPx * 0.78f
+        // 1 जनवरी 2027 (मालिक: "बबल के अंदर का कर्सर पतला / छोटा है - जितना बबल उतना बड़ा, मोटा, चौड़ा; पीछे की डंडी नहीं, सिर्फ़ ऊपर का तीर"):
+        // डंडी वाला माउस-तीर नहीं - मोटा, चौड़ा नुकीला तीर-सिरा (chevron) जो लगभग पूरे बादल को भरता है. सिरा = hotspot
+        val s = arrowPx * 1.12f
         arrow.moveTo(tx, ty)
-        arrow.lineTo(tx, ty + s)
-        arrow.lineTo(tx + s * 0.27f, ty + s * 0.76f)
-        arrow.lineTo(tx + s * 0.46f, ty + s * 1.08f)
-        arrow.lineTo(tx + s * 0.6f, ty + s * 1.0f)
-        arrow.lineTo(tx + s * 0.42f, ty + s * 0.69f)
-        arrow.lineTo(tx + s * 0.76f, ty + s * 0.69f)
+        arrow.lineTo(tx + s * 0.30f, ty + s * 0.98f)
+        arrow.lineTo(tx + s * 0.50f, ty + s * 0.50f)
+        arrow.lineTo(tx + s * 0.98f, ty + s * 0.30f)
         arrow.close()
     }
 

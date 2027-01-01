@@ -138,7 +138,7 @@ object LiveFast {
         if (failed) "SYSTEM NOTE (this is not the user speaking): the phone task \"${request.take(120)}\" FAILED - it was NOT done " +
             "(or could not be confirmed). Reason: ${reply.orEmpty().take(300).ifBlank { "unknown" }}. Tell the user honestly in one short sentence; never say it was done."
         else "SYSTEM NOTE (this is not the user speaking): the phone task \"${request.take(120)}\" has now finished. " +
-            (if (reply.isNullOrBlank()) "There is no confirmation message." else "Result: ${reply.take(300)}") +
+            (if (reply.isNullOrBlank()) "There is no confirmation message, so it is NOT confirmed - say you tried but could not confirm it; never say it is done or added." else "Result: ${reply.take(300)} (report only this)") +
             " Tell the user in one short honest sentence."
 
     /** बात खत्म होते ही किया गया सीधा काम - Gemini उसी को दोबारा माँगे तो दोहराना नहीं */

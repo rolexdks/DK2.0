@@ -128,7 +128,21 @@ object CaptionCore {
     fun showCard(r: Result?, userAt: Long, now: Long): Boolean = r != null && now - r.at in 0..DONE_MS && userAt <= r.at
 
     /** कार्ड पर क्या लिखें: ok = DK की आख़िरी सच्ची बात; नहीं = कारण. खाली न रहे */
-    fun cardText(r: Result): String = r.text.ifBlank { if (r.ok) "काम पूरा हो गया।" else "काम पूरा नहीं हो पाया।" }
+    fun cardText(r: Result): String = when {
+        r.text.isBlank() -> if (r.ok) DONE_LINE else "काम पूरा नहीं हो पाया।"
+        // 1 जनवरी 2027 (मालिक: "सब काम डन हो गया तो वहाँ लिखेगा - पूरा काम हो गया")
+        r.ok && !DONE_WORDS.containsMatchIn(r.text) -> "$DONE_LINE ${r.text}"
+        else -> r.text
+    }
+    const val DONE_LINE = "काम पूरा हो गया।"
+    private val DONE_WORDS = Regex("हो गया|हो गई|जुड़ गया|जुड़ गई|भेज दिया|खुल गया|done", RegexOption.IGNORE_CASE)
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "यूज़र बोल दिया तो उसकी बात हट जाए, फिर DK का जवाब दिखे, फिर ऐप खोल रहा है तो सिर्फ़ 'ऐप खोल रहा हूँ',
+     * सर्च कर रहा है तो सिर्फ़ वही"): पट्टी में एक समय पर सिर्फ़ अभी वाली एक बात - मालिक बोल रहा = उसकी बात; DK की कोई लाइन आई
+     * = मालिक की बात हटी, सिर्फ़ DK की आख़िरी लाइन. pure
+     */
+    fun focus(items: List<Item>): List<Item> = listOfNotNull(items.lastOrNull())
 }
 
 /**

@@ -505,6 +505,12 @@ internal fun GeminiLive.runTools(calls: JSONArray) {
                 ?: priceIntercept(name, args)
                 // 9 दिसंबर 2026 (मालिक): "बॉस की इंस्टाग्राम प्रोफ़ाइल पर ले चलो" = वही प्रोफ़ाइल सीधे ([creatorIntercept])
                 ?: creatorIntercept(name, args)
+                // 1 जनवरी 2027 (मालिक: "Blinkit में दूसरा प्रोडक्ट सर्च करो तो वेबसाइट से बता देता है, ऐप में सर्च नहीं करता"): एजेंटिक मोड +
+                // दुकान-ऐप की बात = web_search / shop_search नहीं, उसी ऐप में फ़ोन पर असली काम
+                ?: (if (com.dk.assistant.agentic.AgenticMode.on(svc)) com.dk.assistant.agentic.AgenticCore.inAppSearch(name,
+                        turnUser.trim().ifBlank { lastUserLine.trim() }, args.optString("query").ifBlank { args.optString("item") },
+                        com.dk.assistant.agentic.AgenticCore.shopAppName(svc.currentPackage()))
+                    ?.let { req -> log("tool $name - एजेंटिक: ऐप के अंदर सर्च (phone_task): ${req.take(60)}"); phoneTask(req) } else null)
                 ?: com.dk.assistant.plus.tools.PlusTools.runOrNull(svc, name, args)
                 ?: when (name) {
                 // 28 दिसंबर 2026 (मालिक: "DK चलो गेम खेलते हैं"): DK के साथ खेलना = Game Hub + पूछना + खेल ([GameVoiceFlow]); बाकी पहले जैसा

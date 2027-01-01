@@ -126,7 +126,7 @@ object LiveCaption {
             return
         }
         showCap(s)
-        if (card && r != null) renderCard(s, r) else renderText(s, items)
+        if (card && r != null) renderCard(s, r) else renderText(s, CaptionCore.focus(items))
         // 31 दिसंबर 2026 (मालिक: "दो अलग पट्टियाँ नहीं, एक ही"): अलग bubble नहीं - कदम इसी पट्टी में (और चंदू के लैपटॉप पर)
         hideBubble()
         if (!card) follow(s)

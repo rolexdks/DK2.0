@@ -12,7 +12,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -43,6 +42,8 @@ object OrbRules {
     @Volatile var popupShowing = false
     /** छोटा तैरता ORB: Settings में चालू + DK ऐप सामने नहीं + popup नहीं */
     fun floatWanted(prefOn: Boolean, inApp: Boolean, popup: Boolean): Boolean = prefOn && !inApp && !popup
+    /** 1 जनवरी 2027: छोटा तैरता ORB सिर्फ़ DK लाइव चालू रहते (पूरे लाइव भर) - लाइव बंद = कभी नहीं (बोल / सोच रहा हो तब भी) */
+    fun liveOnly(live: Boolean): Boolean = live
     /** popup कम से कम इतना दिखे */
     const val POPUP_MIN_MS = 1_800L
     /** Live जुड़ने के बाद इतनी देर रुककर जाए */
@@ -118,10 +119,6 @@ class FloatOrb(private val c: Context, private val onTap: () -> Unit) {
     // ---- बोलने-सुनने पर ही दिखना (OrbRules.talkWanted)
     private val main = Handler(Looper.getMainLooper())
     /** आख़िरी बार कोई बोला / सुनना शुरू हुआ / ORB छुआ (uptime) */
-    private var lastTalkAt = 0L
-    private var lastLive = false
-    private var lastMode = Mode.IDLE
-    private var touching = false
     private val ticker = Runnable { tick() }
     private val onState: () -> Unit = { main.post { tick() } }
     init { DKState.listen(onState) }
@@ -134,12 +131,7 @@ class FloatOrb(private val c: Context, private val onTap: () -> Unit) {
     /** DK की हालत देखो: बोलना/सुनना शुरू = अभी दिखाओ; चुप्पी लंबी = छिपाओ. दिखते / Live चलते समय हर TICK_MS पर */
     private fun tick() {
         main.removeCallbacks(ticker)
-        val now = SystemClock.uptimeMillis()
         val m = DKState.shownMode(); val live = DKState.live
-        // Live शुरू (power बटन / Hey DK / टैप) = सुनना शुरू. DK बोलना खत्म -> सुनना: SPEAKING वाला समय ही गिना जा चुका
-        val started = (live && !lastLive) || (live && m == Mode.LISTENING && lastMode != Mode.LISTENING)
-        if (started || touching || OrbRules.talkingNow(m, DKState.level)) lastTalkAt = now
-        lastLive = live; lastMode = m
         sync()
         if (live || m != Mode.IDLE || root != null) main.postDelayed(ticker, OrbRules.TICK_MS)
     }
@@ -149,8 +141,8 @@ class FloatOrb(private val c: Context, private val onTap: () -> Unit) {
         // 26 दिसंबर 2026: तैरने वाला पात्र = DK चंदू (3D) चुना और तैयार = ORB नहीं ([FloatBuddy])
         if (DKAccessibilityService.instance?.buddyReplacesOrb() == true) { remove(animated = true); return }
         if (!OrbRules.floatWanted(Prefs.floatOrbOn(c), AppVisible.visible, OrbRules.popupShowing)) { remove(animated = true); return }
-        // बोलना-सुनना नहीं हो रहा = छिपा रहे (मालिक, 02 नवंबर 2026)
-        if (!OrbRules.talkWanted(DKState.shownMode(), DKState.live, SystemClock.uptimeMillis() - lastTalkAt)) { remove(animated = true); return }
+        // 1 जनवरी 2027 (मालिक: "तैरने वाला ORB जब तक DK लाइव चालू न हो, दूसरे ऐप पर न दिखे; लाइव चालू हो तभी दिखे")
+        if (!OrbRules.liveOnly(DKState.live)) { remove(animated = true); return }
         val want = Prefs.floatOrbDp(c).toFloat()
         if (root == null) show() else if (abs(want - curDp) >= 1f) applySize(want, save = false)
         OrbNotify.cancel(c)
@@ -260,7 +252,7 @@ class FloatOrb(private val c: Context, private val onTap: () -> Unit) {
             scale.onTouchEvent(ev)
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = ev.rawX; downY = ev.rawY; moved = false; scaling = false; touching = true
+                    downX = ev.rawX; downY = ev.rawY; moved = false; scaling = false
                     startX = p.x; startY = p.y
                 }
                 MotionEvent.ACTION_POINTER_DOWN -> scaling = true
@@ -271,7 +263,6 @@ class FloatOrb(private val c: Context, private val onTap: () -> Unit) {
                     if (moved && !scaling) moveTo(startX + (ev.rawX - downX).roundToInt(), startY + (ev.rawY - downY).roundToInt())
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    touching = false; lastTalkAt = SystemClock.uptimeMillis()
                     if (moved && !scaling) savePos()
                     else if (ev.actionMasked == MotionEvent.ACTION_UP && !moved && !scaling) onTap()
                 }
