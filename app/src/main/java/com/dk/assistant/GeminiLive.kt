@@ -438,6 +438,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     @Volatile internal var slowReconnects = 0
     /** इस बात (endpoint) पर अटका-जाँच हो चुकी */
     @Volatile internal var zombieFor = 0L
+    @Volatile internal var zBusyAt = 0L   // आख़िरी पल जब DK व्यस्त था (फ़ोन का काम / बोलना)
     @Volatile private var genStalls = 0
     @Volatile internal var handlerErrors = 0
     /** Connection tootne se pehle ki baat jiska jawab shuru nahi hua tha - judte hi ek baar text me */
@@ -1248,7 +1249,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
             delay(w)
         }
         var lostAt = 0L                                   // नवंबर 2026: connection कब टूटा (फिर जुड़ने तक कितनी रुकावट)
-        zombieSwaps.reset(); zombieFor = 0L; unheardSwapAt = 0L; replayAudio = null; recoverWhy = null; utt.clear(); lastAnyServerAt = 0L
+        zombieSwaps.reset(); zombieFor = 0L; zBusyAt = 0L; unheardSwapAt = 0L; replayAudio = null; recoverWhy = null; utt.clear(); lastAnyServerAt = 0L
         var quickDrops = 0                               // judne ke turant baad baar-baar tootna
         var serverDrops = 0                              // दिसंबर 2026 (DKI-406DD9): Google ने खुद बंद किया (1011/1008/1001) - नेट ठीक
         // v3.39: Bluetooth headset जुड़ा = कॉल वाला तरीका (माइक+आवाज़ headset पर), नहीं तो speaker (पहले जैसा)
@@ -1629,6 +1630,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         // पहले यह बचाव सिर्फ़ बचाव-text चालू होने पर था (डिफ़ॉल्ट बंद) = DK हर बार चुप.
                         // अब हमेशा: 4s में नया connection + वही आवाज़ दोबारा (text नहीं). मिनट में 2 बार तक.
                         val zBusy = generating || isPlaying() || toolJobs.isNotEmpty() || turnDet.inSpeech || muteTurn || ownerHolding || guardHeld
+                        if (zBusy) zBusyAt = now   // issue #778: busy खत्म होते ही "अटका" नहीं - Gemini को जवाब का समय
                         val zEnd = if (timeline.active) timeline.endpointAt else 0L
                         // 21 नवंबर 2026 (मालिक): goAway के बीच बात = 4s अटकने का इंतज़ार नहीं, 1.5s में नए connection पर (handle वही)
                         if (zEnd > 0L && zEnd != zombieFor &&
@@ -1642,7 +1644,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                             break
                         }
                         if (zEnd > 0L && zEnd != zombieFor &&
-                            LiveRecover.zombie(now, zEnd, timeline.eventAt, lastAnyServerAt, zBusy, utt.speechMs(), BargeGate.realWords(caption?.text().orEmpty()))) {
+                            LiveRecover.zombie(now, zEnd, timeline.eventAt, lastAnyServerAt, zBusy, utt.speechMs(), BargeGate.realWords(caption?.text().orEmpty()), zBusyAt)) {
                             zombieFor = zEnd
                             // 28 नवंबर 2026 (मालिक का लॉग): दोबारा भेजी आवाज़ भी ताज़ा connection पर नहीं सुनी = सत्र नहीं, आवाज़ की दिक्कत
                             // (छोटी / धीमी बात). पहले फिर connection बदलता, फिर बातचीत ही नई (पिछली बातें गईं). अब: लिखी बात text में.

@@ -28,7 +28,7 @@ object WaDelete {
 
     fun recent(now: Long = System.currentTimeMillis()): Sent? = lastSent?.takeIf { now - it.at in 0..RECENT_MS }
 
-    private val DEL = listOf("डिलीट", "डिलिट", "delete", "dilit", "मिटा", "हटा", "unsend", "अनसेंड", "वापस ले", "वापस लो")
+    private val DEL = listOf("डिलीट", "डिलिट", "डेलेट", "डिलेट", "डीलीट", "delete", "dilit", "मिटा", "हटा", "unsend", "अनसेंड", "वापस ले", "वापस लो")
     private val MSG = listOf("मैसेज", "मेसेज", "message", "msg", "संदेश", "चैट", "chat", "whatsapp", "व्हाट्सएप", "व्हाट्सऐप", "वॉट्सऐप", "वाट्सएप", "वॉट्सएप", "व्हाट्सअप", "whats app")
     private val SENT = listOf("भेजा", "भेजी", "भेज दिया", "चला गया", "चली गई", "गलती से", "galti se", "sent", "by mistake")
     private val MEDIA = listOf("फोटो", "फ़ोटो", "photo", "स्क्रीनशॉट", "screenshot", "तस्वीर", "image", "इमेज", "वीडियो", "video")
@@ -127,6 +127,37 @@ object WaDelete {
     fun everyoneButton(o: ScreenObservation): UiElement? = o.elements.firstOrNull { e -> EVERYONE.any { norm(e.label).contains(it) } && !e.editable }
     fun forMeButton(o: ScreenObservation): UiElement? = o.elements.firstOrNull { e -> FOR_ME.any { norm(e.label).contains(it) } && EVERYONE.none { norm(e.label).contains(it) } }
     fun cancelButton(o: ScreenObservation): UiElement? = o.elements.firstOrNull { e -> CANCEL.any { norm(e.label) == it } }
+
+    /**
+     * 1 जनवरी 2027 (issue #778: "दोनों मैसेज डिलीट कर दो" पर सिर्फ़ एक मिटा): कितने आख़िरी भेजे मैसेज.
+     * अकेला "दो" नहीं गिनते ("मिटा दो" = हुक्म) - "दोनों" / "दो मैसेज" / "2 messages" / "last 2" ही. सबसे ज़्यादा [MAX_MANY].
+     */
+    fun howMany(request: String): Int {
+        val t = " " + request.lowercase().replace(Regex("[,.!?।\"']"), " ").replace(Regex("\\s+"), " ") + " "
+        val msg = "(?:मैसेज|मेसेज|मेसज|मैसेजेस|messages?|msgs?|संदेश)"
+        val n = when {
+            Regex("तीनों|teeno|all three|\\s(?:तीन|teen|three|3)\\s*$msg|last\\s*3\\b|आख़िरी\\s*3|आखिरी\\s*(?:3|तीन)").containsMatchIn(t) -> 3
+            Regex("दोनों|दोनो|dono|both|\\s(?:दो|two|2)\\s*$msg|last\\s*(?:2|two)\\b|आख़िरी\\s*(?:2|दो)\\s|आखिरी\\s*(?:2|दो)\\s").containsMatchIn(t) -> 2
+            else -> Regex("\\s([4-5])\\s*$msg").find(t)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        }
+        return n.coerceIn(1, MAX_MANY)
+    }
+    const val MAX_MANY = 5
+
+    /** मालिक की हाल की बातें (" • " से जुड़ी): सिर्फ़ मिटाने वाली बात की गिनती ("दो मैसेज भेजो" नहीं गिनता) */
+    fun ownerMany(said: String): Int =
+        said.split(" • ").filter { p -> p.lowercase().let { l -> DEL.any { l.contains(it) } } }.maxOfOrNull { howMany(it) } ?: 1
+
+    /** आपके आख़िरी [n] भेजे (अभी न मिटे) मैसेज, ऊपर से नीचे */
+    fun targets(o: ScreenObservation, n: Int): List<UiElement> =
+        bubbles(o).filter { b -> outgoing(o, b) && DELETED_BUBBLE.none { norm(b.text).contains(it) } }
+            .sortedBy { it.bounds.bottom }.takeLast(n)
+
+    /** कई मैसेज मिटे: हर text अब आपके बुलबुले में नहीं और "You deleted" दिख रहा */
+    fun allDeleted(o: ScreenObservation, gone: List<String>): Boolean = gone.all { deleted(o, it) }
+
+    fun doneMany(name: String, count: Int, everyone: Boolean) =
+        "DONE: ${if (name.isNotBlank()) "$name वाली चैट में " else ""}आपके आखिरी $count भेजे मैसेज ${if (everyone) "सबके लिए" else "आपके फ़ोन से"} डिलीट कर दिए - स्क्रीन पर \"You deleted this message\" दिख रहा है।"
 
     /** मिटने के बाद: "You deleted this message" दिखा और वह text अब नहीं */
     fun deleted(o: ScreenObservation, gone: String): Boolean {

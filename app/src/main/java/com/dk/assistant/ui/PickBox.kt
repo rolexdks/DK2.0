@@ -54,6 +54,14 @@ object PickBox {
         arrowOf(o.anchor, false)
     }
 
+    private val later by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    /** detach के दौरान नहीं - अगली बारी में, और तभी जब सूची अब भी किसी डिब्बे में हो */
+    private fun dropLater(o: Open) {
+        try { (o.panel.parent as? ViewGroup)?.removeView(o.panel) } catch (e: Exception) { Quiet.note(e) }
+        try { arrowOf(o.anchor, false) } catch (e: Exception) { Quiet.note(e) }
+    }
+
     val showing: Boolean get() = cur?.panel?.isAttachedToWindow == true
 
     private fun dp(v: View, x: Float) = (x * v.resources.displayMetrics.density + 0.5f).toInt()
@@ -94,7 +102,9 @@ object PickBox {
             override fun onViewAttachedToWindow(v: View) = Unit
             override fun onViewDetachedFromWindow(v: View) {
                 anchor.removeOnAttachStateChangeListener(this)
-                if (cur === open) dismiss()
+                // 1 जनवरी 2027 (issue #777 क्रैश): पन्ना बंद होते समय Android बच्चों को एक-एक कर हटा रहा होता है -
+                // उसी बीच सूची removeView = ViewGroup.dispatchDetachedFromWindow में NullPointerException. अभी नहीं, बाद में हटाओ.
+                if (cur === open) { cur = null; later.post { dropLater(open) } }
             }
         }
         anchor.addOnAttachStateChangeListener(detach)

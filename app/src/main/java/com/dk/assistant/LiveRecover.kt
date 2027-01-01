@@ -50,10 +50,12 @@ object LiveRecover {
      * @param lastAnyAt server का आखिरी कोई भी संदेश (VAD / लिखावट / resumption भी)
      * @param busy DK बोल रहा / जवाब बन रहा / फ़ोन का काम / यूज़र अभी बोल रहा / आवाज़ रोकी हुई (मालिक-जाँच)
      */
-    fun zombie(now: Long, endpointAt: Long, eventAt: Long, lastAnyAt: Long, busy: Boolean, speechMs: Int, words: Boolean): Boolean {
+    fun zombie(now: Long, endpointAt: Long, eventAt: Long, lastAnyAt: Long, busy: Boolean, speechMs: Int, words: Boolean, busyUntil: Long = 0L): Boolean {
         if (busy || endpointAt <= 0L || eventAt != 0L) return false
         if (lastAnyAt >= endpointAt) return false
-        if (now - endpointAt < ZOMBIE_MS) return false
+        // 1 जनवरी 2027 (issue #778: 108s पर phone_task खत्म हुआ और उसी सेकंड "session अटका" = जवाब आने से पहले connection काटा):
+        // फ़ोन का काम / DK की आवाज़ के दौरान आई बात पर Gemini तब तक चुप रहता है - 4s की गिनती busy खत्म होने के बाद से
+        if (now - maxOf(endpointAt, busyUntil) < ZOMBIE_MS) return false
         return if (words) speechMs >= MIN_SPEECH_MS else speechMs >= MIN_SPEECH_NO_WORDS_MS
     }
 
