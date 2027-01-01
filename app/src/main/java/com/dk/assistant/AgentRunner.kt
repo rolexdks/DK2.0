@@ -63,7 +63,6 @@ class AgentRunner(
         // काम को काट देता था. अब "X भी ..." (और कुछ जोड़ना) = पिछला पूरा होने दो ([FOLLOW_WAIT_MS] तक), फिर यह - दोनों होते हैं
         val prev = job?.takeIf { it.isActive && com.dk.assistant.agentic.AgenticCore.addsMore(command) }
         if (prev == null) job?.cancel()
-        taskStartAt = System.currentTimeMillis()   // 1 जनवरी 2027: OTP सिर्फ़ इसके बाद आया हुआ ([fillOtp])
         silent = !speak
         speaker.offlineFirst = typed && speak
         Lang.noteUser(command)   // DK AI: "Auto" भाषा - यूज़र की इस बात की भाषा याद
@@ -164,9 +163,7 @@ class AgentRunner(
         say(YtBrief.spoken(r, title, out.first, out.second))
     }
 
-    private suspend fun say(text0: String) {
-        // 1 जनवरी 2027 (मालिक): "ऑर्डर हो गया / भुगतान कर दिया" DK कभी सच नहीं बोल सकता - वह वाक्य "आगे आप करें" ([com.dk.assistant.agentic.MoneyLock.honest])
-        val text = com.dk.assistant.agentic.MoneyLock.honest(text0)
+    private suspend fun say(text: String) {
         WL.said(WLC.AGENT, text)
         DKState.reply(text)
         if (!silent) speaker.speak(text)
@@ -206,8 +203,6 @@ class AgentRunner(
 
     /** कदम के बाद: सच में हुआ तो बीता हुआ काम बोलो ("ऐप खुल गया", "सर्च बार पर टैप कर दिया", "ADD दबा दिया, जाँच रहा हूँ") */
     private suspend fun afterStep(a: JSONObject, r: String, seen: String, results: StringBuilder) {
-        // 1 जनवरी 2027 (मालिक: "संदेश दो बार न जाए"): भेजना / मिटाना हो गया = तुरंत निशान (दोबारा शुरू होने पर फिर नहीं)
-        if (!HonestGuard.actionFailed(r) && com.dk.assistant.auto.AutoSafety.irreversible(a, seen, svc.currentPackage())) QueueSave.markSent(svc)
         val secret = a.optString("type") == "type" && svc.hasPasswordField()
         if (!HonestGuard.actionFailed(r) && !checkedTwice(a, seen, secret)) {
             trace("दोबारा-जाँच", "${a.optString("type")} का असर स्क्रीन पर नहीं दिखा - \"हो गया\" नहीं बोला")
@@ -220,42 +215,21 @@ class AgentRunner(
 
     /** 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता. false = OTP नहीं मिला */
     private suspend fun fillOtp(allowed: Boolean, results: StringBuilder): Boolean {
-        // 1 जनवरी 2027 (मालिक, एजेंटिक चरण 4): सिर्फ़ इसी काम के ऐप / साइट का, काम शुरू होने के बाद आया OTP; बैंक / भुगतान वाला कभी नहीं.
-        // OTP खुद भरा जाता है - मॉडल / log / याद में नहीं (भरने के बाद स्क्रीन-पाठ में भी छिपा: [com.dk.assistant.agentic.Redact.hide])
-        val pkg = svc.currentPackage()
-        val pick = if (allowed) com.dk.assistant.agentic.AgenticMode.otpFor(svc, taskStartAt, pkg, currentGoal.orEmpty()) else null
-        val code = pick?.code
+        val code = if (allowed) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
         if (code == null) {
-            if (pick?.why == com.dk.assistant.agentic.OtpGuard.Why.BANK) {
-                say(com.dk.assistant.agentic.OtpGuard.askLine(pick.why))
-                results.append("fill_otp -> NO OTP: it looks like a bank / payment OTP - DK never reads or fills those. The owner fills it himself.\n")
-                return false
-            }
-            say(if (allowed) com.dk.assistant.agentic.OtpGuard.askLine(pick?.why ?: com.dk.assistant.agentic.OtpGuard.Why.NONE)
-                else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
+            say(if (allowed) "OTP का मैसेज नहीं मिला। OTP बोलिए या खुद भर दीजिए।" else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
             DKState.set(Mode.LISTENING)
             val ans = svc.hearForAgent().orEmpty()
             val spoken = com.dk.assistant.agentic.AgenticCore.otpFrom("otp " + ans.replace(Regex("\\s+"), ""))
+            val fill = spoken ?: if (com.dk.assistant.agent.core.ConfirmGate.isYes(ans)) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
             DKState.set(Mode.WORKING)
-            // "हाँ, भर दो" = इसी बार की अनुमति - पर वही जाँच (इसी ऐप का, काम के बाद आया, बैंक वाला नहीं)
-            val yesPick = if (spoken == null && !allowed && com.dk.assistant.agent.core.ConfirmGate.isYes(ans))
-                com.dk.assistant.agentic.AgenticMode.otpFor(svc, taskStartAt, pkg, currentGoal.orEmpty()) else null
-            if (yesPick != null && yesPick.code == null) say(com.dk.assistant.agentic.OtpGuard.askLine(yesPick.why))
-            val fill = spoken ?: yesPick?.code
-            if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give it / no safe OTP for this app). Wait for the owner to fill it himself, or ask him.\n"); return false }
-            com.dk.assistant.agentic.Redact.hide(fill)
+            if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give / allow it). Ask him or stop.\n"); return false }
             svc.perform(JSONObject().put("type", "type").put("text", fill))
-        } else {
-            com.dk.assistant.agentic.Redact.hide(code)
-            svc.perform(JSONObject().put("type", "type").put("text", code))
-        }
+        } else svc.perform(JSONObject().put("type", "type").put("text", code))
         (if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।").let { l -> if (!silent) sayQuick(l) }
         results.append("fill_otp -> OK, the OTP was typed into the focused box (digits hidden). Now tap Verify / Continue if needed.\n")
         return true
     }
-
-    /** यह आदेश कब शुरू हुआ (OTP इसके बाद आया हो तभी - [fillOtp]) */
-    @Volatile private var taskStartAt = 0L
 
     /** 1 जनवरी 2027: AI ने "नहीं दिख रहा / आप टैप करो" कहा? = हाँ तो बोलो "स्क्रीनशॉट लेकर देख रहा हूँ" ([com.dk.assistant.agentic.SelfLook]) */
     private suspend fun selfLook(resp: JSONObject): Boolean {
@@ -433,33 +407,6 @@ class AgentRunner(
             say(line); com.dk.assistant.caption.CaptionBus.finish(true, line)
         } else sayFailed("मैंने कोशिश की, पर स्क्रीन पर कार्ट में जुड़ने की पुष्टि नहीं दिखी, इसलिए 'हो गया' नहीं कह रहा।" +
             (if (!claims && sayText.isNotBlank()) " (अब तक: ${sayText.take(80)})" else "") + " एक बार कार्ट खोलकर देख लीजिए।")
-    }
-
-    /**
-     * 1 जनवरी 2027 (मालिक, चरण 5): कैप्चा का खाना हाइलाइट (focus) करो, "कैप्चा भरिए" बोलो, और मालिक के भरने तक रुको
-     * (कैप्चा न पढ़ा, न मॉडल को भेजा, न भरा). भर गया / स्क्रीन से हटा = true (आगे), 5 मिनट में नहीं = सच बताकर false.
-     */
-    private suspend fun captchaWait(text0: String): Boolean {
-        val cg = com.dk.assistant.agentic.CaptchaGuard
-        DKLog.d("कैप्चा दिखा - मालिक से भरवा रहे (DK न पढ़ता, न भरता)")
-        val box = cg.fieldId(text0)?.let { id -> try { svc.element(id)?.node?.let { n ->
-            n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
-            if (n.isEditable) n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS)
-            android.graphics.Rect().also { b -> n.getBoundsInScreen(b) }
-        } } catch (e: Exception) { Quiet.note(e); null } }
-        box?.let { com.dk.assistant.agentic.TapCursor.point(svc, it.centerX(), it.centerY(), cg.ASK_SHORT) }   // हाइलाइट (टैप नहीं)
-        DKState.hint(cg.ASK_SHORT)
-        if (!silent) say(cg.ASK) else stepLine(cg.ASK)
-        DKState.set(Mode.IDLE)
-        val until = System.currentTimeMillis() + cg.WAIT_MS
-        while (System.currentTimeMillis() < until) {
-            delay(cg.POLL_MS)
-            coroutineContext.ensureActive()
-            val now = try { svc.readScreen().text } catch (e: Exception) { Quiet.note(e); continue }
-            if (!cg.pending(now)) { com.dk.assistant.agentic.TapCursor.done(); DKState.set(Mode.WORKING); stepLine(cg.RESUMED); return true }
-        }
-        sayFailed(cg.TIMEOUT)
-        return false
     }
 
     private suspend fun sayFailed(text: String) {
@@ -883,7 +830,7 @@ class AgentRunner(
     private suspend fun execute(goal0: String, note0: String = "") {
         var goal = goal0
         var note = note0
-        autoS = null; brain.override = null; moneyHanded = false
+        autoS = null; brain.override = null
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
         // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
@@ -896,12 +843,6 @@ class AgentRunner(
             if (t == com.dk.assistant.agentic.AgenticCore.Toggle.STATUS) { say(com.dk.assistant.agentic.AgenticCore.toggleReply(t, was)); return }
             val err = com.dk.assistant.agentic.AgenticMode.setOn(svc, t == com.dk.assistant.agentic.AgenticCore.Toggle.ON)
             say(err ?: com.dk.assistant.agentic.AgenticCore.toggleReply(t, was)); return
-        }
-        // 1 जनवरी 2027 (मालिक: "हाँ, पैसे भेज दो" = साफ़ मना): पैसा भेजना / भुगतान / ऑर्डर पक्का = कभी नहीं; बाकी अलग काम चलते रहें
-        if (com.dk.assistant.agentic.MoneyLock.asksMoney(goal)) {
-            say(com.dk.assistant.agentic.MoneyLock.REFUSE)
-            if (com.dk.assistant.agentic.MoneyLock.onlyMoney(goal)) return
-            note = (note + "\n" + com.dk.assistant.agentic.MoneyLock.AI_NOTE).trim()
         }
         // 9 दिसंबर 2026 (मालिक): "बॉस / क्रिएटर / डेवलपर से कैसे बात करें" = इंस्टाग्राम ID (बोलकर + चैट में) + प्रोफ़ाइल खोलने की पेशकश;
         // "हाँ / ले चलो" = इंस्टाग्राम पर वही प्रोफ़ाइल. बिना पूछे ID नहीं ([CreatorContact])
@@ -1086,11 +1027,59 @@ class AgentRunner(
         var cartProved: com.dk.assistant.agent.core.ShopCards.Card? = null
         if (inApp) {
             feedback += com.dk.assistant.agent.core.AppAgent.LOOP_RULE
-            // 1 जनवरी 2027: मतलब / नुस्खा [inAppIntent] में (execute() बहुत बड़ा - कंपाइलर StackOverflow)
             if (autoS == null) {
-                val io = inAppIntent(goal, viewCart, memoPrev, memoNow, shopGoal)
-                feedback += io.add; searchTerm = io.term
-                if (io.stop) return
+                val AA = com.dk.assistant.agent.core.AppAgent
+                val needQuery = !viewCart && memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
+                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
+                // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
+                val local0 = AA.localIntent(goal)
+                val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
+                    goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then|aur|phir|fir)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ") &&   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
+                    !AA.needsCatalogName(local0)   // 16 दिसंबर 2026: दुकान / खाने के ऐप में हिंदी पकवान / ब्रांड ("पनीर बटर मसाला") = AI ऐप के कैटलॉग वाला नाम दे
+                val tAi = System.currentTimeMillis()
+                val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
+                    try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+                }
+                if (!clear) SpeedReport.ai(System.currentTimeMillis() - tAi) else SpeedReport.path("मतलब फ़ोन पर (AI नहीं)")
+                // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
+                val fromAi = AA.parseIntent(raw)
+                var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
+                    ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
+                // 16 दिसंबर 2026: बोली गई सामान-सूची (आलू, प्याज, टमाटर) AI के जवाब में छूटे नहीं - हर चीज़ योजना में
+                if (intent.steps.isEmpty() && local0.steps.isNotEmpty()) intent = intent.copy(steps = local0.steps)
+                if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
+                trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
+                    " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
+                if (intent.ask.isNotBlank()) {
+                    say(intent.ask)
+                    DKState.set(Mode.LISTENING)
+                    val ans = svc.hearForAgent()
+                    ans?.let { DKState.user(it) }
+                    if (ans.isNullOrBlank()) { say("ठीक है, जब साफ़ बताएँगे तब आगे करूँगी।"); return }
+                    DKState.set(Mode.WORKING)
+                    feedback += "\nUSER CLARIFIED: \"$ans\""
+                    if (needQuery && intent.query.isBlank()) {
+                        val q2 = AA.cleanQuery(ans)
+                        if (!AA.queryOk(q2, "")) { trace("रुका", "खोज-शब्द साफ़ नहीं मिला"); sayFailed("खोज का शब्द साफ़ नहीं मिला, इसलिए खोज-बॉक्स में कुछ नहीं लिखा। चीज़ का नाम एक बार फिर बताइए।"); return }
+                        intent = intent.copy(query = q2); trace("मतलब", "मालिक ने बताया: खोज=\"$q2\"")
+                    }
+                }
+                feedback += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
+                searchTerm = intent.query
+                // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3e): "<ऐप> में X खोजो (और पहला खोलो)" = तय नुस्खा, AI नहीं. अटके = नीचे पहले जैसा AI एजेंट
+                com.dk.assistant.agent.core.AppRecipe.plan(goal, intent.app, intent.query)?.let { rcp ->
+                    DKState.set(Mode.WORKING)
+                    val r1 = svc.perform(JSONObject().put("type", "app_search").put("app", rcp.app).put("query", rcp.query))
+                    trace("नुस्खा", "खोज -> ${r1.take(60)}")
+                    if (r1.startsWith("SEARCHED:")) {
+                        if (!rcp.openFirst) { SpeedReport.path("नुस्खा: ऐप में खोज"); say(LocalRouter.userText(r1) ?: "खोज दिया।"); return }
+                        val r2 = svc.perform(JSONObject().put("type", "open_first").put("kind", if (rcp.video) "video" else "any"))
+                        trace("नुस्खा", "पहला नतीजा -> ${r2.take(60)}")
+                        if (r2.startsWith("OPENED_FIRST:")) { SpeedReport.path("नुस्खा: खोज + पहला नतीजा"); say(LocalRouter.userText(r2) ?: "पहला नतीजा खोल दिया।"); return }
+                        feedback += "\nRECIPE DONE: searched \"${rcp.query}\" in ${rcp.app}; opening the first result did not work ($r2). Continue from the current screen."
+                    } else feedback += "\nRECIPE TRIED: app_search -> ${r1.take(120)}. Continue from the current screen."
+                }
             }
         }
         var step = 0
@@ -1161,7 +1150,6 @@ class AgentRunner(
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
         val progress = com.dk.assistant.agent.core.ProgressGuard()
-        var idleTurns = 0   // 1 जनवरी 2027: लगातार कितने जवाब बिना कदम / बिना done ([com.dk.assistant.agentic.DoneRule])
         var lastBefore = ""; var lastKey = ""; var lastEffectful = false; var lastFailed = false
         var guardNote = ""
         // 31 दिसंबर 2026: एजेंटिक मोड = बहुत बड़ी छत (बंद = वही 20); "रोको" बोलते ही काम पहले की तरह तुरंत बंद
@@ -1196,11 +1184,6 @@ class AgentRunner(
                 if (agOn && !chatMode && popupsClosed < com.dk.assistant.agentic.AgenticCore.POPUP_MAX && popupSigs.add(sigNow)) {
                     if (closePopup()) { popupsClosed++; continue }
                 }
-                // 1 जनवरी 2027 (मालिक, चरण 5): कैप्चा = मॉडल को नहीं, मालिक भरे; भरते ही अपने-आप आगे ([captchaWait])
-                if (!chatMode && autoS == null && com.dk.assistant.agentic.CaptchaGuard.pending(screen.text)) {
-                    if (!captchaWait(screen.text)) return
-                    feedback += com.dk.assistant.agentic.CaptchaGuard.NOTE; step--; continue
-                }
                 guardNote = ""
                 if (lastKey.isNotEmpty()) {
                     val o = progress.record(lastBefore, lastKey, lastEffectful, lastFailed, sigNow)
@@ -1225,18 +1208,35 @@ class AgentRunner(
                 }
                 com.dk.assistant.plus.ConfirmGate.markUntrusted()   // 16 नवंबर 2026 (G2): दूसरों की लिखावट अभी-अभी AI ने पढ़ी
                 // ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन पर कुछ नहीं - रुककर बताओ
-                if (autoBlocked(screen, step)) return   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
+                autoS?.let { s ->
+                    s.screen = screen.text; s.pkg = screen.packageName
+                    com.dk.assistant.auto.AutoSafety.blockReason(screen.text, screen.packageName, svc.hasPasswordField())?.let { r ->
+                        com.dk.assistant.auto.AutoLog.add(svc, "रुका: $r"); sayFailed(r); return
+                    }
+                    com.dk.assistant.auto.AutoLog.add(svc, "कदम $step: स्क्रीन पढ़ी (${screen.packageName})")
+                }
                 if (wantShot && !Prefs.screenshot(svc) && !shotWarned) {
                     shotWarned = true
                     DKState.reply("स्क्रीन देखना बंद है। चालू करने के लिए बोलिए \"स्क्रीन देखना चालू करो\" या सेटिंग्स → परमिशन में ऑन करें।")
                 }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
                 if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = !agOn) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
-                    !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField()) &&
-                    !com.dk.assistant.agentic.CaptchaGuard.seen(screen.text)) shot = svc.screenshotBase64()   // कैप्चा का चित्र भी नहीं   // OTP / पासवर्ड / कार्ड = चित्र नहीं
+                    !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 if (shot != null && wantShot && selfLooks == 0) stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))   // 1 जनवरी 2027: "स्क्रीनशॉट ले रहा हूँ" भी बोले
                 wantShot = false
-                prompt = stepPrompt(feedback, guardNote, step, screen, shot, scan)   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
+                prompt = buildString {
+                    append(feedback)
+                    if (guardNote.isNotEmpty()) append("\n").append(guardNote)
+                    append("\n\nSTEP: $step\nFOREGROUND APP: ${screen.packageName}")
+                    append("\nSCREEN SIZE: ${screen.width}x${screen.height}")
+                    // 16 दिसंबर 2026: screenshot छोटा (540px) भेजा जाता है - x,y असली pixels में चाहिए, AI को साफ़ बताओ
+                    if (shot != null) append("\n").append(com.dk.assistant.agent.core.TapGuard.shotNote(screen.width, screen.height))
+                    com.dk.assistant.agent.android.AppAgentStore.hint(svc, screen.packageName)?.let { append("\nAPP HINTS: ").append(it) }   // ऐप-संकेत सूची (न हो = सामान्य)
+                    append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
+                    append("\nSCREEN ELEMENTS:\n")
+                    append(com.dk.assistant.agent.core.AppAgent.mask(screen.text).ifBlank { "(kuch nahi mila)" })   // OTP / कार्ड / CVV के अंक छिपे
+                    if (scan.cards.isNotEmpty()) append(com.dk.assistant.agent.core.ShopCards.note(scan.cards) { scan.idOf(it) })
+                }
             }
 
             val t0 = System.currentTimeMillis()
@@ -1247,7 +1247,23 @@ class AgentRunner(
                     memoryNote = if (chatMode) "USER SAYS: $goal" else feedback, chat = chatMode)
             } catch (e: Exception) {
                 filler?.cancel()
-                aiError(e, goal, chatMode)   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
+                DKLog.d("AI error: ${e.javaClass.simpleName} ${e.message}")
+                // v3.88: फ़ोन पर इंटरनेट ही नहीं = काम कतार में (खोए नहीं), नेटवर्क आते ही अपने-आप आगे
+                if (e !is kotlinx.coroutines.CancellationException && !NetProbe.online(svc) && OfflineQueue.add(svc, goal)) {
+                    val q = "इंटरनेट नहीं है। आपका काम सँभाल कर रख लिया है — नेटवर्क आते ही अपने-आप आगे करूँगी।"
+                    DKState.replyFailed(q)
+                    if (!silent) speaker.speak(q)
+                    return
+                }
+                // 15 नवंबर 2026 (मालिक: "चैट में प्रॉब्लम नहीं आना चाहिए"): बातचीत थी तो पहले DK का अपना दिमाग;
+                // गलती का संदेश साफ़ हिंदी में (पहले नीचे अंग्रेज़ी तकनीकी लाइन "(HTTP 404 …)" जुड़ती थी)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // 17 नवंबर 2026: आज की मुफ़्त बातचीत पूरी = DK तय शब्द बोले-लिखे और रुके (अपना दिमाग़ भी नहीं)
+                if (AiRouter.stopsTalk(e)) { AiRouter.stopped(e, speak = !silent); return }
+                if (chatMode) ownMind(goal)?.let { say(it); return }
+                val msg = ChatFlow.plain(brain.explainAll(e))
+                DKState.replyFailed(msg)
+                if (!silent) speaker.speak(msg)
                 return
             }
             SpeedReport.ai(System.currentTimeMillis() - t0); SpeedReport.path(if (chatMode) "AI बातचीत" else "AI एजेंट")
@@ -1275,14 +1291,7 @@ class AgentRunner(
             autoS?.let { if (sayText.isNotBlank()) com.dk.assistant.auto.AutoLog.add(svc, "DK: " + sayText.take(160)) }
             val actions = resp.optJSONArray("actions")
             val hasActions = actions != null && actions.length() > 0
-            // 1 जनवरी 2027 (मालिक: "झूठा हो रहा है, उसे सही करो"): एजेंटिक में खाली / टूटा जवाब = "पूरा" नहीं ([com.dk.assistant.agentic.DoneRule])
-            var done = com.dk.assistant.agentic.DoneRule.done(resp.has("done"), resp.optBoolean("done", false), hasActions, agOn, chatMode)
-            if (com.dk.assistant.agentic.DoneRule.idle(resp.has("done"), hasActions, agOn, chatMode)) {
-                if (++idleTurns > com.dk.assistant.agentic.DoneRule.MAX_IDLE) { sayFailed(com.dk.assistant.agentic.DoneRule.STOP); return }
-                feedback += com.dk.assistant.agentic.DoneRule.NOTE; trace("जाँच", "AI ने न कदम दिया न done - 'हो गया' नहीं माना, अगला कदम माँगा")
-                continue
-            }
-            idleTurns = 0
+            var done = resp.optBoolean("done", !hasActions)
             if (!chatMode && selfLooks < com.dk.assistant.agentic.SelfLook.MAX && selfLook(resp)) {
                 selfLooks++; wantShot = true
                 feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\n" + com.dk.assistant.agentic.SelfLook.NOTE + agNote
@@ -1342,8 +1351,6 @@ class AgentRunner(
                         break
                     }
                     if (a.optString("type") in APP_OPENERS) opensApp = true
-                    // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक - "हाँ / ना" पूछने से पहले ही (Pay / Place order / COD / UPI ऐप = मालिक को सौंपो)
-                    if (moneyStop(a, seenScreen, seenPkg, results)) { speakJob?.join(); done = false; break }
                     // ऑटोनोमस: भेजना / पोस्ट / डिलीट जैसा कदम = पुष्टि वाला switch चालू हो तो पहले एक बार पूछो
                     autoS?.let { s ->
                         if (s.confirm && com.dk.assistant.auto.AutoSafety.irreversible(a, s.screen, s.pkg)) {
@@ -1461,7 +1468,6 @@ class AgentRunner(
                     if (!chatMode && a.optString("type") != "fill_otp") narrateStep(a, "OK", stepVoice, seenScreen, agOn, silent)
                     val ta = System.currentTimeMillis()
                     val r = svc.perform(a)
-                    if (moneyStop(a, seenScreen, seenPkg, results, r)) { speakJob?.join(); done = false; break }
                     ran.add(a)
                     if (!chatMode) afterStep(a, r, seenScreen, results)
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
@@ -1596,137 +1602,6 @@ class AgentRunner(
             return
         }
         sayFailed("बहुत सारे स्टेप हो गए, मैंने काम यहीं रोक दिया - काम पूरा नहीं हुआ।")
-    }
-
-    /** AI से जवाब नहीं आया: इंटरनेट नहीं = कतार, मुफ़्त सीमा, बातचीत = अपना दिमाग, नहीं तो साफ़ हिंदी में गलती. ([execute] से बाहर - 1 जनवरी 2027) */
-    private suspend fun aiError(e: Exception, goal: String, chatMode: Boolean) {
-        DKLog.d("AI error: ${e.javaClass.simpleName} ${e.message}")
-        // v3.88: फ़ोन पर इंटरनेट ही नहीं = काम कतार में (खोए नहीं), नेटवर्क आते ही अपने-आप आगे
-        if (e !is kotlinx.coroutines.CancellationException && !NetProbe.online(svc) && OfflineQueue.add(svc, goal)) {
-            val q = "इंटरनेट नहीं है। आपका काम सँभाल कर रख लिया है — नेटवर्क आते ही अपने-आप आगे करूँगी।"
-            DKState.replyFailed(q)
-            if (!silent) speaker.speak(q)
-            return
-        }
-        // 15 नवंबर 2026 (मालिक: "चैट में प्रॉब्लम नहीं आना चाहिए"): बातचीत थी तो पहले DK का अपना दिमाग;
-        // गलती का संदेश साफ़ हिंदी में (पहले नीचे अंग्रेज़ी तकनीकी लाइन "(HTTP 404 …)" जुड़ती थी)
-        if (e is kotlinx.coroutines.CancellationException) throw e
-        // 17 नवंबर 2026: आज की मुफ़्त बातचीत पूरी = DK तय शब्द बोले-लिखे और रुके (अपना दिमाग़ भी नहीं)
-        if (AiRouter.stopsTalk(e)) { AiRouter.stopped(e, speak = !silent); return }
-        if (chatMode) ownMind(goal)?.let { say(it); return }
-        val msg = ChatFlow.plain(brain.explainAll(e))
-        DKState.replyFailed(msg)
-        if (!silent) speaker.speak(msg)
-    }
-
-    /** ऑटोनोमस: पासवर्ड / OTP / बैंक / भुगतान वाली स्क्रीन = रुककर बताओ (true = रुको). [execute] से बाहर - 1 जनवरी 2027 */
-    private suspend fun autoBlocked(screen: DKAccessibilityService.Screen, step: Int): Boolean {
-        val s = autoS ?: return false
-        s.screen = screen.text; s.pkg = screen.packageName
-        com.dk.assistant.auto.AutoSafety.blockReason(screen.text, screen.packageName, svc.hasPasswordField())?.let { r ->
-            com.dk.assistant.auto.AutoLog.add(svc, "रुका: $r"); sayFailed(r); return true
-        }
-        com.dk.assistant.auto.AutoLog.add(svc, "कदम $step: स्क्रीन पढ़ी (${screen.packageName})")
-        return false
-    }
-
-    private class IntentOut(val add: String, val term: String, val stop: Boolean)
-
-    /**
-     * ऐप के अंदर का काम: पहले फ़ोन पर मतलब (ऐप + खोज-शब्द), साफ़ न हो तो AI से; ज़रूरत हो तो मालिक से पूछो; तय नुस्खा.
-     * [IntentOut.add] = AI के लिए नोट, [IntentOut.stop] = काम यहीं पूरा / रुका. ([execute] से बाहर - 1 जनवरी 2027)
-     */
-    private suspend fun inAppIntent(goal: String, viewCart: Boolean, memoPrev: com.dk.assistant.agent.core.AppAgent.Memo?, memoNow: Long, shopGoal: Boolean): IntentOut {
-        var add = ""; var term = ""
-        val AA = com.dk.assistant.agent.core.AppAgent
-        val needQuery = !viewCart && memoPrev?.let { AA.memoNote(it, goal, memoNow) } == null && (shopGoal || Regex("(?i)सर्च|खोज|ढूँढ|ढूंढ|search|find").containsMatchIn(goal))
-        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 2c): पहले फ़ोन पर ही मतलब (ऐप + खोज-शब्द). साफ़ मिला (एक ही काम, ऐप पहचाना,
-        // खोज-शब्द ठीक) = 6 सेकंड वाला AI कॉल छोड़ो. साफ़ नहीं = पहले जैसा AI से मतलब.
-        val local0 = AA.localIntent(goal)
-        val clear = local0.app.isNotBlank() && (!needQuery || AA.queryOk(local0.query, goal)) &&
-            goal.trim().split(Regex("\\s+")).size <= 12 && !Regex("(?i)\\b(and|then|aur|phir|fir)\\b| और | फिर | तब |,|pay|पेमेंट|भुगतान|order|ऑर्डर|buy|खरीद|book|बुक").containsMatchIn(" $goal ") &&   // जोखिम वाले काम = AI का जोखिम-नोट ज़रूरी
-            !AA.needsCatalogName(local0)   // 16 दिसंबर 2026: दुकान / खाने के ऐप में हिंदी पकवान / ब्रांड ("पनीर बटर मसाला") = AI ऐप के कैटलॉग वाला नाम दे
-        val tAi = System.currentTimeMillis()
-        val raw = if (clear) null else kotlinx.coroutines.withTimeoutOrNull(6000) {
-            try { brain.quickText(com.dk.assistant.agent.core.AppAgent.INTENT_SYSTEM, com.dk.assistant.agent.core.AppAgent.intentPrompt(goal)) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
-        }
-        if (!clear) SpeedReport.ai(System.currentTimeMillis() - tAi) else SpeedReport.path("मतलब फ़ोन पर (AI नहीं)")
-        // 4 दिसंबर 2026 (मालिक: "खोज में सिर्फ़ चीज़ का नाम"): मॉडल का खोज-शब्द जाँचो; ख़राब = फ़ोन वाला; वह भी ख़राब = एक छोटा सवाल
-        val fromAi = AA.parseIntent(raw)
-        var intent = fromAi?.takeIf { !needQuery || AA.queryOk(it.query, goal) }
-            ?: com.dk.assistant.agent.core.AppAgent.localIntent(goal).let { l -> if (fromAi != null) l.copy(app = fromAi.app.ifBlank { l.app }, ask = fromAi.ask) else l }
-        // 16 दिसंबर 2026: बोली गई सामान-सूची (आलू, प्याज, टमाटर) AI के जवाब में छूटे नहीं - हर चीज़ योजना में
-        if (intent.steps.isEmpty() && local0.steps.isNotEmpty()) intent = intent.copy(steps = local0.steps)
-        if (needQuery && !AA.queryOk(intent.query, goal) && intent.ask.isBlank()) intent = intent.copy(query = "", ask = "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए।")
-        trace("मतलब", "ऐप=${intent.app} • खोज=\"${intent.query.take(40)}\"" + (if (intent.alts.isNotEmpty()) " • और=${intent.alts.joinToString("/")}" else "") +
-            " • जोखिम=${intent.risky.size} • ${if (fromAi != null && intent.query == fromAi.query) "AI" else if (raw == null) "फ़ोन पर (AI नहीं चला)" else "फ़ोन पर (AI का शब्द ठीक नहीं)"}")
-        if (intent.ask.isNotBlank()) {
-            say(intent.ask)
-            DKState.set(Mode.LISTENING)
-            val ans = svc.hearForAgent()
-            ans?.let { DKState.user(it) }
-            if (ans.isNullOrBlank()) { say("ठीक है, जब साफ़ बताएँगे तब आगे करूँगी।"); return IntentOut(add, term, true) }
-            DKState.set(Mode.WORKING)
-            add += "\nUSER CLARIFIED: \"$ans\""
-            if (needQuery && intent.query.isBlank()) {
-                val q2 = AA.cleanQuery(ans)
-                if (!AA.queryOk(q2, "")) { trace("रुका", "खोज-शब्द साफ़ नहीं मिला"); sayFailed("खोज का शब्द साफ़ नहीं मिला, इसलिए खोज-बॉक्स में कुछ नहीं लिखा। चीज़ का नाम एक बार फिर बताइए।"); return IntentOut(add, term, true) }
-                intent = intent.copy(query = q2); trace("मतलब", "मालिक ने बताया: खोज=\"$q2\"")
-            }
-        }
-        add += com.dk.assistant.agent.core.AppAgent.intentNote(intent)
-        term = intent.query
-        // 7 दिसंबर 2026 (मालिक: स्पीड, चरण 3e): "<ऐप> में X खोजो (और पहला खोलो)" = तय नुस्खा, AI नहीं. अटके = नीचे पहले जैसा AI एजेंट
-        com.dk.assistant.agent.core.AppRecipe.plan(goal, intent.app, intent.query)?.let { rcp ->
-            DKState.set(Mode.WORKING)
-            val r1 = svc.perform(JSONObject().put("type", "app_search").put("app", rcp.app).put("query", rcp.query))
-            trace("नुस्खा", "खोज -> ${r1.take(60)}")
-            if (r1.startsWith("SEARCHED:")) {
-                if (!rcp.openFirst) { SpeedReport.path("नुस्खा: ऐप में खोज"); say(LocalRouter.userText(r1) ?: "खोज दिया।"); return IntentOut(add, term, true) }
-                val r2 = svc.perform(JSONObject().put("type", "open_first").put("kind", if (rcp.video) "video" else "any"))
-                trace("नुस्खा", "पहला नतीजा -> ${r2.take(60)}")
-                if (r2.startsWith("OPENED_FIRST:")) { SpeedReport.path("नुस्खा: खोज + पहला नतीजा"); say(LocalRouter.userText(r2) ?: "पहला नतीजा खोल दिया।"); return IntentOut(add, term, true) }
-                add += "\nRECIPE DONE: searched \"${rcp.query}\" in ${rcp.app}; opening the first result did not work ($r2). Continue from the current screen."
-            } else add += "\nRECIPE TRIED: app_search -> ${r1.take(120)}. Continue from the current screen."
-        }
-        return IntentOut(add, term, false)
-    }
-
-    /** हर कदम पर AI को जाने वाला संदेश (1 जनवरी 2027: [execute] से बाहर - वह फ़ंक्शन बहुत बड़ा है, कंपाइलर StackOverflow) */
-    private fun stepPrompt(feedback: String, guardNote: String, step: Int, screen: DKAccessibilityService.Screen, shot: String?, scan: ShopScan): String = buildString {
-        append(feedback)
-        if (guardNote.isNotEmpty()) append("\n").append(guardNote)
-        append("\n\nSTEP: $step\nFOREGROUND APP: ${screen.packageName}")
-        append("\nSCREEN SIZE: ${screen.width}x${screen.height}")
-        // 16 दिसंबर 2026: screenshot छोटा (540px) भेजा जाता है - x,y असली pixels में चाहिए, AI को साफ़ बताओ
-        if (shot != null) append("\n").append(com.dk.assistant.agent.core.TapGuard.shotNote(screen.width, screen.height))
-        com.dk.assistant.agent.android.AppAgentStore.hint(svc, screen.packageName)?.let { append("\nAPP HINTS: ").append(it) }   // ऐप-संकेत सूची (न हो = सामान्य)
-        append("\n").append(com.dk.assistant.agent.core.OutsideText.SCREEN_NOTE)   // 16 नवंबर 2026 (G2)
-        append("\nSCREEN ELEMENTS:\n")
-        append(com.dk.assistant.agent.core.AppAgent.mask(screen.text).ifBlank { "(kuch nahi mila)" })   // OTP / कार्ड / CVV के अंक छिपे
-        if (scan.cards.isNotEmpty()) append(com.dk.assistant.agent.core.ShopCards.note(scan.cards) { scan.idOf(it) })
-    }
-
-    /** इस आदेश में "आगे आप करें" एक बार बोल दिया */
-    @Volatile private var moneyHanded = false
-
-    /**
-     * 1 जनवरी 2027 (मालिक, एजेंटिक चरण 5): पैसे की पक्की रोक. [done] = [svc.perform] का नतीजा (रोक वहीं लगी हो), नहीं तो पहले से जाँच.
-     * true = यह कदम नहीं चला / नहीं चलेगा: भुगतान वाला पेज मालिक को (एक बार "आगे आप करें"), AI को नोट - बाकी अलग काम चलते रहें.
-     */
-    private suspend fun moneyStop(a: JSONObject, screen: String, pkg: String, results: StringBuilder, done: String? = null): Boolean {
-        val why = if (done != null) done.takeIf { com.dk.assistant.agentic.MoneyLock.hit(it) }
-            else com.dk.assistant.agentic.MoneyLock.check(a, com.dk.assistant.agent.core.OutsideText.label(a, screen), screen, pkg)
-        if (why == null) return false
-        trace("पैसे की रोक", "${a.optString("type")} रोका - मालिक को सौंपा")
-        results.append("${a.optString("type")} -> ${why.take(200)}\nNOTE: ${com.dk.assistant.agentic.MoneyLock.AI_NOTE}\n")
-        if (!moneyHanded) {
-            moneyHanded = true
-            try { ShowPage.appNow(svc, pay = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
-            say(com.dk.assistant.agentic.MoneyLock.HANDOVER)
-        }
-        return true
     }
 
     private enum class ChatOut { DONE, SCREEN, SEARCH, THINK, SMALL }

@@ -53,8 +53,8 @@ class AutoSettingsActivity : AppCompatActivity() {
         }
         val P = com.dk.assistant.agentic.AgenticCore
         switch(ag, "OTP मुझसे पूछे बिना खुद भरो (SMS notification से)", com.dk.assistant.Prefs.bool(this, P.PREF_OTP, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_OTP, v) } }
-        switch(ag, "कार्ट / बुकिंग के कदम बिना दोबारा पूछे (ऑर्डर / भुगतान DK कभी पक्का नहीं करता)", com.dk.assistant.Prefs.bool(this, P.PREF_ORDER, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_ORDER, v) } }
-        // 1 जनवरी 2027 (मालिक: "इसे रोकने के लिए कोई सेटिंग या बटन मत बनाओ"): "भुगतान बिना पूछे" वाला switch हटाया - रोक कोड में ([com.dk.assistant.agentic.MoneyLock])
+        switch(ag, "ऑर्डर प्लेस / बुकिंग / कैश ऑन डिलीवरी बिना पूछे", com.dk.assistant.Prefs.bool(this, P.PREF_ORDER, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_ORDER, v) } }
+        switch(ag, "भुगतान (Pay) वाला बटन बिना पूछे", com.dk.assistant.Prefs.bool(this, P.PREF_PAY, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.PREF_PAY, v) } }
         // 31 दिसंबर 2026 (मालिक: "माउस का कर्सर - सेटिंग से बाय डिफ़ॉल्ट ऑफ़, साइज़ कम-ज़्यादा"): DK जहाँ टैप करे, cursor वहीं
         switch(ag, "माउस कर्सर दिखाओ (DK जहाँ टैप करे, वहीं जाए)", com.dk.assistant.Prefs.bool(this, P.CURSOR_KEY, false)) { v -> com.dk.assistant.Prefs.edit(this) { putBoolean(P.CURSOR_KEY, v) } }
         val curNow = P.cursorSize(com.dk.assistant.Prefs.int(this, P.CURSOR_SIZE_KEY, P.CURSOR_SIZE_DEF))

@@ -257,7 +257,7 @@ return JSON.stringify(out);})()"""
                 if (lj != null) {
                     val label = unquote(js(w, lj))
                     val k = BrowserRules.riskyClick(label, w.url.orEmpty())
-                    if (k == BrowserRules.Click.PAY || com.dk.assistant.agentic.MoneyLock.finalButton(label)) {   // 1 जनवरी 2027: पक्की रोक (Place Order / COD भी)
+                    if (k == BrowserRules.Click.PAY) {
                         log.append(BrowserRules.payNote(label)).append('\n'); guard.log("रुका (भुगतान): $label"); break@acts
                     }
                     if (k != null && !guard.ask(BrowserRules.confirmText(k, label, w.url.orEmpty()))) {

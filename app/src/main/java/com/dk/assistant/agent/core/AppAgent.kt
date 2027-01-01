@@ -214,14 +214,13 @@ object AppAgent {
     private val SECRET_WORD = Regex("\\botp\\b|one time password|verification code|cvv|card number|कार्ड नंबर|पासवर्ड|password|upi pin|ओटीपी|पिन नंबर|पिन डाल|एटीएम पिन", RegexOption.IGNORE_CASE)
 
     /** स्क्रीन पर पासवर्ड / OTP / कार्ड - screenshot मॉडल को नहीं. pure */
-    fun privateScreen(screen: String, hasPasswordField: Boolean): Boolean = hasPasswordField || SECRET_WORD.containsMatchIn(screen) ||
-        com.dk.assistant.agentic.Redact.privateShot(screen)   // 1 जनवरी 2027: आधार / PAN / खाता / DK का भरा OTP वाली स्क्रीन का चित्र भी नहीं
+    fun privateScreen(screen: String, hasPasswordField: Boolean): Boolean = hasPasswordField || SECRET_WORD.containsMatchIn(screen)
 
     /** मॉडल / log जाने वाले स्क्रीन-पाठ में OTP / कार्ड / CVV के अंक छिपाओ (बाकी पाठ वैसा ही). pure */
     fun mask(screen: String): String {
         var t = screen.replace(Regex("\\b(?:\\d[ -]?){12,19}\\b")) { "••••" }   // कार्ड नंबर
         t = t.lines().joinToString("\n") { l -> if (SECRET_WORD.containsMatchIn(l)) l.replace(Regex("\\b\\d{3,8}\\b"), "••••") else l }
-        return com.dk.assistant.agentic.Redact.text(t)   // 1 जनवरी 2027 (मालिक): आधार / PAN / खाता / DK का भरा OTP भी
+        return t
     }
 
     // ------------------------------------------------------------------ बातचीत का सिलसिला

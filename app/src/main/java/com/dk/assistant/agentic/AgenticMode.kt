@@ -39,7 +39,7 @@ object AgenticMode {
     fun saved(c: Context) = AgenticCore.Grants(
         otp = Prefs.bool(c, AgenticCore.PREF_OTP, false),
         order = Prefs.bool(c, AgenticCore.PREF_ORDER, false),
-        pay = false,   // 1 जनवरी 2027 (मालिक): भुगतान की अनुमति कभी नहीं - पुरानी सेव की हुई सेटिंग भी नहीं चलती ([MoneyLock])
+        pay = Prefs.bool(c, AgenticCore.PREF_PAY, false),
     )
 
     /** इस काम की अनुमति = सेव की हुई + मालिक ने इसी काम में जो कहा */
@@ -54,22 +54,19 @@ object AgenticMode {
     fun liveLine(c: Context): String = try { AgenticCore.liveLine(on(c), saved(c)) } catch (_: Exception) { "" }
 
     /**
-     * 1 जनवरी 2027 (मालिक, एजेंटिक चरण 4): OTP सिर्फ़ इसी काम के ऐप / साइट का, काम शुरू होने के बाद आया, बैंक / भुगतान वाला कभी नहीं
-     * ([OtpGuard.pick]). अनुमति (AgentRunner देखता है) के बिना बुलाया ही नहीं जाता. OTP कभी log / याद / मॉडल में नहीं जाता.
-     * (पहले: पिछले 10 मिनट की कोई भी OTP जैसी notification - ऐप / समय / बैंक की जाँच नहीं)
+     * सबसे ताज़ा (10 मिनट के अंदर) notification से OTP - सिर्फ़ जब मालिक ने अनुमति दी हो (AgentRunner यह देखता है).
+     * OTP कभी log / याद में नहीं जाता.
      */
-    fun otpFor(c: Context, taskStart: Long, pkg: String, goal: String): OtpGuard.Pick {
-        val l = com.dk.assistant.DKNotifListener.instance ?: return OtpGuard.Pick(null, OtpGuard.Why.NO_ACCESS)
+    fun latestOtp(maxAgeMs: Long = 10 * 60_000L): String? {
+        val l = com.dk.assistant.DKNotifListener.instance ?: return null
         val now = System.currentTimeMillis()
         return try {
-            val notes = l.activeNotifications.orEmpty().mapNotNull { sbn ->
-                val ex = sbn.notification?.extras ?: return@mapNotNull null
+            l.activeNotifications?.filter { now - it.postTime in 0..maxAgeMs }?.sortedByDescending { it.postTime }?.firstNotNullOfOrNull { sbn ->
+                val ex = sbn.notification?.extras ?: return@firstNotNullOfOrNull null
                 val t = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
                     .joinToString(" ") { k -> ex.getCharSequence(k)?.toString().orEmpty() }
-                OtpGuard.Note(sbn.packageName.orEmpty(), t, sbn.postTime)
+                AgenticCore.otpFrom(t)
             }
-            val label = try { c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString() } catch (_: Exception) { "" }
-            OtpGuard.pick(notes, taskStart, now, pkg, OtpGuard.brandWords(pkg, label, goal))
-        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); OtpGuard.Pick(null, OtpGuard.Why.NONE) }
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
     }
 }

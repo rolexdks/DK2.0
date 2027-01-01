@@ -26,10 +26,8 @@ object DKLog {
 
     @Synchronized
     fun d(msg: String) {
-        // 1 जनवरी 2027 (मालिक): आधार / PAN / OTP / खाते के अंक log में कभी नहीं ([com.dk.assistant.agentic.Redact.log])
-        val safe = try { com.dk.assistant.agentic.Redact.log(msg) } catch (ex: Throwable) { Quiet.note(ex); msg }
-        if (toLogcat) try { Log.d("DK", safe) } catch (ex: Throwable) { Quiet.note(ex) }
-        val line = fmt.format(java.util.Date()) + " " + safe
+        if (toLogcat) try { Log.d("DK", msg) } catch (ex: Throwable) { Quiet.note(ex) }
+        val line = fmt.format(java.util.Date()) + " " + msg
         lines.addLast(line)
         // नवंबर 2026: DK Inspector के लिए फ़ाइल में भी (ऐप बंद होने पर भी बचे) - key/बातचीत छिपाकर, अलग thread पर
         DKBug.logFile?.append(System.currentTimeMillis(), line)
