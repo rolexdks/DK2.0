@@ -220,6 +220,53 @@ object AgenticCore {
      * 1 जनवरी 2027 (मालिक, वीडियो: "ऐप ओपन कर रहा हूँ ... हाँ, ऐप ओपन हो गया"): कदम के बाद उसका सच्चा नतीजा - सिर्फ़ तब जब
      * कदम सच में हुआ (नतीजा fail नहीं). बाकी कदमों का "हो गया" नहीं (स्क्रीन पर पक्का न हो तो नहीं बोलना). pure
      */
+    /**
+     * 1 जनवरी 2027 (मालिक: "पहले काम करे, फिर बोले - ऐप खुला तब बोले, सर्च बार में टैप हुआ तब बोले, ऐड टू कार्ट दबा दिया उसके बाद बोले"):
+     * कदम चलने के बाद (नतीजा fail नहीं) बोलने वाली लाइन - बीता हुआ काम. "... कर रहा हूँ" अब सिर्फ़ पट्टी / कर्सर में लिखा जाता है.
+     * ADD = "दबा दिया, जाँच रहा हूँ" - कार्ट में जुड़ा तभी कहा जाता है जब स्क्रीन पर दो बार दिखे. pure
+     */
+    fun past(a: JSONObject, label: String, result: String, female: Boolean = false, secret: Boolean = false): String? {
+        if (failed(result)) return null
+        after(a, result)?.let { return it }
+        val ra = if (female) "रही" else "रहा"
+        if (secret && a.optString("type") == "type") return "पासवर्ड भर दिया।"
+        val l = cleanLabel(label).take(40)
+        return when (a.optString("type")) {
+            "web_search" -> "ब्राउज़र में \"${a.optString("query").take(40)}\" सर्च कर दिया।"
+            "type" -> if (SEARCH_L.containsMatchIn(l) || a.optString("text").length <= 40) "\"${a.optString("text").take(40)}\" लिख दिया।" else "लिख दिया।"
+            "enter" -> "सर्च / Enter दबा दिया।"
+            "back" -> "पीछे आ गया।"
+            "click", "tap", "click_text", "long_click" -> when {
+                l.isBlank() -> "टैप कर दिया।"
+                COD_L.containsMatchIn(l) -> "कैश ऑन डिलीवरी चुन लिया।"
+                ORDER_L.containsMatchIn(l) -> "\"$l\" दबा दिया।"
+                Regex("(add to cart|add to bag|कार्ट में (डालें|जोड़ें)|\\badd\\b|ऐड)", RegexOption.IGNORE_CASE).containsMatchIn(l) -> "ADD दबा दिया, अब स्क्रीन पर जाँच $ra हूँ।"
+                GOCART_L.containsMatchIn(l) -> "कार्ट खुल गया।"
+                SEARCH_L.containsMatchIn(l) -> "सर्च बार पर टैप कर दिया।"
+                else -> "\"$l\" पर टैप कर दिया।"
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "जो भी काम करे - सर्च, वेबसाइट, क्लिक - उसके बाद दोबारा जाँचे कि हुआ या नहीं, तभी हाँ बोले"): कदम के बाद
+     * स्क्रीन उसका असर दिखा रही है? लिखा = वह शब्द स्क्रीन पर; टैप / खोलना / सर्च / Enter / पीछे = स्क्रीन बदली. बाकी कदम = true. pure
+     */
+    fun verified(a: JSONObject, before: String, after: String, secret: Boolean = false): Boolean {
+        val b = before.replace(Regex("\\s+"), " ").trim(); val n = after.replace(Regex("\\s+"), " ").trim()
+        return when (a.optString("type")) {
+            "type" -> if (secret) n != b else a.optString("text").trim().lowercase().take(20).let { it.isEmpty() || n.lowercase().contains(it) }
+            "open_app", "open_url", "web_search", "app_search", "shop_search", "click", "tap", "click_text", "long_click", "enter", "back" -> n.isNotEmpty() && n != b
+            else -> true
+        }
+    }
+
+    /** जाँच में असर नहीं दिखा = AI को सच (pure) */
+    fun unverifiedNote(a: JSONObject): String =
+        "NOTE: checked the screen twice after ${a.optString("type")} - its effect did NOT show (screen did not change / text not there). " +
+            "It may not have worked: look at the screen and do it again in a different way before going on.\n"
+
     fun after(a: JSONObject, result: String): String? {
         if (failed(result)) return null
         return when (a.optString("type")) {

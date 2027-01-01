@@ -85,4 +85,20 @@ class InstamartCartJan01Test {
         val lite = src("LivePromptLite.kt")
         assertTrue(diet.contains("Chrome / links / install / login / typing") && !lite.contains("install or open links"))
     }
+
+    @Test fun speakOnlyAfterTheStepReallyHappened() {
+        val click = org.json.JSONObject().put("type", "click")
+        assertEquals("सर्च बार पर टैप कर दिया।", AgenticCore.past(click, "Search for products", "OK"))
+        assertTrue(AgenticCore.past(click, "add button", "OK")!!.startsWith("ADD दबा दिया"))
+        assertNull(AgenticCore.past(click, "add button", "ERROR: not found"))
+        assertEquals("Instamart खुल गया।", AgenticCore.past(org.json.JSONObject().put("type", "open_app").put("name", "Instamart"), "", "OPENED"))
+        val type = org.json.JSONObject().put("type", "type").put("text", "Red Bull")
+        assertTrue(AgenticCore.verified(type, "Search", "Search Red Bull"))
+        assertFalse(AgenticCore.verified(type, "Search", "Search"))
+        assertFalse(AgenticCore.verified(click, "Home Cart", "Home  Cart"))
+        assertTrue(AgenticCore.verified(click, "Home", "Red Bull ₹50 ADD"))
+        val ar = src("AgentRunner.kt")
+        assertTrue(ar.contains("checkedTwice(a, seen, secret)") && ar.contains("afterStep(a, r, seenScreen, results)") && ar.contains("!earlySay"))
+        assertTrue(ar.contains("recheck(goal, addCard, scan, cartBefore, results)"))
+    }
 }

@@ -198,8 +198,19 @@ class AgentRunner(
             ?.takeIf { sv.allow(it, System.currentTimeMillis()) } ?: return
         com.dk.assistant.caption.CaptionBus.dk(line)
         com.dk.assistant.agentic.TapCursor.say(line)
-        // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए भी"): हर मोड में - एजेंटिक चालू हो या नहीं
-        if (!silent) sayQuick(line) else stepSink?.invoke(line)
+        // 1 जनवरी 2027 (मालिक: "पहले काम करे, फिर बोले"): "... कर रहा हूँ" सिर्फ़ लिखा दिखे; बोलना कदम के बाद ([afterStep])
+    }
+
+    /** कदम के बाद: सच में हुआ तो बीता हुआ काम बोलो ("ऐप खुल गया", "सर्च बार पर टैप कर दिया", "ADD दबा दिया, जाँच रहा हूँ") */
+    private suspend fun afterStep(a: JSONObject, r: String, seen: String, results: StringBuilder) {
+        val secret = a.optString("type") == "type" && svc.hasPasswordField()
+        if (!HonestGuard.actionFailed(r) && !checkedTwice(a, seen, secret)) {
+            trace("दोबारा-जाँच", "${a.optString("type")} का असर स्क्रीन पर नहीं दिखा - \"हो गया\" नहीं बोला")
+            results.append(com.dk.assistant.agentic.AgenticCore.unverifiedNote(a)); return
+        }
+        val line = com.dk.assistant.agentic.AgenticCore.after(a, r)
+            ?: com.dk.assistant.agentic.AgenticCore.past(a, com.dk.assistant.agent.core.OutsideText.label(a, seen), r, dkFemaleVoice(), secret) ?: return
+        stepLine(line)
     }
 
     /** 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता. false = OTP नहीं मिला */
@@ -267,6 +278,30 @@ class AgentRunner(
             "Search \"$want\" in this app's search box first, then tap ADD on the card whose name matches.\n"
     }
 
+    /**
+     * 1 जनवरी 2027 (मालिक: "कन्फर्मेशन खुद दो बार जाँचेगा; ऐड के बाद कन्फर्म वाला बटन आए तो उसे दबाकर फिर जाँचे"): पहली बार दिखा =
+     * थोड़ा रुककर स्क्रीन दोबारा पढ़ो. दोबारा न दिखे = Confirm / Add item वाली खिड़की ([sheetAdd]) देखो, फिर एक और जाँच.
+     */
+    /** कदम का असर: स्क्रीन ~3 सेकंड तक देखो; दिखे तो 400ms बाद दूसरी बार पढ़कर पक्का करो (दोनों बार दिखे = true) */
+    private suspend fun checkedTwice(a: JSONObject, seen: String, secret: Boolean): Boolean {
+        for (i in 0 until 6) {
+            delay(if (i == 0) 300 else 500)
+            if (!com.dk.assistant.agentic.AgenticCore.verified(a, seen, svc.readScreen().text, secret)) continue
+            delay(400)
+            if (com.dk.assistant.agentic.AgenticCore.verified(a, seen, svc.readScreen().text, secret)) return true
+        }
+        return false
+    }
+
+    private suspend fun recheck(goal: String, addCard: com.dk.assistant.agent.core.ShopCards.Card, scan: ShopScan, cartBefore: Int,
+                                results: StringBuilder, proof: suspend () -> Boolean): Boolean {
+        if (proof()) { trace("दोबारा-जाँच", "दूसरी बार भी कार्ट में दिखा"); stepLine(if (dkFemaleVoice()) "स्क्रीन पर दो बार जाँचा - कार्ट में जुड़ गया।" else "स्क्रीन पर दो बार जाँचा - कार्ट में जुड़ गया।"); return true }
+        trace("दोबारा-जाँच", "दूसरी बार नहीं दिखा - Confirm / Add item वाला बटन देख रहा हूँ")
+        val ok = sheetAdd(goal, addCard, scan, cartBefore, results) == true && proof()
+        if (ok) stepLine("कन्फर्म दबाया, दोबारा जाँचा - कार्ट में जुड़ गया।")
+        return ok
+    }
+
     private suspend fun cartProof(want: String, proved: Boolean, base: String?, baseCount: Int): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
         for (i in 0 until 2) {
             if (i > 0) delay(800)
@@ -279,7 +314,7 @@ class AgentRunner(
 
     private suspend fun addProof(goal: String, addCard: com.dk.assistant.agent.core.ShopCards.Card, scan: ShopScan, cartBefore: Int, r: String, results: StringBuilder): Boolean {
         trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
-        suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
+        suspend fun proof(wait: Long = 1500): Boolean { delay(wait); val txt = svc.readScreen().text; val sc = svc.shopScan()
             return com.dk.assistant.agent.core.ShopCards.added(addCard, sc.cards, cartBefore, com.dk.assistant.agent.core.ShopQuery.cartCount(txt)) }
         var ok = proof()
         // 1 जनवरी 2027 (मालिक: "ADD के बाद 3 साइज़ आते हैं, एक ही टैप करके बोल दिया"): साइज़ वाली खिड़की = सही साइज़ का ADD, फिर सबूत
@@ -290,6 +325,7 @@ class AgentRunner(
         }
         // 1 जनवरी 2027 (मालिक: "एक बार में न हो तो दूसरी बार सीधे प्रोडक्ट पर टैप, अंदर Add to cart"): सूची का ADD नहीं चला = प्रोडक्ट का पेज
         if (!ok && sheet == null) ok = openAndAdd(addCard, cartBefore)
+        ok = ok && recheck(goal, addCard, scan, cartBefore, results) { proof(700) }
         trace("सबूत", if (ok) "कार्ट में जुड़ना स्क्रीन पर दिखा (− 1 + / गिनती बढ़ी)" else "टैप का असर नहीं दिखा")
         results.append(if (ok) "CART PROOF: \"${addCard.name}\" is now in the cart (stepper / cart count seen).\n"
             else "NOTE: tapped ADD of \"${addCard.name}\" but no '- 1 +' or cart count change appeared - the item is NOT in the cart yet.\n")
@@ -1270,7 +1306,10 @@ class AgentRunner(
             // 4 दिसंबर 2026 (मालिक: "हो गया तभी जब स्क्रीन पर सबूत"): ऐप के अंदर का काम = पहले स्क्रीन पर सबूत, फिर बोलना
             val proofHold = done && inApp && !chatMode && !cartCheck && !delCheck && HonestGuard.claimsDone(sayText)
             val holdSay = done && hasActions && !cartCheck && !delCheck && HonestGuard.claimsDone(sayText) && !proofHold
-            val speakJob = if (sayText.isNotBlank() && !cartCheck && !delCheck && !holdSay && !proofHold) scope.launch { say(sayText) } else null
+            // 1 जनवरी 2027 (मालिक: "कुछ भी बोला तो पहले ही बोल देता - हाँ कर दिया, फिर बोलता है ऐप ओपन कर रहा हूँ"): बीच के कदम के साथ AI का
+            // "कर दिया / ऐड कर दिया" (या एजेंटिक में कोई भी बात) नहीं बोलना - हर कदम के बाद उसका सच्चा नतीजा खुद बोला जाता है
+            val earlySay = !chatMode && hasActions && !done && (agOn || HonestGuard.claimsDone(sayText))
+            val speakJob = if (sayText.isNotBlank() && !cartCheck && !delCheck && !holdSay && !proofHold && !earlySay) scope.launch { say(sayText) } else null
 
             val results = StringBuilder()
             val prevPkg = svc.currentPackage()
@@ -1428,7 +1467,7 @@ class AgentRunner(
                     val ta = System.currentTimeMillis()
                     val r = svc.perform(a)
                     ran.add(a)
-                    if (!chatMode) com.dk.assistant.agentic.AgenticCore.after(a, r)?.let { stepLine(it) }
+                    if (!chatMode) afterStep(a, r, seenScreen, results)
                     // 31 दिसंबर 2026 (मालिक: "जो सच में करेगा, वही बोलेगा"): एजेंटिक मोड में हर कदम चलने के बाद उसका नतीजा देखकर छोटी लाइन
                     // 31 दिसंबर 2026 (मालिक: "एक चीज़ पे टैप कर रहा है तो एक ही बार बोले"): वही लाइन दोबारा नहीं ([com.dk.assistant.agentic.StepVoice]);
                     // पट्टी में हर असली कदम (मोड चाहे जो हो), पासवर्ड वाले खाने का लिखा कभी नहीं
