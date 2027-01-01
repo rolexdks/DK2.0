@@ -260,7 +260,12 @@ object ShopQuery {
             ", never the user's whole sentence. If the results do not show that product, search again" +
             (if (tries.isNotEmpty()) " with: " + tries.joinToString(", ") { "\"$it\"" } else " with a simpler name, then the Hindi word") + ". " +
             "Pick the result whose name AND weight/size match (read name, weight, price on screen; use look if unclear). " +
-            "Tap Add on THAT product's own card; if there is no Add, open the product and tap Add to cart. " +
+            // 1 जनवरी 2027 (मालिक: "पहले प्रोडक्ट पे टैप करे, फिर ऐड टू कार्ड ढूँढे; ऊपर दिख रहा कोई भी Add to cart नहीं; 3 साइज़ आएँ तो सही वाला")
+            "First TAP THAT PRODUCT (its name / photo) to open its own page, check name + size there, then find and tap its ADD / Add to cart. " +
+            "Never tap an Add / Add to cart that belongs to another product, a banner, an ad or a 'sponsored' row at the top. " +
+            "If after ADD a size / pack sheet opens (several rows like single, 3 pack, 6 pack, each with its own ADD), tap ADD on the row the user asked for " +
+            "(nothing said = the single / 1 piece row) - the item is NOT in the cart until that row shows '- 1 +' or the cart count grows. " +
+            "Flipkart app: it has two parts at the top - 'Flipkart' and 'Minutes'; unless the user said Minutes, tap the 'Flipkart' tab and use ITS search bar. " +
             "If the exact product is not available, do NOT add anything else - tell the user. " +
             shoppingList(userWords).let { l -> if (l.size < 2) "" else "SHOPPING LIST (${l.size} items): ${l.joinToString(", ")} - search and add EACH item separately " +
                 "(one search per item, in this order), then tell the user which ones were added and which were not found. " } +

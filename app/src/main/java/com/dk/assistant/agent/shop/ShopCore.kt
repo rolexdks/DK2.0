@@ -207,7 +207,7 @@ object ShopCore {
     /** "हाँ" के बाद, पहला तरीका नाकाम रहा तो: उसी चीज़ को कार्ट में */
     fun addGoal(app: App, name: String): String =
         "In the ${app.name} app, on the current search results: add the product \"$name\" to the cart (tap its own ADD / Add to cart button; " +
-            "if it asks for size/variant, pick the first available matching option). Reply DONE right after it is in the cart. Never checkout, never pay, never place order."
+            "if a size / pack sheet opens, tap ADD on the size the user asked - nothing said = the single / 1 piece row). Reply DONE right after it is in the cart. Never checkout, never pay, never place order."
 
     data class Result(val found: Boolean, val name: String, val price: String, val image: String, val addX: Int, val addY: Int, val rating: String = "") {
         val hasAdd: Boolean get() = addX in 0..1000 && addY in 0..1000

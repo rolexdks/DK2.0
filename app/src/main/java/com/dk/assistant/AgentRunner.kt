@@ -192,7 +192,43 @@ class AgentRunner(
         val line = com.dk.assistant.agentic.AgenticCore.narrate(a, com.dk.assistant.agent.core.OutsideText.label(a, seen), r, dkFemaleVoice(), secret = secretBox)
             ?.takeIf { sv.allow(it, System.currentTimeMillis()) } ?: return
         com.dk.assistant.caption.CaptionBus.dk(line)
-        if (agOn && !silent) sayQuick(line) else if (agOn) stepSink?.invoke(line)
+        // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए भी"): हर मोड में - एजेंटिक चालू हो या नहीं
+        if (!silent) sayQuick(line) else stepSink?.invoke(line)
+    }
+
+    /**
+     * 1 जनवरी 2027: ADD के बाद साइज़ / पैक चुनने की खिड़की ([com.dk.assistant.agent.core.VariantSheet]) खुली? तो मालिक ने जो माँगा
+     * (सिंगल / ट्रिपल / 6 पैक / 250 ml; न बोला = 1 पीस) उसी पंक्ति का ADD, फिर उसी पंक्ति पर "− 1 +" या कार्ट गिनती बढ़ी तभी true.
+     * null = खिड़की नहीं खुली (पुराना रास्ता)
+     */
+    private suspend fun sheetAdd(goal: String, card: com.dk.assistant.agent.core.ShopCards.Card, before: ShopScan, cartBefore: Int, results: StringBuilder): Boolean? {
+        val now = svc.shopScan()
+        val rows = com.dk.assistant.agent.core.VariantSheet.rows(card, before.cards, now.cards)
+        if (rows.isEmpty()) return null
+        val row = com.dk.assistant.agent.core.VariantSheet.choose(rows, goal) ?: return null
+        val what = com.dk.assistant.agent.core.VariantSheet.label(row)
+        trace("साइज़-खिड़की", "${rows.size} साइज़: " + rows.joinToString(" / ") { com.dk.assistant.agent.core.VariantSheet.label(it) } + " • चुना: $what")
+        stepLine("साइज़ चुनने की खिड़की खुली — $what वाले पर ADD कर ${if (dkFemaleVoice()) "रही" else "रहा"} हूँ।")
+        val rc = row.addId?.let { now.rectOf(it) }
+        if (rc == null) {
+            results.append("NOTE: a size/pack sheet opened (${rows.joinToString(" / ") { com.dk.assistant.agent.core.VariantSheet.label(it) }}). Tap ADD on: $what. Not in cart yet.\n")
+            return false
+        }
+        com.dk.assistant.agentic.TapCursor.at(svc, rc.centerX(), rc.centerY())
+        svc.tap(rc.exactCenterX(), rc.exactCenterY())
+        com.dk.assistant.agentic.TapCursor.clicked()
+        delay(1500)
+        val after = svc.shopScan()
+        val ok = com.dk.assistant.agent.core.VariantSheet.added(row, after.cards, cartBefore, com.dk.assistant.agent.core.ShopQuery.cartCount(svc.readScreen().text))
+        results.append(if (ok) "CART PROOF: size sheet - \"$what\" of \"${card.name}\" added (stepper / cart count seen). Close the sheet only if needed.\n"
+            else "NOTE: size sheet open - tapped ADD on \"$what\" but no '- 1 +' / cart count change yet. NOT in cart.\n")
+        return ok
+    }
+
+    /** कदम की छोटी लाइन: पट्टी में + आवाज़ (Live में DK लाइव खुद बोलता है) */
+    private suspend fun stepLine(line: String) {
+        com.dk.assistant.caption.CaptionBus.dk(line)
+        if (!silent) sayQuick(line) else stepSink?.invoke(line)
     }
 
     private suspend fun cartEnd(ok: Boolean, proved: com.dk.assistant.agent.core.ShopCards.Card?, sayText: String, claims: Boolean) {
@@ -931,6 +967,7 @@ class AgentRunner(
         val firstSeen = HashMap<String, String>()   // 4 दिसंबर 2026: हर ऐप की पहली पढ़ी स्क्रीन = कार्ट जाँच की शुरुआती हालत
         val stuck = if (agOn) com.dk.assistant.auto.AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE) else com.dk.assistant.auto.AutoSafety.Stuck(3, Int.MAX_VALUE)   // 4 दिसंबर 2026: लगातार 3 बार असफल = रुककर सच बताओ
         var proofAsked = false
+        var selfLooks = 0   // 1 जनवरी 2027: "नहीं दिख रहा" से पहले खुद screenshot ([com.dk.assistant.agentic.SelfLook])
         var cartRetried = false   // 31 दिसंबर 2026: कार्ट की पुष्टि नहीं = एक बार और कोशिश, फिर सच
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
@@ -999,6 +1036,7 @@ class AgentRunner(
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
                 if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = true) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
                     !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
+                if (shot != null && wantShot && selfLooks == 0) stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))   // 1 जनवरी 2027: "स्क्रीनशॉट ले रहा हूँ" भी बोले
                 wantShot = false
                 prompt = buildString {
                     append(feedback)
@@ -1068,6 +1106,13 @@ class AgentRunner(
             val actions = resp.optJSONArray("actions")
             val hasActions = actions != null && actions.length() > 0
             var done = resp.optBoolean("done", !hasActions)
+            if (!chatMode && selfLooks < com.dk.assistant.agentic.SelfLook.MAX && com.dk.assistant.agentic.SelfLook.gaveUp(resp)) {
+                selfLooks++; wantShot = true
+                trace("खुद-देखो", "AI ने कहा नहीं दिख रहा / जगह पूछी - screenshot लेकर दोबारा")
+                stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))
+                feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\n" + com.dk.assistant.agentic.SelfLook.NOTE + agNote
+                continue
+            }
 
             // v3.33: कार्ट वाला काम "पूरा" बताने से पहले स्क्रीन पर पुष्टि देखो (बोलना जाँच के बाद)
             val cartCheck = cartGoal && done && !chatMode
@@ -1257,7 +1302,10 @@ class AgentRunner(
                         suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
                             return com.dk.assistant.agent.core.ShopCards.added(addCard, sc.cards, cartBefore, com.dk.assistant.agent.core.ShopQuery.cartCount(txt)) }
                         var ok = proof()
-                        if (!ok) addCard.addId?.let { scan.rectOf(it) }?.let { rc ->
+                        // 1 जनवरी 2027 (मालिक: "ADD के बाद 3 साइज़ आते हैं, एक ही टैप करके बोल दिया"): साइज़ वाली खिड़की = सही साइज़ का ADD, फिर सबूत
+                        val sheet = if (!ok) sheetAdd(goal, addCard, scan, cartBefore, results) else null
+                        if (sheet != null) ok = sheet
+                        else if (!ok) addCard.addId?.let { scan.rectOf(it) }?.let { rc ->
                             trace("ADD", "असर नहीं दिखा - बटन की जगह पर सीधा टैप"); svc.tap(rc.exactCenterX(), rc.exactCenterY()); ok = proof()
                         }
                         trace("सबूत", if (ok) "कार्ट में जुड़ना स्क्रीन पर दिखा (− 1 + / गिनती बढ़ी)" else "टैप का असर नहीं दिखा")

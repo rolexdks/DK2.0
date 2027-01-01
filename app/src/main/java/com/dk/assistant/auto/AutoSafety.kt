@@ -82,7 +82,7 @@ object AutoSafety {
             a.has("id") -> labelOf(screenText, a.optInt("id", -1))
             type == "tap" -> labelAt(screenText, a.optInt("x"), a.optInt("y"))
             else -> ""
-        }.replace(Regex("\\{[^}]*\\}|@\\d+,\\d+"), "").trim()
+        }.let { com.dk.assistant.agentic.AgenticCore.cleanLabel(it) }   // 1 जनवरी 2027: "View (Send)" -> "Send"
         return when (type) {
             "click", "tap", "long_click" -> "\"${label.ifBlank { "बटन" }.take(60)}\" दबाना"
             "type" -> "लिखना: \"${a.optString("text").take(80)}\""

@@ -463,7 +463,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (com.dk.assistant.agentic.WorkFlow.opensSite(req)) note = (note + "\nWhen the website is open, end with a short report of what the page shows " +
         "(site name, main headings, menus, buttons, search box, forms) so the owner can say what to do next.").trim()
     val job = agent.run(req, speak = false, note = note)
-    if (agentic && !queued) liveSteps(job)
+    if (!queued) liveSteps(job)   // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए"): हर मोड में
     // v3.41: 20s -> 7s. Gemini tool ke jawab tak CHUP rehta hai - 20s chuppi = "sun hi nahi raha". Ab 7s me
     // "kar raha hoon" bolta hai; kaam peeche chalta rehta hai aur poora hote hi lateNote se batata hai.
     // v3.87: कतार में = पूरा होने तक (90s) रुको, फिर अगला काम; बाद वाला संदेश नहीं

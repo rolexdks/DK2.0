@@ -186,7 +186,8 @@ object ShopCards {
                     " | " + (c.price?.let { rupee(it) } ?: "price ?") + (c.oldPrice?.let { " (old/struck ${rupee(it)})" } ?: "") +
                     add + if (c.suspicious) " (CHECK on screenshot)" else ""
             }.joinToString("; ") +
-            ". Pick the card the user named (brand / name / size) or else the best match / first one; tap THAT card's ADD id. " +
+            ". Pick the card the user named (brand / name / size) or else the best match / first one; tap THAT card's ADD id " +
+            "(or open the product first and tap ADD on its page; if a size sheet opens, ADD the size the user asked, default single). " +
             "When telling the user prices, read them from this list only."
     }
 

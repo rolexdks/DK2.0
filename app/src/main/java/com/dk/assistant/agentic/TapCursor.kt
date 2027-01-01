@@ -29,8 +29,28 @@ object TapCursor {
         val size = AgenticCore.cursorSize(Prefs.int(s, AgenticCore.CURSOR_SIZE_KEY, AgenticCore.CURSOR_SIZE_DEF))
         main.removeCallbacks(hider)
         val c = cur?.takeIf { curSize == size } ?: run { cur?.hide(); AgentCursor(s, size).also { cur = it; curSize = size } }
-        try { c.show(); c.moveTo(p.first, p.second) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        try { c.show(); c.label(labelFor(s, a)); c.moveTo(p.first, p.second); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
         main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
+    }
+
+    /** 1 जनवरी 2027: DK ने खुद (AI के कदम के बाहर) टैप किया - अंगूठी दिखाओ */
+    fun clicked() { cur?.pulse() }
+
+    /** Skydive जैसी पट्टी: अभी का काम ("\"Add to cart\" पर टैप", "लिख रहा हूँ", "स्क्रॉल") */
+    private fun labelFor(s: DKAccessibilityService, a: JSONObject): String {
+        val name = a.optInt("id", -1).takeIf { it >= 0 }?.let { id ->
+            s.element(id)?.node?.let { n -> (n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: n.contentDescription?.toString()?.trim()).orEmpty() }
+        }.orEmpty().replace(Regex("\\s+"), " ").take(18)
+        return pillText(a.optString("type"), name)
+    }
+
+    /** pure: कदम + चीज़ का नाम -> पट्टी का छोटा लेबल */
+    fun pillText(type: String, name: String): String = when (type) {
+        "click", "tap" -> if (name.isNotBlank()) "\"$name\" पर टैप" else "टैप"
+        "long_click" -> if (name.isNotBlank()) "\"$name\" दबाकर रखा" else "दबाकर रखा"
+        "type" -> "लिख रहे"   // लिखा गया शब्द नहीं (पासवर्ड हो सकता है)
+        "swipe" -> "स्क्रॉल"
+        else -> ""
     }
 
     /** वेबसाइट वाला टैप असल में इस जगह (चीज़ का दिखता हिस्सा) - cursor भी ठीक वहीं */
@@ -38,7 +58,7 @@ object TapCursor {
         val c = cur ?: return
         if (!on(s)) return
         main.removeCallbacks(hider)
-        try { c.show(); c.moveTo(x, y) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+        try { c.show(); c.moveTo(x, y); c.pulse() } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
         main.postDelayed(hider, AgenticCore.CURSOR_HIDE_MS)
     }
 
