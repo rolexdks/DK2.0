@@ -15,10 +15,7 @@ object TaskChainUi {
 
     fun lines(q: TaskRunQueue): List<String> {
         val res = q.results.toList()
-        val oks = res.map { it.ok }
-        val done = q.stopped || !q.running
-        // 1 जनवरी 2027 (चरण 2): हर काम के आगे हालत - बाकी / चालू / पूरा / विफल / उपयोगकर्ता का इंतज़ार
-        return com.dk.assistant.agentic.TaskBoard.withStatus(TaskChain.listLines(q.texts(), oks, done, q.attempt), oks, done, q.asking).mapIndexed { i, l ->
+        return TaskChain.listLines(q.texts(), res.map { it.ok }, q.stopped || !q.running, q.attempt).mapIndexed { i, l ->
             res.getOrNull(i)?.takeIf { !it.ok && it.why.isNotBlank() }?.let { "$l - ${it.why}" } ?: l
         }
     }

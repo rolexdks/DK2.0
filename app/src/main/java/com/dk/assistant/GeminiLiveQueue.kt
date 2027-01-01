@@ -145,15 +145,12 @@ internal suspend fun GeminiLive.chainOne(item: TaskQueue.Item, attempt: Int, why
             " -> ${o.needsUser?.let { "आपसे पूछा: $it" } ?: r.take(140)}", if (o.needsUser != null) null else o.ok)
         return r
     }
-    // 1 जनवरी 2027 (मालिक: "दोबारा शुरू करने पर संदेश दो बार न जाए"): भेजा जा चुका = फिर नहीं
-    QueueSave.current = item.text
-    if (QueueSave.wasSent(item.text)) return wl(com.dk.assistant.agentic.TaskBoard.ALREADY_SENT)
     val snap = TaskVerify.before(svc)
-    val raw = (if (attempt <= 1) runQueued(item) else {
+    val raw = if (attempt <= 1) runQueued(item) else {
         try { svc.perform(JSONObject().put("type", "home")) } catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
         delay(700)
         agentQueued(item.text, (TaskChain.retryNote(item, attempt, why) + DoneTasks.contextFor(svc)).trim(), TaskQueue.queueWaitMs(item.text))
-    }).also { if (TaskQueue.outcome(it).ok && com.dk.assistant.agentic.TaskBoard.sends(item)) QueueSave.markSent(svc) }
+    }
     if (taskQueue?.stopped == true || !TaskVerify.checks(item)) return wl(raw)
     val o = TaskQueue.outcome(raw)
     if (o.needsUser != null) return wl(raw)
@@ -481,7 +478,6 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (com.dk.assistant.agentic.WorkFlow.opensSite(req)) note = (note + "\nWhen the website is open, end with a short report of what the page shows " +
         "(site name, main headings, menus, buttons, search box, forms) so the owner can say what to do next.").trim()
     val job = agent.run(req, speak = false, note = note)
-    if (!queued && agentic) com.dk.assistant.agentic.LongTask.keep(svc, req, job)   // 1 जनवरी 2027: सहेजो + foreground
     if (!queued) liveSteps(job)   // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए"): हर मोड में
     // v3.41: 20s -> 7s. Gemini tool ke jawab tak CHUP rehta hai - 20s chuppi = "sun hi nahi raha". Ab 7s me
     // "kar raha hoon" bolta hai; kaam peeche chalta rehta hai aur poora hote hi lateNote se batata hai.
