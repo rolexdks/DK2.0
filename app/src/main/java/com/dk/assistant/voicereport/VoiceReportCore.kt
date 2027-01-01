@@ -158,7 +158,13 @@ object VoiceReportCore {
         val unheard = s.count("unheard")
         if (unheard > 0) out += Problem("unheard", "DK ने आपकी बात नहीं सुनी ($unheard बार)",
             "आवाज़ Gemini तक गई पर उसने बात नहीं पहचानी - धीमी आवाज़ / शोर / माइक" + (if (s.count("rescued") > 0) " (${s.count("rescued")} बार फ़ोन की लिखी बात से बचाया)" else ""), "medium")
-        val noReply = s.count("noReplyTurns").coerceAtLeast(s.turns.count { it.heard.isNotBlank() && it.reply.isBlank() && it.latencyMs < 0 }.toLong())
+        // 1 जनवरी 2027 (issue #780: "जवाब नहीं आया 3 बार" पर noReplyTurns = 0): जड़ - tool वाली बारी (phone_task) का जवाब / लगातार
+        // बोली गई बात का जवाब अगली पंक्ति में लिखा जाता है, और "नहीं" / वही बात दोबारा पर Gemini का चुप रहना सही है. Live की अपनी
+        // गिनती (noReplyTurns) मौजूद हो = वही सच; नहीं तो तालिका से, पर अगली बारी में जवाब आया हो तो वह बारी नहीं गिनी
+        val table = s.turns.withIndex().count { (i, t) ->
+            t.heard.isNotBlank() && t.reply.isBlank() && t.latencyMs < 0 && s.turns.getOrNull(i + 1)?.reply.isNullOrBlank()
+        }.toLong()
+        val noReply = if (s.counters.containsKey("noReplyTurns")) s.count("noReplyTurns") else table
         if (noReply > 0) out += Problem("noreply", "बात सुनी पर जवाब नहीं आया ($noReply बार)", net.ifBlank { "server से कोई जवाब नहीं आया" }, "medium")
         val stall = s.count("genStalls") + s.count("stalledN")
         if (stall > 0) out += Problem("stall", "जवाब बीच में अटका ($stall बार)", net.ifBlank { "server ने जवाब पूरा नहीं किया" }, "medium")

@@ -19,6 +19,8 @@ import java.util.concurrent.TimeUnit
  * screenshot नहीं मिला (बैंक जैसे सुरक्षित ऐप) = सच बताते हैं, अंदाज़ा नहीं.
  */
 object ScreenLook {
+    const val ONE_MS = 14_000L
+    const val ALL_MS = 24_000L
     private val http by lazy { NetFix.builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build() }
 
     /** user ने सच में स्क्रीन / दिख रही चीज़ के बारे में पूछा? (Gemini अपने-आप न बुलाए) */
@@ -81,7 +83,13 @@ object ScreenLook {
             .put("generationConfig", JSONObject().put("maxOutputTokens", 700).put("temperature", 0.2)).toString()
         val models = com.dk.assistant.dkai.SelectedModel.geminiOrder(c, "स्क्रीन/फ़ोटो देखना",
             OneKeyLanes.order(OneKeyLanes.Lane.PHONE, (listOf(GeminiModels.CODER) + GeminiModels.LIGHT_CHAIN).distinct()).take(4))   // 15 नवंबर 2026: फ़ोन के काम की लेन
+        // 1 जनवरी 2027 (issue #780: look_screen 43.5s): 2 key × 4 मॉडल × 60s तक रुक सकता था. अब एक मॉडल ज़्यादा से ज़्यादा
+        // [ONE_MS], पूरा देखना [ALL_MS] - धीमा मॉडल छोड़कर अगला, फिर सच (स्क्रीन के शब्दों से)
+        val until = System.currentTimeMillis() + ALL_MS
         for (key in keys.take(2)) for (m in models) {
+            val left = until - System.currentTimeMillis()
+            if (left < 2_000) return null
+            val http = this.http.newBuilder().callTimeout(minOf(ONE_MS, left), TimeUnit.MILLISECONDS).build()
             try {
                 val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent")
                     .header("x-goog-api-key", key).post(body.toRequestBody("application/json".toMediaType())).build()

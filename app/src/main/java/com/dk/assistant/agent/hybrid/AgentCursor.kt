@@ -11,10 +11,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
-import android.widget.ImageView
+import android.view.animation.PathInterpolator
 import com.dk.assistant.DKLog
-import com.dk.assistant.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -29,11 +27,12 @@ import kotlin.coroutines.resume
 class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
     private val main = Handler(Looper.getMainLooper())
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    private var view: ImageView? = null
+    private var view: SkyCursorView? = null
     private var lp: WindowManager.LayoutParams? = null
     private var anim: ValueAnimator? = null
     private var curX = 0
     private var curY = 0
+    private var sw = 1080
 
     private fun type(): Int? = when {
         ctx is AccessibilityService -> WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
@@ -46,23 +45,28 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
         if (view != null) return@withContext
         val t = type() ?: run { DKLog.d("एजेंट cursor: overlay की इजाज़त नहीं"); return@withContext }
         val dm = ctx.resources.displayMetrics
-        val size = (sizeDp * dm.density).toInt()
+        // 1 जनवरी 2027: Skydive जैसा - आसमानी नीला तीर + चमक + टैप-अंगूठी + काम की पट्टी ([SkyCursorView])
+        val iv = SkyCursorView(ctx, sizeDp * dm.density * 0.8f)
+        sw = dm.widthPixels
         curX = dm.widthPixels / 2; curY = dm.heightPixels / 2
         val p = WindowManager.LayoutParams(
-            size, size, t,
+            iv.wantW(), iv.wantH(), t,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            x = curX; y = curY
+            x = curX - iv.tipX; y = curY - iv.pad
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
-        val iv = ImageView(ctx).apply { setImageResource(R.drawable.dk_agent_cursor); elevation = 12f }
+        iv.flip = curX > sw * 0.55
         try { wm.addView(iv, p); view = iv; lp = p } catch (e: Exception) { DKLog.d("एजेंट cursor नहीं दिखा: ${e.javaClass.simpleName}") }
     }
 
-    /** cursor को (x, y) तक धीरे से ले जाओ (300-400ms), पहुँचने पर लौटो - उसके बाद ही टैप */
+    /**
+     * cursor को (x, y) तक ले जाओ, पहुँचने पर लौटो - उसके बाद ही टैप. Skydive जैसा: दूरी के हिसाब से log समय
+     * ([HybridCore.CURSOR_MS] छोटी दूरी पर, लंबी पर थोड़ा ज़्यादा), धीमा-तेज़-धीमा, हल्का मोड़ (सीधी लकीर नहीं).
+     */
     suspend fun moveTo(x: Int, y: Int, ms: Long = HybridCore.CURSOR_MS) {
         if (view == null) return
         withContext(Dispatchers.Main) {
@@ -71,13 +75,19 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
                 if (v == null || p == null) { cont.resume(Unit); return@suspendCancellableCoroutine }
                 anim?.cancel()
                 val sx = curX; val sy = curY
+                val dist = kotlin.math.hypot((x - sx).toDouble(), (y - sy).toDouble())
+                val bend = (dist * 0.12).coerceAtMost(90.0)
+                // बीच में लंब दिशा में हल्का मोड़
+                val nx = if (dist > 1) -(y - sy) / dist else 0.0; val ny = if (dist > 1) (x - sx) / dist else 0.0
+                v.flip = x > sw * 0.55
                 val a = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = ms
-                    interpolator = DecelerateInterpolator()
+                    duration = travelMs(dist, ms)
+                    interpolator = PathInterpolator(0.3f, 0f, 0.2f, 1f)
                     addUpdateListener { va ->
                         val f = va.animatedValue as Float
-                        p.x = (sx + (x - sx) * f).toInt(); p.y = (sy + (y - sy) * f).toInt()
-                        try { wm.updateViewLayout(v, p) } catch (ignored: Exception) { }
+                        val arc = kotlin.math.sin(Math.PI * f) * bend
+                        p.x = (sx + (x - sx) * f + nx * arc).toInt() - v.tipX; p.y = (sy + (y - sy) * f + ny * arc).toInt() - v.pad
+                        try { wm.updateViewLayout(v, p) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
                     }
                     addListener(object : android.animation.AnimatorListenerAdapter() {
                         override fun onAnimationEnd(animation: android.animation.Animator) {
@@ -93,12 +103,24 @@ class AgentCursor(private val ctx: Context, private val sizeDp: Int = 28) {
         }
     }
 
+    /** टैप हुआ = सिरे पर नीली अंगूठी (Skydive का click ripple) */
+    fun pulse() { main.post { view?.pulse() } }
+
+    /** अभी का काम तीर के बगल में छोटी पट्टी में ("Add to cart पर टैप"); खाली = पट्टी नहीं */
+    fun label(t: String) { main.post { view?.label(t) } }
+
     /** तुरंत छिपाओ (काम पूरा / रद्द / गलती) - किसी भी thread से */
     fun hide() {
         main.post {
             anim?.cancel(); anim = null
-            view?.let { try { wm.removeViewImmediate(it) } catch (ignored: Exception) { } }
+            view?.let { try { wm.removeViewImmediate(it) } catch (e: Exception) { com.dk.assistant.Quiet.note(e) } }
             view = null; lp = null
         }
+    }
+
+    companion object {
+        /** Skydive जैसा log समय: पास = [base], दूर = थोड़ा ज़्यादा (ज़्यादा से ज़्यादा 2.2x). pure */
+        fun travelMs(dist: Double, base: Long): Long =
+            (base * (0.6 + 0.35 * kotlin.math.ln(1.0 + dist / 60.0))).toLong().coerceIn(base / 2, base * 22 / 10)
     }
 }
