@@ -163,6 +163,29 @@ object ShopRules {
         }
     }
 
+    /**
+     * 1 जनवरी 2027 (issue #797: "कार्ट दिखाओ, क्या-क्या ऐड किया है" पर DK बार-बार "क्या खोजूँ? सिर्फ़ चीज़ का नाम बताइए"):
+     * कार्ट खोलकर दिखाना = खोज-शब्द की ज़रूरत नहीं, कार्ट में कुछ जोड़ना भी नहीं. true = सिर्फ़ कार्ट दिखाना. pure
+     */
+    const val VIEW_CART_RULE = "\nVIEW CART RULE: The user only wants to SEE his cart. Do NOT search and do NOT add anything. " +
+        "Tap the cart / basket / bag icon or the 'View cart' bar in the open shopping app, then report the items, quantities and total shown on screen."
+
+    fun viewCart(goal: String): Boolean {
+        val g = " " + goal.lowercase() + " "
+        val cart = VC_CART.any { g.contains(it) }
+        val show = VC_SHOW.any { g.contains(it) }
+        val search = VC_SEARCH.any { g.contains(it) }
+        val add = VC_ADD.any { g.contains(it) }
+        val past = VC_PAST.any { g.contains(it) }      // "जो ऐड किया है वो दिखाओ" = दिखाना, नया ऐड नहीं
+        return cart && show && !search && (!add || past)
+    }
+
+    private val VC_CART = listOf("कार्ट", "कार्ड", "कार् ", "cart", "card", "basket", "बास्केट", "बैग", " bag ")
+    private val VC_SHOW = listOf("दिखा", "खोल", "ओपन", "देख", "क्या क्या", "क्या-क्या", "show", "open", "dikha", "khol", "dekh", "kya kya", "view")
+    private val VC_SEARCH = listOf("सर्च", "search", "खोज", "ढूँढ", "ढूंढ")
+    private val VC_ADD = listOf("ऐड कर", "एड कर", "अड कर", "ऐड करो", "डाल", "जोड़", "add to", "add kar", "add karo", "daal", "dal do")
+    private val VC_PAST = listOf("ऐड किया", "एड किया", "अड किया", "जोड़ा", "जोड़ी", "डाला", "डाली", "added")
+
     /** मालिक ने खुद कार्ट में डालने को कहा ("कार्ट में डाल दो") - तब कार्ट के लिए दोबारा नहीं पूछना */
     fun cartAsked(goal: String): Boolean {
         val g = goal.lowercase()

@@ -44,6 +44,15 @@ object LiveRecover {
     fun freshRetry(hadHandle: Boolean, alreadyTried: Boolean): Boolean = hadHandle && !alreadyTried
 
     /**
+     * 1 जनवरी 2027 (issue #797): बातचीत चल रही थी, "session अटका" पर नया connection लिया, और उसी दौड़ में 8 जोड़ियों में से
+     * किसी का socket 4s में नहीं खुला = तुरंत "इंटरनेट की दिक्कत" कहकर बातचीत बंद. यह अक्सर पुराने DNS / अटके IP का पल भर
+     * का मामला होता है (DkDns.reportUnreachable अगली बार दूसरे पते + DoH लेता है). अब बीच बातचीत में ऐसा हो तो
+     * [UNREACH_RETRY_MS] रुककर एक बार और दौड़ (नए पतों पर); तब भी नहीं = पहले जैसा साफ़ कारण. true = एक बार और.
+     */
+    fun unreachRetry(wasUp: Boolean, alreadyTried: Boolean): Boolean = wasUp && !alreadyTried
+    const val UNREACH_RETRY_MS = 1_500L
+
+    /**
      * true = यह session अटका है, नया connection चाहिए.
      * @param endpointAt बात खत्म होने का पल (0 = कोई बात इंतज़ार में नहीं)
      * @param eventAt उस बात पर server का पहला event (0 = कुछ नहीं)
