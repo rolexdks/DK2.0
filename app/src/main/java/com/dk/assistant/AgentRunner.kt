@@ -236,6 +236,32 @@ class AgentRunner(
     private val cartKnown = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private fun cartBase(screen: String, pkg: String): Int = maxOf(com.dk.assistant.agent.core.ShopQuery.cartCount(screen), cartKnown[pkg] ?: 0)
 
+    /**
+     * 1 जनवरी 2027: काम के आख़िर की कार्ट जाँच (execute() से बाहर - वह फ़ंक्शन बहुत बड़ा है). सबूत: (1) पहले से पक्का [proved]
+     * (2) मालिक की चीज़ ([want]) वाले कार्ड पर "− 1 +" (3) पहले ADD टैप से ठीक पहले की स्क्रीन [base] / गिनती [baseCount] से कार्ट बढ़ा.
+     * दूसरी बार 800 ms बाद फिर देखो. लौटाता है (हाँ / ना, कार्ड पर मिला सबूत)
+     */
+    /** 1 जनवरी 2027: "Not now / No thanks / बाद में" जैसा सुरक्षित बटन दिखा = दबाओ (true = पॉपअप हटाया) */
+    private suspend fun closePopup(): Boolean {
+        val els = svc.elements.filter { e -> e.node.isClickable }
+        val pi = com.dk.assistant.agentic.AgenticCore.popupClose(els.map { e -> (e.node.text ?: e.node.contentDescription ?: "").toString() })
+        if (pi < 0) return false
+        stepLine(com.dk.assistant.agentic.AgenticCore.POPUP_LINE)
+        svc.perform(JSONObject().put("type", "click").put("id", els[pi].id))
+        delay(700)
+        return true
+    }
+
+    private suspend fun cartProof(want: String, proved: Boolean, base: String?, baseCount: Int): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
+        for (i in 0 until 2) {
+            if (i > 0) delay(800)
+            val card = com.dk.assistant.agent.core.ShopCards.inCart(svc.shopScan().cards, want)
+            val ok = proved || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartGrew(baseCount, base, svc.readScreen().text))
+            if (ok) return Pair(true, card)
+        }
+        return Pair(false, null)
+    }
+
     private suspend fun addProof(goal: String, addCard: com.dk.assistant.agent.core.ShopCards.Card, scan: ShopScan, cartBefore: Int, r: String, results: StringBuilder): Boolean {
         trace("ADD", "\"${addCard.name.take(40)}\" ${addCard.price?.let { com.dk.assistant.agent.core.ShopCards.rupee(it) } ?: ""} • ${r.take(30)}")
         suspend fun proof(): Boolean { delay(1500); val txt = svc.readScreen().text; val sc = svc.shopScan()
@@ -1103,15 +1129,7 @@ class AgentRunner(
                 // 1 जनवरी 2027 (मालिक: "कोई पॉपअप / ऐड आ रहा है तो उसे पहले हटाए"): एजेंटिक मोड में "Not now / No thanks / बाद में"
                 // जैसा सुरक्षित बटन दिखा = पहले वही दबाओ, फिर नई स्क्रीन पढ़कर आगे (हर स्क्रीन पर एक बार, पूरे काम में 5 तक)
                 if (agOn && !chatMode && popupsClosed < com.dk.assistant.agentic.AgenticCore.POPUP_MAX && popupSigs.add(sigNow)) {
-                    val els = svc.elements.filter { e -> e.node.isClickable }
-                    val pi = com.dk.assistant.agentic.AgenticCore.popupClose(els.map { e -> (e.node.text ?: e.node.contentDescription ?: "").toString() })
-                    if (pi >= 0) {
-                        popupsClosed++
-                        stepLine(com.dk.assistant.agentic.AgenticCore.POPUP_LINE)
-                        svc.perform(JSONObject().put("type", "click").put("id", els[pi].id))
-                        delay(700)
-                        continue
-                    }
+                    if (closePopup()) { popupsClosed++; continue }
                 }
                 guardNote = ""
                 if (lastKey.isNotEmpty()) {
@@ -1443,14 +1461,7 @@ class AgentRunner(
                 // 1 जनवरी 2027 (मालिक: "कार्ट में ऐड कर दे रहा है, पर बोलता है पुष्टि नहीं मिली" / "ऐड नहीं किया, पर बोला कर दिया"):
                 // पहले पूरे काम की पहली स्क्रीन से तुलना होती थी - पहले से कार्ट में सामान हो तो "View cart" से झूठा हाँ, और ADD के बाद
                 // कार्ड पर "− 1 +" दिखे तो भी ना. अब: (1) मालिक की चीज़ वाले कार्ड पर "− 1 +" (2) पहले ADD टैप से ठीक पहले की स्क्रीन से तुलना
-                val want = searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }
-                suspend fun check(): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
-                    val card = com.dk.assistant.agent.core.ShopCards.inCart(svc.shopScan().cards, want)
-                    val base = addTapBase
-                    return Pair(cartProved != null || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartGrew(addTapCount, base, svc.readScreen().text)), card)
-                }
-                var (ok, seenCard) = check()
-                if (!ok) { delay(800); check().let { ok = it.first; seenCard = it.second } }
+                val (ok, seenCard) = cartProof(searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }, cartProved != null, addTapBase, addTapCount)
                 if (cartProved == null && seenCard != null) cartProved = seenCard
                 trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "ADD के बाद कार्ट में जुड़ने का संदेश / गिनती" else if (addTapBase == null) "ADD / Add to cart टैप ही नहीं हुआ" else "पुष्टि नहीं दिखी")
                 DKLog.d("जाँच: कार्ट ${if (ok) "में जुड़ना स्क्रीन पर दिखा" else "की पुष्टि स्क्रीन पर नहीं दिखी"} (${System.currentTimeMillis() - tv} ms)")
