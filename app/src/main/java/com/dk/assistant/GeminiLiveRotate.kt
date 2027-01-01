@@ -10,6 +10,7 @@ package com.dk.assistant
 internal fun GeminiLive.beginFreeze(why: String, now: Long) {
     synchronized(sendLock) { ready = false }
     rotFreezeAt = now; freezeReal = false; rotFreezes++
+    selfWhy = why          // issue #782: बदला तो रिपोर्ट में यही वजह (पुराने पर लौटे तो resumeOld हटाता है)
     // पहले से उसी ताज़ा handle की तैयारी चल रही = दोबारा नहीं; वरना (पुराना standby/पुरानी दौड़) नई ताज़ा तैयारी
     val already = spareWanted && raceBusy() && parkHandle == handle
     val started = already || prepareSpare("$why (थामा)", idle = true, force = true)
@@ -21,7 +22,7 @@ internal fun GeminiLive.beginFreeze(why: String, now: Long) {
 /** थामना छोड़कर पुराने connection पर लौटो - जमा आवाज़ उसी पर (बात नहीं रुकती) */
 internal fun GeminiLive.resumeOld(why: String, now: Long) {
     val held = now - rotFreezeAt
-    rotFreezeAt = 0L; freezeEndAt = now; rotFallbacks++
+    rotFreezeAt = 0L; freezeEndAt = now; rotFallbacks++; selfWhy = null
     synchronized(sendLock) { ready = true; flushPending() }
     log("थामना छोड़ा ($why) ${held} ms बाद - पुराने connection पर ही, जमा आवाज़ भेज दी; ${LiveSpare.FREEZE_RETRY_MS / 1000}s बाद फिर कोशिश")
     LatencyBoard.count("Live बदलना: पुराने पर लौटा")

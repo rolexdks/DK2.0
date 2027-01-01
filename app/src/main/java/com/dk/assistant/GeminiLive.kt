@@ -434,6 +434,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     /** गड़बड़ी (टूटा / अटका) कब और क्या - अगला जवाब आने पर "संभल गया" */
     @Volatile internal var recoverWhy: String? = null
     @Volatile internal var recoverAt = 0L
+    /** 1 जनवरी 2027 (issue #782): DK ने खुद connection बदला तो उसकी असली वजह - रिपोर्ट में सिर्फ़ "connection बदला" न लिखा आए */
+    @Volatile internal var selfWhy: String? = null
     /** यूज़र को सच में रुकावट दिखी (12s से ज़्यादा टूटा) */
     @Volatile internal var slowReconnects = 0
     /** इस बात (endpoint) पर अटका-जाँच हो चुकी */
@@ -1249,7 +1251,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
             delay(w)
         }
         var lostAt = 0L                                   // नवंबर 2026: connection कब टूटा (फिर जुड़ने तक कितनी रुकावट)
-        zombieSwaps.reset(); zombieFor = 0L; zBusyAt = 0L; unheardSwapAt = 0L; replayAudio = null; recoverWhy = null; utt.clear(); lastAnyServerAt = 0L
+        zombieSwaps.reset(); zombieFor = 0L; zBusyAt = 0L; unheardSwapAt = 0L; replayAudio = null; recoverWhy = null; selfWhy = null; utt.clear(); lastAnyServerAt = 0L
         var quickDrops = 0                               // judne ke turant baad baar-baar tootna
         var serverDrops = 0                              // दिसंबर 2026 (DKI-406DD9): Google ने खुद बंद किया (1011/1008/1001) - नेट ठीक
         // v3.39: Bluetooth headset जुड़ा = कॉल वाला तरीका (माइक+आवाज़ headset पर), नहीं तो speaker (पहले जैसा)
@@ -1540,6 +1542,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         }
                         if (!goAway && LiveSpare.rotateNow(nowL - upAt, spareReady(), idleNow)) {
                             log("connection ${(nowL - upAt) / 60_000} मिनट चला - server के काटने से पहले ही तैयार connection पर (0 ms, बातचीत वहीं से)")
+                            selfWhy = "connection ${(nowL - upAt) / 60_000} मिनट चला, पहले से तैयार connection पर"
                             goAway = true; goAwayDrop = true; break
                         }
                         // v3.68: सेटिंग्स में आवाज़ इंजन बदला और connection का तरीका (TEXT/AUDIO) बदलना ज़रूरी -> चुप होने पर नया connection
@@ -1548,7 +1551,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                             val wantSplit = ch != null && ch.split
                             if (wantSplit == connSplit) { connEngVer = com.dk.assistant.voice.engine.VoiceEngines.version; splitEngine = if (wantSplit) ch else null
                                 log("बोलने वाला अब: ${ch?.title}"); if (wantSplit) pipeline.warm(ch) }
-                            else if (!turnActive && !isPlaying()) { log("आवाज़ इंजन बदला (${ch?.title}) - नया connection"); goAway = true; goAwayDrop = true }
+                            else if (!turnActive && !isPlaying()) { log("आवाज़ इंजन बदला (${ch?.title}) - नया connection"); selfWhy = "आवाज़ इंजन बदला"; goAway = true; goAwayDrop = true }
                         }
                         // v3.80: Live की अपनी आवाज़ / अंदाज़ / Live मॉडल बदला -> DK चुप होते ही नया connection (उसी बातचीत में).
                         // बँटवारे वाले इंजन (Kokoro / Gemini TTS) की आवाज़ हर टुकड़े पर नई पढ़ी जाती है - वहाँ connection नहीं तोड़ना
@@ -1558,11 +1561,11 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                             val reordered = LiveModelPick.order(pick, models)
                             if (livePin == null && pick.isNotBlank() && reordered.first() != model) {
                                 models = reordered; mi = 0; handle = null
-                                log("Live मॉडल बदला -> $pick - नया connection (नई बातचीत)"); goAway = true; goAwayDrop = true
+                                log("Live मॉडल बदला -> $pick - नया connection (नई बातचीत)"); selfWhy = "Live मॉडल बदला"; goAway = true; goAwayDrop = true
                             } else if (!connSplit) {
                                 // पुराने सत्र (handle) पर server पुरानी आवाज़ रख सकता है -> नई आवाज़ पक्की लगे, इसलिए नया सत्र (पिछली बातें याद/prompt में)
                                 handle = null
-                                log("Live की आवाज़ बदली (${Prefs.geminiVoice(svc)}) - नया connection, अब नई आवाज़"); goAway = true; goAwayDrop = true
+                                log("Live की आवाज़ बदली (${Prefs.geminiVoice(svc)}) - नया connection, अब नई आवाज़"); selfWhy = "Live की आवाज़ बदली"; goAway = true; goAwayDrop = true
                             }
                         }
                         // 15 नवंबर 2026 (मालिक: "स्वभाव जैसे ही चेंज होगा, उसी टाइम तुरंत चेंज होना चाहिए"): पहले सिर्फ़ Live की
@@ -1570,18 +1573,19 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         // अब स्वभाव / संबोधन / JARVIS / FRIDAY बदला = DK चुप होते ही नया सत्र (नया prompt), किसी भी इंजन पर
                         if (LivePersonaSwitch.due(connPersona, DkPersona.liveKey(svc), turnActive, isPlaying(), toolJobs.isEmpty())) {
                             connPersona = DkPersona.liveKey(svc); handle = null
-                            log("DK का स्वभाव बदला (${DkPersona.get(svc).title}) - नया connection, अब नए अंदाज़ में"); goAway = true; goAwayDrop = true
+                            log("DK का स्वभाव बदला (${DkPersona.get(svc).title}) - नया connection, अब नए अंदाज़ में"); selfWhy = "DK का स्वभाव बदला"; goAway = true; goAwayDrop = true
                         }
                         // 19 नवंबर 2026 (मालिक): नई चैट / पुरानी चैट खोली = DK चुप होते ही नया सत्र (नई में पुरानी बात नहीं, पुरानी में उसी की बातें)
                         val nowChat = try { com.dk.assistant.dkai.Dkai.chatNo(svc) } catch (_: Exception) { connChat }
                         if (ChatGreet.switchDue(connChat, nowChat, turnActive, isPlaying(), toolJobs.isEmpty())) {
                             connChat = nowChat; handle = null
-                            log("चैट बदली (चैट $nowChat) - नया connection, उसी चैट की बातचीत"); goAway = true; goAwayDrop = true
+                            log("चैट बदली (चैट $nowChat) - नया connection, उसी चैट की बातचीत"); selfWhy = "चैट बदली"; goAway = true; goAwayDrop = true
                         }
                         // v3.7: बँटवारे वाला इंजन चुप रहा = DK चुप होते ही नया connection, Live की अपनी आवाज़ में (जो छूटा वह दोबारा बोलेगा)
                         if (connSplit && splitSilentAt > 0 && !turnActive && !isPlaying() && toolJobs.isEmpty()) {
                             splitSilentAt = 0L
                             log("आवाज़ नहीं बनी (सिर्फ़ लिखा गया) - अब Gemini Live की अपनी आवाज़, नया connection")
+                            selfWhy = "आवाज़ नहीं बनी, Live की अपनी आवाज़ पर"
                             goAway = true; goAwayDrop = true
                         }
                         if (connSplit && !turnActive && !isPlaying()) pipeline.warm(splitEngine)
@@ -1622,6 +1626,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         if (textRescue && !generating && !isPlaying() && toolJobs.isEmpty() && !turnDet.inSpeech && replyWatch.dead(now)) {
                             deadSessions++
                             log("बात भेजी, बचाव भी भेजा, पर ${ReplyWatchdog.DEAD_MS / 1000}s से जवाब नहीं - सत्र अटका, तुरंत नया connection और वही बात दोबारा (#$deadSessions) • ${timeline.summary()}")
+                            selfWhy = "बचाव भेजने पर भी जवाब नहीं, सत्र अटका"
                             handle = null; goAway = true; goAwayDrop = true
                             break
                         }
@@ -1706,6 +1711,9 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                     }
                     // 24 दिसंबर 2026 (issue #747): हमने खुद connection बदला (session अटका / नेटवर्क बदला / मॉडल बदला) तब भी रिपोर्ट
                     // "Google ने 77s पर goAway" लिखती थी - असली वजह गलत दिखती थी. goAway सिर्फ़ तब जब इसी connection पर Google ने भेजा
+                    // 1 जनवरी 2027 (issue #782): खुद बदलने की असली वजह (थामो-बदलो / मॉडल / आवाज़ / चैट ...) रिपोर्ट तक पहुँचे
+                    selfWhy?.let { w -> if (recoverWhy == null) { recoverWhy = w; recoverAt = System.currentTimeMillis() } }
+                    selfWhy = null
                     val (code, reason) = if (closed.isCompleted) closed.await()
                         else 1000 to LiveToolCarry.selfReason(goAwayAt >= upAt && goAwayAt > 0L, recoverWhy)
                     com.dk.assistant.voicereport.VoiceReport.drop(code, reason, seamless)
