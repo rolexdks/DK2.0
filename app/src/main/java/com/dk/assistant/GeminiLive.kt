@@ -796,7 +796,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
 
     /** बँटवारे में: replyText का नया हिस्सा pipeline को (DoneGate रोके हो तो नहीं) */
     internal fun pumpSplit() {
-        if (!connSplit || splitLive || actHold || muteTurn || dropOld || startHold.active || com.dk.assistant.agentic.AgenticVoice.muteLive) return
+        if (com.dk.assistant.agentic.AgenticVoice.muteLive) return   // एजेंटिक काम: Live चुप
+        if (!connSplit || splitLive || actHold || muteTurn || dropOld || startHold.active) return
         val add = synchronized(turnLock) {
             if (splitFedTo > replyText.length) splitFedTo = replyText.length
             val t = replyText.substring(splitFedTo); splitFedTo = replyText.length; t
