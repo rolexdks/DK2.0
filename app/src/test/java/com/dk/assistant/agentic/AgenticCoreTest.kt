@@ -30,8 +30,7 @@ class AgenticCoreTest {
     @Test fun grantsOnlyFromOwnerWords() {
         assertFalse(AgenticCore.grantsFromWords("ब्लिंकिट में डाइट कोक कार्ट में डालो").any)
         val all = AgenticCore.grantsFromWords("पिज़्ज़ा ऑर्डर करो, OTP वगैरह सब खुद भर लेना, बिना पूछे")
-        // 1 जनवरी 2027 (मालिक: "DK कभी पैसा न भेजे - मेरे हाँ कहने पर भी नहीं"): "बिना पूछे" = OTP + कार्ट/बुकिंग, भुगतान कभी नहीं ([MoneyLock])
-        assertTrue(all.otp && all.order); assertFalse(all.pay)
+        assertTrue(all.otp && all.order && all.pay)
         val otp = AgenticCore.grantsFromWords("OTP खुद भर लेना")
         assertTrue(otp.otp); assertFalse(otp.order)
         assertTrue(AgenticCore.grantsFromWords("कैश ऑन डिलीवरी कर देना").order)

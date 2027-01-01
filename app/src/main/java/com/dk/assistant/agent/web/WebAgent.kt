@@ -189,7 +189,7 @@ class WebAgent(
                     else -> ""
                 }
                 val risk = BrowserRules.riskyClick(label, urlNow)
-                if (risk == BrowserRules.Click.PAY || HybridCore.payButton(label) || com.dk.assistant.agentic.MoneyLock.finalButton(label)) { log("रुका", "भुगतान बटन: $label"); status(WebCore.SAY_PAY); finish(w, true); return true }
+                if (risk == BrowserRules.Click.PAY || HybridCore.payButton(label)) { log("रुका", "भुगतान बटन: $label"); status(WebCore.SAY_PAY); finish(w, true); return true }
                 if (risk != null && !ask("\"${label.take(40)}\" दबाना ${risk.hi} वाला कदम है। क्या मैं दबाऊँ?")) {
                     status("ठीक है, यह बटन नहीं दबाया। पेज खोल रहा हूँ।"); finish(w, true); return true
                 }

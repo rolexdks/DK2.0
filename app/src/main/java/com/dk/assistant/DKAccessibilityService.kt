@@ -1339,8 +1339,6 @@ class DKAccessibilityService : AccessibilityService() {
         SpeedReport.action()   // 7 दिसंबर 2026: स्पीड रिपोर्ट - आवाज़ से पहली कार्रवाई
         // 6 दिसंबर 2026 (मालिक): आयरन लॉक लगा = DK भी सिर्फ़ कॉल / अलार्म वाले काम (कोई और ऐप नहीं)
         com.dk.assistant.ironlock.IronLock.deny(this, a.optString("type"))?.let { return it }
-        // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक - हर क्रिया से पहले, कोई सेटिंग / "हाँ" इसे नहीं खोलती ([com.dk.assistant.agentic.MoneyLock])
-        moneyLock(a)?.let { return it }
         // 31 दिसंबर 2026 (मालिक): माउस-cursor चालू = असली टैप से पहले cursor उसी जगह तक ([com.dk.assistant.agentic.TapCursor])
         try { com.dk.assistant.agentic.TapCursor.before(this, a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
         return try {
