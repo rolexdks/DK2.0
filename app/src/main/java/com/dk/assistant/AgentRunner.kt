@@ -31,6 +31,9 @@ class AgentRunner(
 
     val isBusy: Boolean get() = job?.isActive == true
 
+    /** 1 जनवरी 2027 (मालिक): एजेंटिक मोड + DK लाइव से आया काम = कदम / नतीजा फ़ोन की आवाज़ में ([com.dk.assistant.agentic.AgenticVoice]), Live चुप */
+    private fun phoneVoice(): Boolean = silent && com.dk.assistant.agentic.AgenticVoice.muteLive
+
     fun stop() {
         job?.cancel()
         speaker.stop()
@@ -59,7 +62,10 @@ class AgentRunner(
             job = sj
             return sj
         }
-        job?.cancel()
+        // 1 जनवरी 2027 (मालिक: "डाइट कोक ऐड हुआ, उसी टाइम बोला Red Bull भी ऐड कर दो - नहीं कर पाया"): पहले हर नया काम चलते
+        // काम को काट देता था. अब "X भी ..." (और कुछ जोड़ना) = पिछला पूरा होने दो ([FOLLOW_WAIT_MS] तक), फिर यह - दोनों होते हैं
+        val prev = job?.takeIf { it.isActive && com.dk.assistant.agentic.AgenticCore.addsMore(command) }
+        if (prev == null) job?.cancel()
         silent = !speak
         speaker.offlineFirst = typed && speak
         Lang.noteUser(command)   // DK AI: "Auto" भाषा - यूज़र की इस बात की भाषा याद
@@ -67,6 +73,7 @@ class AgentRunner(
         YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(svc, "yt_link_mode", "text"))   // सिर्फ़ लिंक = पूरा टेक्स्ट (समरी तभी जब कहें)
         val yt = YtBrief.request(command)
         val j = scope.launch {
+            if (prev != null && kotlinx.coroutines.withTimeoutOrNull(FOLLOW_WAIT_MS) { prev.join() } == null) prev.cancel()
             // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): स्क्रीन वाला बड़ा काम = हर कदम + क्यों रुका (बातचीत / छोटा काम दर्ज नहीं होता)
             val wl = WL.begin(svc, WLC.AGENT, command, if (!speak) "DK Live से" else if (typed) "चैट से" else "आवाज़ से")
             // 7 दिसंबर 2026: स्पीड रिपोर्ट - Live के phone_task से आया (speak=false) = उसी काम में जुड़ो
@@ -161,7 +168,7 @@ class AgentRunner(
     private suspend fun say(text: String) {
         WL.said(WLC.AGENT, text)
         DKState.reply(text)
-        if (!silent) speaker.speak(text)
+        if (!silent) speaker.speak(text) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, text)
     }
 
     /** काम नहीं हुआ / पुष्टि नहीं - गलती के रूप में (Live को "FAILED" जाता है, "हो गया" नहीं) */
@@ -194,7 +201,7 @@ class AgentRunner(
         com.dk.assistant.caption.CaptionBus.dk(line)
         com.dk.assistant.agentic.TapCursor.say(line)
         // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए भी"): हर मोड में - एजेंटिक चालू हो या नहीं
-        if (!silent) sayQuick(line) else stepSink?.invoke(line)
+        if (!silent) sayQuick(line) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, line) else stepSink?.invoke(line)
     }
 
     /** 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता. false = OTP नहीं मिला */
@@ -210,7 +217,7 @@ class AgentRunner(
             if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give / allow it). Ask him or stop.\n"); return false }
             svc.perform(JSONObject().put("type", "type").put("text", fill))
         } else svc.perform(JSONObject().put("type", "type").put("text", code))
-        if (!silent) sayQuick(if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।")
+        (if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।").let { l -> if (!silent) sayQuick(l) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, l) }
         results.append("fill_otp -> OK, the OTP was typed into the focused box (digits hidden). Now tap Verify / Continue if needed.\n")
         return true
     }
@@ -277,7 +284,7 @@ class AgentRunner(
     private suspend fun stepLine(line: String) {
         com.dk.assistant.caption.CaptionBus.dk(line)
         com.dk.assistant.agentic.TapCursor.say(line)
-        if (!silent) sayQuick(line) else stepSink?.invoke(line)
+        if (!silent) sayQuick(line) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, line) else stepSink?.invoke(line)
     }
 
     private suspend fun cartEnd(ok: Boolean, proved: com.dk.assistant.agent.core.ShopCards.Card?, sayText: String, claims: Boolean) {
@@ -292,7 +299,7 @@ class AgentRunner(
         WL.said(WLC.AGENT, text); WL.fail(WLC.AGENT, text)
         DKState.replyFailed(text)
         com.dk.assistant.caption.CaptionBus.finish(false, text)   // 31 दिसंबर 2026: बात-खिड़की में ⚠ + सच्चा कारण, ✓ कभी नहीं
-        if (!silent) speaker.speak(text)
+        if (!silent) speaker.speak(text) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, text)
     }
 
     private suspend fun sayQuick(text: String) {
@@ -1719,6 +1726,8 @@ class AgentRunner(
         @Volatile var agSuggestedAt = 0L
         /** 31 दिसंबर 2026: एजेंटिक मोड में हर असली कदम की छोटी बात (DK लाइव लगाता है, वह अपनी आवाज़ में बोलता है) */
         @Volatile var stepSink: ((String) -> Unit)? = null
+        /** "X भी ..." वाला नया काम पिछले काम के पूरा होने का इतना इंतज़ार करता है */
+        const val FOLLOW_WAIT_MS = 180_000L
         /** Ye actions naya app/screen kholte hain - agle kadam se pehle uske khulne ka intezaar */
         val APP_OPENERS = setOf("open_app", "youtube_search", "youtube_play", "music_play", "web_search", "open_url", "shop_search",
             "directions", "navigate", "map_search", "nearby_go", "open_settings", "dial")

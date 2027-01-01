@@ -55,7 +55,7 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
         return LiveVision.setCamera(svc, c.on, LensCmd.facing(c))
     }
     // 9 दिसंबर 2026: Gemini ने दाम-तुलना / Instagram रिप्लाई की बात छोटी कर दी (दुकान / गिनती छूटी) = आपकी अपनी बात से
-    val src = turnUser.trim().takeIf { u -> PriceCompare.parse(req) == null && IgReply.count(req) == null && TaskQueueExtras.onlyExtra(u) } ?: req
+    val src = userFor(req).takeIf { u -> PriceCompare.parse(req) == null && IgReply.count(req) == null && TaskQueueExtras.onlyExtra(u) } ?: req
     if (src != req) log("phone_task: दाम-तुलना / Instagram रिप्लाई - आपकी पूरी बात \"${src.take(40)}\" से")
     // 15 दिसंबर 2026 (मालिक: "पूरी बात को AI से काम-सूची में बँटवाओ"): कई हुक्म = AI योजनाकार ([TaskChain]); AI न चले / कम काम दे = फ़ोन वाला बँटवारा
     // 31 दिसंबर 2026 (मालिक: "ब्लिंकिट खोलकर डाइट कोक सर्च तो करता है, कार्ट में ऐड नहीं"): एक ही ऐप / वेबसाइट के अंदर का
@@ -83,7 +83,7 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
  */
 internal fun GeminiLive.multiRoute(name: String, args: JSONObject): Pair<String, JSONObject> {
     if (!MultiGate.work(name, args.optString("action"))) return name to args
-    val user = turnUser.trim().ifBlank { lastUserLine.trim() }
+    val user = userFor(args.optString("request"))
     val now = System.currentTimeMillis()
     val p = synchronized(multiLock) {
         MultiGate.decide(name, args.optString("action"), args.optString("request"), user, multiUser, multiAt, now).also {
@@ -105,6 +105,16 @@ internal fun GeminiLive.multiRoute(name: String, args: JSONObject): Pair<String,
             "phone_task" to JSONObject().put("request", p.request)
         }
     }
+}
+
+/**
+ * 1 जनवरी 2027 (मालिक: "डाइट कोक ऐड हुआ, उसी टाइम बोला Red Bull भी ऐड करो - नहीं किया"): जड़ - [turnUser] पिछली बारी का text
+ * रहता है जब तक नई बात का caption न आए; Gemini का नया काम तुरंत आया तो पुरानी बात से फ़ैसला होता था (कतार = "पहले से है",
+ * नया काम गिरा / पुराना दोबारा). अब आपकी लाइन तभी, जब Gemini के काम के ख़ास शब्द उसमें हों; वरना Gemini का काम ही.
+ */
+internal fun GeminiLive.userFor(req: String): String {
+    val u = turnUser.trim().ifBlank { lastUserLine.trim() }
+    return if (req.isBlank() || u.isBlank() || MultiGate.covered(req, listOf(u))) u else req.trim()
 }
 
 /** "हाँ, दोबारा करो" कब तक माना जाए (सार के बाद) */
@@ -390,6 +400,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         }
         null -> {}
     }
+    // 1 जनवरी 2027 (मालिक): एजेंटिक मोड = काम के समय DK लाइव चुप, कदम + नतीजा फ़ोन की आवाज़ में
+    val agVoice = com.dk.assistant.agentic.AgenticMode.on(svc)
+    if (agent.isBusy && com.dk.assistant.agentic.AgenticCore.addsMore(req)) log("phone_task: पिछला काम चल रहा - \"${req.take(30)}\" उसके बाद (काटा नहीं, AgentRunner.run)")
     val wake = Prefs.wakeWords(svc)
     val fg = svc.currentPackage()
     val tc = System.nanoTime()
@@ -413,6 +426,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
             // तुरंत वाला नहीं चला (ऐप नहीं मिला / वीडियो सीधे नहीं चला) -> AgentRunner संभाले
         } else if (r == null) return "STARTED just now and still opening. Tell the user in 2-5 words."
     } else if (q != null && fastMemo.begin(q, System.currentTimeMillis())) {
+        if (agVoice) com.dk.assistant.agentic.AgenticVoice.begin()
         DKState.set(Mode.WORKING)
         val r = try { NativeActionEngine.exec(svc, q, "Live phone_task") } catch (e: CancellationException) { throw e } catch (e: Exception) { "ERROR ${e.message}" }
         fastMemo.finish(q, r)
@@ -423,9 +437,12 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         // v3.33: ऐप है ही नहीं / कॉन्टैक्ट नहीं / user से पूछना है = AI से कुछ नहीं सुधरेगा -> सीधे सच
         // 31 दिसंबर 2026 (मालिक: "वेबसाइट खुले तो उस पर क्या-क्या दिख रहा है, वह सब बताए"): खुली साइट की स्क्रीन पढ़कर DK लाइव को
         if (LiveFast.ok(q.action.optString("type"), r) && com.dk.assistant.agentic.WorkFlow.opensSite(req)) pageReport(r)?.let { return it }
+        if (agVoice) com.dk.assistant.agentic.AgenticVoice.say(svc, LocalRouter.userText(r)
+            ?: if (LiveFast.ok(q.action.optString("type"), r)) "हो गया।" else "यह नहीं हो पाया।")   // 1 जनवरी 2027: "खुल गया" फ़ोन की आवाज़ में
         if (LiveFast.ok(q.action.optString("type"), r) || LocalRouter.final(r)) return withSeen(q, r, LiveFast.quickResult(q, r, already = false))
     }
     DKState.set(Mode.WORKING)
+    if (agVoice) com.dk.assistant.agentic.AgenticVoice.begin()
     // v3.33: आधा काम फ़ोन पर ("Flipkart खोलो, X सर्च करो") + बाकी ("पहला प्रोडक्ट कार्ट में डालो") AgentRunner को
     var note = ""
     if (q == null && !install) {
@@ -457,6 +474,9 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (mPre != null) note = (note + "\n" + mPre.note).trim()
     // 6 दिसंबर 2026 (मालिक): "पिछला काम" / "वो वाला" / "फिर से करो" समझने को अब तक के काम एजेंट के संदर्भ में
     note = (note + DoneTasks.contextFor(svc)).trim()
+    // 1 जनवरी 2027: ऐप का नाम नहीं बोला और दुकान वाला ऐप खुला है = उसी ऐप में अगला सामान (पहले वाले कार्ट में रहें)
+    if (com.dk.assistant.agent.core.AppAgent.localIntent(req).app.isBlank() && com.dk.assistant.agent.core.ShopQuery.shopApp(fg) &&
+        LocalRouter.isCartGoal(req)) note = (note + com.dk.assistant.agentic.AgenticCore.sameAppNote(fg)).trim()
     // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए - ऐप ओपन कर रहा हूँ, सर्च कर रहा हूँ; जो हो रहा है वही बोले"): एजेंटिक मोड में
     // हर असली कदम DK लाइव को जाता है, वह अपनी आवाज़ में बोलता है (पहले से बनी क्लिप नहीं); काम जितना समय ले, लेने दो
     val agentic = com.dk.assistant.agentic.AgenticMode.on(svc)

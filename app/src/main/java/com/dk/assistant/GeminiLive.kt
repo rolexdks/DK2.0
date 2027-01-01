@@ -796,6 +796,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
 
     /** बँटवारे में: replyText का नया हिस्सा pipeline को (DoneGate रोके हो तो नहीं) */
     internal fun pumpSplit() {
+        if (com.dk.assistant.agentic.AgenticVoice.muteLive) return   // एजेंटिक काम: Live चुप
         if (!connSplit || splitLive || actHold || muteTurn || dropOld || startHold.active) return
         val add = synchronized(turnLock) {
             if (splitFedTo > replyText.length) splitFedTo = replyText.length
@@ -807,6 +808,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
     /** Live की अपनी आवाज़ का टुकड़ा: बँटवारे में बजता नहीं (सिर्फ़ गिनती) */
     internal fun playOut(pcm: ByteArray) {
         if (connSplit && !splitLive) return
+        // 1 जनवरी 2027 (मालिक: "एजेंटिक मोड में DK लाइव नहीं बोलेगा, फ़ोन का TTS बोलेगा"): काम के समय Live की आवाज़ नहीं
+        if (com.dk.assistant.agentic.AgenticVoice.muteLive) return
         com.dk.assistant.voice.engine.VoiceNow.played(com.dk.assistant.voice.engine.VoiceEngines.LIVE_NATIVE, com.dk.assistant.voice.engine.VoiceNow.LIVE_TITLE, liveVoiceName,
             if (connSplit && splitLive) "${splitLiveWhy.ifBlank { "${splitEngine?.title ?: "चुना इंजन"} देर से/चुप रहा" }}, बचा जवाब Live ने बोला" else com.dk.assistant.voice.engine.VoiceNow.planWhy)
         if (startHold.offer(pcm)) return        // नवंबर 2026: आप अभी बोल रहे - पुराना जवाब कतार में नहीं (LiveStartHold)
@@ -1164,6 +1167,7 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         NowClock.syncAsync()   // v3.80: सही समय (फ़ोन की घड़ी ग़लत हो तो इंटरनेट से)
         com.dk.assistant.voicereport.VoiceReport.begin()   // 21 दिसंबर 2026: आवाज़ बातचीत का हिसाब (रिपोर्ट भेजें)
         stopped = false; goAway = false; idleExit = false; lastAct = System.currentTimeMillis(); callAudioOn = false; lastUserLine = ""; lastDkLine = ""
+        com.dk.assistant.agentic.AgenticVoice.release("नई Live बातचीत")
         sent = 0; sentBytes = 0; dropped = 0; gaps = 0; readErr = 0; recvAudio = 0; reconnects = 0; slowReconnects = 0; zombieN = 0; rotFreezes = 0; rotSwitches = 0; rotFallbacks = 0; rotFreezeAt = 0L; freezeReal = false; freezeEndAt = 0L; handleAt = 0L; lastReplyDoneAt = 0L; replayedN = 0
         textRescue = LiveStay.textRescueOn(svc); weakNetTold = false
         // 21 दिसंबर 2026 (issue #729: 8 सेकंड की बातचीत में "शोर-गेट 96s, चुप्पी 89s"): ये दो सिर्फ़ दिखाने वाली गिनतियाँ कभी

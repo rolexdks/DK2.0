@@ -114,6 +114,7 @@ internal fun GeminiLive.handleServer(msg: String, setup: CompletableDeferred<Uni
     }
     sc.optJSONObject("inputTranscription")?.optString("text")?.takeIf { it.isNotBlank() && !muteTurn }?.let { t ->
         if (echoHeard(t)) return@let               // 27 नवंबर 2026: DK की अपनी आवाज़ की गूँज - उस पर जवाब नहीं
+        if (!agent.isBusy) com.dk.assistant.agentic.AgenticVoice.release("मालिक फिर बोले")   // 1 जनवरी 2027: काम ख़त्म + नई बात = Live की आवाज़ वापस
         if (!turnActive) startTurn()
         Ducker.duck(svc, "Live: user बोल रहा")
         suspectAt = 0L                     // user ki baat ka text aaya = rokna sahi tha (goonj nahi)
