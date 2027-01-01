@@ -411,33 +411,6 @@ class AgentRunner(
             (if (!claims && sayText.isNotBlank()) " (अब तक: ${sayText.take(80)})" else "") + " एक बार कार्ट खोलकर देख लीजिए।")
     }
 
-    /**
-     * 1 जनवरी 2027 (मालिक, चरण 5): कैप्चा का खाना हाइलाइट (focus) करो, "कैप्चा भरिए" बोलो, और मालिक के भरने तक रुको
-     * (कैप्चा न पढ़ा, न मॉडल को भेजा, न भरा). भर गया / स्क्रीन से हटा = true (आगे), 5 मिनट में नहीं = सच बताकर false.
-     */
-    private suspend fun captchaWait(text0: String): Boolean {
-        val cg = com.dk.assistant.agentic.CaptchaGuard
-        DKLog.d("कैप्चा दिखा - मालिक से भरवा रहे (DK न पढ़ता, न भरता)")
-        val box = cg.fieldId(text0)?.let { id -> try { svc.element(id)?.node?.let { n ->
-            n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS)
-            if (n.isEditable) n.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_FOCUS)
-            android.graphics.Rect().also { b -> n.getBoundsInScreen(b) }
-        } } catch (e: Exception) { Quiet.note(e); null } }
-        box?.let { com.dk.assistant.agentic.TapCursor.point(svc, it.centerX(), it.centerY(), cg.ASK_SHORT) }   // हाइलाइट (टैप नहीं)
-        DKState.hint(cg.ASK_SHORT)
-        if (!silent) say(cg.ASK) else stepLine(cg.ASK)
-        DKState.set(Mode.IDLE)
-        val until = System.currentTimeMillis() + cg.WAIT_MS
-        while (System.currentTimeMillis() < until) {
-            delay(cg.POLL_MS)
-            coroutineContext.ensureActive()
-            val now = try { svc.readScreen().text } catch (e: Exception) { Quiet.note(e); continue }
-            if (!cg.pending(now)) { com.dk.assistant.agentic.TapCursor.done(); DKState.set(Mode.WORKING); stepLine(cg.RESUMED); return true }
-        }
-        sayFailed(cg.TIMEOUT)
-        return false
-    }
-
     private suspend fun sayFailed(text: String) {
         WL.said(WLC.AGENT, text); WL.fail(WLC.AGENT, text)
         DKState.replyFailed(text)
@@ -1137,7 +1110,6 @@ class AgentRunner(
         var seenScreen = ""; var seenPkg = ""   // 16 नवंबर 2026 (G3): आख़िरी पढ़ी स्क्रीन - वापस न होने वाले कदम की पहचान के लिए
         // 16 दिसंबर 2026 (DK कंप्यूटर ऑडिट): हर कदम के बाद असर की जाँच - वही स्क्रीन + वही कदम बार-बार / बेअसर कदम = AI को बताओ, फिर रुको
         val progress = com.dk.assistant.agent.core.ProgressGuard()
-        var idleTurns = 0   // 1 जनवरी 2027: लगातार कितने जवाब बिना कदम / बिना done ([com.dk.assistant.agentic.DoneRule])
         var lastBefore = ""; var lastKey = ""; var lastEffectful = false; var lastFailed = false
         var guardNote = ""
         // 31 दिसंबर 2026: एजेंटिक मोड = बहुत बड़ी छत (बंद = वही 20); "रोको" बोलते ही काम पहले की तरह तुरंत बंद
@@ -1172,11 +1144,6 @@ class AgentRunner(
                 if (agOn && !chatMode && popupsClosed < com.dk.assistant.agentic.AgenticCore.POPUP_MAX && popupSigs.add(sigNow)) {
                     if (closePopup()) { popupsClosed++; continue }
                 }
-                // 1 जनवरी 2027 (मालिक, चरण 5): कैप्चा = मॉडल को नहीं, मालिक भरे; भरते ही अपने-आप आगे ([captchaWait])
-                if (!chatMode && autoS == null && com.dk.assistant.agentic.CaptchaGuard.pending(screen.text)) {
-                    if (!captchaWait(screen.text)) return
-                    feedback += com.dk.assistant.agentic.CaptchaGuard.NOTE; step--; continue
-                }
                 guardNote = ""
                 if (lastKey.isNotEmpty()) {
                     val o = progress.record(lastBefore, lastKey, lastEffectful, lastFailed, sigNow)
@@ -1208,8 +1175,7 @@ class AgentRunner(
                 }
                 // 30 नवंबर 2026 (मालिक: "ऐप के अंदर काम करते समय स्क्रीन देखता रहे"): किसी ऐप के अंदर = हर कदम पर screenshot भी
                 if (Prefs.screenshot(svc) && com.dk.assistant.agent.core.SeeTap.shotNow(wantShot, screen.count, screen.packageName, svc.packageName, lean = !agOn) &&   // 7 दिसंबर 2026: सिर्फ़ need_screen / 4 से कम चीज़ें
-                    !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField()) &&
-                    !com.dk.assistant.agentic.CaptchaGuard.seen(screen.text)) shot = svc.screenshotBase64()   // कैप्चा का चित्र भी नहीं   // OTP / पासवर्ड / कार्ड = चित्र नहीं
+                    !com.dk.assistant.agent.core.AppAgent.privateScreen(screen.text, svc.hasPasswordField())) shot = svc.screenshotBase64()   // OTP / पासवर्ड / कार्ड = चित्र नहीं
                 if (shot != null && wantShot && selfLooks == 0) stepLine(com.dk.assistant.agentic.SelfLook.line(dkFemaleVoice()))   // 1 जनवरी 2027: "स्क्रीनशॉट ले रहा हूँ" भी बोले
                 wantShot = false
                 prompt = stepPrompt(feedback, guardNote, step, screen, shot, scan)   // 1 जनवरी 2027: execute() से बाहर (कंपाइलर StackOverflow)
@@ -1251,14 +1217,7 @@ class AgentRunner(
             autoS?.let { if (sayText.isNotBlank()) com.dk.assistant.auto.AutoLog.add(svc, "DK: " + sayText.take(160)) }
             val actions = resp.optJSONArray("actions")
             val hasActions = actions != null && actions.length() > 0
-            // 1 जनवरी 2027 (मालिक: "झूठा हो रहा है, उसे सही करो"): एजेंटिक में खाली / टूटा जवाब = "पूरा" नहीं ([com.dk.assistant.agentic.DoneRule])
-            var done = com.dk.assistant.agentic.DoneRule.done(resp.has("done"), resp.optBoolean("done", false), hasActions, agOn, chatMode)
-            if (com.dk.assistant.agentic.DoneRule.idle(resp.has("done"), hasActions, agOn, chatMode)) {
-                if (++idleTurns > com.dk.assistant.agentic.DoneRule.MAX_IDLE) { sayFailed(com.dk.assistant.agentic.DoneRule.STOP); return }
-                feedback += com.dk.assistant.agentic.DoneRule.NOTE; trace("जाँच", "AI ने न कदम दिया न done - 'हो गया' नहीं माना, अगला कदम माँगा")
-                continue
-            }
-            idleTurns = 0
+            var done = resp.optBoolean("done", !hasActions)
             if (!chatMode && selfLooks < com.dk.assistant.agentic.SelfLook.MAX && selfLook(resp)) {
                 selfLooks++; wantShot = true
                 feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\n" + com.dk.assistant.agentic.SelfLook.NOTE + agNote
