@@ -247,6 +247,33 @@ object AppLauncher {
     }
 
     /**
+     * 1 जनवरी 2027 (मालिक: "ब्लिंकिट में एक आइटम के बाद दूसरा बोलूँ तो ऐप बंद-चालू करता है, फिर नहीं कर पाता"):
+     * [name] वाला ऐप अभी सामने ([fgPkg]) है? नाम खाली = नहीं. ऐप बंद-चालू नहीं, वहीं से आगे.
+     */
+    fun isOpen(ctx: Context, name: String, fgPkg: String): Boolean {
+        if (name.isBlank() || fgPkg.isBlank()) return false
+        val g = groupOf(name.lowercase()) ?: groupOf(cleanName(name))
+        if (g != null && (packages[g].orEmpty() + extraPkgs[g].orEmpty()).contains(fgPkg)) return true
+        return try { findPkg(ctx, name)?.second == fgPkg } catch (e: Exception) { Quiet.note(e); false }
+    }
+
+    /** ऐप पहले से सामने = दोबारा न खोलो (नया task / reset नहीं), [lastPkg] वही रखो. null = खुला नहीं, आम तरीके से खोलो */
+    fun stayIfOpen(ctx: Context, name: String, fgPkg: String): String? {
+        if (!isOpen(ctx, name, fgPkg)) return null
+        lastPkg = fgPkg
+        val label = installedLabel(ctx.packageManager, fgPkg) ?: name
+        DKLog.d("ऐप पहले से सामने ($label) - दोबारा नहीं खोला")
+        return "opened $label (already on screen - not reopened, continue from this page) (verified)"
+    }
+
+    /** ऐप वापस सामने लाओ, बिना reset (BACK से ऐप से बाहर निकल गए तो) - उसी पुराने पेज पर लौटता है */
+    fun bringBack(ctx: Context, pkg: String): Boolean = try {
+        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        i.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        ctx.startActivity(i); lastPkg = pkg; true
+    } catch (e: Exception) { Quiet.note(e); false }
+
+    /**
      * 7 दिसंबर 2026 (मालिक: स्पीड): म्यूज़िक ऐप में सीधे ([MusicApps]). चलाओ = Android का "खोजकर चलाओ" Intent
      * (Spotify / YT Music इसे मानते हैं); न माने / सिर्फ़ खोज = उसी ऐप में खोज का पन्ना. ऐप नहीं = साफ़ बताओ.
      * नतीजा: "MUSIC_PLAY:" (चलाने को कहा) / "MUSIC_SEARCH:" (खोज खुली) - सच्ची जाँच [verifyMusic] में.

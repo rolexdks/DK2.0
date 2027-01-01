@@ -365,7 +365,8 @@ object AgenticCore {
         append("Set done=true only when the screen proves the whole task is finished; then 'say' one short summary of what is done (items, total, what is left for the owner, like payment).")
         append(if (g.otp) " The owner ALLOWED filling OTPs himself: when an OTP box appears use {\"type\":\"fill_otp\"} (the phone reads it from the SMS notification)." else " OTP boxes: ask the owner (type ask) - do not guess codes.")
         append(if (g.order) " The owner ALLOWED placing the order / booking without asking again." else " Before Place order / Book / Confirm, the phone asks the owner once.")
-        append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN or card details - hand those to the owner (a site login password only if the owner himself said it)." else " Payment: never tap Pay - hand over to the owner.")
+        // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक - "भुगतान की अनुमति" हो तब भी Pay कभी नहीं ([MoneyLock] कोड में भी रोकता है)
+        append(" Payment: never tap Pay - hand over to the owner (hard money lock, even if allowed in settings). NEVER type a UPI PIN or card details; never send money. Cash on Delivery may be chosen if the owner said it.")
     }
 
     /**

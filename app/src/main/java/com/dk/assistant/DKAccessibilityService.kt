@@ -1339,6 +1339,8 @@ class DKAccessibilityService : AccessibilityService() {
         SpeedReport.action()   // 7 दिसंबर 2026: स्पीड रिपोर्ट - आवाज़ से पहली कार्रवाई
         // 6 दिसंबर 2026 (मालिक): आयरन लॉक लगा = DK भी सिर्फ़ कॉल / अलार्म वाले काम (कोई और ऐप नहीं)
         com.dk.assistant.ironlock.IronLock.deny(this, a.optString("type"))?.let { return it }
+        // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक - हर क्रिया से पहले, कोई सेटिंग / "हाँ" इसे नहीं खोलती ([com.dk.assistant.agentic.MoneyLock])
+        moneyLock(a)?.let { return it }
         // 31 दिसंबर 2026 (मालिक): माउस-cursor चालू = असली टैप से पहले cursor उसी जगह तक ([com.dk.assistant.agentic.TapCursor])
         try { com.dk.assistant.agentic.TapCursor.before(this, a) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
         return try {
@@ -1396,7 +1398,8 @@ class DKAccessibilityService : AccessibilityService() {
                         "ERROR: screen viewing can only be turned on by the user (say \"स्क्रीन देखना चालू करो\" or Settings)"
                     } else { Prefs.edit(this) { putBoolean("screenshot", on); putBoolean(ScreenGuard.USER_OK_KEY, on) }; "ok" }
                 }
-                "open_app" -> verifyOpen(AppLauncher.open(this, a.optString("name")))
+                // 1 जनवरी 2027 (मालिक): ऐप पहले से सामने = दोबारा नहीं खोलना (उसी पेज से आगे) - [AppLauncher.stayIfOpen]
+                "open_app" -> AppLauncher.stayIfOpen(this, a.optString("name"), currentPackage()) ?: verifyOpen(AppLauncher.open(this, a.optString("name")))
                 "youtube_search" -> AppLauncher.youtubeSearch(this, a.optString("query"))
                 // 7 दिसंबर 2026 (मालिक: स्पीड): Spotify / YT Music / JioSaavn / Gaana में सीधे खोज / चलाना (AI नहीं)
                 "music_play" -> verifyMusic(AppLauncher.musicPlay(this, a.optString("app"), a.optString("query"), a.optBoolean("play", true)))

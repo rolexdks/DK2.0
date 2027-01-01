@@ -57,7 +57,8 @@ object AgenticMode {
      * सबसे ताज़ा (10 मिनट के अंदर) notification से OTP - सिर्फ़ जब मालिक ने अनुमति दी हो (AgentRunner यह देखता है).
      * OTP कभी log / याद में नहीं जाता.
      */
-    fun latestOtp(maxAgeMs: Long = 10 * 60_000L): String? {
+    /** 1 जनवरी 2027 (मालिक): बैंक / पैसे वाला OTP कभी नहीं उठता ([OtpRule.usable]); [idOnly] = सिर्फ़ आधार / पैन वाला */
+    fun latestOtp(maxAgeMs: Long = 10 * 60_000L, idOnly: Boolean = false): String? {
         val l = com.dk.assistant.DKNotifListener.instance ?: return null
         val now = System.currentTimeMillis()
         return try {
@@ -65,7 +66,7 @@ object AgenticMode {
                 val ex = sbn.notification?.extras ?: return@firstNotNullOfOrNull null
                 val t = listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT)
                     .joinToString(" ") { k -> ex.getCharSequence(k)?.toString().orEmpty() }
-                AgenticCore.otpFrom(t)
+                if (!OtpRule.usable(t, sbn.packageName.orEmpty(), idOnly)) null else AgenticCore.otpFrom(t)
             }
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
     }
