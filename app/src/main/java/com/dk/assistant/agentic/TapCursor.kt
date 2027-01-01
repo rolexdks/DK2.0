@@ -15,7 +15,7 @@ import org.json.JSONObject
  * कुछ देर ([AgenticCore.CURSOR_HIDE_MS]) कोई कदम नहीं = छिप जाता है.
  */
 object TapCursor {
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     @Volatile private var cur: AgentCursor? = null
     @Volatile private var curSize = 0
     private val hider = Runnable { cur?.hide(); cur = null }
