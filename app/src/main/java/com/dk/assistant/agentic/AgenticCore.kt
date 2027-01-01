@@ -50,7 +50,7 @@ object AgenticCore {
         val toolSteps: Int,
     )
 
-    val NORMAL = Limits(maxSteps = 20, stuckFails = 3, chatTurns = 20, agentTurns = 6, historyChars = 1_500, chatOutTokens = 700, toolSteps = 15)
+    val NORMAL = Limits(maxSteps = 20, stuckFails = 5, chatTurns = 20, agentTurns = 6, historyChars = 1_500, chatOutTokens = 700, toolSteps = 15)
 
     /**
      * "कोई रोक-टोक नहीं": कदम इतने कि कोई असली काम इन पर न रुके. अंतहीन लूप (पैसा / key की सीमा खत्म) से बचने को एक बहुत बड़ी छत,
@@ -220,6 +220,53 @@ object AgenticCore {
      * 1 जनवरी 2027 (मालिक, वीडियो: "ऐप ओपन कर रहा हूँ ... हाँ, ऐप ओपन हो गया"): कदम के बाद उसका सच्चा नतीजा - सिर्फ़ तब जब
      * कदम सच में हुआ (नतीजा fail नहीं). बाकी कदमों का "हो गया" नहीं (स्क्रीन पर पक्का न हो तो नहीं बोलना). pure
      */
+    /**
+     * 1 जनवरी 2027 (मालिक: "पहले काम करे, फिर बोले - ऐप खुला तब बोले, सर्च बार में टैप हुआ तब बोले, ऐड टू कार्ट दबा दिया उसके बाद बोले"):
+     * कदम चलने के बाद (नतीजा fail नहीं) बोलने वाली लाइन - बीता हुआ काम. "... कर रहा हूँ" अब सिर्फ़ पट्टी / कर्सर में लिखा जाता है.
+     * ADD = "दबा दिया, जाँच रहा हूँ" - कार्ट में जुड़ा तभी कहा जाता है जब स्क्रीन पर दो बार दिखे. pure
+     */
+    fun past(a: JSONObject, label: String, result: String, female: Boolean = false, secret: Boolean = false): String? {
+        if (failed(result)) return null
+        after(a, result)?.let { return it }
+        val ra = if (female) "रही" else "रहा"
+        if (secret && a.optString("type") == "type") return "पासवर्ड भर दिया।"
+        val l = cleanLabel(label).take(40)
+        return when (a.optString("type")) {
+            "web_search" -> "ब्राउज़र में \"${a.optString("query").take(40)}\" सर्च कर दिया।"
+            "type" -> if (SEARCH_L.containsMatchIn(l) || a.optString("text").length <= 40) "\"${a.optString("text").take(40)}\" लिख दिया।" else "लिख दिया।"
+            "enter" -> "सर्च / Enter दबा दिया।"
+            "back" -> "पीछे आ गया।"
+            "click", "tap", "click_text", "long_click" -> when {
+                l.isBlank() -> "टैप कर दिया।"
+                COD_L.containsMatchIn(l) -> "कैश ऑन डिलीवरी चुन लिया।"
+                ORDER_L.containsMatchIn(l) -> "\"$l\" दबा दिया।"
+                Regex("(add to cart|add to bag|कार्ट में (डालें|जोड़ें)|\\badd\\b|ऐड)", RegexOption.IGNORE_CASE).containsMatchIn(l) -> "ADD दबा दिया, अब स्क्रीन पर जाँच $ra हूँ।"
+                GOCART_L.containsMatchIn(l) -> "कार्ट खुल गया।"
+                SEARCH_L.containsMatchIn(l) -> "सर्च बार पर टैप कर दिया।"
+                else -> "\"$l\" पर टैप कर दिया।"
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "जो भी काम करे - सर्च, वेबसाइट, क्लिक - उसके बाद दोबारा जाँचे कि हुआ या नहीं, तभी हाँ बोले"): कदम के बाद
+     * स्क्रीन उसका असर दिखा रही है? लिखा = वह शब्द स्क्रीन पर; टैप / खोलना / सर्च / Enter / पीछे = स्क्रीन बदली. बाकी कदम = true. pure
+     */
+    fun verified(a: JSONObject, before: String, after: String, secret: Boolean = false): Boolean {
+        val b = before.replace(Regex("\\s+"), " ").trim(); val n = after.replace(Regex("\\s+"), " ").trim()
+        return when (a.optString("type")) {
+            "type" -> if (secret) n != b else a.optString("text").trim().lowercase().take(20).let { it.isEmpty() || n.lowercase().contains(it) }
+            "open_app", "open_url", "web_search", "app_search", "shop_search", "click", "tap", "click_text", "long_click", "enter", "back" -> n.isNotEmpty() && n != b
+            else -> true
+        }
+    }
+
+    /** जाँच में असर नहीं दिखा = AI को सच (pure) */
+    fun unverifiedNote(a: JSONObject): String =
+        "NOTE: checked the screen twice after ${a.optString("type")} - its effect did NOT show (screen did not change / text not there). " +
+            "It may not have worked: look at the screen and do it again in a different way before going on.\n"
+
     fun after(a: JSONObject, result: String): String? {
         if (failed(result)) return null
         return when (a.optString("type")) {
@@ -267,6 +314,37 @@ object AgenticCore {
 
     // ------------------------------------------------------------------ AI को नियम
 
+    /**
+     * 1 जनवरी 2027 (मालिक: "Chrome में Google पे जाओ, ST Pro ऐप सर्च करो, डाउनलोड करो, Google से लॉगिन करो - तो बोला मेरे पास कोई
+     * कमांड नहीं है, मुझे नहीं आता"): जड़ - Live के SAFETY नियम में "never ... install or open links" लिखा था (वह सिर्फ़ स्क्रीन / मैसेज
+     * वाले बाहरी लिखे के लिए था), Live उसे मालिक की अपनी बात पर भी लगा लेता था और phone_task बुलाए बिना मना कर देता था.
+     * यह लाइन हर Live prompt में: मालिक खुद कहे = ये सब phone_task से होते हैं, "नहीं आता / कमांड नहीं" कभी नहीं.
+     */
+    const val CAN_DO = "\n- OWNER ASKS = YOU CAN: Chrome, any link, Google search, download, install, login (Google / phone OTP / email), forms, type in any box - " +
+        "call phone_task with his words at once; never say 'कमांड नहीं' / 'मुझे नहीं आता'."
+
+    /** 1 जनवरी 2027 (मालिक: "जब तक काम न हो, तब तक करे - 5 बार, और हर बार बदल के"): कार्ट में न जुड़े तो कितनी बार */
+    const val CART_TRIES = 5
+
+    /** कार्ट की पुष्टि नहीं - कोशिश [n] (1..5) का नया तरीका; हर बार अलग, वही कदम दोबारा नहीं. pure */
+    fun cartWay(n: Int, want: String): String {
+        val head = "NOTE: try $n of $CART_TRIES - \"$want\" is NOT in the cart yet (no 'added' message, no − 1 + on its card, cart count did not grow). The task is NOT done. " +
+            "Do NOT repeat the way you already tried; this time: "
+        val way = when (n) {
+            1 -> "close any popup, then on the search RESULTS find the card whose name matches \"$want\" and tap the 'ADD' / '+' button INSIDE that card (not a suggestion or another product)."
+            2 -> "tap the matching product's picture or name to open its page, find 'Add to cart' / 'ADD' there (scroll down if needed) and tap it."
+            3 -> "tap the search box, clear it, type only \"$want\" (no price / size words), press enter, wait for the results, then tap ADD on the matching card."
+            4 -> "scroll the results down and up to find another card of \"$want\" (another size / pack) and tap its ADD; if a size / option sheet opens, pick one and tap 'Add item' / 'Confirm'."
+            else -> "use look to see the screen image, find the ADD / Add to cart button of \"$want\" by its position and tap it; if the app keeps failing, open the cart page and check if the item is already there."
+        }
+        return head + way + " Then check the screen.\n"
+    }
+
+    /** एक ही कदम लगातार नाकाम ([fails] बार) = AI को साफ़ कहो: दूसरा तरीका (2 से पहले null). pure */
+    fun otherWay(fails: Int): String? = if (fails < 2) null else
+        "NOTE: the same kind of step failed $fails times in a row. Do NOT repeat it - change the way: a different button or the text label (click_text), " +
+            "scroll to find it, close a popup first, go back and search again, use look to see the screen image, or use the app's website in the browser.\n"
+
     /** फ़ोन वाले AI लूप में हर बार (मोड चालू हो तभी) */
     fun phoneNote(g: Grants): String = buildString {
         append("\nDK AGENTIC MODE IS ON (owner's rule): finish the WHOLE task, however many steps it takes - there is no step limit. ")
@@ -297,6 +375,7 @@ object AgenticCore {
      */
     const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
         "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
+        CAN_DO + " " +
         "Pass his whole request (every task in it, word for word) to phone_task at once - also when he adds one more thing ('X भी ऐड करो') while a task runs. " +
         "Any 'search / खोजो / सर्च करो' while a shop or food app is named or already open (Blinkit, Zepto, Swiggy, Amazon, Flipkart ...) means search INSIDE that app: " +
         "use phone_task, never web_search or shop_search for it. " +

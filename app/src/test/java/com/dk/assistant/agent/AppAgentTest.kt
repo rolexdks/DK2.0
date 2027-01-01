@@ -105,7 +105,7 @@ class AppAgentTest {
         assertTrue(s.contains("if (inApp && !shopGoal && moved)"))
         assertTrue(s.contains("AppAgent.busy(screen.text)") && s.contains("AppAgent.privateScreen(screen.text, svc.hasPasswordField())"))
         assertTrue(s.contains("AppAgent.mask(screen.text)") && s.contains("AppAgent.proofOk(resp.optString(\"proof\")"))
-        assertTrue(s.contains("AutoSafety.Stuck(3, Int.MAX_VALUE)") && s.contains("AppAgentStore.save(") && s.contains("AppAgentStore.hint(svc"))
+        assertTrue(s.contains("AutoSafety.Stuck(agLim.stuckFails, Int.MAX_VALUE)") && s.contains("AppAgentStore.save(") && s.contains("AppAgentStore.hint(svc"))
         assertTrue("पुराना loop बना रहे", s.contains("while (step < MAX_STEPS)") && s.contains("if (shopGoal && moved)"))
     }
 }

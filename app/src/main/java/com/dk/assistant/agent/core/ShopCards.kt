@@ -37,7 +37,21 @@ object ShopCards {
     private fun norm(s: String) = s.trim().lowercase().trim('.', ':', '!')
     private fun amount(s: String): Int? = s.replace(",", "").substringBefore('.').toIntOrNull()
 
-    fun isAdd(n: Node) = norm(n.text) in ADD_L
+    fun isAdd(n: Node) = isAddLabel(n.text)
+
+    // 1 जनवरी 2027 (मालिक का लॉग, Instamart: "\"add button\" दबाना", कार्ड का नाम "remove one quantity 500 g"): Instamart / कई ऐप
+    // बटन का नाम पूरे शब्दों में रखते हैं ("add button", "remove one quantity", "add one more quantity") - पहले सिर्फ़ "ADD" / "−" / "+"
+    // पहचान में थे = कार्ड पर − 1 + नहीं दिखा, ADD टैप भी नहीं गिना, नाम की जगह "remove one quantity" = "पुष्टि नहीं मिली"
+    private val ADD_WORDS = Regex("^(?:\\+\\s*)?(?:add|ऐड)(?: to (?:cart|bag|basket))?(?: item| product)?(?: button| btn)?(?:\\s*\\+)?$")
+    private val MINUS_R = Regex("^(?:remove|decrease|reduce|minus)(?: one| 1)?(?: more)?(?: quantity| qty| item| unit)?(?: by one| by 1)?(?: button)?$")
+    private val PLUS_R = Regex("^(?:add|increase|plus)(?: one| 1)(?: more)?(?: quantity| qty| item| unit)?(?: by one| by 1)?(?: button)?$|^increase(?: quantity| qty)?(?: by one| by 1)?(?: button)?$")
+    /** ADD बटन का नाम? ("ADD", "add button", "Add to cart", "+ ADD") pure */
+    fun isAddLabel(t: String): Boolean = norm(t).let { it in ADD_L || ADD_WORDS.matches(it) }
+    /** "−" वाला बटन ("-", "remove one quantity", "decrease quantity") pure */
+    fun isMinus(t: String): Boolean = norm(t).let { it in MINUS || MINUS_R.matches(it) }
+    /** "+" वाला बटन ("+", "add one more quantity", "increase quantity by one") pure */
+    fun isPlus(t: String): Boolean = norm(t).let { it in PLUS || PLUS_R.matches(it) }
+    private fun stepLabel(t: String) = isAddLabel(t) || isMinus(t) || isPlus(t)
 
     /** नोड का पूरा ancestor रास्ता (खुद से जड़ तक) */
     private fun chain(byId: Map<Int, Node>, id: Int): List<Int> {
@@ -92,7 +106,7 @@ object ShopCards {
 
     private fun nameOf(members: List<Node>): String = members.asSequence()
         .map { it.text.trim() }
-        .filter { t -> t.length in 3..140 && t.count { it.isLetter() } >= 3 && !PRICE.containsMatchIn(t) && !RUPEE_ONLY.matches(t) && norm(t) !in ADD_L &&
+        .filter { t -> t.length in 3..140 && t.count { it.isLetter() } >= 3 && !PRICE.containsMatchIn(t) && !RUPEE_ONLY.matches(t) && !stepLabel(t) &&
             !NOT_NAME.containsMatchIn(t) && QTY.find(t)?.value?.trim()?.length != t.length }
         .maxByOrNull { it.length }.orEmpty()
 
@@ -101,7 +115,7 @@ object ShopCards {
             ?: QTY.find(name)?.groups?.get(1)?.value?.trim().orEmpty()
 
     private fun hasStepper(members: List<Node>) =
-        members.any { norm(it.text) in MINUS } && members.any { norm(it.text) in PLUS }
+        members.any { isMinus(it.text) } && (members.any { isPlus(it.text) } || members.any { MINUS_R.matches(norm(it.text)) && norm(it.text).contains(' ') })
 
     /**
      * स्क्रीन के कार्ड. कार्ड = ADD (या "− 1 +") बटन से ऊपर का सबसे छोटा parent जिसमें दाम हो;
@@ -111,7 +125,7 @@ object ShopCards {
     fun cards(nodes: List<Node>, max: Int = 12): List<Card> {
         if (nodes.isEmpty()) return emptyList()
         val byId = nodes.associateBy { it.id }
-        val anchors = nodes.filter { isAdd(it) || norm(it.text) in PLUS }
+        val anchors = nodes.filter { isAdd(it) || isPlus(it.text) || (MINUS_R.matches(norm(it.text)) && norm(it.text).contains(' ')) }
         val out = ArrayList<Card>(); val usedRoots = HashSet<Int>()
         fun build(members: List<Node>, addId: Int?, box: Node) {
             val (sell, old, joined) = prices(members)
@@ -125,7 +139,7 @@ object ShopCards {
             val up = chain(byId, a.id).drop(1)
             val root = up.firstOrNull { r -> subtree(nodes, r).any { it.id != a.id && priceLike(it) } } ?: continue
             val sub = subtree(nodes, root)
-            val others = sub.filter { it.id != a.id && (isAdd(it) || norm(it.text) in PLUS) &&
+            val others = sub.filter { it.id != a.id && (isAdd(it) || isPlus(it.text)) &&
                 (kotlin.math.abs(it.cy - a.cy) > 10 || kotlin.math.abs(it.cx - a.cx) > 40) }
             if (others.isEmpty() && !usedRoots.add(root)) continue
             val members = if (others.isEmpty()) sub else sub.filter { n ->
@@ -145,7 +159,7 @@ object ShopCards {
                 if (out.size >= max) break
             }
         }
-        return out.sortedWith(compareBy({ it.t }, { it.l }))
+        return out.distinctBy { Triple(it.name, it.price, it.t / 40) }.sortedWith(compareBy({ it.t }, { it.l }))
     }
 
     private fun toks(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{M}\\p{N}]+")).filter { it.length >= 2 }
@@ -228,7 +242,7 @@ object ShopCards {
         val t = norm(text).replace(Regex("\\s+"), " ")
         if (t.isEmpty() || t.length > 40 || PAGE_ADD_NOT.containsMatchIn(t)) return 0
         if (PAGE_ADD_STRONG.matches(t)) return 2
-        return if (t in ADD_L) 1 else 0
+        return if (t in ADD_L || ADD_WORDS.matches(t)) 1 else 0
     }
 
     /** पेज के नोड में से कार्ट बटन: पहले "Add to cart" वाला, फिर चौड़ा, फिर नीचे वाला (पेज का मुख्य बटन). [sh] = स्क्रीन की ऊँचाई. pure */
@@ -261,5 +275,18 @@ object ShopCards {
             val n = c.name.lowercase()
             c.stepper && words.count { n.contains(it) } * 2 >= words.size
         }
+    }
+
+    private val LATIN = Regex("[a-z]{3,}")
+
+    /**
+     * 1 जनवरी 2027 (मालिक का लॉग: Red Bull कहा, DK ने सर्च से पहले किसी ₹8 वाली चीज़ का "add button" दबा दिया): ADD वाले कार्ड का
+     * नाम मालिक की चीज़ ([want]) से बिल्कुल नहीं मिलता = ग़लत चीज़. सिर्फ़ तब रोको जब दोनों अंग्रेज़ी अक्षरों में हों (हिंदी-अंग्रेज़ी का
+     * फ़र्क ग़लती से न रोके). pure
+     */
+    fun wrongItem(card: Card, want: String): Boolean {
+        val w = want.lowercase()
+        if (card.name.isBlank() || !LATIN.containsMatchIn(w) || !LATIN.containsMatchIn(card.name.lowercase())) return false
+        return score(card, want) == 0
     }
 }
