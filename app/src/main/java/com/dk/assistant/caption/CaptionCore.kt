@@ -177,7 +177,9 @@ object CaptionBus {
      * 1 जनवरी 2027: DK की बातचीत वाली लाइन (जवाब / Live की बोली बात) - [workOnly] (एजेंटिक काम चल रहा) हो तो बॉक्स में नहीं,
      * वहाँ सिर्फ़ असली कदम ([dk]) और मालिक की बात ([user]).
      */
-    fun talk(t: String, now: Long = System.currentTimeMillis()) { if (!CaptionCore.talkShown(workOnly)) return; dk(t, now) }
+    fun talk(t: String, now: Long = System.currentTimeMillis()) {
+        if (CaptionCore.talkShown(workOnly)) dk(t, now)
+    }
     @Volatile var workOnly = false
     fun finish(ok: Boolean, t: String) {
         CaptionCore.finish(ok, t); poke()
