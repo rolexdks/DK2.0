@@ -28,7 +28,8 @@ object AgenticCore {
     const val CURSOR_SIZE_DEF = 28
     const val CURSOR_SIZE_MIN = 16
     const val CURSOR_SIZE_MAX = 64
-    const val CURSOR_HIDE_MS = 4_000L
+    /** 1 जनवरी 2027: 4s -> 12s - AI के सोचने के बीच cursor गायब होकर बीच स्क्रीन से दोबारा न कूदे (काम खत्म = [TapCursor.done]) */
+    const val CURSOR_HIDE_MS = 12_000L
     fun cursorSize(dp: Int): Int = dp.coerceIn(CURSOR_SIZE_MIN, CURSOR_SIZE_MAX)
 
     /** एक जगह सारी सीमाएँ - बंद मोड की संख्याएँ वही जो पहले कोड में थीं */
@@ -262,11 +263,28 @@ object AgenticCore {
         append("One step at a time, look at the new screen after every step, never assume a tap worked. If a popup / login / location prompt appears, handle it and continue. ")
         append("If one way fails, try another (scroll, a different button, the browser), never repeat the same failing step. ")
         append("Say in 'say' only what you are doing in THIS step, in short Hindi (e.g. 'ऐप खोल रहा हूँ', 'डाइट कोक सर्च कर रहा हूँ', 'कार्ट में ऐड कर रहा हूँ'); never claim a result before the screen shows it. ")
-        append("Set done=true only when the screen proves the whole task is finished.")
+        // 1 जनवरी 2027 (मालिक, "भविष्य" वाला वीडियो): कई काम एक साथ, ऐप install + login, पॉपअप - सब बिना रुके
+        append("SEVERAL TASKS IN ONE REQUEST (e.g. 'biryani और gulab jamun डालो, फिर घर का पता चुनो, फिर Proceed to pay'): do EVERY part in the owner's order; after each part check the screen, then start the next one. Never stop after the first part. ")
+        append("APP NOT INSTALLED but the owner said to install it / use the app: open the Play Store (open_app 'Play Store'), search the app, tap Install, wait until 'Open' shows, tap Open and continue the same task inside the app. Otherwise use its website. ")
+        append("LOGIN: 'Continue with Google' / Google account chooser = pick the phone's Google account (the one the owner said, else the first). Login with mobile number = if Google's 'Choose a phone number' sheet appears tap the phone's own number shown there, else type the number the owner said; then tap Continue / Get OTP. ")
+        append("Google's sheet 'Allow <app> to read the message below and enter the code' = tap Allow when OTP filling is allowed, otherwise ask the owner. Never type a password the owner did not say. ")
+        append("POPUPS: coupon / offer / 'YAY' / rating / 'not now' popups = close or accept and continue. 'Replace cart item?' = Yes only when the owner asked for items from this new shop. Location / address sheet = pick the address the owner said (else 'Home'). ")
+        append("NO CHIT-CHAT: 'say' is one short Hindi line about THIS step only (it is shown in the cursor bubble and spoken), e.g. 'Swiggy खोल रहा हूँ', 'Allow कर रहा हूँ', 'घर का पता चुन रहा हूँ'. No greetings, no 'और कुछ?', no questions unless you are truly blocked. ")
+        append("Set done=true only when the screen proves the whole task is finished; then 'say' one short summary of what is done (items, total, what is left for the owner, like payment).")
         append(if (g.otp) " The owner ALLOWED filling OTPs himself: when an OTP box appears use {\"type\":\"fill_otp\"} (the phone reads it from the SMS notification)." else " OTP boxes: ask the owner (type ask) - do not guess codes.")
         append(if (g.order) " The owner ALLOWED placing the order / booking without asking again." else " Before Place order / Book / Confirm, the phone asks the owner once.")
         append(if (g.pay) " The owner ALLOWED tapping the pay button; but NEVER type a UPI PIN or card details - hand those to the owner (a site login password only if the owner himself said it)." else " Payment: never tap Pay - hand over to the owner.")
     }
+
+    /**
+     * 1 जनवरी 2027 (मालिक: "एजेंटिक मोड में DK ज़्यादा बातचीत न करे, सिर्फ़ दिया हुआ काम"): जड़ - Live prompt में सबसे आख़िर
+     * [com.dk.assistant.TaskFirst] / LivePromptLite / NameRule का "हो गया सर + और कुछ करना है सर?" नियम था (आख़िरी नियम जीतता है),
+     * और डिफ़ॉल्ट छोटे (LiveDiet) prompt में एजेंटिक मोड की कोई लाइन ही नहीं थी. यह लाइन हर Live prompt के अंत के पास - ऊपर वालों को काटती है.
+     */
+    const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
+        "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
+        "Pass his whole request (every task in it, word for word) to phone_task at once. While it runs, say only the real steps from the notes in a few words. " +
+        "When it finishes: one short result line, then stay quiet and listen."
 
     const val LITE_ON = "\n- DK AGENTIC MODE ON: big tasks via phone_task (owner's full words), no step limit. Talk only about the work; say only real steps."
 
@@ -277,7 +295,9 @@ object AgenticCore {
             "Saved permissions - OTP: ${if (g.otp) "allowed" else "ask"}, place order: ${if (g.order) "allowed" else "ask"}, pay button: ${if (g.pay) "allowed" else "ask"}. " +
             "UPI / ATM PIN is never typed by DK. A website / app login password is typed only when the owner himself said it for that login (pass his words to phone_task) - never repeat it aloud. To turn it off the owner says 'एजेंटिक मोड बंद करो' (pass that to phone_task). " +
             "While this mode is ON: talk ONLY about the work (no jokes, no small talk, no extra questions, no stories) unless the owner himself starts " +
-            "a normal chat. Say only what really happened - [PHONE WORK UPDATE] notes are the real steps; say each in a few words in your own voice. " +
+            "a normal chat. While a task runs never add 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' and never tell the owner to tap or do a step himself - " +
+            "pass it to phone_task and let the phone do it. Several tasks in one sentence = pass ALL of them in ONE phone_task, word for word (they run one after another). " +
+            "After the work: one short result line, then stay quiet and listen. Say only what really happened - [PHONE WORK UPDATE] notes are the real steps; say each in a few words in your own voice. " +
             "Never say a website / app / cart / form / booking is done until phone_task or a later note says DONE / FINISHED. " +
             "When a website opens, tell the owner what the page shows and ask what to do next."
         else "\nDK AGENTIC MODE: OFF (normal limits). If the owner asks for a big multi-step task (order food, shopping with cart + checkout, booking, filling a form, long work in a browser) " +

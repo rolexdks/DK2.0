@@ -44,6 +44,9 @@ object AgenticMode {
     /** DK Live के छोटे निर्देश (29,000 अक्षर की सीमा) - सिर्फ़ चालू हो तो एक छोटी लाइन */
     fun liteLine(c: Context): String = try { if (on(c)) AgenticCore.LITE_ON else "" } catch (_: Exception) { "" }
 
+    /** Live prompt के अंत के पास (चालू हो तभी) - [AgenticCore.TAIL_ON] */
+    fun tailLine(c: Context): String = try { if (on(c)) AgenticCore.TAIL_ON else "" } catch (_: Exception) { "" }
+
     fun liveLine(c: Context): String = try { AgenticCore.liveLine(on(c), saved(c)) } catch (_: Exception) { "" }
 
     /**
