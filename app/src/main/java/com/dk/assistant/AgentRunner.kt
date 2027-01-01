@@ -63,6 +63,7 @@ class AgentRunner(
         // काम को काट देता था. अब "X भी ..." (और कुछ जोड़ना) = पिछला पूरा होने दो ([FOLLOW_WAIT_MS] तक), फिर यह - दोनों होते हैं
         val prev = job?.takeIf { it.isActive && com.dk.assistant.agentic.AgenticCore.addsMore(command) }
         if (prev == null) job?.cancel()
+        taskStartAt = System.currentTimeMillis()   // 1 जनवरी 2027: OTP सिर्फ़ इसके बाद आया हुआ ([fillOtp])
         silent = !speak
         speaker.offlineFirst = typed && speak
         Lang.noteUser(command)   // DK AI: "Auto" भाषा - यूज़र की इस बात की भाषा याद
@@ -215,21 +216,42 @@ class AgentRunner(
 
     /** 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता. false = OTP नहीं मिला */
     private suspend fun fillOtp(allowed: Boolean, results: StringBuilder): Boolean {
-        val code = if (allowed) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
+        // 1 जनवरी 2027 (मालिक, एजेंटिक चरण 4): सिर्फ़ इसी काम के ऐप / साइट का, काम शुरू होने के बाद आया OTP; बैंक / भुगतान वाला कभी नहीं.
+        // OTP खुद भरा जाता है - मॉडल / log / याद में नहीं (भरने के बाद स्क्रीन-पाठ में भी छिपा: [com.dk.assistant.agentic.Redact.hide])
+        val pkg = svc.currentPackage()
+        val pick = if (allowed) com.dk.assistant.agentic.AgenticMode.otpFor(svc, taskStartAt, pkg, currentGoal.orEmpty()) else null
+        val code = pick?.code
         if (code == null) {
-            say(if (allowed) "OTP का मैसेज नहीं मिला। OTP बोलिए या खुद भर दीजिए।" else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
+            if (pick?.why == com.dk.assistant.agentic.OtpGuard.Why.BANK) {
+                say(com.dk.assistant.agentic.OtpGuard.askLine(pick.why))
+                results.append("fill_otp -> NO OTP: it looks like a bank / payment OTP - DK never reads or fills those. The owner fills it himself.\n")
+                return false
+            }
+            say(if (allowed) com.dk.assistant.agentic.OtpGuard.askLine(pick?.why ?: com.dk.assistant.agentic.OtpGuard.Why.NONE)
+                else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
             DKState.set(Mode.LISTENING)
             val ans = svc.hearForAgent().orEmpty()
             val spoken = com.dk.assistant.agentic.AgenticCore.otpFrom("otp " + ans.replace(Regex("\\s+"), ""))
-            val fill = spoken ?: if (com.dk.assistant.agent.core.ConfirmGate.isYes(ans)) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
             DKState.set(Mode.WORKING)
-            if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give / allow it). Ask him or stop.\n"); return false }
+            // "हाँ, भर दो" = इसी बार की अनुमति - पर वही जाँच (इसी ऐप का, काम के बाद आया, बैंक वाला नहीं)
+            val yesPick = if (spoken == null && !allowed && com.dk.assistant.agent.core.ConfirmGate.isYes(ans))
+                com.dk.assistant.agentic.AgenticMode.otpFor(svc, taskStartAt, pkg, currentGoal.orEmpty()) else null
+            if (yesPick != null && yesPick.code == null) say(com.dk.assistant.agentic.OtpGuard.askLine(yesPick.why))
+            val fill = spoken ?: yesPick?.code
+            if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give it / no safe OTP for this app). Wait for the owner to fill it himself, or ask him.\n"); return false }
+            com.dk.assistant.agentic.Redact.hide(fill)
             svc.perform(JSONObject().put("type", "type").put("text", fill))
-        } else svc.perform(JSONObject().put("type", "type").put("text", code))
+        } else {
+            com.dk.assistant.agentic.Redact.hide(code)
+            svc.perform(JSONObject().put("type", "type").put("text", code))
+        }
         (if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।").let { l -> if (!silent) sayQuick(l) }
         results.append("fill_otp -> OK, the OTP was typed into the focused box (digits hidden). Now tap Verify / Continue if needed.\n")
         return true
     }
+
+    /** यह आदेश कब शुरू हुआ (OTP इसके बाद आया हो तभी - [fillOtp]) */
+    @Volatile private var taskStartAt = 0L
 
     /** 1 जनवरी 2027: AI ने "नहीं दिख रहा / आप टैप करो" कहा? = हाँ तो बोलो "स्क्रीनशॉट लेकर देख रहा हूँ" ([com.dk.assistant.agentic.SelfLook]) */
     private suspend fun selfLook(resp: JSONObject): Boolean {
