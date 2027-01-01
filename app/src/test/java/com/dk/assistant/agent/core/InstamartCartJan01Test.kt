@@ -83,6 +83,6 @@ class InstamartCartJan01Test {
         assertTrue(AgenticCore.TAIL_ON.contains(AgenticCore.CAN_DO))
         val diet = src("LiveDiet.kt")
         val lite = src("LivePromptLite.kt")
-        assertTrue(diet.contains("AgenticCore.CAN_DO") && !lite.contains("install or open links"))
+        assertTrue(diet.contains("Chrome / links / install / login / typing") && !lite.contains("install or open links"))
     }
 }
