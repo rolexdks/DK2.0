@@ -284,9 +284,10 @@ object AgenticCore {
     const val TAIL_ON = "\n\nDK AGENTIC MODE IS ON (this overrides every rule above that says to ask 'और कुछ करना है सर?'): talk ONLY about the work the owner gave - " +
         "no small talk, jokes or stories. Never ask 'और कुछ?' / 'कुछ और करवाना है?' / 'मैं कर दूँ?' during or after a task, and never tell the owner to tap or do a step himself. " +
         "Pass his whole request (every task in it, word for word) to phone_task at once - also when he adds one more thing ('X भी ऐड करो') while a task runs. " +
-        "The phone itself speaks every step and the result in its own voice, so after calling phone_task say NOTHING; stay quiet and listen."
+        "While it runs, say ONLY the short step lines and the result phone_task sends you, in 2-6 words each ('ऐप खोल रहा हूँ', 'लिख रहा हूँ', " +
+        "'प्रोडक्ट पर टैप कर रहा हूँ', 'कार्ट में जोड़ दिया') - nothing else, and keep listening for his next words."
 
-    /** फ़ोन की आवाज़ में बोलने लायक छोटी लाइन ([AgenticVoice]): emoji / निशान हटे, ज़्यादा से ज़्यादा 120 अक्षर. pure */
+    /** बोलने लायक छोटी लाइन: emoji / निशान हटे, ज़्यादा से ज़्यादा 120 अक्षर. pure */
     fun spokenLine(line: String): String {
         val t = line.replace(Regex("[\\p{So}\\p{Cn}✓✔✅⚠•→]"), " ").replace(Regex("\\s+"), " ").trim()
         return if (t.length <= 120) t else t.take(120).substringBeforeLast(' ').trimEnd(',', ' ') + "।"

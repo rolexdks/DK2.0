@@ -31,9 +31,6 @@ class AgentRunner(
 
     val isBusy: Boolean get() = job?.isActive == true
 
-    /** 1 जनवरी 2027 (मालिक): एजेंटिक मोड + DK लाइव से आया काम = कदम / नतीजा फ़ोन की आवाज़ में ([com.dk.assistant.agentic.AgenticVoice]), Live चुप */
-    private fun phoneVoice(): Boolean = silent && com.dk.assistant.agentic.AgenticVoice.muteLive
-
     fun stop() {
         job?.cancel()
         speaker.stop()
@@ -168,7 +165,7 @@ class AgentRunner(
     private suspend fun say(text: String) {
         WL.said(WLC.AGENT, text)
         DKState.reply(text)
-        if (!silent) speaker.speak(text) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, text)
+        if (!silent) speaker.speak(text)
     }
 
     /** काम नहीं हुआ / पुष्टि नहीं - गलती के रूप में (Live को "FAILED" जाता है, "हो गया" नहीं) */
@@ -201,7 +198,7 @@ class AgentRunner(
         com.dk.assistant.caption.CaptionBus.dk(line)
         com.dk.assistant.agentic.TapCursor.say(line)
         // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए भी"): हर मोड में - एजेंटिक चालू हो या नहीं
-        if (!silent) sayQuick(line) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, line) else stepSink?.invoke(line)
+        if (!silent) sayQuick(line) else stepSink?.invoke(line)
     }
 
     /** 31 दिसंबर 2026 (मालिक): OTP = सिर्फ़ अनुमति हो तो SMS notification से खुद भरो; नहीं = पूछो. OTP log / AI को नहीं जाता. false = OTP नहीं मिला */
@@ -217,7 +214,7 @@ class AgentRunner(
             if (fill == null) { results.append("fill_otp -> NO OTP (owner did not give / allow it). Ask him or stop.\n"); return false }
             svc.perform(JSONObject().put("type", "type").put("text", fill))
         } else svc.perform(JSONObject().put("type", "type").put("text", code))
-        (if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।").let { l -> if (!silent) sayQuick(l) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, l) }
+        (if (dkFemaleVoice()) "OTP भर रही हूँ।" else "OTP भर रहा हूँ।").let { l -> if (!silent) sayQuick(l) }
         results.append("fill_otp -> OK, the OTP was typed into the focused box (digits hidden). Now tap Verify / Continue if needed.\n")
         return true
     }
@@ -245,10 +242,45 @@ class AgentRunner(
         else if (!ok) addCard.addId?.let { scan.rectOf(it) }?.let { rc ->
             trace("ADD", "असर नहीं दिखा - बटन की जगह पर सीधा टैप"); svc.tap(rc.exactCenterX(), rc.exactCenterY()); ok = proof()
         }
+        // 1 जनवरी 2027 (मालिक: "एक बार में न हो तो दूसरी बार सीधे प्रोडक्ट पर टैप, अंदर Add to cart"): सूची का ADD नहीं चला = प्रोडक्ट का पेज
+        if (!ok && sheet == null) ok = openAndAdd(addCard, cartBefore)
         trace("सबूत", if (ok) "कार्ट में जुड़ना स्क्रीन पर दिखा (− 1 + / गिनती बढ़ी)" else "टैप का असर नहीं दिखा")
         results.append(if (ok) "CART PROOF: \"${addCard.name}\" is now in the cart (stepper / cart count seen).\n"
             else "NOTE: tapped ADD of \"${addCard.name}\" but no '- 1 +' or cart count change appeared - the item is NOT in the cart yet.\n")
         return ok
+    }
+
+    /**
+     * 1 जनवरी 2027 (मालिक): सूची वाला ADD नहीं चला = प्रोडक्ट पर टैप (पेज खुले), पेज पर "Add to cart" ढूँढो (न दिखे = 2 बार नीचे),
+     * उसे दबाओ, फिर कार्ट का सबूत. true = कार्ट में पक्का
+     */
+    private suspend fun openAndAdd(card: com.dk.assistant.agent.core.ShopCards.Card, cartBefore: Int): Boolean {
+        val before = svc.readScreen().text
+        val (x, y) = com.dk.assistant.agent.core.ShopCards.openPoint(card)
+        val ing = if (dkFemaleVoice()) "रही" else "रहा"
+        trace("प्रोडक्ट-पेज", "सूची का ADD नहीं चला - \"${card.name.take(40)}\" खोलकर Add to cart")
+        stepLine("प्रोडक्ट पर टैप कर $ing हूँ।")
+        com.dk.assistant.agentic.TapCursor.at(svc, x, y)
+        svc.tap(x.toFloat(), y.toFloat())
+        com.dk.assistant.agentic.TapCursor.clicked()
+        delay(1800)
+        for (i in 0 until 3) {
+            val rc = svc.pageCartButton()
+            if (rc != null) {
+                stepLine("Add to cart दबा $ing हूँ।")
+                com.dk.assistant.agentic.TapCursor.at(svc, rc.centerX(), rc.centerY())
+                svc.tap(rc.exactCenterX(), rc.exactCenterY())
+                com.dk.assistant.agentic.TapCursor.clicked()
+                delay(1600)
+                val after = svc.readScreen().text
+                val ok = com.dk.assistant.agent.core.ShopQuery.cartAdded(before, after) || com.dk.assistant.agent.core.ShopQuery.cartCount(after) > cartBefore
+                trace("प्रोडक्ट-पेज", if (ok) "Add to cart के बाद कार्ट में जुड़ना दिखा" else "Add to cart दबाया, पुष्टि नहीं दिखी")
+                return ok
+            }
+            if (i < 2) { svc.perform(JSONObject().put("type", "scroll").put("direction", "down")); delay(700) }
+        }
+        trace("प्रोडक्ट-पेज", "पेज पर Add to cart बटन नहीं मिला")
+        return false
     }
 
     /**
@@ -284,7 +316,7 @@ class AgentRunner(
     private suspend fun stepLine(line: String) {
         com.dk.assistant.caption.CaptionBus.dk(line)
         com.dk.assistant.agentic.TapCursor.say(line)
-        if (!silent) sayQuick(line) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, line) else stepSink?.invoke(line)
+        if (!silent) sayQuick(line) else stepSink?.invoke(line)
     }
 
     private suspend fun cartEnd(ok: Boolean, proved: com.dk.assistant.agent.core.ShopCards.Card?, sayText: String, claims: Boolean) {
@@ -299,7 +331,7 @@ class AgentRunner(
         WL.said(WLC.AGENT, text); WL.fail(WLC.AGENT, text)
         DKState.replyFailed(text)
         com.dk.assistant.caption.CaptionBus.finish(false, text)   // 31 दिसंबर 2026: बात-खिड़की में ⚠ + सच्चा कारण, ✓ कभी नहीं
-        if (!silent) speaker.speak(text) else if (phoneVoice()) com.dk.assistant.agentic.AgenticVoice.say(svc, text)
+        if (!silent) speaker.speak(text)
     }
 
     private suspend fun sayQuick(text: String) {
@@ -883,6 +915,7 @@ class AgentRunner(
         if (cartGoal) feedback += "\nCART RULE: Before tapping Add to cart, check the open product matches the user's request " +
             "(name, size/variant, price limit). If unsure, use ask. Say it was added ONLY if the screen shows a confirmation " +
             "(e.g. 'Added to cart', 'Go to cart'). " + (if (agOn && agGrants.order) "The owner allowed going on to checkout / Place order (Cash on Delivery if he said so)." else "Never tap Buy now / Place order / Pay.") +
+            "\n" + com.dk.assistant.agent.core.ShopCards.OPEN_FLOW +
             com.dk.assistant.agent.core.ShopQuery.agentRule(goal)
         else if (shopGoal) feedback += com.dk.assistant.agent.core.ShopQuery.agentRule(goal)
         // 30 नवंबर 2026 (मालिक): वेबसाइट / प्ले स्टोर खोलने के बाद का असली काम (डाउनलोड, इंस्टॉल + ओपन, लॉग इन) कदम दर कदम
@@ -1387,7 +1420,8 @@ class AgentRunner(
                 if (!ok && !cartRetried && step < MAX_STEPS) {
                     cartRetried = true
                     results.append("NOTE: the item is NOT in the cart yet (no 'added' message, cart count did not grow). The task is NOT done. " +
-                        "Search the product in this app's search box, open the right result and tap Add to cart, then check the screen.\n")
+                        "Tap the product itself (its picture or name) to open its page, find the 'Add to cart' / 'ADD' button there (scroll down if needed) and tap it, then check the screen. " +
+                        "If the product is not on screen, search it again in this app's search box first.\n")
                     svc.waitSettle(prevPkg, opensApp)
                     feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote
                     continue

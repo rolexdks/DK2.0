@@ -222,8 +222,6 @@ internal fun GeminiLive.sendAudio(pcm: ByteArray, silent: Boolean = false): Unit
     if ((micMuted || DKState.micMuted) && !silent) { sendAudio(ByteArray(pcm.size), true); return@synchronized }
     // नवंबर 2026: power बटन वाला "जी सर" बज रहा है = माइक में DK की अपनी आवाज़ - Gemini को खामोशी (InvokeAck)
     if (!silent && InvokeAck.deafNow()) { sendAudio(ByteArray(pcm.size), true); return@synchronized }
-    // 1 जनवरी 2027: एजेंटिक काम की लाइन फ़ोन की आवाज़ में बज रही = अपनी ही आवाज़ नया हुक्म न बने
-    if (!silent && com.dk.assistant.agentic.AgenticVoice.deafNow()) { sendAudio(ByteArray(pcm.size), true); return@synchronized }
     var end = false
     if (silent) {
         when (liveGate.onSilence()) {
