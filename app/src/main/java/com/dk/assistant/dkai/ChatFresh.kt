@@ -24,7 +24,7 @@ object ChatFresh {
         val fresh = ChatGreet.freshOnLaunch(restored, intent?.action == Intent.ACTION_MAIN,
             intent?.hasCategory(Intent.CATEGORY_LAUNCHER) == true,
             ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0,
-            DKState.messages.isNotEmpty(), busy)
+            DKState.messages.isNotEmpty(), busy, DKState.live)
         if (fresh) start(c, "ऐप हटाकर फिर खोला")
         else if (!restored && DKState.messages.isEmpty()) changed(c, Dkai.chatNo(c), reopened = false)   // पहले से खाली चैट: फिर भी सिर्फ़ नमस्ते
         fresh

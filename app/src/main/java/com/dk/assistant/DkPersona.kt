@@ -100,10 +100,22 @@ object DkPersona {
     } catch (_: Exception) { "" }
 
     /** Live फिर से जोड़ने के लिए: स्वभाव / संबोधन / JARVIS / FRIDAY में से कुछ भी बदला = नई कुंजी */
+    /**
+     * 1 जनवरी 2027 (issues #795, #793): एजेंटिक मोड ऑन/बंद होते ही [effective] = PRO बदलता था -> कुंजी बदली ->
+     * [LivePersonaSwitch] ने चलती बातचीत तोड़कर नई (handle हटाकर) शुरू की = "बातचीत बीच में कटी", काम के बीच पिछली बातें गईं.
+     * अब कुंजी मालिक के **चुने** स्वभाव/किरदार से (एजेंटिक वाला अपने-आप PRO नहीं) - PRO अंदाज़ अगले connection से
+     * (हर ~5 मिनट का तैयार connection / अगली बार जुड़ना), बातचीत नहीं टूटती. मालिक खुद स्वभाव बदले तो पहले जैसा तुरंत.
+     */
     fun liveKey(c: Context): String = try {
-        val p = effective(c)
-        listOf(p.id, address(c, p), RomanticPersona.live.toString() + RomanticPersona.unlocked(), JarvisMode.on(c).toString(), AssistantPersona.active(c)?.id.orEmpty()).joinToString("|")
+        val p = keyPersona(RomanticPersona.on(c), get(c))
+        keyOf(p.id, address(c, p), RomanticPersona.live.toString() + RomanticPersona.unlocked(), JarvisMode.on(c), AssistantPersona.chosen(c)?.id.orEmpty())
     } catch (_: Exception) { "" }
+
+    /** कुंजी वाला स्वभाव: एजेंटिक मोड इसमें नहीं गिना जाता (देखो [liveKey]). pure */
+    fun keyPersona(romantic: Boolean, chosen: P): P = if (romantic) P.GIRLFRIEND else chosen
+
+    fun keyOf(personaId: String, address: String, romantic: String, jarvis: Boolean, assistantId: String): String =
+        listOf(personaId, address, romantic, jarvis.toString(), assistantId).joinToString("|")
 
     // ------------------------------------------------------------------ prompt (pure)
 

@@ -25,9 +25,10 @@ object AgenticMode {
     fun setOn(c: Context, v: Boolean): String? {
         if (v) com.dk.assistant.backend.Plan.check(c, com.dk.assistant.backend.Plan.Work.AGENTIC)?.let { return it }
         Prefs.edit(c) { putBoolean(AgenticCore.PREF_ON, v) }
-        // 1 जनवरी 2027: स्वभाव अपने-आप (ऑन = प्रोफ़ेशनल, बंद = मालिक का अपना) - चलते DK लाइव को नया अंदाज़ मिले
+        // 1 जनवरी 2027: स्वभाव अपने-आप (ऑन = प्रोफ़ेशनल, बंद = मालिक का अपना).
+        // issues #795 / #793: यहाँ पहले Live को "आवाज़ बदली" का संकेत जाता था = चलता Live "आवाज़ बदली" मानकर handle हटाकर नया
+        // connection लेता था (बातचीत बीच में कटी, पिछली बातें गईं). अब नहीं - नया अंदाज़ अगले connection से, बातचीत वहीं चलती रहे.
         lastOn = v
-        try { com.dk.assistant.voice.engine.VoiceEngines.liveChanged() } catch (ignored: Exception) { /* Live नहीं चल रहा */ }
         com.dk.assistant.DKLog.d("DK एजेंटिक मोड -> " + if (v) "ऑन" else "बंद")
         return null
     }

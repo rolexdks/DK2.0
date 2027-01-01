@@ -40,8 +40,11 @@ object ChatGreet {
      * ऐप हटाकर फिर खोला? = Activity नई बनी (system ने पुरानी हालत नहीं लौटाई), launcher के आइकन से,
      * recents की पुरानी हालत से नहीं. चैट खाली हो या DK अभी काम / जवाब में हो = पुरानी ही रहे.
      */
-    fun freshOnLaunch(restored: Boolean, mainAction: Boolean, launcher: Boolean, fromHistory: Boolean, hasMsgs: Boolean, busy: Boolean): Boolean =
-        !restored && mainAction && launcher && !fromHistory && hasMsgs && !busy
+    fun freshOnLaunch(restored: Boolean, mainAction: Boolean, launcher: Boolean, fromHistory: Boolean, hasMsgs: Boolean, busy: Boolean,
+                      liveOn: Boolean = false): Boolean =
+        // 1 जनवरी 2027 (issue #787): एजेंटिक काम दूसरे ऐप में चला, फिर आइकन से DK खोला = Activity नई बनी, पर DK Live चल रहा था ->
+        // नई चैट -> "चैट बदली" पर चलती बातचीत कटी. Live चालू = बातचीत जारी, नई चैट नहीं
+        !restored && mainAction && launcher && !fromHistory && hasMsgs && !busy && !liveOn
 
     /** चलते Live में चैट बदली (नई / पुरानी खोली) और DK चुप है = नया सत्र */
     fun switchDue(connChat: Int, nowChat: Int, turnActive: Boolean, playing: Boolean, toolsIdle: Boolean): Boolean =
