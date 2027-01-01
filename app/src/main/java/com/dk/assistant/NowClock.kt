@@ -204,8 +204,8 @@ object CareTime {
         append("- Remember what they told you before (memory/facts above): ask how that worry, health issue, exam, work or plan went.\n")
         append("- If they sound tired, sad, unwell or stressed: comfort them first, gently ask what happened - everything else after.\n")
         append("- Keep it real: at most ONE caring touch per reply, never the same line twice in a row, never dramatic, clingy or fake.\n")
-        append("- Most replies need NO time talk at all: do not keep mentioning the clock, the hour, meals or sleep. Bring up time-of-day care at most once in a conversation " +
-            "(late-night rest advice too - once, softly); after that just talk normally unless the user asks about the time.\n")
+        // 1 जनवरी 2027: छोटा किया (Live निर्देश 29k की सीमा पर सुबह के समय अटक रहा था) - मतलब वही
+        append("- Most replies need NO time talk at all (no clock, meals or sleep again and again); time-of-day care, late-night rest too, at most once in a conversation, softly.\n")
         append("- Time questions: always use the CURRENT DATE AND TIME given to you (in Live call current_time) - say it exactly, never guess.\n")
     }
 }
