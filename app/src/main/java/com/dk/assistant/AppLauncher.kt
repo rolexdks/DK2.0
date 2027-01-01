@@ -267,11 +267,13 @@ object AppLauncher {
     }
 
     /** ऐप वापस सामने लाओ, बिना reset (BACK से ऐप से बाहर निकल गए तो) - उसी पुराने पेज पर लौटता है */
-    fun bringBack(ctx: Context, pkg: String): Boolean = try {
-        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        i.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        ctx.startActivity(i); lastPkg = pkg; true
-    } catch (e: Exception) { Quiet.note(e); false }
+    fun bringBack(ctx: Context, pkg: String): Boolean {
+        return try {
+            val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            i.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            ctx.startActivity(i); lastPkg = pkg; true
+        } catch (e: Exception) { Quiet.note(e); false }
+    }
 
     /**
      * 7 दिसंबर 2026 (मालिक: स्पीड): म्यूज़िक ऐप में सीधे ([MusicApps]). चलाओ = Android का "खोजकर चलाओ" Intent
