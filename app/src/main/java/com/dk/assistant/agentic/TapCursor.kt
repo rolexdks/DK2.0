@@ -56,6 +56,20 @@ object TapCursor {
         main.postDelayed(hider, if (line.isNotBlank()) 2_500L else 600L)
     }
 
+    /**
+     * 1 जनवरी 2027 (मालिक, चरण 5): कैप्चा का खाना हाइलाइट - cursor वहाँ, अंगूठी + "कैप्चा भरिए" (cursor की सेटिंग बंद हो तब भी,
+     * यह सिर्फ़ दिखाना है, टैप नहीं). [hold] बाद अपने-आप हटे.
+     */
+    suspend fun point(s: DKAccessibilityService, x: Int, y: Int, line: String, hold: Long = 60_000L) {
+        try {
+            val size = AgenticCore.cursorSize(Prefs.int(s, AgenticCore.CURSOR_SIZE_KEY, AgenticCore.CURSOR_SIZE_DEF))
+            main.removeCallbacks(hider)
+            val c = cur?.takeIf { curSize == size } ?: run { cur?.hide(); AgentCursor(s, size).also { cur = it; curSize = size } }
+            c.show(); c.label(line); c.moveTo(x, y, FAST_MS); c.pulse()
+            main.postDelayed(hider, hold)
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
+    }
+
     /** 1 जनवरी 2027: DK ने खुद (AI के कदम के बाहर) टैप किया - अंगूठी दिखाओ */
     fun clicked() { cur?.pulse() }
 

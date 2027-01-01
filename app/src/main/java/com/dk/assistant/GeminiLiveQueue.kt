@@ -145,12 +145,15 @@ internal suspend fun GeminiLive.chainOne(item: TaskQueue.Item, attempt: Int, why
             " -> ${o.needsUser?.let { "आपसे पूछा: $it" } ?: r.take(140)}", if (o.needsUser != null) null else o.ok)
         return r
     }
+    // 1 जनवरी 2027 (मालिक: "दोबारा शुरू करने पर संदेश दो बार न जाए"): भेजा जा चुका = फिर नहीं
+    QueueSave.current = item.text
+    if (QueueSave.wasSent(item.text)) return wl(com.dk.assistant.agentic.TaskBoard.ALREADY_SENT)
     val snap = TaskVerify.before(svc)
-    val raw = if (attempt <= 1) runQueued(item) else {
+    val raw = (if (attempt <= 1) runQueued(item) else {
         try { svc.perform(JSONObject().put("type", "home")) } catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
         delay(700)
         agentQueued(item.text, (TaskChain.retryNote(item, attempt, why) + DoneTasks.contextFor(svc)).trim(), TaskQueue.queueWaitMs(item.text))
-    }
+    }).also { if (TaskQueue.outcome(it).ok && com.dk.assistant.agentic.TaskBoard.sends(item)) QueueSave.markSent(svc) }
     if (taskQueue?.stopped == true || !TaskVerify.checks(item)) return wl(raw)
     val o = TaskQueue.outcome(raw)
     if (o.needsUser != null) return wl(raw)
@@ -478,13 +481,14 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     if (com.dk.assistant.agentic.WorkFlow.opensSite(req)) note = (note + "\nWhen the website is open, end with a short report of what the page shows " +
         "(site name, main headings, menus, buttons, search box, forms) so the owner can say what to do next.").trim()
     val job = agent.run(req, speak = false, note = note)
+    if (!queued && agentic) com.dk.assistant.agentic.LongTask.keep(svc, req, job)   // 1 जनवरी 2027: सहेजो + foreground
     if (!queued) liveSteps(job)   // 1 जनवरी 2027 (मालिक: "जो कर रहा है, वो बोल के बताए"): हर मोड में
     // v3.41: 20s -> 7s. Gemini tool ke jawab tak CHUP rehta hai - 20s chuppi = "sun hi nahi raha". Ab 7s me
     // "kar raha hoon" bolta hai; kaam peeche chalta rehta hai aur poora hote hi lateNote se batata hai.
     // v3.87: कतार में = पूरा होने तक (90s) रुको, फिर अगला काम; बाद वाला संदेश नहीं
     // 15 दिसंबर 2026 (मालिक: "वेबसाइट खोलो, लॉगिन करो - 4-5 काम में नहीं हो पाता"): कतार का काम 90s पर कट जाता था; अब काम जितना
     // समय माँगे (वेबसाइट / लॉगिन / इंस्टॉल 5 मिनट, बाकी 2 मिनट) - [TaskQueue.queueWaitMs]
-    val finished = withTimeoutOrNull(if (queued) TaskQueue.queueWaitMs(req) else if (agentic) com.dk.assistant.agentic.WorkFlow.AGENTIC_WAIT_MS else AGENT_WAIT_MS) { job.join() } != null
+    val finished = withTimeoutOrNull(if (queued) com.dk.assistant.agentic.WorkFlow.lateWaitMs(agentic, TaskQueue.queueWaitMs(req)) else if (agentic) com.dk.assistant.agentic.WorkFlow.AGENTIC_WAIT_MS else AGENT_WAIT_MS) { job.join() } != null
     if (queued && !finished) job.cancel()
     // 25 नवंबर 2026 (मालिक): बाद में "पेज दिखाओ" = जिस ऐप में यह काम हुआ, वही स्क्रीन
     if (finished) ShowPage.appNow(svc)
@@ -494,7 +498,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         log("phone_task ${AGENT_WAIT_MS / 1000}s में पूरा नहीं - Gemini को सच बताया (चल रहा है), पूरा होने पर बताऊँगा")
         val launchedAt = System.currentTimeMillis()
         svc.scope.launch {
-            val done = withTimeoutOrNull(SiteWork.waitMs(req)) { job.join() } != null   // 30 नवंबर 2026: इंस्टॉल / डाउनलोड = 5 मिनट तक
+            val done = withTimeoutOrNull(com.dk.assistant.agentic.WorkFlow.lateWaitMs(agentic, SiteWork.waitMs(req))) { job.join() } != null   // 30 नवंबर 2026: इंस्टॉल / डाउनलोड = 5 मिनट तक
             if (!done) job.cancel()
             val rep = DKState.lastReply.takeIf { it != before && it.isNotBlank() }
                 ?: if (!done) "It could not be finished in time and was stopped." else null
