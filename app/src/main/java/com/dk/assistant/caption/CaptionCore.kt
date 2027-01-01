@@ -143,6 +143,9 @@ object CaptionCore {
      * = मालिक की बात हटी, सिर्फ़ DK की आख़िरी लाइन. pure
      */
     fun focus(items: List<Item>): List<Item> = listOfNotNull(items.lastOrNull())
+
+    /** काम चलते ([working]) DK की बातचीत वाली लाइन बॉक्स में नहीं. pure */
+    fun talkShown(working: Boolean): Boolean = !working
 }
 
 /**
@@ -170,6 +173,14 @@ object CaptionBus {
     fun user(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.user(t, now) }; poke() }
     fun fixUser(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.fixUser(t, now) }; poke() }
     fun dk(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.dk(t, now) }; poke() }
+    /**
+     * 1 जनवरी 2027: DK की बातचीत वाली लाइन (जवाब / Live की बोली बात) - [workOnly] (एजेंटिक काम चल रहा) हो तो बॉक्स में नहीं,
+     * वहाँ सिर्फ़ असली कदम ([dk]) और मालिक की बात ([user]).
+     */
+    fun talk(t: String, now: Long = System.currentTimeMillis()) {
+        if (CaptionCore.talkShown(workOnly)) dk(t, now)
+    }
+    @Volatile var workOnly = false
     fun finish(ok: Boolean, t: String) {
         CaptionCore.finish(ok, t); poke()
         try { onFinish?.invoke(ok) } catch (ignored: Exception) { /* cursor का hook - caption पर असर नहीं */ }

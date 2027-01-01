@@ -238,6 +238,18 @@ object ShopQuery {
         return WEAK.any { a.contains(it) && !b.contains(it) }
     }
 
+    /**
+     * 1 जनवरी 2027 (मालिक: "एक चीज़ कार्ट में डाली, दूसरी बोली - सर्च किया और बोला ऐड हो गया, पर ऐड नहीं किया"). जड़: ADD से ठीक पहले
+     * वाली स्क्रीन पर कार्ट-बार छिपा था (कीबोर्ड / सर्च पेज) = गिनती 0, बाद में पहली चीज़ वाला "1 item | View cart" दिखा = झूठा हाँ.
+     * अब [base] = इस ऐप में अब तक देखी कार्ट की गिनती (पिछली बार से भी): बढ़ी तभी हाँ; "View cart" (कमज़ोर) सिर्फ़ तब जब कार्ट पहले ख़ाली था. pure
+     */
+    fun cartGrew(base: Int, before: String, after: String): Boolean {
+        val b = before.lowercase(); val a = after.lowercase()
+        if (STRONG.any { a.contains(it) && !b.contains(it) }) return true
+        if (cartCount(a) > base) return true
+        return base == 0 && WEAK.any { a.contains(it) && !b.contains(it) }
+    }
+
     private val BUY = Regex("मँगा|मंगा|मंगवा|मँगवा|खरीद|ख़रीद|ऑर्डर|आर्डर|कार्ट|order|buy|cart|zepto|blinkit|instamart|bigbasket|jiomart|ज़ेप्टो|जेप्टो|ब्लिंकिट|इंस्टामार्ट", RegexOption.IGNORE_CASE)
 
     /** खरीदारी का काम? (कोई सामान + मँगाना / खरीदना / ऐप का नाम) pure */

@@ -79,7 +79,7 @@ class TruthfulStepsJan01Test {
     @Test fun wired() {
         val ar = src("AgentRunner.kt")
         assertTrue(ar.contains("narrateStep(a, \"OK\"") && ar.contains("AgenticCore.after(a, r)"))
-        assertTrue(ar.contains("ShopCards.inCart(svc.shopScan().cards, want)") && ar.contains("AgenticCore.popupClose("))
+        assertTrue(ar.contains("ShopCards.inCart(svc.shopScan().cards, want)") && ar.contains("cartProof(") && ar.contains("AgenticCore.popupClose("))
         assertTrue(ar.contains("lean = !agOn"))
         assertTrue(src("agentic/TapCursor.kt").contains("FAST_MS"))
         assertTrue(src("agent/hybrid/SkyCursorView.kt").contains("CornerPathEffect"))

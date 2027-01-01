@@ -43,7 +43,10 @@ object AssistantPersona {
     fun of(id: String?): A? = A.values().firstOrNull { it.id == id?.trim()?.lowercase() }
 
     /** चालू persona - JARVIS चालू हो तो कोई नहीं (JARVIS का अपना) */
-    fun active(c: Context): A? = if (JarvisMode.on(c)) null else of(Prefs.str(c, PREF, ""))
+    fun active(c: Context): A? = if (JarvisMode.on(c)) null else workPick(com.dk.assistant.agentic.AgenticMode.on(c), of(Prefs.str(c, PREF, "")))
+
+    /** 1 जनवरी 2027 (मालिक): एजेंटिक मोड में बातूनी / भावुक किरदार (हमदर्द, ULTRON) रुकें = सिर्फ़ काम की बात; बंद होते ही वापस. pure */
+    fun workPick(agentic: Boolean, a: A?): A? = if (agentic && (a == A.HAMDARD || a == A.ULTRON)) null else a
 
     fun male(c: Context): Boolean = active(c)?.male == true
 

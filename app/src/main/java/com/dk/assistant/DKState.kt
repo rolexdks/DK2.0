@@ -159,7 +159,7 @@ object DKState {
         private set
     fun replyFailed(t: String) {
         lastReply = t; liveReply = ""; hintText = ""; lastSources = emptyList(); lastGround = null
-        com.dk.assistant.caption.CaptionBus.dk(WebCite.strip(t))
+        com.dk.assistant.caption.CaptionBus.talk(WebCite.strip(t))
         val m = Msg("d", t); failedAt = m.time
         messages.add(m); trim()
         emit()
@@ -204,7 +204,7 @@ object DKState {
         val t = appCtx?.let { NameRule.tidy(NameRule.swap(t0, Prefs.userName(it)), NameRule.names(Prefs.userName(it))) } ?: t0   // 22 नवंबर 2026: संबोधन वाक्य की शुरुआत में
         val src = if (g != null) (GroundCite.unique(g) + sources).distinctBy { it.second } else sources
         lastReply = t; liveReply = ""; hintText = ""; lastSources = src; lastGround = g
-        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.dk(WebCite.strip(t))
+        if (t.isNotBlank()) com.dk.assistant.caption.CaptionBus.talk(WebCite.strip(t))
         TeacherBoard.onReply(WebCite.strip(t), final = true)   // v3.87: पढ़ाई का जवाब टीचर के पन्ने पर (बिना [n] निशान)
         // 13 नवंबर 2026: चैट में [n] निशान रहते हैं (वहीं चिप बनते हैं); याद में बिना निशान
         if (t.isNotBlank()) { messages.add(Msg("d", t, src = src, g = g)); trim(); LocalMemory.record(appCtx, "d", WebCite.strip(t), if (live) "voice" else "text")

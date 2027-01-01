@@ -168,7 +168,7 @@ object ShopRules {
         val g = goal.lowercase()
         return listOf("कार्ट में डाल", "कार्ट में जोड़", "कार्ट में ऐड", "कार्ड में ऐड", "कार्ड में डाल", "कार्ट मे ऐड", "कार्ट में एड",
             "ऐड टू कार्ट", "ऐड करो", "ऐड कर दो", "add kar do", "add karo", "card me add", "cart mein add", "cart me dal", "cart me daal", "cart mein daal", "cart me add", "add to cart", "add it to cart",
-            "बैग में डाल", "bag me daal", "कार्ट में रख").any { g.contains(it) }
+            "बैग में डाल", "bag me daal", "कार्ट में रख", "कार में ऐड", "कार में डाल", "कार में जोड़", "car me add", "car mein add").any { g.contains(it) }
     }
 
     private val COD_W = listOf("cash on delivery", "pay on delivery", "cash/card on delivery", " cod ", "कैश ऑन डिलीवरी", "डिलीवरी पर नकद", "डिलीवरी पर भुगतान")
