@@ -68,13 +68,30 @@ class AgentRunner(
         return if (idleN > com.dk.assistant.agentic.DoneRule.MAX_IDLE) 2 else 1
     }
 
+    /**
+     * 1 जनवरी 2027 (मालिक: "उसी ऐप में रह के बोला 'एक रेड बुल भी ऐड कर दो' - DK बोला 'सीधे ऐप में डालने का सिस्टम नहीं'"):
+     * जड़ = "ऐड कर दो" में न ऐप का नाम, न "कार्ट" -> [looksLikePhoneTask] false -> बातचीत वाला AI. अब: सामने दुकान-ऐप
+     * (या इसी ऐप में अभी कार्ट वाला काम हुआ) + सामान जोड़ने की बात = साफ़ कार्ट वाला काम, उसी खुले ऐप में. null = कुछ नहीं बदला
+     */
+    private fun sameAppGoal(goal: String): String? = try {
+        val fg = svc.currentPackage()
+        val memo = com.dk.assistant.agent.android.AppAgentStore.load(svc)
+        val shopCtx = fg.isNotBlank() && fg != svc.packageName && (com.dk.assistant.agent.core.ShopQuery.shopApp(fg) ||
+            (memo != null && memo.pkg == fg && LocalRouter.buyGoal(memo.goal) && System.currentTimeMillis() - memo.at < com.dk.assistant.agent.core.AppAgent.MEMO_MS))
+        if (shopCtx && !LocalRouter.isCartGoal(goal) && com.dk.assistant.agentic.SameApp.addItem(goal) &&
+            com.dk.assistant.agent.core.AppAgent.localIntent(goal).app.isBlank())
+            com.dk.assistant.agentic.SameApp.cartGoal(goal, com.dk.assistant.agent.core.AppAgent.cleanQuery(goal)) else null
+    } catch (e: Exception) { Quiet.note(e); null }
+
     /** 1 जनवरी 2027: उसी खुले दुकान-ऐप में काम (खाली = कोई रोक नहीं) */
     @Volatile private var holdPkg = ""
 
     /** सामने दुकान-ऐप + खरीद / कार्ट वाली बात = वही ऐप पकड़े रहो ([com.dk.assistant.agentic.SameApp]) */
     private fun holdFor(goal: String): String = try {
         val fg = svc.currentPackage()
-        if (fg.isNotBlank() && fg != svc.packageName && com.dk.assistant.agent.core.ShopQuery.shopApp(fg) && LocalRouter.buyGoal(goal)) fg else ""
+        val memo = com.dk.assistant.agent.android.AppAgentStore.load(svc)
+        val shop = com.dk.assistant.agent.core.ShopQuery.shopApp(fg) || (memo != null && memo.pkg == fg && LocalRouter.buyGoal(memo.goal))
+        if (fg.isNotBlank() && fg != svc.packageName && shop && LocalRouter.buyGoal(goal)) fg else ""
     } catch (e: Exception) { Quiet.note(e); "" }
 
     /**
@@ -908,6 +925,7 @@ class AgentRunner(
         // पट्टी में मालिक की बात की जगह नहीं दिखता, और मालिक के अपने शब्द (पहले से) हर कदम पर एजेंट के साथ ([com.dk.assistant.agentic.OwnerNote])
         val ownNote = if (silent) com.dk.assistant.agentic.OwnerNote.text(DKState.userTurns(), System.currentTimeMillis()) else ""
         DKState.user(goal, caption = !silent)
+        sameAppGoal(goal)?.let { g -> DKLog.d("उसी ऐप में अगला सामान: \"${goal.take(40)}\" = कार्ट वाला काम"); note = (note + "\nOWNER SAID: " + goal).trim(); goal = g }   // 1 जनवरी 2027 (मालिक): "एक रेड बुल भी ऐड कर दो"
         if (com.dk.assistant.agentic.MoneyLock.asksMoney(goal)) { DKLog.d("पैसे की रोक: पैसे भेजने / भुगतान की बात - मना"); say(com.dk.assistant.agentic.MoneyLock.REFUSE); return }   // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक
         // 31 दिसंबर 2026 (मालिक): "DK एजेंटिक मोड ऑन / बंद करो" = तुरंत, बिना दो बार पूछे (लाइसेंस न हो = साफ़ बताओ)
         com.dk.assistant.agentic.AgenticCore.toggle(goal)?.let { t ->
@@ -1934,7 +1952,9 @@ class AgentRunner(
             "buy", "ऑर्डर", "order", "फ्लिपकार्ट", "flipkart", "अमेज़न", "अमेजन", "amazon", "मीशो", "meesho", "ज़ेप्टो",
             "जेप्टो", "zepto", "ब्लिंक", "blinkit", "इंस्टामार्ट", "instamart", "स्विगी", "swiggy", "ज़ोमैटो", "zomato",
             "देख", "क्या लिखा", "क्या है स्क्रीन", "जाओ", "जा ", "रोक", "pause", "अगला", "next", "आवाज़ बढ़ा", "आवाज़ कम",
-            "साइलेंट", "silent", "स्क्रीनशॉट", "screenshot", "हटाओ", "जोड़", "add"
+            "साइलेंट", "silent", "स्क्रीनशॉट", "screenshot", "हटाओ", "जोड़", "add",
+            // 1 जनवरी 2027 (मालिक: "एक रेड बुल भी ऐड कर दो" = बातचीत मान लिया जाता था)
+            "ऐड कर", "एड कर", "डाल दो", "डालो", "मंगा", "मँगा"
         )
         return words.any { t.contains(it) }
     }

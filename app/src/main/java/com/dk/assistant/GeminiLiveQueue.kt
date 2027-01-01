@@ -471,7 +471,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
     note = (note + DoneTasks.contextFor(svc)).trim()
     // 1 जनवरी 2027: ऐप का नाम नहीं बोला और दुकान वाला ऐप खुला है = उसी ऐप में अगला सामान (पहले वाले कार्ट में रहें)
     if (com.dk.assistant.agent.core.AppAgent.localIntent(req).app.isBlank() && com.dk.assistant.agent.core.ShopQuery.shopApp(fg) &&
-        LocalRouter.isCartGoal(req)) note = (note + com.dk.assistant.agentic.AgenticCore.sameAppNote(fg)).trim()
+        (LocalRouter.isCartGoal(req) || com.dk.assistant.agentic.SameApp.addItem(req))) note = (note + com.dk.assistant.agentic.AgenticCore.sameAppNote(fg)).trim()
     // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए - ऐप ओपन कर रहा हूँ, सर्च कर रहा हूँ; जो हो रहा है वही बोले"): एजेंटिक मोड में
     // हर असली कदम DK लाइव को जाता है, वह अपनी आवाज़ में बोलता है (पहले से बनी क्लिप नहीं); काम जितना समय ले, लेने दो
     val agentic = com.dk.assistant.agentic.AgenticMode.on(svc)
