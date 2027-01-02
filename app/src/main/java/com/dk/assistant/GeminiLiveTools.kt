@@ -65,6 +65,9 @@ internal suspend fun GeminiLive.callTool(action: String, from: String): String {
 internal suspend fun GeminiLive.webSearchTool(query: String): String {
     val q = query.trim().ifBlank { turnUser.trim() }
     if (q.length < 2) return "Ask the user what to search."
+    // 2 जनवरी 2027 (मालिक: "ब्लिंकिट में / कार्ट में ऐड बोला तो Tavily पर सर्च कर देता है"): ऐप वाला काम = फ़ोन के ऐप में
+    val said = turnUser.trim().ifBlank { q }
+    if (com.dk.assistant.agentic.WebOrApp.appWork("$said $q", svc.currentPackage())) { log("web_search नहीं: ऐप वाला काम - phone_task \"${said.take(40)}\""); return phoneTask(said) }
     // 14 नवंबर 2026 (मालिक): DK Live में "डीप रिसर्च" बोला = Exa / Tavily / Linkup / Firecrawl वाली गहरी खोज (पहले सिर्फ़ चैट में थी)
     if (com.dk.assistant.research.DeepResearch.asked(q) || com.dk.assistant.research.DeepResearch.asked(turnUser)) return deepResearchTool(q)
     DKState.hint(LivePromise.hintFor("web_search", q))

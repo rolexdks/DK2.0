@@ -123,7 +123,7 @@ object AppAgent {
     }
 
     private val KNOWN_APPS = listOf(
-        listOf("blinkit", "ब्लिंकिट", "ब्लिंकइट") to "Blinkit", listOf("zepto", "ज़ेप्टो", "जेप्टो") to "Zepto",
+        listOf("blinkit", "ब्लिंकिट", "ब्लिंकइट", "ब्लिंकड", "ब्लिंक इट", "ब्लिंकेट", "ब्लिंकट") to "Blinkit", listOf("zepto", "ज़ेप्टो", "जेप्टो") to "Zepto",
         listOf("instamart", "इंस्टामार्ट") to "Instamart", listOf("swiggy", "स्विगी") to "Swiggy", listOf("zomato", "ज़ोमैटो", "जोमैटो") to "Zomato",
         listOf("amazon", "अमेज़न", "अमेजन", "अमेज़ॉन") to "Amazon", listOf("flipkart", "फ्लिपकार्ट", "फ्लिपकाट") to "Flipkart",
         listOf("play store", "playstore", "प्ले स्टोर", "प्लेस्टोर") to "Play Store", listOf("whatsapp", "व्हाट्सएप", "व्हाट्सऐप", "वॉट्सऐप") to "WhatsApp",
