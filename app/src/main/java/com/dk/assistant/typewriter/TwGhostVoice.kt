@@ -27,10 +27,16 @@ class TwGhostVoice(private val c: Context, private val cb: TwVoice.Cb) {
     var engine = ""
         private set
 
-    val running: Boolean get() = active || phone?.isRunning == true
+    /** 2 जनवरी 2027: DK आवाज़ (tinyasr) से सुन रहा */
+    @Volatile private var tiny = false
+
+    val running: Boolean get() = active || tiny || phone?.isRunning == true
 
     fun start(lang: TwLang) {
         if (running) return
+        // 2 जनवरी 2027 (मालिक: "कीबोर्ड का घोस्ट वाला माइक भी DK आवाज़ से, Google पर अपने-आप नहीं"):
+        // भाषा = DK आवाज़ की चुनी (👻 लंबा दबाकर एक टैप में बदलती है), कीबोर्ड की लिपि वाली भाषा नहीं
+        if (com.dk.assistant.speech.DkSpeech.usable(c)) { startTiny(); return }
         val sherpa = lang in SHERPA_LANGS && runCatching { SherpaStt.ready(c) }.getOrDefault(false)
         if (sherpa) {
             engine = "Sherpa-ONNX (ऑफ़लाइन)"
@@ -43,7 +49,31 @@ class TwGhostVoice(private val c: Context, private val cb: TwVoice.Cb) {
         }
     }
 
+    private fun startTiny() {
+        val l = com.dk.assistant.speech.DkSpeechPrefs.lang(c)
+        engine = "${com.dk.assistant.speech.DkSpeechRules.NAME} · ${l.title}"
+        tiny = true
+        com.dk.assistant.speech.DkSpeech.start(c, l, object : com.dk.assistant.speech.DkSpeech.Listener {
+            @Volatile var failed: String? = null
+            override fun ready() { h.post { cb.ready() } }
+            override fun note(t: String) { h.post { cb.partial(t) } }
+            override fun level(v: Float) { h.post { cb.level(v) } }
+            override fun partial(t: String) { if (t.isNotBlank()) h.post { cb.partial(t) } }
+            override fun commit(t: String) { if (t.isNotBlank()) h.post { cb.final(t) } }
+            override fun error(msg: String) { failed = msg }
+            override fun stopped() {
+                tiny = false
+                val f = failed
+                h.post {
+                    f?.let { cb.error("$it — 👻 दबाकर ${com.dk.assistant.speech.DkSpeechRules.RETRY}", true) }
+                    cb.stopped()
+                }
+            }
+        })
+    }
+
     fun stop() {
+        if (tiny) com.dk.assistant.speech.DkSpeech.stop()
         phone?.stop()
         phone = null
         if (active) active = false

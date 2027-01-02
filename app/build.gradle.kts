@@ -40,6 +40,9 @@ android {
         buildConfigField("String", "BACKEND_URL", "\"${pub("VITE_BACKEND_URL")}\"")
         buildConfigField("String", "WHATSAPP_NUMBER", "\"${pub("VITE_WHATSAPP_NUMBER")}\"")
     }
+    // 2 जनवरी 2027 (मालिक: "Sherpa-ONNX की जगह tinyasr"): DK आवाज़ की libdkasr.so - नीचे buildTinyasr बनाता है
+    // (सिर्फ़ arm64-v8a = 64-bit फ़ोन). बाकी SDK की .so (onnxruntime आदि) पहले जैसी, सब ABI.
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("tinyasr/jniLibs"))
 
     // Hamesha ek hi key se sign -> purane app ke upar naya update install ho sake
     // 1) GitHub: DK_KEYSTORE / DK_KS_PASS env (पहले जैसा)  2) अपने कंप्यूटर पर: keystore.properties (git-ignored, docs/RELEASE.md)
@@ -179,4 +182,81 @@ val dkShellApk = tasks.register<DkShellApkTask>("dkShellApk") {
 }
 androidComponents {
     onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(dkShellApk, DkShellApkTask::outDir) }
+}
+
+// ---- 2 जनवरी 2027 (मालिक: "Sherpa-ONNX हटाकर tinyasr लगाओ, बिल्ड GitHub Actions में"): DK आवाज़ (tinyasr) ----
+// Rust वाली tinyasr (Apache-2.0) का पक्का commit. बदलना हो तो यहाँ commit + app/src/main/tinyasr/include/tinyasr.h दोनों.
+// 1) libtinyasr.a = cargo build --release --features c-api --target aarch64-linux-android
+// 2) libdkasr.so  = NDK clang: app/src/main/tinyasr/dkasr.c (JNI पुल) + libtinyasr.a, strip
+val tinyasrRepo = "https://github.com/dkaraush/tinyasr"
+val tinyasrCommit = "82df8aaa266baacd80f54f80459028dd24e55b31"
+val tinyasrApi = 26   // = minSdk
+
+/** runner का NDK ($ANDROID_NDK_LATEST_HOME / ANDROID_NDK_HOME), नहीं तो SDK के ndk/ में सबसे नया */
+fun ndkDir(): File? {
+    val env = listOf("ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT")
+        .mapNotNull { System.getenv(it)?.takeIf { p -> p.isNotBlank() }?.let(::File) }
+    val sdk = listOfNotNull(System.getenv("ANDROID_HOME"), System.getenv("ANDROID_SDK_ROOT"))
+        .flatMap { File(it, "ndk").listFiles()?.sortedByDescending { d -> d.name }.orEmpty() }
+    return (env + sdk).firstOrNull { File(it, "source.properties").isFile && File(it, "toolchains/llvm/prebuilt").isDirectory }
+}
+
+fun tool(name: String): String {
+    val home = File(System.getProperty("user.home"), ".cargo/bin/$name")
+    val env = System.getenv("CARGO_HOME")?.let { File(it, "bin/$name") }
+    return listOfNotNull(env, home).firstOrNull { it.canExecute() }?.absolutePath ?: name
+}
+
+fun runCmd(dir: File, vararg cmd: String, okFail: Boolean = false, env: Map<String, String> = emptyMap()) {
+    val pb = ProcessBuilder(*cmd).directory(dir).redirectErrorStream(true)
+    pb.environment().putAll(env)
+    val p = pb.start()
+    val out = p.inputStream.bufferedReader().readText()
+    val code = p.waitFor()
+    if (code != 0 && !okFail) throw GradleException("tinyasr: `${cmd.joinToString(" ")}` नाकाम ($code)\n${out.takeLast(4000)}")
+}
+
+val buildTinyasr by tasks.registering {
+    description = "DK आवाज़: libtinyasr.a (Rust) + libdkasr.so (JNI) - arm64-v8a"
+    val root = layout.buildDirectory.dir("tinyasr").get().asFile
+    val jni = file("src/main/tinyasr")
+    val so = File(root, "jniLibs/arm64-v8a/libdkasr.so")
+    inputs.property("commit", tinyasrCommit)
+    inputs.dir(jni)
+    outputs.file(so)
+    doLast {
+        val ndk = ndkDir() ?: throw GradleException("tinyasr: NDK नहीं मिला (ANDROID_NDK_HOME / ANDROID_HOME/ndk)")
+        val bin = File(ndk, "toolchains/llvm/prebuilt").listFiles()!!.first { it.isDirectory }.resolve("bin")
+        val clang = File(bin, "aarch64-linux-android$tinyasrApi-clang").absolutePath
+        val src = File(root, "src")
+        val mark = File(src, ".dk-commit")
+        if (!mark.isFile || mark.readText().trim() != tinyasrCommit) {
+            src.deleteRecursively(); src.mkdirs()
+            runCmd(src, "git", "init", "-q")
+            runCmd(src, "git", "fetch", "-q", "--depth", "1", tinyasrRepo, tinyasrCommit)
+            runCmd(src, "git", "checkout", "-q", "FETCH_HEAD")
+            mark.writeText(tinyasrCommit)
+        }
+        // हमारा header वही हो जो इस commit का - वरना JNI गलत function बुलाएगा
+        if (File(src, "include/tinyasr.h").readText() != File(jni, "include/tinyasr.h").readText())
+            throw GradleException("tinyasr: app/src/main/tinyasr/include/tinyasr.h इस commit ($tinyasrCommit) के header से अलग है - दोबारा copy करें")
+        runCmd(src, tool("rustup"), "target", "add", "aarch64-linux-android", okFail = true)
+        val cc = mapOf(
+            "CC_aarch64_linux_android" to clang,
+            "AR_aarch64_linux_android" to File(bin, "llvm-ar").absolutePath,
+            "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" to clang,
+        )
+        runCmd(src, tool("cargo"), "build", "--release", "--features", "c-api", "--target", "aarch64-linux-android",
+            "--target-dir", File(root, "target").absolutePath, env = cc)
+        val lib = File(root, "target/aarch64-linux-android/release/libtinyasr.a")
+        so.parentFile.mkdirs()
+        // Rust staticlib का बिना इस्तेमाल वाला हिस्सा बाहर (APK छोटा); 16 KB पेज वाले फ़ोन भी
+        runCmd(root, clang, "-shared", "-fPIC", "-O2", "-I", File(jni, "include").absolutePath,
+            File(jni, "dkasr.c").absolutePath, lib.absolutePath, "-llog", "-lm", "-ldl",
+            "-Wl,--gc-sections", "-Wl,-z,max-page-size=16384", "-Wl,-soname,libdkasr.so", "-o", so.absolutePath)
+        runCmd(root, File(bin, "llvm-strip").absolutePath, "--strip-unneeded", so.absolutePath)
+    }
+}
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("JniLibFolders")) dependsOn(buildTinyasr)
 }
