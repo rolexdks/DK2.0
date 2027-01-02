@@ -72,6 +72,8 @@ internal suspend fun DKAccessibilityService.onIncomingCall(who0: String, ask: St
     // अब कॉल सबसे पहले: जो बोल रहा था वह रोको, तुरंत बताओ.
     if (speaker.busy) try { speaker.stop() } catch (e: Exception) { Quiet.note(e) }
 
+    // 2 जनवरी 2027 (मालिक): कॉल का एलान चंदू वाली पट्टी में नहीं - पट्टी सिर्फ़ मालिक के दिए काम पर
+    com.dk.assistant.caption.CaptionBus.announce()
     DKState.reply(msg)
     if (DKState.live && gemLive.canTalk()) {
         val whoNote = if (ask == null) CallCmd.sayable(who) else AppCall.current?.let { r -> "${r.who.ifBlank { "कोई" }} (${r.app}${if (r.video) " वीडियो" else ""} कॉल)" } ?: who

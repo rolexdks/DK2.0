@@ -144,6 +144,7 @@ object DKState {
         sentAt = System.currentTimeMillis()
         // 18 नवंबर 2026: चैट में लिखी "हाँ" भी मालिक की अपनी हाँ (आवाज़ वाली पुष्टि [com.dk.assistant.plus.ConfirmGate.check])
         lastUserAt = sentAt
+        com.dk.assistant.caption.CaptionBus.owner(sentAt)     // 2 जनवरी 2027: लिखा काम = पट्टी में DK का जवाब आ सकता है
         synchronized(recentUser) { recentUser.addLast(t to sentAt); while (recentUser.size > 8) recentUser.removeFirst() }
         optimistic = t to sentAt
         messages.add(Msg("u", t)); trim()

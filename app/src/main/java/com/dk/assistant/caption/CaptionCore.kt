@@ -166,6 +166,16 @@ object CaptionCore {
 
     /** काम चलते ([working]) DK की बातचीत वाली लाइन बॉक्स में नहीं. pure */
     fun talkShown(working: Boolean): Boolean = !working
+
+    /**
+     * 2 जनवरी 2027 (मालिक: "पट्टी सिर्फ़ तब, जब DK को कोई काम दिया जाए - कॉल / मैसेज बताने के लिए नहीं"):
+     * DK की बातचीत वाली लाइन पट्टी में तभी, जब मालिक ने हाल में ([OWNER_TURN_MS]) कुछ कहा हो (काम दिया) और
+     * DK अभी खुद से कॉल / मैसेज का एलान ([announcing]) न कर रहा हो. pure
+     */
+    fun talkFromOwner(userAt: Long, now: Long, announcing: Boolean): Boolean =
+        !announcing && userAt > 0 && now - userAt in 0..OWNER_TURN_MS
+    /** मालिक की आख़िरी बात के बाद DK का जवाब इतनी देर तक पट्टी में आ सकता है */
+    const val OWNER_TURN_MS = 90_000L
 }
 
 /**
@@ -190,17 +200,35 @@ object CaptionBus {
     private val feed = CaptionCore.Feed()
     @Volatile var onChange: (() -> Unit)? = null
 
-    fun user(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.user(t, now) }; poke() }
-    fun fixUser(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.fixUser(t, now) }; poke() }
+    fun user(t: String, now: Long = System.currentTimeMillis()) {
+        // 2 जनवरी 2027: एलान के समय माइक में लौटी DK की अपनी आवाज़ ("उठाऊँ या काट दूँ?") मालिक की बात नहीं
+        if (announcing && com.dk.assistant.CallReply.askEcho(t)) return
+        announcing = false; userAt = now
+        synchronized(feed) { feed.user(t, now) }; poke()
+    }
+    fun fixUser(t: String, now: Long = System.currentTimeMillis()) {
+        if (announcing && com.dk.assistant.CallReply.askEcho(t)) return
+        synchronized(feed) { feed.fixUser(t, now) }; poke()
+    }
     fun dk(t: String, now: Long = System.currentTimeMillis()) { synchronized(feed) { feed.dk(t, now) }; poke() }
     /**
      * 1 जनवरी 2027: DK की बातचीत वाली लाइन (जवाब / Live की बोली बात) - [workOnly] (एजेंटिक काम चल रहा) हो तो बॉक्स में नहीं,
      * वहाँ सिर्फ़ असली कदम ([dk]) और मालिक की बात ([user]).
      */
     fun talk(t: String, now: Long = System.currentTimeMillis()) {
-        if (CaptionCore.talkShown(workOnly)) dk(t, now)
+        if (CaptionCore.talkShown(workOnly) && CaptionCore.talkFromOwner(userAt, now, announcing)) dk(t, now)
     }
     @Volatile var workOnly = false
+    /** मालिक की आख़िरी बात (पट्टी में) कब - [talk] इसी से तय करता है कि DK का जवाब मालिक के दिए काम का है */
+    @Volatile var userAt = 0L; private set
+    /**
+     * 2 जनवरी 2027: DK खुद से कॉल का एलान कर रहा ([com.dk.assistant.onIncomingCall]) - तब DK की बात पट्टी में नहीं.
+     * मालिक के अगली बार बोलते ही ([user]) हट जाता है.
+     */
+    @Volatile var announcing = false
+    fun announce() { announcing = true }
+    /** मालिक ने चैट में लिखकर काम दिया ([com.dk.assistant.DKState.userNow]) - पट्टी में लाइन नहीं, पर DK का जवाब आ सके */
+    fun owner(now: Long = System.currentTimeMillis()) { announcing = false; userAt = now }
     fun finish(ok: Boolean, t: String) {
         CaptionCore.finish(ok, t); poke()
         try { onFinish?.invoke(ok) } catch (ignored: Exception) { /* cursor का hook - caption पर असर नहीं */ }
