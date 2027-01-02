@@ -59,8 +59,8 @@ class DkMic(
         last = ""; startAt = System.currentTimeMillis(); changedAt = startAt
         var mine: Dictation? = null
         val x = SherpaDictation.pick(act,
-            onText = { t -> h.post { if (d === mine) { if (t != last) { last = t; changedAt = System.currentTimeMillis() }; onText(t) } } },
-            onLevel = { },
+            onText = { t -> h.post { heard(mine, t) } },
+            onLevel = { _ -> Unit },
             onEnd = { msg -> h.post { if (d === mine) finish(d?.text ?: last, msg) } },
             phone = { t, l, e -> InlineDictation(act, onText = t, onLevel = l, onEnd = e) })
         mine = x
@@ -68,6 +68,12 @@ class DkMic(
         try { x.start() } catch (e: Exception) { Quiet.note(e); finish("", "माइक शुरू नहीं हुआ"); return true }
         h.postDelayed(tick, 250)
         return true
+    }
+
+    private fun heard(mine: Dictation?, t: String) {
+        if (d !== mine) return
+        if (t != last) { last = t; changedAt = System.currentTimeMillis() }
+        onText(t)
     }
 
     fun stop() {

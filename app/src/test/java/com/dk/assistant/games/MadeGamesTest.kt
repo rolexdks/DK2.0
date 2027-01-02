@@ -87,7 +87,8 @@ class MadeGamesTest {
         listOf("हाँ, बनाओ", "खेलें", "बदलें", "मिटाएँ", "APK बनाकर install करें").forEach { assertTrue(it, mk.contains(it)) }
         val hub = File("src/main/java/com/dk/assistant/games/GameHubActivity.kt").readText()
         assertTrue(hub.contains("GameMaking.cards(this, list)"))
-        assertTrue(hub.contains("RecognizerIntent"))
+        // 2 जनवरी 2027 (मालिक: "गेम मोड में Google वाला माइक नहीं, DK STT"): बोलकर लिखना अब भी है, पर DK STT से
+        assertTrue(hub.contains("com.dk.assistant.DkMic(") && !hub.contains("ACTION_RECOGNIZE_SPEECH"))
     }
 
     @Test fun gameApkIsOfflineAndAllHuman() {
