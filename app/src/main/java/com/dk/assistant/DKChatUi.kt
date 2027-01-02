@@ -398,6 +398,8 @@ class DKComposer(
     /** 2 जनवरी 2027: DK आवाज़ नहीं चली = "फिर कोशिश करें" बटन (Google पर अपने-आप नहीं) */
     private val retry: TextView
     private var dict: Dictation? = null
+    /** 2 जनवरी 2027: माइक सच में सुन रहा हो तब इस खाने पर घूमती रोशनी ([com.dk.assistant.ui.MicBeam]) */
+    private val beam = com.dk.assistant.ui.MicBeam.on(this, ComposerShape.RADIUS_DP)
     private var before = ""
     private val prefs = act.getSharedPreferences("dk_prefs", Context.MODE_PRIVATE)
     private val askMic = act.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -508,13 +510,15 @@ class DKComposer(
         // 21 नवंबर 2026: पहले फ़ोन पर Sherpa-ONNX (बोलते-बोलते, बिना नेट / key), न हो / न चले तो Android/Google की पहचान
         // 2 जनवरी 2027: उससे भी पहले DK आवाज़ (tinyasr) - गलती = संदेश + "फिर कोशिश करें" (Google पर अपने-आप नहीं)
         val tiny = TinyDictation.usable(act)
+        var d0: Dictation? = null
         val d = SherpaDictation.pick(act,
             onText = { t -> setLive(DictationRules.join(before, t)) },
-            onLevel = { wave.push(it) },
+            onLevel = { wave.push(it); if (dict === d0) beam.set(true) },   // आवाज़ आने लगी = सच में सुन रहा
             onEnd = { msg -> dict = null; setMicMode(false); if (msg != null) showNote(msg, canRetry = tiny) },
             phone = { t, l, e -> InlineDictation(act, onText = t, onLevel = l, onEnd = e) },
             onNote = { t -> if (t.isBlank()) hideNoteNow() else showNote(t) })
         dict = d
+        d0 = d
         setMicMode(true)
         d.start()
     }
@@ -543,6 +547,7 @@ class DKComposer(
     }
 
     private fun setMicMode(on: Boolean) {
+        if (!on) beam.set(false)   // रुका / रद्द / गलती = उसी पल घेरा हटे
         normalRow.visibility = if (on) GONE else VISIBLE
         micRow.visibility = if (on) VISIBLE else GONE
         wave.reset()
