@@ -41,6 +41,8 @@ class CaptionBoxJan02Test {
         // पुराना: 3 लाइन की ऊँचाई + नई लाइन तक नीचे स्क्रॉल
         assertTrue(lc.contains("tv.lineHeight * CaptionCore.MAX_LINES") && lc.contains("fullScroll(View.FOCUS_DOWN)"))
         val ns = src("NotifSpeak.kt")
-        assertTrue(ns.indexOf("CaptionBus.dk(say)") in 1 until ns.indexOf("svc.speaker.speak(say)"))
+        // 2 जनवरी 2027 (मालिक ने बाद में बदला): मैसेज का एलान पट्टी में नहीं, सिर्फ़ बोलकर
+        assertFalse(ns.contains("CaptionBus.dk(say)"))
+        assertTrue(ns.contains("svc.speaker.speak(say)"))
     }
 }
