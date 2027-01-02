@@ -399,6 +399,18 @@ class AgentRunner(
         return ok
     }
 
+    /** कार्ट (View cart) खोलो, मालिक की चीज़ का नाम देखो, फिर वापस. true = कार्ट में दिखी */
+    private suspend fun cartPageCheck(want: String): Boolean {
+        val btn = svc.elements.firstOrNull { com.dk.assistant.agentic.CartPage.isCartButton((it.node.text ?: it.node.contentDescription ?: "").toString()) } ?: return false
+        stepLine(if (dkFemaleVoice()) "कार्ट खोलकर दोबारा जाँच रही हूँ।" else "कार्ट खोलकर दोबारा जाँच रहा हूँ।")
+        svc.tap(btn.bounds.exactCenterX(), btn.bounds.exactCenterY())
+        delay(1800)
+        val ok = com.dk.assistant.agentic.CartPage.hasItem(svc.readScreen().text, want)
+        trace("कार्ट-पेज", if (ok) "कार्ट खोलकर देखा - \"${want.take(30)}\" कार्ट में है" else "कार्ट खोलकर देखा - \"${want.take(30)}\" नहीं दिखा")
+        svc.perform(JSONObject().put("type", "back")); delay(900)
+        return ok
+    }
+
     private suspend fun cartProof(want: String, proved: Boolean, base: String?, baseCount: Int): Pair<Boolean, com.dk.assistant.agent.core.ShopCards.Card?> {
         for (i in 0 until 2) {
             if (i > 0) delay(800)
@@ -406,6 +418,8 @@ class AgentRunner(
             val ok = proved || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartGrew(baseCount, base, svc.readScreen().text))
             if (ok) return Pair(true, card)
         }
+        // 2 जनवरी 2027 (मालिक: "कन्फर्मेशन नहीं मिला तो दोबारा जाँचे"): कार्ट खोलकर नाम देखो, फिर वापस
+        if (base != null && cartPageCheck(want)) return Pair(true, null)
         return Pair(false, null)
     }
 
@@ -632,6 +646,7 @@ class AgentRunner(
             "व्हाट्सएप", "whatsapp", "मैप", "map", "स्पॉटिफाई", "spotify", "प्ले स्टोर", "play store", "playstore", "कॉन्टैक्ट", "contact",
             "गैलरी", "gallery", "फोटो", "photo", "गाना", "song", "वीडियो", "video", "मीशो", "meesho", "मिंत्रा", "myntra", "ज़ोमैटो", "zomato", "स्विगी", "swiggy")
         if (apps.any { t.contains(it) }) return false
+        if (com.dk.assistant.agentic.WebOrApp.appWork(t, try { svc.currentPackage() } catch (e: Exception) { Quiet.note(e); "" })) return false   // 2 जनवरी 2027 (मालिक): ऐप / कार्ट वाला काम = इंटरनेट-खोज नहीं
         if (SearchPolicy.smallTalk(t)) return false   // 18 नवंबर 2026: हेलो / कैसे हो = सामान्य चैट
         val strong = listOf("रिसर्च", "research", "डीप रिसर्च", "deep research", "खंगाल", "गहराई से", "गहराई में", "अच्छे से पता", "अच्छी तरह पता",
             "पूरी जानकारी निकाल", "पूरी जानकारी खोज", "रिसर्च करके", "डीटेल में पता", "डिटेल में पता", "विस्तार से पता", "पूरी डिटेल", "डीप में")

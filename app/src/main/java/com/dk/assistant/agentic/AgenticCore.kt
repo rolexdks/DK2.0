@@ -265,7 +265,8 @@ object AgenticCore {
     /** जाँच में असर नहीं दिखा = AI को सच (pure) */
     fun unverifiedNote(a: JSONObject): String =
         "NOTE: checked the screen twice after ${a.optString("type")} - its effect did NOT show (screen did not change / text not there). " +
-            "It may not have worked: look at the screen and do it again in a different way before going on.\n"
+            "It may not have worked: look at the screen and do it again in a different way before going on " +
+            "(up to 5 tries, each time changed: other button / id, direct tap, scroll, back and search again). Never give up after one miss, never say done before the screen shows it.\n"
 
     fun after(a: JSONObject, result: String): String? {
         if (failed(result)) return null
