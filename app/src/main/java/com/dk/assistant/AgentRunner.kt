@@ -147,6 +147,18 @@ class AgentRunner(
         com.dk.assistant.agentic.SameApp.moreItem(LocalRouter.buyGoal(currentGoal.orEmpty()), LocalRouter.buyGoal(command), command)
     } catch (e: Exception) { Quiet.note(e); false }
 
+    /** 2 जनवरी 2027: अभी चलता (स्क्रीन वाला) काम - नहीं चल रहा = null ([com.dk.assistant.agentic.CutIn]) */
+    fun busyGoal(): String? = currentGoal?.takeIf { it.isNotBlank() && job?.isActive == true }
+
+    /** [cur] चलते काम से [new] जुड़ा है? (बोले गए ऐप + "उसमें / भी / की जगह" जैसे शब्द) */
+    fun relatedTo(cur: String, new: String): Boolean = try {
+        com.dk.assistant.agentic.CutIn.related(cur, new,
+            com.dk.assistant.agent.core.AppAgent.localIntent(cur).app, com.dk.assistant.agent.core.AppAgent.localIntent(new).app)
+    } catch (e: Exception) { Quiet.note(e); false }
+
+    /** चलता काम रोको (मालिक ने नया काम पहले चुना) */
+    fun cancelCurrent() { job?.cancel() }
+
     fun run(command: String, speak: Boolean = true, note: String = "", typed: Boolean = false): Job {
         // 30 नवंबर 2026 (मालिक: "डीके, सब काम रोक दो" = जो भी चल रहा है फटाक से बंद, island में "रोक दिया गया")
         // 15 दिसंबर 2026 (मालिक): काम चलते समय "रुको" / "stop" भी = रोको (नया काम बनकर नहीं चलता)
@@ -160,6 +172,8 @@ class AgentRunner(
         // 1 जनवरी 2027 (मालिक: "डाइट कोक ऐड हुआ, उसी टाइम बोला Red Bull भी ऐड कर दो - नहीं कर पाया"): पहले हर नया काम चलते
         // काम को काट देता था. अब "X भी ..." (और कुछ जोड़ना) = पिछला पूरा होने दो ([FOLLOW_WAIT_MS] तक), फिर यह - दोनों होते हैं
         val prev = job?.takeIf { it.isActive && (com.dk.assistant.agentic.AgenticCore.addsMore(command) || moreItem(command)) }
+        // 2 जनवरी 2027 (मालिक: "उसी काम की बात हो तो उसी काम में करे"): चलते काम का सुधार / जोड़ = नया एजेंट उसी काम को आगे बढ़ाए
+        val sameOf = busyGoal()?.takeIf { prev == null && relatedTo(it, command) }
         if (prev == null) job?.cancel()
         silent = !speak
         speaker.offlineFirst = typed && speak
@@ -173,7 +187,10 @@ class AgentRunner(
             // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): स्क्रीन वाला बड़ा काम = हर कदम + क्यों रुका (बातचीत / छोटा काम दर्ज नहीं होता)
             val wl = WL.begin(svc, WLC.AGENT, command, if (!speak) "DK Live से" else if (typed) "चैट से" else "आवाज़ से")
             // 7 दिसंबर 2026: स्पीड रिपोर्ट - Live के phone_task से आया (speak=false) = उसी काम में जुड़ो
-            try { SpeedReport.track(command, join = !speak) { if (yt != null) ytBrief(yt) else execute(command, note) } } finally {
+            try { SpeedReport.track(command, join = !speak) {
+                if (yt != null) ytBrief(yt)
+                else execute(command, if (sameOf != null) (com.dk.assistant.agentic.CutIn.sameNote(sameOf) + "\n" + note).trim() else note)
+            } } finally {
                 WL.end(WLC.AGENT, wl, cancelled = coroutineContext[Job]?.isCancelled == true)
                 if (job === coroutineContext[Job]) {
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
