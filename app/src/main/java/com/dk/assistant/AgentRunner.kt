@@ -928,7 +928,7 @@ class AgentRunner(
         var goal = goal0
         var note = note0
         autoS = null; brain.override = null
-        idleN = 0; repeatTap.reset(); holdPkg = holdFor(goal0); if (holdPkg.isNotBlank()) note = (note + com.dk.assistant.agentic.SameApp.note(holdPkg)).trim()   // 1 जनवरी 2027 (मालिक): दुकान-ऐप पहले से खुला = उसी में अगला सामान ([performStay])
+        idleN = 0; repeatTap.reset(); note = (note + com.dk.assistant.agentic.TapLook.note(goal0)).trim(); holdPkg = holdFor(goal0); if (holdPkg.isNotBlank()) note = (note + com.dk.assistant.agentic.SameApp.note(holdPkg)).trim()   // 1 जनवरी 2027 (मालिक): दुकान-ऐप पहले से खुला = उसी में अगला सामान ([performStay])
         DKLog.d("Command: $goal")
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
         // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
@@ -1106,7 +1106,7 @@ class AgentRunner(
         else if (shopGoal) feedback += com.dk.assistant.agent.core.ShopQuery.agentRule(goal)
         // 30 नवंबर 2026 (मालिक): वेबसाइट / प्ले स्टोर खोलने के बाद का असली काम (डाउनलोड, इंस्टॉल + ओपन, लॉग इन) कदम दर कदम
         SiteWork.hint(goal)?.let { feedback += "\n" + it }
-        var wantShot = false
+        var wantShot = com.dk.assistant.agentic.TapLook.wants(goal)   // 2 जनवरी 2027 (मालिक): "X पर टैप करो" = पहले ही कदम पर स्क्रीनशॉट देखकर
         var shotWarned = false
         // Normal baatcheet ho to screen padhe bina seedha jawab = bahut tez
         var chatMode = autoS == null && !looksLikePhoneTask(lower)

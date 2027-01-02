@@ -121,7 +121,9 @@ object OfflineExec {
         // "सेटिंग्स" बोला, स्क्रीन पर "Settings" लिखा: अंग्रेज़ी रूप से भी
         val latin = NameMatch.latin(text).trim()
         if (latin.isNotBlank() && latin != text && svc.clickVisibleText(latin)) return "SAID: हो गया सर।"
-        return "STEP_FAILED: सर, स्क्रीन पर \"$text\" नहीं दिखा।"
+        // 2 जनवरी 2027 (मालिक: "नहीं दिख रहा मत बोलो, स्क्रीनशॉट देखकर खुद टैप करो"): लिखे text में नहीं = एजेंट (screenshot से)
+        if (!NetProbe.online(svc)) return "STEP_FAILED: सर, स्क्रीन पर \"$text\" नहीं दिखा।"   // बिना नेट = screenshot वाला एजेंट नहीं
+        return com.dk.assistant.agentic.TapLook.notInTree(text)
     }
 
     // ------------------------------------------------------------------ SMS (पहले बोलकर पूछो, फिर भेजो)
