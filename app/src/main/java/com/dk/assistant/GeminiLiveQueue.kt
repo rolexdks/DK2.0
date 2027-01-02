@@ -60,6 +60,12 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
     // 15 दिसंबर 2026 (मालिक: "पूरी बात को AI से काम-सूची में बँटवाओ"): कई हुक्म = AI योजनाकार ([TaskChain]); AI न चले / कम काम दे = फ़ोन वाला बँटवारा
     // 31 दिसंबर 2026 (मालिक: "ब्लिंकिट खोलकर डाइट कोक सर्च तो करता है, कार्ट में ऐड नहीं"): एक ही ऐप / वेबसाइट के अंदर का
     // सिलसिला (खोलो -> सर्च -> कार्ट / फॉर्म / टिकट) = AI योजनाकार से टुकड़े नहीं - पूरी बात एक ही एजेंट को ([WorkFlow.oneFlow])
+    // 2 जनवरी 2027 (मालिक, वीडियो): जुड़े हुए कई कदम (WhatsApp से logo -> Lovable पर वेबसाइट -> publish -> link WhatsApp पर) = मिशन -
+    // कतार के आज़ाद टुकड़े नहीं (एक का नतीजा अगले तक नहीं पहुँचता था); पूरा मिशन AgentRunner में, आख़िर में रिपोर्ट ([missionTask])
+    if (com.dk.assistant.agentic.Mission.detect(src) && PriceCompare.parse(src) == null && IgReply.count(src) == null) {
+        log("phone_task: मिशन (जुड़े हुए कई कदम) - \"${src.take(50)}\"")
+        return missionTask(src)
+    }
     if (com.dk.assistant.agentic.WorkFlow.oneFlow(src) && PriceCompare.parse(src) == null && IgReply.count(src) == null) {
         log("phone_task: एक ही ऐप / साइट का पूरा काम - टुकड़े नहीं, एक एजेंट: \"${src.take(50)}\"")
         return SpeedReport.track("Live: $src", trace.speechEndAt) { phoneTaskOne(src) }
