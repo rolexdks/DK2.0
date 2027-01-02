@@ -13,6 +13,8 @@ package com.dk.assistant.typewriter
 class TwPredict(base: List<String>) {
     private val rank = HashMap<String, Int>()
     private val words = ArrayList<String>()
+    /** 2 जनवरी 2027 (मालिक: "कीबोर्ड टैप पर लैग"): [words] के छोटे अक्षर पहले से - हर बटन पर 11 हज़ार बार lowercase() नहीं */
+    private val lower = ArrayList<String>()
     private val user = HashMap<String, Int>()
     private val pairs = HashMap<String, HashMap<String, Int>>()
     /**
@@ -45,6 +47,7 @@ class TwPredict(base: List<String>) {
         if (k.isEmpty() || rank.containsKey(k.lowercase())) return
         rank[k.lowercase()] = words.size
         words.add(k)
+        lower.add(k.lowercase())
     }
 
     val userCount: Int get() = user.size
@@ -75,9 +78,10 @@ class TwPredict(base: List<String>) {
         val after = prev?.lowercase()?.let { pairs[it] }
         val cand = HashMap<String, Double>()
         fun add(w: String, s: Double) { if (w.lowercase().startsWith(p)) cand[w] = maxOf(cand[w] ?: 0.0, s) }
-        for (w in words) add(w, score(w))
-        for (w in user.keys) add(w, score(w))
-        after?.forEach { (w, c) -> add(w, score(w) + c * 120.0) }
+        // 2 जनवरी 2027: पहले मेल देखो, फिर score - पहले हर शब्द का score (lowercase + 2 lookup) बनता था, मेल हो या न हो
+        for (i in words.indices) if (lower[i].startsWith(p)) add(words[i], score(words[i]))
+        for (w in user.keys) if (w.lowercase().startsWith(p)) add(w, score(w))
+        after?.forEach { (w, c) -> if (w.lowercase().startsWith(p)) add(w, score(w) + c * 120.0) }
         // 15 दिसंबर 2026: पहले से भरे अगले-शब्द ("how a" -> "are", "kya k" -> "kar") - अपने सीखे से नीचे, आम शब्दों से ऊपर
         prev?.lowercase()?.let { seed[it] }?.forEachIndexed { i, w -> add(w, score(w) + SEED_BOOST / (1 + i * 0.35)) }
         val out = cand.entries.sortedByDescending { it.value }.map { likeCase(prefix, special(it.key)) }
@@ -95,7 +99,7 @@ class TwPredict(base: List<String>) {
         val c = correction(word) ?: return null
         val l = word.lowercase()
         if (CONTRACT.containsKey(l) || l == "i") return c
-        val completes = words.any { it.length > l.length && it.lowercase().startsWith(l) } || user.keys.any { it.length > l.length && it.startsWith(l) }
+        val completes = lower.any { it.length > l.length && it.startsWith(l) } || user.keys.any { it.length > l.length && it.startsWith(l) }
         return if (!completes || near(l, c.lowercase()) >= 1.5) c else null
     }
 
@@ -105,8 +109,9 @@ class TwPredict(base: List<String>) {
      */
     fun hinglish(roman: String, exact: List<String>, hinglish: List<String>, context: List<String> = emptyList(), toDev: (String) -> String): List<String> {
         val r = roman.lowercase()
-        val more = (user.entries.sortedByDescending { it.value }.map { it.key } + hinglish)
-            .filter { it.length > r.length && it.startsWith(r) && it.all { ch -> ch in 'a'..'z' } }
+        // 2 जनवरी 2027: पहले छाँटो (startsWith), फिर क्रम - हर बटन पर पूरा सीखा शब्दकोश sort नहीं
+        fun ok(it: String) = it.length > r.length && it.startsWith(r) && it.all { ch -> ch in 'a'..'z' }
+        val more = (user.entries.filter { ok(it.key) }.sortedByDescending { it.value }.map { it.key } + hinglish.filter { ok(it) })
             .map(toDev).filter { it !in exact }.distinct()
         // 15 दिसंबर 2026: पिछले शब्द के बाद आम अगला शब्द इसी से शुरू हो ("क्या" के बाद "k" -> "कर") = सबसे पहले
         val ctx = context.firstOrNull { it.length > r.length && it.startsWith(r) && it.all { ch -> ch in 'a'..'z' } }?.let(toDev)
@@ -138,7 +143,7 @@ class TwPredict(base: List<String>) {
             val d = dist(l, c, maxD)
             if (d in 1..maxD) cand += c to score(c) / (d * d)
         }
-        words.forEach { consider(it) }
+        for (i in words.indices) { val c = lower[i]; if (c.isNotEmpty() && c[0] == l[0]) consider(words[i]) }
         user.keys.forEach { if (!rank.containsKey(it)) consider(it) }
         return cand.sortedByDescending { it.second }.map { likeCase(word, special(it.first)) }.distinct().take(n)
     }
