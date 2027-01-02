@@ -106,7 +106,48 @@ object LiveCaption {
     private fun active(): Boolean {
         val m = DKState.shownMode()
         // DK लाइव में LISTENING हमेशा रहता है - तब खिड़की तभी टिके जब मालिक सच में बोल रहा हो (mic की आवाज़)
-        return m == Mode.WORKING || m == Mode.THINKING || m == Mode.SPEAKING || (m == Mode.LISTENING && DKState.level > 0.08f)
+        // 2 जनवरी 2027 (मालिक: "जब बात नहीं हो रही, बॉक्स न दिखे"): सिर्फ़ mic की आवाज़ = ताज़ा बात हो तभी ([CaptionCore.activeNow])
+        return CaptionCore.activeNow(m == Mode.WORKING || m == Mode.THINKING || m == Mode.SPEAKING,
+            m == Mode.LISTENING && DKState.level > 0.08f, System.currentTimeMillis() - CaptionBus.changedAt())
+    }
+
+    // ------------------------------------------------------------ 2 जनवरी 2027: शब्दों जितना आकार, धीरे-धीरे
+    private var sizeAnim: android.animation.ValueAnimator? = null
+    private var maxW = 0
+
+    /** पट्टियाँ + किनारे (लेख के अलावा की चौड़ाई) */
+    private fun chromeW(c: Context) = px(c, 12f) + px(c, 14f) + px(c, 20f) + px(c, 10f)
+
+    /** लेख की सबसे ज़्यादा चौड़ाई = हिंदी के [CaptionCore.FIT_WORDS] शब्द ([CaptionCore.FIT_SAMPLE]) */
+    private fun maxTextW(tv: TextView): Float = tv.paint.measureText(CaptionCore.FIT_SAMPLE) * 1.08f
+
+    /** लेख के हिसाब से खिड़की की चौड़ाई: छोटी बात = छोटी, 4 शब्द तक बढ़े, फिर नीचे की लाइन */
+    private fun fitW(c: Context, tv: TextView, text: CharSequence): Int {
+        val lines = text.toString().split('\n').map { tv.paint.measureText(it) }
+        val w = CaptionCore.fitWidth(lines, tv.paint.measureText("नमस्ते"), maxTextW(tv)).roundToInt() + chromeW(c) + px(c, 2f)
+        return minOf(w, maxW.takeIf { it > 0 } ?: w)
+    }
+
+    /** नए आकार तक धीरे-धीरे ([CaptionCore.GROW_MS]) - चौड़ाई भी, ऊँचाई भी (3 लाइन के बाद अंदर स्क्रॉल) */
+    private fun resize(c: Context, w: Int) {
+        val r = cap ?: return; val p = capLp ?: return
+        r.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val h = r.measuredHeight
+        val w0 = p.width; val h0 = if (p.height > 0) p.height else (r.height.takeIf { it > 0 } ?: h)
+        if (kotlin.math.abs(w - w0) < 2 && kotlin.math.abs(h - h0) < 2) return
+        sizeAnim?.cancel()
+        sizeAnim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = CaptionCore.GROW_MS; interpolator = DecelerateInterpolator()
+            addUpdateListener { a ->
+                val f = a.animatedValue as Float
+                val lp = capLp ?: return@addUpdateListener
+                if (cap !== r) return@addUpdateListener
+                lp.width = w0 + ((w - w0) * f).roundToInt(); lp.height = h0 + ((h - h0) * f).roundToInt()
+                try { wm?.updateViewLayout(r, lp) } catch (e: Exception) { Quiet.note(e) }
+                follow(c)
+            }
+            start()
+        }
     }
 
     // ------------------------------------------------------------ हर टिक
@@ -140,12 +181,13 @@ object LiveCaption {
         val old = cap
         if (old != null) {
             // छिपते-छिपते फिर बात आई = वहीं वापस
-            if (old.tag != "in") { old.tag = "in"; old.animate().cancel(); old.animate().alpha(1f).translationY(0f).setDuration(180).start() }
+            if (old.tag != "in") { old.tag = "in"; old.animate().cancel(); old.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(200).start() }
             return
         }
         val dm = s.resources.displayMetrics
         // 31 दिसंबर 2026 (मालिक: "पूरा स्क्रीन में नहीं आ रहा"): किनारों से 12dp अंदर, कभी बाहर नहीं
         val width = minOf(px(s, W_DP), dm.widthPixels - px(s, 24f), if (FloatAnchor.shown) (dm.widthPixels * 0.78f).roundToInt() else Int.MAX_VALUE)
+        maxW = width   // कार्ड (बटन वाला) इतना; बात वाली पट्टी शब्दों जितनी ([fitW])
         val root = LinearLayout(s).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(s, 12f), px(s, 10f), px(s, 14f), px(s, 10f))
@@ -177,8 +219,9 @@ object LiveCaption {
         val cb = LinearLayout(s).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         root.addView(cb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // 2 जनवरी 2027 (मालिक: "पहले छोटा आए"): शुरू में एक शब्द जितनी, फिर [resize]
         val p = WindowManager.LayoutParams(
-            width, WindowManager.LayoutParams.WRAP_CONTENT,
+            minOf(width, tv.paint.measureText("नमस्ते").roundToInt() + chromeW(s)), WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -189,10 +232,10 @@ object LiveCaption {
             // कार्ड (बटन वाला) न हो तो पट्टी छूने लायक नहीं - नीचे वाला ऐप / DK का टैप सीधे पहुँचे
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
-        root.alpha = 0f; root.translationY = -px(s, 10f).toFloat(); root.tag = "in"
+        root.alpha = 0f; root.translationY = px(s, 6f).toFloat(); root.scaleX = 0.88f; root.scaleY = 0.88f; root.tag = "in"
         try { w.addView(root, p) } catch (e: Exception) { DKLog.d("बात वाली खिड़की नहीं लगी: ${e.javaClass.simpleName}"); return }
         cap = root; capLp = p; scroll = sc; body = tv; waves = wv; cardBox = cb; talkRow = row; shownSig = ""; cardSig = ""
-        root.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
+        root.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
     }
 
     /** पात्र दिख रहा = उसके ठीक ऊपर; नहीं = स्क्रीन के ऊपरी हिस्से में (status bar से नीचे) */
@@ -226,6 +269,7 @@ object LiveCaption {
             }
         }
         tv.text = sb
+        resize(s, fitW(s, tv, sb))
         // नई लाइन = नीचे तक खिसको (पुरानी ऊपर निकल जाएँ) - layout होने के बाद
         scroll?.let { sc -> sc.post { sc.fullScroll(View.FOCUS_DOWN); follow(s) } }
     }
@@ -237,7 +281,7 @@ object LiveCaption {
     private fun follow(c: Context, touch: Boolean = false) {
         val r = cap ?: return; val p = capLp ?: return
         val dm = c.resources.displayMetrics
-        val h = r.height.takeIf { it > 0 } ?: r.measuredHeight
+        val h = p.height.takeIf { it > 0 } ?: r.height.takeIf { it > 0 } ?: r.measuredHeight
         val (nx, ny) = if (FloatAnchor.shown && h > 0)
             StripPlace.place(FloatAnchor.x, FloatAnchor.y, FloatAnchor.w, FloatAnchor.h, dm.widthPixels, dm.heightPixels, p.width, h, px(c, 40f))
         else ((dm.widthPixels - p.width) / 2) to capY(c)
@@ -295,6 +339,7 @@ object LiveCaption {
         if (live) cb.addView(TextView(s).apply {
             text = UiLang.s("🎤 अगली बात बोलिए, या \"बस\""); gravity = Gravity.CENTER; setTextColor(INK_SOFT); textSize = 11.5f
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(s, 8f) })
+        if (maxW > 0) resize(s, maxW)   // कार्ड = पूरी चौड़ाई (बटन)
         mark.scaleX = 0.4f; mark.scaleY = 0.4f
         mark.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(2.2f)).start()
     }
@@ -309,10 +354,12 @@ object LiveCaption {
         if (c.tag == "out") return
         c.tag = "out"
         c.animate().cancel()
-        c.animate().alpha(0f).translationY(-px(c.context, 8f).toFloat()).setDuration(200).withEndAction { if (c.tag == "out") removeCap() }.start()
+        c.animate().alpha(0f).translationY(px(c.context, 6f).toFloat()).scaleX(0.9f).scaleY(0.9f).setDuration(260)
+            .setInterpolator(android.view.animation.AccelerateInterpolator()).withEndAction { if (c.tag == "out") removeCap() }.start()
     }
 
     private fun removeCap() {
+        sizeAnim?.cancel(); sizeAnim = null
         cap?.let { r -> try { wm?.removeView(r) } catch (e: Exception) { Quiet.note(e) } }
         cap = null; capLp = null; scroll = null; body = null; waves = null; cardBox = null; talkRow = null; shownSig = ""; cardSig = ""
     }

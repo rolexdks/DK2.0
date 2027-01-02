@@ -18,13 +18,33 @@ object CaptionCore {
     /** खिड़की में एक साथ दिखने वाली लाइनें - बाकी अंदर स्क्रॉल */
     const val MAX_LINES = 3   // 31 दिसंबर 2026 (मालिक: "3 ही लाइन रखो")
     /** आख़िरी बदलाव के बाद खिड़की इतनी देर रुके (31 दिसंबर 2026, मालिक: "जब नहीं बोल रहा, पट्टी नहीं दिखे" = कम) */
-    const val HOLD_MS = 3_500L
+    // 2 जनवरी 2027 (मालिक: "बात खत्म होगी तो एकदम स्मूथ तरीके से क्लोज हो जाए"): 3.5 s -> 1.5 s
+    const val HOLD_MS = 1_500L
     /** "हो गया" / "नहीं हो पाया" कार्ड इतनी देर */
     const val DONE_MS = 15_000L
     /** पात्र के पास वाला bubble (अक्षर) */
     const val BUBBLE_MAX = 30
     /** याद में ज़्यादा से ज़्यादा पंक्तियाँ (एक बारी) */
     const val MAX_ITEMS = 40
+
+    /**
+     * 2 जनवरी 2027 (मालिक: "पहले छोटा आए, जैसे-जैसे शब्द बढ़ें थोड़ा-थोड़ा बड़ा हो; इतना ही चौड़ा कि हिंदी के 4 शब्द आ जाएँ,
+     * फिर नीचे की लाइन, 3 लाइन के बाद अंदर स्क्रॉल"). एक लाइन में इतने शब्द - चौड़ाई इसी नमूने से ([FIT_SAMPLE]).
+     */
+    const val FIT_WORDS = 4
+    const val FIT_SAMPLE = "आपका काम अभी हो"
+    /** बढ़ना / घटना / आना / जाना - इतने ms में (झटका नहीं) */
+    const val GROW_MS = 180L
+    /** DK लाइव सुन रहा (mic में आवाज़) - पुरानी बात इतनी देर तक ही टिके (पीछे के शोर पर पुराना लेख न दिखे) */
+    const val LISTEN_KEEP_MS = 6_000L
+
+    /** लेख की चौड़ाई: सबसे लंबी लाइन जितनी, पर [minText] से कम नहीं और [maxText] (4 शब्द) से ज़्यादा नहीं. pure */
+    fun fitWidth(lineWidths: List<Float>, minText: Float, maxText: Float): Float =
+        (lineWidths.maxOrNull() ?: 0f).coerceIn(minText, maxOf(minText, maxText))
+
+    /** खिड़की अभी दिखे? मालिक / DK बोल रहा या काम चल रहा ([speaking]); सिर्फ़ mic की आवाज़ ([hearing]) = ताज़ा बात हो तभी */
+    fun activeNow(speaking: Boolean, hearing: Boolean, sinceChangeMs: Long): Boolean =
+        speaking || (hearing && sinceChangeMs in 0..LISTEN_KEEP_MS)
 
     private val SPACE = Regex("\\s+")
     fun clean(t: String): String = t.replace(SPACE, " ").trim()

@@ -157,6 +157,8 @@ object NotifSpeak {
                 }
                 val say = NotifSpeakRules.speech(items, readText(c))
                 DKLog.d("🔔 Live बंद - notification बोलकर बताया (${items.size})")
+                // 2 जनवरी 2027 (मालिक: "DK चालू नहीं, मैसेज आया और DK बोला - चंदू के पास वाले बॉक्स में लिखा भी आए")
+                com.dk.assistant.caption.CaptionBus.dk(say)
                 svc.speaker.speak(say)
             } catch (e: Exception) { Quiet.note(e) } finally { synchronized(queue) { flushing = false } }
         }
