@@ -15,12 +15,10 @@ object CartPage {
         return BTN.containsMatchIn(l) || l.contains("view cart") || l.contains("go to cart")
     }
 
-    /** कार्ट वाली स्क्रीन पर मालिक की चीज़ है? (नाम के आधे से ज़्यादा शब्द, कम से कम एक) */
-    fun hasItem(screen: String, want: String): Boolean {
-        val s = screen.lowercase()
-        val words = want.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.distinct()
-        if (words.isEmpty()) return false
-        val hit = words.count { s.contains(it) }
-        return hit >= 1 && hit * 2 >= words.size
-    }
+    /**
+     * कार्ट वाली स्क्रीन पर मालिक की चीज़ है? 2 जनवरी 2027 (मालिक: "जो प्रोडक्ट बोला गया, वही ऐड हुआ या नहीं"): पहले आधे शब्द काफ़ी थे
+     * और "You may also like" वाली सुझाव-पंक्तियाँ भी गिनती थीं. अब सुझाव वाला हिस्सा काटकर सख़्त मिलान ([com.dk.assistant.agent.core.NameMatch.fits])
+     */
+    fun hasItem(screen: String, want: String): Boolean =
+        com.dk.assistant.agent.core.NameMatch.fits(com.dk.assistant.agent.core.NameMatch.cutSuggestions(screen), want)
 }

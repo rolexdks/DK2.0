@@ -322,7 +322,7 @@ object AgenticCore {
      * यह लाइन हर Live prompt में: मालिक खुद कहे = ये सब phone_task से होते हैं, "नहीं आता / कमांड नहीं" कभी नहीं.
      */
     const val CAN_DO = "\n- OWNER ASKS = YOU CAN: Chrome, any link, Google search, download, install, login (Google / phone OTP / email), forms, type in any box - " +
-        "call phone_task with his words at once; never say 'कमांड नहीं' / 'मुझे नहीं आता'."
+        "call phone_task with his words at once; never say 'कमांड नहीं' / 'मुझे नहीं आता'." + IdDocs.LIVE
 
     /** 1 जनवरी 2027 (मालिक: "जब तक काम न हो, तब तक करे - 5 बार, और हर बार बदल के"): कार्ट में न जुड़े तो कितनी बार */
     const val CART_TRIES = 5
