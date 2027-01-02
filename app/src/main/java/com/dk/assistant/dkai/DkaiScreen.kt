@@ -832,14 +832,24 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         if (!Setup.hasMic(c)) { host.ready(); return }
         dictBase = input.text.toString().trimEnd()
         // 21 नवंबर 2026: पहले फ़ोन पर Sherpa-ONNX (बोलते-बोलते, बिना नेट / key), न चले तो Android/Google (InlineDictation, पहले जैसा)
+        // 2 जनवरी 2027: DK आवाज़ (tinyasr) - गलती = संदेश + "फिर कोशिश करें" (Google पर अपने-आप नहीं); मॉडल उतरे तो % / MB
+        val tiny = com.dk.assistant.TinyDictation.usable(c)
+        var noteAt = 0L
         val dd = com.dk.assistant.SherpaDictation.pick(c,
             onText = { t -> input.setText(DkaiHomeCore.joinDictation(dictBase, t)); input.setSelection(input.text.length) },
             onLevel = { lv ->
                 dictBtn.scaleX = 1f + lv * 0.25f; dictBtn.scaleY = dictBtn.scaleX
                 if (dictation != null) beam?.set(true)   // आवाज़ आने लगी = सच में सुन रहा
             },
-            onEnd = { msg -> if (msg != null) toast(msg); finishDictation(send = false) },
-            phone = { t, l, e -> InlineDictation(c, onText = t, onLevel = l, onEnd = e) })
+            onEnd = { msg ->
+                msg?.let { if (tiny) retryBar(it) else toast(it) }
+                finishDictation(send = false)
+            },
+            phone = { t, l, e -> InlineDictation(c, onText = t, onLevel = l, onEnd = e) },
+            onNote = { t ->
+                val now = android.os.SystemClock.uptimeMillis()
+                if (t.isNotBlank() && now - noteAt > 4000L) { noteAt = now; toast(t) }
+            })
         dictation = dd
         dictBtn.setImageDrawable(DkaiIcon(DkaiIcon.Kind.CHECK, DkaiTheme.ON))
         dictBtn.background = DkaiTheme.oval(DkaiKit.EMERALD)
@@ -847,6 +857,14 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         hideKeyboard()
         dd.start()
         micOrSend()
+    }
+
+    /** 2 जनवरी 2027: DK आवाज़ नहीं चली - साफ़ संदेश + "फिर कोशिश करें" बटन */
+    private fun retryBar(msg: String) {
+        runCatching {
+            com.google.android.material.snackbar.Snackbar.make(root, msg, com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .setAction(com.dk.assistant.speech.DkSpeechRules.RETRY) { dictTap() }.show()
+        }.onFailure { toast(msg) }
     }
 
     /** ✓ दबाया = रुककर भेजो; अपने-आप रुका = लिखा हुआ डिब्बे में ही रहे */

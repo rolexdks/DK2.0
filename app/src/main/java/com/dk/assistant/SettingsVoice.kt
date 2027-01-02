@@ -167,12 +167,16 @@ internal fun SettingsActivity.secVoice() {
             "एक ही आदमी के लगातार मैसेज पर 30 सेकंड में एक ही बार। इसके लिए DK की Accessibility और Notification access चालू होनी चाहिए.")
     }
 
+    dkSpeechCard()
+
     // ---- Listening
     card("सुनना (माइक)", "लगातार सुनना — बिना बीप की आवाज़") { box ->
         rgListen = radios(box, listOf(
             "auto" to "सबसे तेज़ — Gemini Live, आवाज़ से आवाज़ (DK लाइव की Gemini key से); न चले तो बिना बीप",
             "classic" to "बिना बीप — DK खुद सुनेगा (फ़ोन पर IndicConformer, कोई key नहीं) + जवाब DK चैट की API से",
-            "google" to "Google माइक — बिना key, पर हर बार बीप आ सकती है"),
+            "google" to "Google माइक — बिना key, पर हर बार बीप आ सकती है",
+            // 2 जनवरी 2027 (मालिक): नया विकल्प - ऊपर वाला Gemini Live और उसका डिफ़ॉल्ट वैसे ही
+            Transcriber.LISTEN_TINY to "DK आवाज़ (tinyasr) — फ़ोन पर ही सुनना, बिना इंटरनेट / key, Google पर कभी नहीं + जवाब DK चैट की API से"),
             Prefs.listenEngine(this), 2200)
         hint(box, "बिना बीप वाले मोड में आपकी बोली फ़ोन पर ही IndicConformer लिखता है (इंटरनेट / key नहीं) - मॉडल \"बातचीत का तरीका\" कार्ड से डाउनलोड करें। मॉडल न हो तो Google माइक से सुनता है।")
         switch(box, "बोलते समय पीछे का गाना/वीडियो धीमा करो (करीब 20%), जवाब के बाद धीरे-धीरे वापस", Prefs.duckMedia(this))
@@ -200,9 +204,9 @@ internal fun SettingsActivity.secVoice() {
                 .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(LiveStay.PREF_TEXT_RESCUE, on) } }
             hint(b, "डिफ़ॉल्ट बंद। चालू करने पर बातचीत के बीच text जाता है, जिससे Live का connection (1011) कट सकता है। अगली Live बातचीत से लागू।")
             // नवंबर 2026 (Live जाँच): बिना रुके, बिना अटके बातचीत
-            switch(b, "कॉल-mode स्पीकर: पक्का echo-cancel, DK बोलते समय टोकते ही रुके", Prefs.bool(this, LiveSmooth.PREF_CALL_SPEAKER, false))
+            switch(b, "कॉल-mode स्पीकर: पक्का echo-cancel, DK बोलते समय टोकते ही रुके", Prefs.bool(this, LiveSmooth.PREF_CALL_SPEAKER, CallSpeakerRule.DEFAULT_ON))
                 .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(LiveSmooth.PREF_CALL_SPEAKER, on) } }
-            hint(b, "डिफ़ॉल्ट बंद। चालू करने पर DK लाइव फ़ोन को कॉल वाले तरीके पर speaker चलाता है - फ़ोन DK की अपनी आवाज़ माइक से हटा देता है, इसलिए आप बीच में बोलें तो DK करीब 0.2 सेकंड में रुकता है। कुछ फ़ोनों पर आवाज़ थोड़ी धीमी लग सकती है (तब call volume बढ़ाएँ)। अगली बार DK लाइव शुरू होने पर लागू।")
+            hint(b, "डिफ़ॉल्ट चालू (Bluetooth जैसा टोकना speaker पर भी)। DK लाइव फ़ोन को कॉल वाले तरीके पर speaker चलाता है - फ़ोन DK की अपनी आवाज़ माइक से हटा देता है, इसलिए आप बीच में बोलें तो DK करीब 0.2 सेकंड में रुकता है। कुछ फ़ोनों पर आवाज़ थोड़ी धीमी लग सकती है (तब call volume बढ़ाएँ)। अगली बार DK लाइव शुरू होने पर लागू।")
             switch(b, "हल्के tools (तेज़ पहला जवाब)", Prefs.bool(this, LiveSmooth.PREF_SLIM_TOOLS, true))
                 .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(LiveSmooth.PREF_SLIM_TOOLS, on) } }
             hint(b, "डिफ़ॉल्ट चालू। रोज़ के काम (फ़ोन, खोज, WhatsApp, कॉल…) सीधे; बाकी (कोडिंग, वेबसाइट, गेम, सोशल…) एक dk_agent के पीछे - सारे काम पहले जैसे चलते हैं।")
@@ -298,3 +302,45 @@ internal fun SettingsActivity.romanticSwitch(box: LinearLayout) {
 
 /** 18 नवंबर 2026: "आप कैसे बोलते हैं" वाले radio के id (2300-2303) */
 internal const val MIC_STYLE_RADIO = 2300
+
+/** 2 जनवरी 2027: DK आवाज़ (tinyasr) की भाषा वाले radio के id (2690-2693) */
+internal const val DK_SPEECH_RADIO = 2690
+
+/**
+ * 2 जनवरी 2027 (मालिक: "Sherpa-ONNX हटाकर tinyasr; भाषा चुनो, याद रखो; प्रगति % और आकार दिखाओ"):
+ * चैट, DK Computer, कोडिंग, स्टोरी, कीबोर्ड (👻) - सब माइक इसी से. मॉडल सिर्फ़ चुनी भाषा का + silero-vad.
+ */
+internal fun SettingsActivity.dkSpeechCard() = card(com.dk.assistant.speech.DkSpeechRules.NAME, "फ़ोन पर ही आवाज़-पहचान — बिना इंटरनेट, बिना key") { box ->
+    val sp = com.dk.assistant.speech.DkSpeechPrefs
+    val langs = com.dk.assistant.speech.DkSpeechLang.entries
+    val status = TextView(this).apply { textSize = 13f; setTextColor(com.dk.assistant.ui.ClayTheme.t.text) }
+    fun refresh() {
+        val l = sp.lang(this)
+        status.text = when {
+            !com.dk.assistant.speech.TinyNative.ok -> com.dk.assistant.speech.DkSpeechRules.NO_LIB
+            com.dk.assistant.speech.DkSpeech.ready(this, l) ->
+                "✓ ${l.title}: फ़ोन में तैयार (${com.dk.assistant.speech.DkSpeechRules.mb(com.dk.assistant.speech.TinyModels.sizeOnPhone(this))} MB) — अब बिना इंटरनेट चलेगी"
+            else -> "${l.title}: मॉडल अभी फ़ोन में नहीं — \"उतारें\" दबाएँ (करीब 32 MB + 2 MB, एक ही बार)"
+        }
+    }
+    switch(box, "सब माइक DK आवाज़ से (चैट, DK Computer, कोडिंग, स्टोरी, कीबोर्ड)", sp.on(this))
+        .setOnCheckedChangeListener { _, on -> sp.setOn(this, on) }
+    hint(box, "सुनने की भाषा (एक ही चुनें; कीबोर्ड पर 👻 लंबा दबाकर भी बदलती है):")
+    radios(box, langs.map { it.id to it.title }, sp.lang(this).id, DK_SPEECH_RADIO)
+        .setOnCheckedChangeListener { _, id ->
+            langs.getOrNull(id - DK_SPEECH_RADIO)?.let { sp.setLang(this, it); refresh() }
+        }
+    box.addView(status)
+    row(box, button("उतारें") {
+        val l = sp.lang(this)
+        status.text = "${com.dk.assistant.speech.DkSpeechRules.NAME}: सूची देख रहा हूँ…"
+        com.dk.assistant.speech.DkSpeech.download(this, l, object : com.dk.assistant.speech.DkSpeech.Listener {
+            override fun note(t: String) { runOnUiThread { status.text = t } }
+            override fun error(msg: String) { runOnUiThread { status.text = "✗ $msg" } }
+            override fun ready() { runOnUiThread { refresh() } }
+        })
+    })
+    hint(box, "हिंदी + English और मराठी + English में अंग्रेज़ी शब्द अंग्रेज़ी में ही लिखे जाते हैं (\"कल office में meeting है\"). " +
+        "गलती हो तो Google की पहचान पर अपने-आप नहीं जाती — साफ़ संदेश और \"फिर कोशिश करें\" दिखता है. सिर्फ़ 64-bit फ़ोन.")
+    refresh()
+}

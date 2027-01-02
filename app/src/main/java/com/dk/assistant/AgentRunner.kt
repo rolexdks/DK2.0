@@ -78,10 +78,27 @@ class AgentRunner(
         val memo = com.dk.assistant.agent.android.AppAgentStore.load(svc)
         val shopCtx = fg.isNotBlank() && fg != svc.packageName && (com.dk.assistant.agent.core.ShopQuery.shopApp(fg) ||
             (memo != null && memo.pkg == fg && LocalRouter.buyGoal(memo.goal) && System.currentTimeMillis() - memo.at < com.dk.assistant.agent.core.AppAgent.MEMO_MS))
-        if (shopCtx && !LocalRouter.isCartGoal(goal) && com.dk.assistant.agentic.SameApp.addItem(goal) &&
+        // 2 जनवरी 2027 (मालिक: "फिर से ऐड करो बोलूँ तो बोलती है आप ऐड कर लो"): नाम के बिना दोहराना = इसी ऐप का पिछला सामान
+        val again = if (shopCtx && com.dk.assistant.agentic.SameApp.again(goal)) lastCartItem(fg) else null
+        if (again != null) com.dk.assistant.agentic.SameApp.againGoal(again)
+        else if (shopCtx && !LocalRouter.isCartGoal(goal) && com.dk.assistant.agentic.SameApp.addItem(goal) &&
             com.dk.assistant.agent.core.AppAgent.localIntent(goal).app.isBlank())
             com.dk.assistant.agentic.SameApp.cartGoal(goal, com.dk.assistant.agent.core.AppAgent.cleanQuery(goal)) else null
     } catch (e: Exception) { Quiet.note(e); null }
+
+    /** 2 जनवरी 2027: इस ऐप ([pkg]) में पिछली बार कार्ट में डाला जाने वाला सामान (सिर्फ़ सामान का नाम, [com.dk.assistant.agentic.SameApp.LAST_MS] तक) */
+    private fun lastCartItem(pkg: String): String? = try {
+        val p = svc.getSharedPreferences(LAST_CART, android.content.Context.MODE_PRIVATE)
+        p.getString("item", null)?.takeIf { it.isNotBlank() && p.getString("pkg", "") == pkg &&
+            System.currentTimeMillis() - p.getLong("at", 0L) < com.dk.assistant.agentic.SameApp.LAST_MS }
+    } catch (e: Exception) { Quiet.note(e); null }
+
+    private fun saveCartItem(pkg: String, item: String) = try {
+        if (pkg.isNotBlank() && com.dk.assistant.agent.core.AppAgent.queryOk(item, ""))
+            svc.getSharedPreferences(LAST_CART, android.content.Context.MODE_PRIVATE).edit()
+                .putString("pkg", pkg).putString("item", item.trim()).putLong("at", System.currentTimeMillis()).apply()
+        else Unit
+    } catch (e: Exception) { Quiet.note(e) }
 
     /**
      * 2 जनवरी 2027 (मालिक: "कोई भी काम बोलूँ तो एजेंटिक मोड अपने-आप ऑन, काम खत्म / नॉर्मल बातचीत = बंद"):
@@ -147,6 +164,18 @@ class AgentRunner(
         com.dk.assistant.agentic.SameApp.moreItem(LocalRouter.buyGoal(currentGoal.orEmpty()), LocalRouter.buyGoal(command), command)
     } catch (e: Exception) { Quiet.note(e); false }
 
+    /** 2 जनवरी 2027: अभी चलता (स्क्रीन वाला) काम - नहीं चल रहा = null ([com.dk.assistant.agentic.CutIn]) */
+    fun busyGoal(): String? = currentGoal?.takeIf { it.isNotBlank() && job?.isActive == true }
+
+    /** [cur] चलते काम से [new] जुड़ा है? (बोले गए ऐप + "उसमें / भी / की जगह" जैसे शब्द) */
+    fun relatedTo(cur: String, new: String): Boolean = try {
+        com.dk.assistant.agentic.CutIn.related(cur, new,
+            com.dk.assistant.agent.core.AppAgent.localIntent(cur).app, com.dk.assistant.agent.core.AppAgent.localIntent(new).app)
+    } catch (e: Exception) { Quiet.note(e); false }
+
+    /** चलता काम रोको (मालिक ने नया काम पहले चुना) */
+    fun cancelCurrent() { job?.cancel() }
+
     fun run(command: String, speak: Boolean = true, note: String = "", typed: Boolean = false): Job {
         // 30 नवंबर 2026 (मालिक: "डीके, सब काम रोक दो" = जो भी चल रहा है फटाक से बंद, island में "रोक दिया गया")
         // 15 दिसंबर 2026 (मालिक): काम चलते समय "रुको" / "stop" भी = रोको (नया काम बनकर नहीं चलता)
@@ -160,6 +189,8 @@ class AgentRunner(
         // 1 जनवरी 2027 (मालिक: "डाइट कोक ऐड हुआ, उसी टाइम बोला Red Bull भी ऐड कर दो - नहीं कर पाया"): पहले हर नया काम चलते
         // काम को काट देता था. अब "X भी ..." (और कुछ जोड़ना) = पिछला पूरा होने दो ([FOLLOW_WAIT_MS] तक), फिर यह - दोनों होते हैं
         val prev = job?.takeIf { it.isActive && (com.dk.assistant.agentic.AgenticCore.addsMore(command) || moreItem(command)) }
+        // 2 जनवरी 2027 (मालिक: "उसी काम की बात हो तो उसी काम में करे"): चलते काम का सुधार / जोड़ = नया एजेंट उसी काम को आगे बढ़ाए
+        val sameOf = busyGoal()?.takeIf { prev == null && relatedTo(it, command) }
         if (prev == null) job?.cancel()
         silent = !speak
         speaker.offlineFirst = typed && speak
@@ -173,7 +204,10 @@ class AgentRunner(
             // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): स्क्रीन वाला बड़ा काम = हर कदम + क्यों रुका (बातचीत / छोटा काम दर्ज नहीं होता)
             val wl = WL.begin(svc, WLC.AGENT, command, if (!speak) "DK Live से" else if (typed) "चैट से" else "आवाज़ से")
             // 7 दिसंबर 2026: स्पीड रिपोर्ट - Live के phone_task से आया (speak=false) = उसी काम में जुड़ो
-            try { SpeedReport.track(command, join = !speak) { if (yt != null) ytBrief(yt) else execute(command, note) } } finally {
+            try { SpeedReport.track(command, join = !speak) {
+                if (yt != null) ytBrief(yt)
+                else execute(command, if (sameOf != null) (com.dk.assistant.agentic.CutIn.sameNote(sameOf) + "\n" + note).trim() else note)
+            } } finally {
                 WL.end(WLC.AGENT, wl, cancelled = coroutineContext[Job]?.isCancelled == true)
                 if (job === coroutineContext[Job]) {
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
@@ -324,9 +358,16 @@ class AgentRunner(
             results.append(com.dk.assistant.agentic.OtpRule.AI_NEVER); return false
         }
         val allowed = fillRule == com.dk.assistant.agentic.OtpRule.Fill.AUTO
-        val code = if (allowed) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
+        var code = if (allowed) com.dk.assistant.agentic.AgenticMode.latestOtp() else null
+        // 2 जनवरी 2027 (मालिक: "आधार / पैन का OTP उसी फ़ोन में आए तो खुद देखकर भरे, दूसरा नंबर हो तो पूछे OTP क्या है"):
+        // आधार / पैन वाली स्क्रीन = SMS आने तक ~40 सेकंड रुको, फिर भी न आए = "OTP क्या है?"
+        val idScreen = com.dk.assistant.agentic.OtpRule.idDoc(screenNow, svc.currentPackage())
+        if (code == null && idScreen) {
+            stepLine(if (dkFemaleVoice()) "OTP के मैसेज का इंतज़ार कर रही हूँ।" else "OTP के मैसेज का इंतज़ार कर रहा हूँ।")
+            for (i in 0 until com.dk.assistant.agentic.IdDocs.OTP_WAIT_TRIES) { delay(2000); code = com.dk.assistant.agentic.AgenticMode.latestOtp(maxAgeMs = 3 * 60_000L, idOnly = true); if (code != null) break }
+        }
         if (code == null) {
-            say(if (allowed) "OTP का मैसेज नहीं मिला। OTP बोलिए या खुद भर दीजिए।" else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
+            say(if (idScreen) com.dk.assistant.agentic.IdDocs.ASK_OTP else if (allowed) "OTP का मैसेज नहीं मिला। OTP बोलिए या खुद भर दीजिए।" else "OTP भरना है। मैं खुद भर दूँ? या आप OTP बोलिए।")
             DKState.set(Mode.LISTENING)
             val ans = svc.hearForAgent().orEmpty()
             val spoken = com.dk.assistant.agentic.AgenticCore.otpFrom("otp " + ans.replace(Regex("\\s+"), ""))
@@ -412,8 +453,11 @@ class AgentRunner(
     }
 
     /** कार्ट (View cart) खोलो, मालिक की चीज़ का नाम देखो, फिर वापस. true = कार्ट में दिखी */
-    private suspend fun cartPageCheck(want: String): Boolean {
-        val btn = svc.elements.firstOrNull { com.dk.assistant.agentic.CartPage.isCartButton((it.node.text ?: it.node.contentDescription ?: "").toString()) } ?: return false
+    private suspend fun cartPageCheck(want: String): Boolean = cartPageSee(want) == true
+
+    /** [cartPageCheck] जैसा, पर null = स्क्रीन पर कार्ट खोलने वाला बटन ही नहीं (जाँच नहीं हो सकी) */
+    private suspend fun cartPageSee(want: String): Boolean? {
+        val btn = svc.elements.firstOrNull { com.dk.assistant.agentic.CartPage.isCartButton((it.node.text ?: it.node.contentDescription ?: "").toString()) } ?: return null
         stepLine(if (dkFemaleVoice()) "कार्ट खोलकर दोबारा जाँच रही हूँ।" else "कार्ट खोलकर दोबारा जाँच रहा हूँ।")
         svc.tap(btn.bounds.exactCenterX(), btn.bounds.exactCenterY())
         delay(1800)
@@ -427,8 +471,14 @@ class AgentRunner(
         for (i in 0 until 2) {
             if (i > 0) delay(800)
             val card = com.dk.assistant.agent.core.ShopCards.inCart(svc.shopScan().cards, want)
-            val ok = proved || card != null || (base != null && com.dk.assistant.agent.core.ShopQuery.cartGrew(baseCount, base, svc.readScreen().text))
-            if (ok) return Pair(true, card)
+            if (proved || card != null) return Pair(true, card)
+            // 2 जनवरी 2027 (मालिक: "सुझाव वाले दूसरे प्रोडक्ट का ऐड दबाकर बोलता है ऐड हो गया"): सिर्फ़ गिनती बढ़ना = पक्का नहीं,
+            // कार्ट खोलकर नाम देखो. कार्ट खोलने का बटन ही न हो = तभी गिनती मानो
+            if (base != null && com.dk.assistant.agent.core.ShopQuery.cartGrew(baseCount, base, svc.readScreen().text)) {
+                val seen = cartPageSee(want)
+                trace("कार्ट-जाँच", when (seen) { true -> "गिनती बढ़ी + कार्ट में नाम मिला"; false -> "गिनती बढ़ी पर कार्ट में \"${want.take(30)}\" नहीं - शायद दूसरी चीज़ जुड़ी"; else -> "गिनती बढ़ी, कार्ट बटन नहीं मिला" })
+                return Pair(seen != false, null)
+            }
         }
         // 2 जनवरी 2027 (मालिक: "कन्फर्मेशन नहीं मिला तो दोबारा जाँचे"): कार्ट खोलकर नाम देखो, फिर वापस
         if (base != null && cartPageCheck(want)) return Pair(true, null)
@@ -477,9 +527,14 @@ class AgentRunner(
                 svc.tap(rc.exactCenterX(), rc.exactCenterY())
                 com.dk.assistant.agentic.TapCursor.clicked()
                 delay(1600)
-                val after = svc.readScreen().text
-                val ok = com.dk.assistant.agent.core.ShopQuery.cartGrew(cartBefore, before, after)
-                trace("प्रोडक्ट-पेज", if (ok) "Add to cart के बाद कार्ट में जुड़ना दिखा" else "Add to cart दबाया, पुष्टि नहीं दिखी")
+                // 2 जनवरी 2027 (मालिक: "सुझाव वाले प्रोडक्ट का ऐड दबाकर बोलता है हो गया - देखकर ऐड करे, फिर जाँचे वही जुड़ा"):
+                // सबूत 1 = उसी मुख्य बटन की जगह "− 1 +" / "Go to cart" (दो बार पढ़कर). नहीं तो गिनती बढ़ी + कार्ट खोलकर इसी प्रोडक्ट का नाम
+                val here = svc.pageAddedAt(rc) && run { delay(500); svc.pageAddedAt(rc) }
+                val after = if (here) "" else svc.readScreen().text
+                val grew = !here && com.dk.assistant.agent.core.ShopQuery.cartGrew(cartBefore, before, after)
+                val ok = here || (grew && (card.name.isBlank() || cartPageSee(card.name) != false))
+                trace("प्रोडक्ट-पेज", if (here) "उसी बटन पर − 1 + / Go to cart दिखा (दो बार)" else if (ok) "गिनती बढ़ी + कार्ट में यही प्रोडक्ट"
+                    else if (grew) "गिनती बढ़ी पर कार्ट में \"${card.name.take(30)}\" नहीं दिखा" else "Add to cart दबाया, पुष्टि नहीं दिखी")
                 return ok
             }
             if (i < 2) { svc.perform(JSONObject().put("type", "scroll").put("direction", "down")); delay(700) }
@@ -1039,13 +1094,19 @@ class AgentRunner(
         var note = note0
         autoS = null; brain.override = null
         idleN = 0; repeatTap.reset(); note = (note + com.dk.assistant.agentic.TapLook.note(goal0)).trim(); holdPkg = holdFor(goal0); if (holdPkg.isNotBlank()) note = (note + com.dk.assistant.agentic.SameApp.note(holdPkg)).trim()   // 1 जनवरी 2027 (मालिक): दुकान-ऐप पहले से खुला = उसी में अगला सामान ([performStay])
-        DKLog.d("Command: $goal")
+        DKLog.d("Command: " + com.dk.assistant.agentic.IdDocs.mask(goal))   // 2 जनवरी 2027: आधार / पैन नंबर लॉग में नहीं
         heardAt.takeIf { it > 0 && System.currentTimeMillis() - it < 30_000 }?.let { DKLog.d("Deri: सुनना पूरा → रूटर ${System.currentTimeMillis() - it} ms"); heardAt = 0L }
         // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
         // पट्टी में मालिक की बात की जगह नहीं दिखता, और मालिक के अपने शब्द (पहले से) हर कदम पर एजेंट के साथ ([com.dk.assistant.agentic.OwnerNote])
         val ownNote = if (silent) com.dk.assistant.agentic.OwnerNote.text(DKState.userTurns(), System.currentTimeMillis()) else ""
         if (!inMission) DKState.user(goal, caption = !silent)   // 2 जनवरी 2027: मिशन का कदम = मालिक की बात नहीं (चैट में अलग "आप" लाइन नहीं)
         sameAppGoal(goal)?.let { g -> DKLog.d("उसी ऐप में अगला सामान: \"${goal.take(40)}\" = कार्ट वाला काम"); note = (note + "\nOWNER SAID: " + goal).trim(); goal = g }   // 1 जनवरी 2027 (मालिक): "एक रेड बुल भी ऐड कर दो"
+        // 2 जनवरी 2027 (मालिक): आधार / पैन कार्ड डाउनलोड = ऑफ़िशियल साइट से करो (मना नहीं); बैंक / पैसा = पहले जैसी पक्की रोक
+        com.dk.assistant.agentic.IdDocs.asks(goal)?.let { d ->
+            DKLog.d("आधार / पैन डाउनलोड: ${d.name} - ऑफ़िशियल साइट (नंबर लॉग में नहीं)")
+            note = (note + com.dk.assistant.agentic.IdDocs.note(d, goal) +
+                (com.dk.assistant.agentic.IdDocs.missing(d, goal)?.let { q -> "\nNUMBER MISSING: first ask the owner with {\"type\":\"ask\",\"question\":\"$q\"}." } ?: "")).trim()
+        }
         if (com.dk.assistant.agentic.MoneyLock.asksMoney(goal)) { DKLog.d("पैसे की रोक: पैसे भेजने / भुगतान की बात - मना"); say(com.dk.assistant.agentic.MoneyLock.REFUSE); return }   // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक
         // 31 दिसंबर 2026 (मालिक): "DK एजेंटिक मोड ऑन / बंद करो" = तुरंत, बिना दो बार पूछे (लाइसेंस न हो = साफ़ बताओ)
         com.dk.assistant.agentic.AgenticCore.toggle(goal)?.let { t ->
@@ -1211,6 +1272,7 @@ class AgentRunner(
         val deleteGoal = ActionCheck.isDeleteMessage(goal)
         if (deleteGoal) feedback += "\nDELETE RULE: Long-press the exact message, tap Delete, then choose 'Delete for everyone' if the user wants it gone for both. " +
             "Set done=true only after the screen shows 'This message was deleted' / 'You deleted this message'."
+        if (cartGoal) feedback += com.dk.assistant.agentic.SameApp.SELF_ADD   // 2 जनवरी 2027 (मालिक: "मैंने बोला तुम ऐड करो")
         if (cartGoal) feedback += "\nCART RULE: Before tapping Add to cart, check the open product matches the user's request " +
             "(name, size/variant, price limit). If unsure, use ask. Say it was added ONLY if the screen shows a confirmation " +
             "(e.g. 'Added to cart', 'Go to cart'). " + (if (agOn && agGrants.order) "The owner allowed going on to checkout / Place order (Cash on Delivery if he said so)." else "Never tap Buy now / Place order / Pay.") +
@@ -1737,6 +1799,7 @@ class AgentRunner(
                 // 1 जनवरी 2027 (मालिक: "कार्ट में ऐड कर दे रहा है, पर बोलता है पुष्टि नहीं मिली" / "ऐड नहीं किया, पर बोला कर दिया"):
                 // पहले पूरे काम की पहली स्क्रीन से तुलना होती थी - पहले से कार्ट में सामान हो तो "View cart" से झूठा हाँ, और ADD के बाद
                 // कार्ड पर "− 1 +" दिखे तो भी ना. अब: (1) मालिक की चीज़ वाले कार्ड पर "− 1 +" (2) पहले ADD टैप से ठीक पहले की स्क्रीन से तुलना
+                saveCartItem(svc.currentPackage(), searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) })   // 2 जनवरी 2027: "फिर से ऐड करो" के लिए
                 val (ok, seenCard) = cartProof(searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }, cartProved != null, addTapBase, addTapCount)
                 if (cartProved == null && seenCard != null) cartProved = seenCard
                 trace("कार्ट-जाँच", if (cartProved != null) "कार्ड पर सबूत: ${cartProved!!.name.take(40)}" else if (ok) "ADD के बाद कार्ट में जुड़ने का संदेश / गिनती" else if (addTapBase == null) "ADD / Add to cart टैप ही नहीं हुआ" else "पुष्टि नहीं दिखी")
@@ -2084,6 +2147,8 @@ class AgentRunner(
 
     companion object {
         const val MAX_STEPS = 20
+        /** 2 जनवरी 2027: पिछला कार्ट वाला सामान (सिर्फ़ नाम + ऐप) - "फिर से ऐड करो" के लिए */
+        private const val LAST_CART = "dk_last_cart"
         /** 31 दिसंबर 2026: बड़ा काम देखकर "एजेंटिक मोड ऑन कर दूँ?" वाला सुझाव 10 मिनट में एक बार से ज़्यादा नहीं */
         @Volatile var agSuggestedAt = 0L
         /** 31 दिसंबर 2026: एजेंटिक मोड में हर असली कदम की छोटी बात (DK लाइव लगाता है, वह अपनी आवाज़ में बोलता है) */

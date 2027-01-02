@@ -88,6 +88,8 @@ object MasterRules {
     /** संवेदनशील जानकारी किसी और को देना / भेजना ("मेरा OTP उसको भेज दो") - बिना इजाज़त कभी नहीं */
     fun sharesSecret(req: String): Boolean {
         val l = norm(req)
+        // 2 जनवरी 2027 (मालिक): "आधार / पैन डाउनलोड करके दे दो" = भेजना नहीं, ऑफ़िशियल साइट से डाउनलोड ([com.dk.assistant.agentic.IdDocs])
+        if (com.dk.assistant.agentic.IdDocs.asks(req) != null) return false
         val secret = has(l, OTP) || has(l, PASSWORD) || has(l, IDENTITY)
         val send = has(l, listOf("भेज", "send", "बता दो", "bata do", "शेयर", "share", "दे दो", "forward", "फॉरवर्ड", "लिख दो", "डाल दो", "paste"))
         return secret && send
@@ -149,6 +151,9 @@ object MasterRules {
             else -> Unit
         }
         append("on password / OTP / CAPTCHA / identity screens stop and ask the owner; when unsure ask, don't guess.")
+        // 2 जनवरी 2027 (मालिक): आधार / पैन डाउनलोड = ऑफ़िशियल साइट पर DK खुद भरे (बैंक वाली रोक वैसी ही)
+        append(" Exception: the owner's own Aadhaar / PAN download on the official site (UIDAI / income tax / Protean / UTIITSL) = type the numbers he said, ")
+        append("solve the captcha and use fill_otp yourself (DK asks him for the OTP if it is not on this phone). Bank / money OTPs = never.")
     }
 
     /** "रुको" / "stop" - चालू काम तुरंत रोकना */

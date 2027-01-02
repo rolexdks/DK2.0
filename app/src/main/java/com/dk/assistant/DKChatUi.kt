@@ -395,6 +395,8 @@ class DKComposer(
     private val micRow: LinearLayout
     private val wave = MicWaveView(act)
     private val note: TextView
+    /** 2 जनवरी 2027: DK आवाज़ नहीं चली = "फिर कोशिश करें" बटन (Google पर अपने-आप नहीं) */
+    private val retry: TextView
     private var dict: Dictation? = null
     /** 2 जनवरी 2027: माइक सच में सुन रहा हो तब इस खाने पर घूमती रोशनी ([com.dk.assistant.ui.MicBeam]) */
     private val beam = com.dk.assistant.ui.MicBeam.on(this, ComposerShape.RADIUS_DP)
@@ -405,7 +407,7 @@ class DKComposer(
         if (ok) startMic() else showNote(DictationRules.NO_PERMISSION)
     }
     private val hideNote = Runnable { hideNoteNow() }
-    private fun hideNoteNow() { note.visibility = GONE }
+    private fun hideNoteNow() { note.visibility = GONE; retry.visibility = GONE }
 
     val micActive get() = dict != null
 
@@ -428,6 +430,17 @@ class DKComposer(
             setPadding((4 * dp).toInt(), 0, (4 * dp).toInt(), (4 * dp).toInt())
         }
         addView(note, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        retry = TextView(act).apply {
+            text = "↻ " + com.dk.assistant.speech.DkSpeechRules.RETRY
+            textSize = 13f; setTextColor(0xFFFFFFFF.toInt()); visibility = GONE
+            setBackgroundResource(R.drawable.glass_circle)
+            setPadding((14 * dp).toInt(), (6 * dp).toInt(), (14 * dp).toInt(), (6 * dp).toInt())
+            contentDescription = com.dk.assistant.speech.DkSpeechRules.RETRY
+            setOnClickListener { hideNoteNow(); micTap() }
+        }
+        addView(retry, LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = (4 * dp).toInt()
+        })
 
         // ---- सामान्य पंक्ति
         normalRow = LinearLayout(act).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -470,14 +483,16 @@ class DKComposer(
         setOnClickListener { click() }
     }
 
-    private fun showNote(t: String) {
+    private fun showNote(t: String, canRetry: Boolean = false) {
         note.text = t; note.visibility = VISIBLE
-        removeCallbacks(hideNote); postDelayed(hideNote, 9000)
+        retry.visibility = if (canRetry) VISIBLE else GONE
+        removeCallbacks(hideNote); postDelayed(hideNote, if (canRetry) 20_000L else 9000L)
     }
 
     private fun micTap() {
         if (micActive) return
-        if (!SpeechRecognizer.isRecognitionAvailable(act)) { showNote(DictationRules.NO_SERVICE); return }
+        // 2 जनवरी 2027: DK आवाज़ (tinyasr) फ़ोन पर ही - Google की पहचान न हो तब भी चले
+        if (!TinyDictation.usable(act) && !SpeechRecognizer.isRecognitionAvailable(act)) { showNote(DictationRules.NO_SERVICE); return }
         if (!Setup.hasMic(act)) {
             // इजाज़त एक ही बार पूछो; हमेशा के लिए मना हो चुकी हो तो साफ़ बताओ
             val asked = prefs.getBoolean("dictation_mic_asked", false)
@@ -493,12 +508,15 @@ class DKComposer(
         removeCallbacks(hideNote); note.visibility = GONE
         before = edt.text.toString().trim()
         // 21 नवंबर 2026: पहले फ़ोन पर Sherpa-ONNX (बोलते-बोलते, बिना नेट / key), न हो / न चले तो Android/Google की पहचान
+        // 2 जनवरी 2027: उससे भी पहले DK आवाज़ (tinyasr) - गलती = संदेश + "फिर कोशिश करें" (Google पर अपने-आप नहीं)
+        val tiny = TinyDictation.usable(act)
         var d0: Dictation? = null
         val d = SherpaDictation.pick(act,
             onText = { t -> setLive(DictationRules.join(before, t)) },
             onLevel = { wave.push(it); if (dict === d0) beam.set(true) },   // आवाज़ आने लगी = सच में सुन रहा
-            onEnd = { msg -> dict = null; setMicMode(false); if (msg != null) showNote(msg) },
-            phone = { t, l, e -> InlineDictation(act, onText = t, onLevel = l, onEnd = e) })
+            onEnd = { msg -> dict = null; setMicMode(false); if (msg != null) showNote(msg, canRetry = tiny) },
+            phone = { t, l, e -> InlineDictation(act, onText = t, onLevel = l, onEnd = e) },
+            onNote = { t -> if (t.isBlank()) hideNoteNow() else showNote(t) })
         dict = d
         d0 = d
         setMicMode(true)
