@@ -24,7 +24,8 @@ object AgenticMode {
     /** null = हो गया; वरना कारण (लाइसेंस) */
     fun setOn(c: Context, v: Boolean): String? {
         if (v) com.dk.assistant.backend.Plan.check(c, com.dk.assistant.backend.Plan.Work.AGENTIC)?.let { return it }
-        Prefs.edit(c) { putBoolean(AgenticCore.PREF_ON, v) }
+        // मालिक ने खुद (Settings / बोलकर) बदला = अपने-आप वाली पकड़ खत्म ([autoOn] फिर से लगाता है)
+        Prefs.edit(c) { putBoolean(AgenticCore.PREF_ON, v); putBoolean(PREF_AUTO_HELD, false) }
         // 1 जनवरी 2027: स्वभाव अपने-आप (ऑन = प्रोफ़ेशनल, बंद = मालिक का अपना).
         // issues #795 / #793: यहाँ पहले Live को "आवाज़ बदली" का संकेत जाता था = चलता Live "आवाज़ बदली" मानकर handle हटाकर नया
         // connection लेता था (बातचीत बीच में कटी, पिछली बातें गईं). अब नहीं - नया अंदाज़ अगले connection से, बातचीत वहीं चलती रहे.
@@ -69,5 +70,32 @@ object AgenticMode {
                 if (!OtpRule.usable(t, sbn.packageName.orEmpty(), idOnly)) null else AgenticCore.otpFrom(t)
             }
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e); null }
+    }
+
+    // 2 जनवरी 2027 (मालिक: "एजेंटिक मोड अंदर से बंद हो, फिर भी कोई काम बोलूँ - कॉल, ऐप में ऑर्डर, कार्ट में जोड़ना, कोडिंग -
+    // तो अपने-आप ऑन (switch भी ऑन दिखे); काम खत्म = बंद; नॉर्मल बातचीत में बंद; फिर काम = फिर ऑन")
+    const val PREF_AUTO = "agentic_auto"            // अपने-आप ऑन/बंद (डिफ़ॉल्ट चालू)
+    const val PREF_AUTO_HELD = "agentic_auto_held"  // अभी का "ऑन" DK ने काम के लिए खुद किया (मालिक ने नहीं)
+
+    /** pure: काम आया - अपने-आप ऑन करें? (switch बंद, अपने-आप चालू, और यह काम है) */
+    fun autoOnDecide(auto: Boolean, switchOn: Boolean, isTask: Boolean): Boolean = auto && !switchOn && isTask
+
+    /** pure: बंद करें? (DK ने खुद ऑन किया था और अब कोई काम नहीं चल रहा) */
+    fun autoOffDecide(held: Boolean, switchOn: Boolean, taskRunning: Boolean): Boolean = held && switchOn && !taskRunning
+
+    /** काम शुरू: बंद हो तो अपने-आप ऑन (लाइसेंस न हो = चुपचाप वैसा ही). true = अभी ऑन किया */
+    fun autoOn(c: Context, isTask: Boolean): Boolean = try {
+        if (!autoOnDecide(Prefs.bool(c, PREF_AUTO, true), switchOn(c), isTask)) false
+        else if (setOn(c, true) != null) false
+        else { Prefs.edit(c) { putBoolean(PREF_AUTO_HELD, true) }; com.dk.assistant.DKLog.d("DK एजेंटिक मोड: काम आया - अपने-आप ऑन"); true }
+    } catch (e: Exception) { com.dk.assistant.Quiet.note(e); false }
+
+    /** काम खत्म / नॉर्मल बातचीत: DK ने खुद ऑन किया था = वापस बंद (मालिक ने खुद ऑन किया = वैसा ही रहे) */
+    fun autoOff(c: Context, taskRunning: Boolean = false) {
+        try {
+            if (!autoOffDecide(Prefs.bool(c, PREF_AUTO_HELD, false), switchOn(c), taskRunning)) return
+            setOn(c, false)
+            com.dk.assistant.DKLog.d("DK एजेंटिक मोड: काम खत्म - अपने-आप बंद")
+        } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 }
