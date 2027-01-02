@@ -66,10 +66,15 @@ class SherpaDictation(
         /** Sherpa-ONNX चुना + मॉडल तैयार = यही */
         fun usable(c: Context): Boolean = com.dk.assistant.talk.TalkPrefs.stt(c) == com.dk.assistant.talk.TalkPrefs.STT_SHERPA && SherpaStt.ready(c)
 
-        /** फ़ोन वाला Sherpa-ONNX चल सके तो [SherpaDictation], नहीं तो सीधे Android/Google वाला */
+        /**
+         * 2 जनवरी 2027: पहले DK आवाज़ (tinyasr, [TinyDictation]) - डिफ़ॉल्ट, और गलती पर Google पर अपने-आप नहीं.
+         * DK आवाज़ Settings में बंद / यह फ़ोन (32-bit) न चला सके = पहले जैसा: Sherpa-ONNX, नहीं तो Android/Google.
+         */
         fun pick(c: Context, onText: (String) -> Unit, onLevel: (Float) -> Unit, onEnd: (String?) -> Unit,
-                 phone: (onText: (String) -> Unit, onLevel: (Float) -> Unit, onEnd: (String?) -> Unit) -> Dictation): Dictation =
-            if (usable(c)) SherpaDictation(c, onText, onLevel, onEnd, phone) else phone(onText, onLevel, onEnd)
+                 phone: (onText: (String) -> Unit, onLevel: (Float) -> Unit, onEnd: (String?) -> Unit) -> Dictation,
+                 onNote: ((String) -> Unit)? = null): Dictation =
+            if (TinyDictation.usable(c)) TinyDictation(c, onText, onLevel, onEnd, onNote)
+            else if (usable(c)) SherpaDictation(c, onText, onLevel, onEnd, phone) else phone(onText, onLevel, onEnd)
     }
 
     private val h = Handler(Looper.getMainLooper())

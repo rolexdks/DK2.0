@@ -770,6 +770,12 @@ class DKAccessibilityService : AccessibilityService() {
         // Whisper ne kuch na diya par caption ne suna -> wahi lo (baat na khoye)
         val text = text0 ?: fromCaption ?: capText.trim().takeIf { it.length >= 2 }
         DKLog.d("Deri: bolna khatam -> STT ${System.currentTimeMillis() - sttT0} ms (${pcm.size / 32} ms awaaz)")
+        if (text == null && fromCaption == null && Transcriber.lastError != null && Transcriber.lastWasTiny) {
+            // 2 जनवरी 2027 (मालिक: "Google की पहचान पर अपने-आप वापस मत जाओ"): DK आवाज़ नहीं चली = साफ़ बताओ, फिर बोलने को कहो
+            DKState.user("")
+            warn("stt", "${com.dk.assistant.speech.DkSpeechRules.NAME} अभी नहीं चली (${Transcriber.lastError}). एक बार फिर बोलिए।")
+            return null
+        }
         if (text == null && fromCaption == null && Transcriber.lastError != null) {
             // फ़ोन वाली पहचान (Sherpa-ONNX) नहीं चली: aapki baat kho gayi - batao aur Google mic par chalo (2 min)
             googleUntil = System.currentTimeMillis() + 2 * 60_000L

@@ -57,6 +57,8 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
         fun onTheme() {}
         /** 👻 = आवाज़ से टाइपिंग चालू / बंद */
         fun onGhost() {}
+        /** 2 जनवरी 2027: 👻 लंबा दबाना = DK आवाज़ की भाषा एक टैप में बदलो */
+        fun onGhostLong() {}
         /** ⚙ = कीबोर्ड की सेटिंग */
         fun onSettings() {}
         /** ⚙ लंबा दबाया = कीबोर्ड के अंदर पूरी सेटिंग (अक्षर का साइज़ आदि) */
@@ -370,7 +372,9 @@ class DKTypewriterKeyboardView(context: Context, private val listener: Listener)
     val settings = barIcon(R.drawable.ic_kb1_settings, R.string.dkkb_settings) { listener.onSettings() }.apply {
         setOnLongClickListener { listener.onSettingsPanel(); true }
     }
-    val ghost = barIcon(R.drawable.ic_kb1_ghost, R.string.dkkb_ghost) { listener.onGhost() }
+    val ghost = barIcon(R.drawable.ic_kb1_ghost, R.string.dkkb_ghost) { listener.onGhost() }.apply {
+        setOnLongClickListener { listener.onGhostLong(); true }
+    }
     /** 22 दिसंबर 2026: 📋 = कॉपी की हुई चीज़ें (सब-मिटाओ के बाएँ, टाइपिंग में भी दिखता है) */
     val clipList = barIcon(R.drawable.ic_kb2_clipboard, R.string.dkkb_cliplist) { listener.onClipPanel() }
 

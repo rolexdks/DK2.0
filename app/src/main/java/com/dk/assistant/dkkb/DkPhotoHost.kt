@@ -805,6 +805,14 @@ class DkPhotoHost(context: Context, private val ime: Ime) : FrameLayout(context)
         refreshTyped()
     }
 
+    /** 2 जनवरी 2027: 👻 लंबा दबाया = सुनने की भाषा अगली (हिंदी + English → English → मराठी + English → उर्दू), याद रहती है */
+    override fun onGhostLong() {
+        val l = com.dk.assistant.speech.DkSpeechPrefs.cycle(context)
+        android.widget.Toast.makeText(context, "सुनने की भाषा: ${l.title}", android.widget.Toast.LENGTH_SHORT).show()
+        // सुन रहा हो = रोको; stopped() खुद नई भाषा से फिर शुरू करता है (ghostWanted)
+        if (ghostWanted && ghost?.running == true) ghost?.stop()
+    }
+
     fun stopGhost() {
         ghostWanted = false
         main.removeCallbacks(ghostRestart)
