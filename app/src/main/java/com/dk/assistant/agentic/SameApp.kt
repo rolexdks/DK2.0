@@ -54,4 +54,36 @@ object SameApp {
         val it = TAIL.replace(LEAD.replace(item.trim(), ""), "").trim()
         return if (it.isNotBlank()) "$it सर्च करके उसे भी कार्ट में ऐड कर दो" else "${cmd.trim()} - उसे भी कार्ट में ऐड कर दो"
     }
+
+    // ------------------------------------------------------------------ 2 जनवरी 2027
+    // मालिक: "फिर से ऐड करो बोलूँ तो बोलती है मैंने सर्च कर दिया है, स्क्रीन पर दिख रहा है, आप ऐड कर लो - जबकि मैंने बोला तुम ऐड करो".
+    // जड़: "फिर से / दोबारा ऐड करो" में सामान का नाम नहीं = काम बिना सामान के बनता था, AI सिर्फ़ खोजकर मालिक को सौंप देता था.
+
+    private val AGAIN = Regex("(?i)(फिर\\s*से|फिरसे|दोबारा|दुबारा|एक\\s*बार\\s*और|वापस|फिर|\\bagain\\b|\\bphir\\s*se\\b|\\bdobara\\b|\\bretry\\b|\\bonce more\\b)")
+    private val FILLER_W = listOf("तुम", "तू", "आप", "खुद", "ही", "उसे", "इसे", "वो", "वह", "यह", "ये", "उसको", "इसको", "प्रोडक्ट", "सामान",
+        "कार्ड", "कार्ट", "ऐड", "एड", "कर", "करो", "करके", "करना", "करिए", "कीजिए", "दो", "दीजिए", "दें", "दे", "डाल", "डालो", "जोड़", "जोड़ो",
+        "में", "से", "भी", "प्लीज़", "ड", "लो", "लीजिए", "ना", "जी", "यार", "अब", "cart", "card", "it", "you", "this", "that", "add", "do", "karo", "kar", "me", "mein", "please", "to", "in", "the", "product", "item", "same", "again", "wahi", "वही", "उसी", "one", "more")
+    private val FILLER = Regex("(?i)(?<![\\p{L}\\p{M}\\p{N}])(" + FILLER_W.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) } +
+        ")(?![\\p{L}\\p{M}\\p{N}])")
+
+    /** pure: "फिर से ऐड करो / दोबारा कार्ट में डालो / तुम ऐड करो" - सामान का नाम नहीं, सिर्फ़ दोहराने / खुद करने की बात? */
+    fun again(cmd: String): Boolean {
+        val c = cmd.trim()
+        if (c.isBlank() || FIX.containsMatchIn(c) || ASKING.containsMatchIn(c) || !ADD.containsMatchIn(c)) return false
+        val said = AGAIN.containsMatchIn(c) || Regex("(?i)(तुम|आप|खुद)\\s.{0,12}(ऐड|एड|add|डाल|जोड़)").containsMatchIn(c)
+        return said && itemLeft(c).isBlank()
+    }
+
+    /** pure: दोहराने वाले शब्द हटाकर जो बचा (खाली = सामान का नाम नहीं बोला) */
+    fun itemLeft(cmd: String): String = FILLER.replace(AGAIN.replace(cmd.replace(Regex("[\"'“”,.!?।]"), " "), " "), " ").replace(Regex("\\s+"), " ").trim()
+
+    /** pure: पिछले सामान ([item]) के लिए साफ़ काम - मालिक ने DK को खुद ADD दबाने को कहा है */
+    fun againGoal(item: String): String = "${item.trim()} सर्च करके उसे कार्ट में ऐड कर दो (मालिक ने दोबारा कहा - ADD तुम खुद दबाओ)"
+
+    /** AI के लिए: मालिक ने खुद ऐड करने को कहा - उससे ऐड करवाना मना */
+    const val SELF_ADD = "\nOWNER TOLD YOU TO ADD IT YOURSELF: never tell him \"it is on the screen, you add it\" / \"आप ऐड कर लो\". " +
+        "Search the item, open the matching product, tap ITS Add to cart / ADD yourself and check the cart shows that same item. Done only then."
+
+    /** 2 जनवरी 2027: पिछला सामान इतनी देर तक याद (20 मिनट) */
+    const val LAST_MS = 20 * 60_000L
 }

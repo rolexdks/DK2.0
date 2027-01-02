@@ -245,10 +245,39 @@ object ShopCards {
         return if (t in ADD_L || ADD_WORDS.matches(t)) 1 else 0
     }
 
-    /** पेज के नोड में से कार्ट बटन: पहले "Add to cart" वाला, फिर चौड़ा, फिर नीचे वाला (पेज का मुख्य बटन). [sh] = स्क्रीन की ऊँचाई. pure */
-    fun pageAddButton(nodes: List<Node>, sh: Int): Node? = nodes
-        .filter { pageAddRank(it.text) > 0 && it.r > it.l && it.b > it.t && it.t >= 0 && (sh <= 0 || it.b <= sh + 4) }
-        .maxWithOrNull(compareBy<Node>({ pageAddRank(it.text) }, { (it.r - it.l) / 40 }, { it.b }))
+    /**
+     * पेज के नोड में से कार्ट बटन: पहले "Add to cart" वाला, फिर चौड़ा, फिर नीचे वाला (पेज का मुख्य बटन). [sh] = स्क्रीन की ऊँचाई.
+     * 2 जनवरी 2027 (मालिक: "सुझाव में आए किसी और प्रोडक्ट का ऐड टू कार्ट दबा देता है"): [sw] = स्क्रीन की चौड़ाई (0 = न जाँचो).
+     * "Similar products / You may also like" वाले शीर्षक के नीचे का बटन और पतले (दूसरे प्रोडक्ट वाले) कार्ड का ADD = नहीं;
+     * नीचे चिपकी चौड़ी पट्टी (पेज का अपना बटन) हमेशा ठीक. pure
+     */
+    fun pageAddButton(nodes: List<Node>, sh: Int, sw: Int = 0): Node? {
+        val cands = nodes.filter { pageAddRank(it.text) > 0 && it.r > it.l && it.b > it.t && it.t >= 0 && (sh <= 0 || it.b <= sh + 4) }
+        if (cands.isEmpty()) return null
+        fun sticky(n: Node) = sh > 0 && n.b >= sh * 0.8 && (if (sw > 0) (n.r - n.l) >= sw * 0.4 else (n.r - n.l) >= 300)
+        val headTop = nodes.filter { NameMatch.suggestHeader(it.text) }.minOfOrNull { it.b }
+        val cardOf = if (sw > 0) cards(nodes, 40).filter { it.addId != null }.associateBy { it.addId!! } else emptyMap()
+        return cands.filter { n ->
+            if (sticky(n)) return@filter true
+            if (headTop != null && n.t >= headTop) return@filter false
+            val c = cardOf[n.id]
+            !(c != null && (c.r - c.l) < sw * 0.7)
+        }.maxWithOrNull(compareBy<Node>({ pageAddRank(it.text) }, { (it.r - it.l) / 40 }, { it.b }))
+    }
+
+    private val PAGE_DONE = Regex("(?i)go to (?:cart|bag|basket)|view (?:cart|bag|basket)|added|in (?:your )?cart|कार्ट में है|कार्ट देखें|जुड़ गया|जोड़ दिया")
+
+    /**
+     * 2 जनवरी 2027: पेज के मुख्य बटन ([l],[t],[r],[b] = दबाने से पहले की जगह) की जगह अब "− 1 +" / "Go to cart" / "Added" दिखा?
+     * = यही प्रोडक्ट जुड़ा (सिर्फ़ कार्ट की गिनती नहीं - वह सुझाव वाले ADD से भी बढ़ती है). pure
+     */
+    fun pageAdded(nodes: List<Node>, l: Int, t: Int, r: Int, b: Int): Boolean {
+        val pad = maxOf(24, (b - t))
+        return nodes.any { n ->
+            n.cx in (l - 8)..(r + 8) && n.cy in (t - pad)..(b + pad) && n.text.isNotBlank() &&
+                (isMinus(n.text) || isPlus(n.text) || PAGE_DONE.containsMatchIn(n.text) || n.text.trim().matches(Regex("\\d{1,2}")))
+        }
+    }
 
     /** सूची के कार्ड को खोलने की जगह: कार्ड के ऊपर वाले हिस्से (तस्वीर / नाम) का बीच, ADD बटन से दूर. pure */
     fun openPoint(c: Card): Pair<Int, Int> = Pair((c.l + c.r) / 2, c.t + maxOf(8, (c.b - c.t) / 3))
@@ -287,6 +316,7 @@ object ShopCards {
     fun wrongItem(card: Card, want: String): Boolean {
         val w = want.lowercase()
         if (card.name.isBlank() || !LATIN.containsMatchIn(w) || !LATIN.containsMatchIn(card.name.lowercase())) return false
-        return score(card, want) == 0
+        // 2 जनवरी 2027 (मालिक: "सुझाव वाले दूसरे प्रोडक्ट का ऐड दबा देता है"): ब्रांड / "parle g" जैसा हिस्सा न मिले = भी ग़लत ([NameMatch.clash])
+        return score(card, want) == 0 || NameMatch.clash(card.name, want)
     }
 }

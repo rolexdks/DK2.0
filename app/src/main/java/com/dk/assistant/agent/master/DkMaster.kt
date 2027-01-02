@@ -27,7 +27,7 @@ object DkMaster {
     fun before(c: Context, req: String): Pair<Pre?, String?> {
         if (!on(c)) return null to null
         val p = MasterRules.plan(req)
-        ActionLog.add(c, "काम", req)
+        ActionLog.add(c, "काम", com.dk.assistant.agentic.IdDocs.mask(req))   // 2 जनवरी 2027: आधार / पैन नंबर लॉग में नहीं
         ActionLog.add(c, "प्लान", MasterRules.planText(p))
         DKLog.d("मास्टर: ${p.specialist.id}, जोखिम ${p.risks.joinToString { it.name }}")
         if (MasterRules.confirmUpfront(req)) {
