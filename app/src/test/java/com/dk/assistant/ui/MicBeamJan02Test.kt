@@ -56,6 +56,8 @@ class MicBeamJan02Test {
         root.layout(0, 0, 1080, 1920)
         val w = f.width; val h = f.height
         val before = shot(f)
+        // Robolectric में animator का scale 0 (animation बंद) हो सकता है - फ़ोन जैसा 1 करो
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
         val beam = MicBeam.on(f)
         val otherBeam = MicBeam.on(other)
         beam.set(true)
@@ -67,7 +69,7 @@ class MicBeamJan02Test {
         assertTrue((0 until w).any { x -> on.getPixel(x, 2) != before.getPixel(x, 2) })
         assertEquals(before.getPixel(w / 2, h / 2), on.getPixel(w / 2, h / 2))
         // घूमता है: animator चालू, और कोण बदलने पर रोशनी किनारे पर खिसकती है
-        assertTrue(beam.spinning)
+        assertTrue("animator चालू नहीं (enabled=${android.animation.ValueAnimator.areAnimatorsEnabled()})", beam.spinning)
         beam.angle = 0f; val at0 = shot(f)
         beam.angle = 120f; val later = shot(f)
         assertFalse(at0.sameAs(later))
