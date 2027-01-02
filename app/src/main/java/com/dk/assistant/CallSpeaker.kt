@@ -26,6 +26,21 @@ object CallSpeakerRule {
     fun want(prefOn: Boolean, bt: Boolean, phoneCall: Boolean): Boolean = prefOn && !bt && !phoneCall
 
     /**
+     * 2 जनवरी 2027 (मालिक: "Live जुड़ता है तो कॉल मोड में जाता है, पर Live कटने पर कॉल मोड नहीं हटता - फ़ोन की असली आवाज़ ठीक से
+     * नहीं आती"). जड़: [CallSpeaker.release] सिर्फ़ अपने `active` झंडे पर चलता था - झंडा पहले ही false (Bluetooth / कॉल / देर से आया
+     * Bluetooth वाला apply) और फ़ोन MODE_IN_COMMUNICATION में अटका रह जाता था; connection टूटकर दोबारा जुड़ने की कोशिश (रुक-रुककर)
+     * में भी कॉल मोड लगा रहता था. यह = Live बंद / टूटा होने पर फ़ोन कॉल मोड में अटका है? [touched] = कॉल मोड DK ने लगाया था
+     * (WhatsApp जैसी दूसरी ऐप की कॉल का कॉल मोड कभी नहीं छेड़ना), कोई असली कॉल / Bluetooth वाला इस्तेमाल नहीं
+     */
+    fun stuck(mode: Int, touched: Boolean, active: Boolean, phoneCall: Boolean, btBusy: Boolean): Boolean =
+        mode == AudioManager.MODE_IN_COMMUNICATION && touched && !active && !phoneCall && !btBusy
+
+    /** connection टूटा और इतनी देर में नहीं जुड़ा = कॉल मोड हटाओ (जुड़ते ही फिर लगेगा); छोटी झपक में नहीं (आवाज़ न उछले) */
+    const val DROP_RELEASE_MS = 2_500L
+    /** Live बंद होने के बाद देर से आने वाले बदलाव के लिए एक और जाँच */
+    const val AFTER_END_CHECK_MS = 1_500L
+
+    /**
      * DK बोलते समय भी माइक की असली आवाज़ (full-duplex) ठीक है? सिर्फ़ जब कॉल-mode सच में लगा और फ़ोन का AEC चालू -
      * वरना DK की अपनी आवाज़ Gemini तक जाकर उसे खुद रोक देती (v3.9 वाली दिक्कत).
      */
@@ -37,6 +52,8 @@ object CallSpeaker {
         private set
     private var prevMode = AudioManager.MODE_NORMAL
     private var prevSpeaker = false
+    /** 2 जनवरी 2027: कॉल मोड DK ने लगाया और अभी normal पर नहीं लौटाया ([ensureNormal] सिर्फ़ तब छेड़े) */
+    @Volatile private var touched = false
 
     private fun log(m: String) = DKLog.d("कॉल-mode स्पीकर: $m")
 
@@ -61,11 +78,12 @@ object CallSpeaker {
         try {
             prevMode = m.mode; prevSpeaker = m.isSpeakerphoneOn
             m.mode = AudioManager.MODE_IN_COMMUNICATION
+            touched = true
             val ok = if (Build.VERSION.SDK_INT >= 31) {
                 m.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
                     ?.let { m.setCommunicationDevice(it) } == true
             } else { m.isSpeakerphoneOn = true; true }
-            if (!ok) { m.mode = prevMode; log("फ़ोन ने speaker को बात का डिवाइस नहीं बनाने दिया - पहले जैसा (media)"); return false }
+            if (!ok) { m.mode = prevMode; touched = false; log("फ़ोन ने speaker को बात का डिवाइस नहीं बनाने दिया - पहले जैसा (media)"); return false }
             active = true
             VolumeKeep.raiseCallVoice(m)
             log("चालू - echo-cancel पक्का (फ़ोन का माइक + speaker कॉल वाले तरीके पर)")
@@ -87,6 +105,7 @@ object CallSpeaker {
             try {
                 if (Build.VERSION.SDK_INT >= 31) m.clearCommunicationDevice() else m.isSpeakerphoneOn = prevSpeaker
                 if (m.mode == AudioManager.MODE_IN_COMMUNICATION) m.mode = if (prevMode == AudioManager.MODE_IN_COMMUNICATION) AudioManager.MODE_NORMAL else prevMode
+                touched = false
             } catch (e: Exception) { Quiet.note(e) }
         }
         log("फ़ोन कॉल - रुका (कॉल के बाद फिर)")
@@ -102,8 +121,25 @@ object CallSpeaker {
             try {
                 if (Build.VERSION.SDK_INT >= 31) m.clearCommunicationDevice() else m.isSpeakerphoneOn = prevSpeaker
                 if (m.mode == AudioManager.MODE_IN_COMMUNICATION) m.mode = if (prevMode == AudioManager.MODE_IN_COMMUNICATION) AudioManager.MODE_NORMAL else prevMode
+                touched = false
             } catch (e: Exception) { Quiet.note(e) }
         }
         log("बंद - आवाज़ वापस normal (media)")
+    }
+
+    /** Live बंद / टूटा: झंडा कुछ भी कहे, फ़ोन कॉल मोड में अटका हो (और कोई असली कॉल / Bluetooth नहीं) = तुरंत normal ([CallSpeakerRule.stuck]) */
+    @Synchronized @Suppress("DEPRECATION")
+    fun ensureNormal(c: Context) {
+        val m = c.applicationContext.getSystemService(AudioManager::class.java) ?: return
+        val mode = try { m.mode } catch (_: Exception) { return }
+        if (!CallSpeakerRule.stuck(mode, touched, active, phoneCall(m), BtAudio.busy())) return
+        VolumeKeep.keepMedia(m) {
+            try {
+                if (Build.VERSION.SDK_INT >= 31) m.clearCommunicationDevice() else m.isSpeakerphoneOn = false
+                m.mode = AudioManager.MODE_NORMAL
+                touched = false
+            } catch (e: Exception) { Quiet.note(e) }
+        }
+        log("कॉल मोड अटका था - हटाया, फ़ोन की आवाज़ normal (media)")
     }
 }

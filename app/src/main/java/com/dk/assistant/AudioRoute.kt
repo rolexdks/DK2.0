@@ -29,6 +29,9 @@ object BtAudio {
     private var am: AudioManager? = null
     private var watching = false
 
+    /** कोई (Live / Ear) अभी Bluetooth वाला कॉल रास्ता इस्तेमाल कर रहा है? (तब कॉल मोड उसका - [CallSpeaker.ensureNormal] न छेड़े) */
+    @Synchronized fun busy(): Boolean = bluetooth && users.isNotEmpty()
+
     /** अभी Bluetooth वाले रास्ते पर? */
     @Volatile var bluetooth = false
         private set

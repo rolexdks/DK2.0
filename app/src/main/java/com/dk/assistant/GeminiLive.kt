@@ -975,6 +975,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
 
     /** v3.51: कॉल के समय Live की आवाज़ accessibility पर (media घंटी/कॉल में mute) */
     @Volatile internal var callAudioOn = false
+    /** 2 जनवरी 2027: connection टूटा और जल्दी न जुड़ा = कॉल मोड हटाने वाला ([CallSpeakerRule.DROP_RELEASE_MS]) */
+    @Volatile private var callDropJob: Job? = null
     fun callAudio(on: Boolean) {
         if (callAudioOn == on) return
         callAudioOn = on
@@ -1260,7 +1262,8 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
         visionBroken = false; synchronized(vision1007) { vision1007.clear() }; micMuted = false
         btOn = BtAudio.acquire(svc, this@GeminiLive) { bt ->
             btOn = bt; routeChanged = true
-            CallSpeaker.apply(svc, bt)                 // नवंबर 2026 (#1): headset हटा = फिर कॉल-mode स्पीकर (सेटिंग चालू हो तो)
+            // 2 जनवरी 2027: Live बंद होने के बाद देर से आया बदलाव कॉल मोड फिर न लगाए (वरना अटका रहता)
+            if (!stopped) CallSpeaker.apply(svc, bt)                 // नवंबर 2026 (#1): headset हटा = फिर कॉल-mode स्पीकर (सेटिंग चालू हो तो)
             // DK चुप हो तब आवाज़ का रास्ता बदलो (बोलते-बोलते आवाज़ न कटे)
             svc.scope.launch(Dispatchers.IO) {
                 withTimeoutOrNull(6_000) { while (isPlaying()) delay(100) }
@@ -1497,6 +1500,9 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                         if (gap > LiveRecover.RECOVER_MS) { slowReconnects++; log("Live: connection टूटा रहा ${gap / 1000}s - यूज़र को रुकावट दिखी (#$slowReconnects)") }
                     }
                     upSince = upAt; hadUp = true
+                    // 2 जनवरी 2027: टूटने पर कॉल मोड हटा था = जुड़ते ही फिर (echo-cancel); पहले से लगा = कुछ नहीं
+                    callDropJob?.cancel(); callDropJob = null
+                    if (!callAudioOn) CallSpeaker.apply(svc, btOn)
                     log("जुड़ गया [$model • key #${keyIdx + 1}] ${System.currentTimeMillis() - t0} ms" + if (handle != null) " (पुरानी बातचीत जारी)" else "")
                     DKState.setLink("Live • $model • key #${keyIdx + 1} • ${System.currentTimeMillis() - t0} ms")
                     svc.liveConnected()              // बैकअप मोड था तो खत्म, वापस DK लाइव
@@ -1751,6 +1757,12 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                     }
                     if (recoverWhy == null) { recoverWhy = "connection टूटा/बदला"; recoverAt = dropAt }
                     lostAt = dropAt
+                    // 2 जनवरी 2027 (मालिक: "Live कटे तो कॉल मोड तुरंत हटे"): टूटा रहा = फ़ोन की आवाज़ कॉल मोड में न अटके
+                    callDropJob?.cancel()
+                    callDropJob = svc.scope.launch {
+                        delay(CallSpeakerRule.DROP_RELEASE_MS)
+                        if (lostAt > 0L && upSince == 0L) { CallSpeaker.release(svc); CallSpeaker.ensureNormal(svc); log("connection टूटा है - कॉल मोड हटाया (जुड़ते ही फिर)") }
+                    }
                     closeWs(ws, "reconnect")
                     upSince = 0L
                     LiveStay.modeAfterDrop(DKState.mode, isPlaying()).let { if (it != DKState.mode) setMode(it) }
@@ -1860,6 +1872,10 @@ class GeminiLive(internal val svc: DKAccessibilityService, internal val agent: A
                 LiveStay.modeAfterEnd(DKState.mode).let { if (it != DKState.mode) { DKState.set(it); thinkingSince = 0L } }
                 BtAudio.release(this@GeminiLive); btOn = false
                 CallSpeaker.release(svc)
+                // 2 जनवरी 2027 (मालिक: "Live कटे तो कॉल मोड तुरंत हटे"): झंडा पहले ही false हो तब भी अटका कॉल मोड हटाओ + थोड़ी देर बाद एक और जाँच
+                callDropJob?.cancel(); callDropJob = null
+                CallSpeaker.ensureNormal(svc)
+                svc.scope.launch { delay(CallSpeakerRule.AFTER_END_CHECK_MS); if (stopped) CallSpeaker.ensureNormal(svc) }
                 LiveVision.onLiveEnded(svc)          // Live बंद = स्क्रीन शेयर / कैमरा भी बंद (कोई तस्वीर कहीं नहीं जाती)
                 if (hadUp) { hadUp = false; LiveChime.disconnected(svc, svc.callBusy()) }     // 14 नवंबर 2026: Live बंद = कटने की आवाज़
                 if (turnActive) finishTurn()
