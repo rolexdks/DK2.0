@@ -13,7 +13,7 @@ object ModelCatalog {
 
     enum class Kind(val title: String) { VOICE("आवाज़-पहचान"), FACE("चेहरा-पहचान"), SOCIAL("सोशल पोस्ट (गैलरी पहचान)"), WAKE("वेक वर्ड"), STT("बोली से लिखना (IndicConformer)"),
         /** 19 नवंबर 2026: Supertonic 3 - फ़ोन पर बनने वाली आवाज़ ([com.dk.assistant.voice.st3.St3Config]) */
-        TTS("बोलने वाली आवाज़ (Supertonic 3)"),
+        TTS("DK TTS - बोलने वाली आवाज़ (Supertonic 3)"),
         /** 25 नवंबर 2026: DK ट्रांसलेटर का ऑफ़लाइन अनुवाद (IndicTrans2) */
         MT("ऑफ़लाइन अनुवाद (IndicTrans2)"),
         /** 26 दिसंबर 2026: होम का DK दोस्त 3D ([com.dk.assistant.mascot.MascotFiles] - [ALL] में नहीं) */

@@ -2,7 +2,8 @@ package com.dk.assistant.speech
 
 /** DK आवाज़ के छोटे नियम / संदेश - Android नहीं (JVM test) */
 object DkSpeechRules {
-    const val NAME = "DK आवाज़ (tinyasr)"
+    // 2 जनवरी 2027 (मालिक: "सेटिंग में और जहाँ भी चुनने की जगह हो वहाँ DK STT लिखो, ताकि ढूँढ सकूँ"): पहले "DK आवाज़ (tinyasr)"
+    const val NAME = "DK STT"
     const val READ = 1600                    // 0.1 s @16 kHz
     const val RATE = 16_000
     /** रोकने पर आख़िरी शब्द निकलने तक ज़्यादा से ज़्यादा */
