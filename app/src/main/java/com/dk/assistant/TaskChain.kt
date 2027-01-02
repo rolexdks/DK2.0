@@ -57,7 +57,8 @@ object TaskChain {
         "whatsapp" -> if (item.kind == TaskQueue.Kind.WHATSAPP_SEND) "चैट में मैसेज भेजा गया दिखे" else "WhatsApp सामने खुला हो"
         "sms" -> "SMS भेजा गया दिखे"
         "call" -> "कॉल लगी हो"
-        "maps" -> "Maps में रास्ता खुला हो"
+        // 2 जनवरी 2027 (मालिक): रास्ता लगाओ / नेविगेशन / ले चलो = Start दबकर नेविगेशन चालू दिखे ([MapsStart]); सिर्फ़ "दिखाओ" = पहले जैसा
+        "maps" -> if (MapsStart.wantsStart(item.text)) MapsStart.SUCCESS else "Maps में रास्ता खुला हो"
         "youtube" -> if (Regex("(चला|बजा|play|सुना|लगा)", RegexOption.IGNORE_CASE).containsMatchIn(item.text)) "गाना बज रहा हो" else "YouTube में नतीजे दिखें"
         "torch" -> "टॉर्च की हालत बदली हो"
         "battery" -> "बैटरी का % पढ़ा गया हो"
@@ -166,6 +167,10 @@ object TaskChain {
                 else if (f.music) Check(Verdict.OK, "फ़ोन में गाना बज रहा है") else Check(Verdict.FAIL, "गाना बजता नहीं मिला")
             }
             "maps" -> when {
+                // 2 जनवरी 2027 (मालिक: "Start नहीं दबाता और अगला काम करने लग जाता है"): पहले ROUTE में "start" / "शुरू करें" भी था =
+                // Start *बटन दिखना* ही "हो गया". अब नेविगेशन माँगा हो तो नेविगेशन वाला पर्दा ही सबूत; Start अब भी दिखे = नहीं हुआ (दोबारा)
+                MapsStart.wantsStart(t) && f.pkg in MAPS_PKG ->
+                    if (MapsStart.navigating(f.screen)) Check(Verdict.OK, MapsStart.STARTED) else Check(Verdict.FAIL, MapsStart.NOT_STARTED)
                 f.pkg in MAPS_PKG && ROUTE.containsMatchIn(f.screen) -> Check(Verdict.OK, "Maps में रास्ता खुला है")
                 f.pkg in MAPS_PKG -> Check(Verdict.UNKNOWN, "Maps खुला है")
                 // लॉक स्क्रीन / DK का अपना पर्दा ऊपर = Maps दिख ही नहीं सकता, "नहीं खुला" कहना झूठ होगा
