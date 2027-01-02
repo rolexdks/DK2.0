@@ -7,7 +7,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
-import android.speech.RecognizerIntent
 import android.util.Log
 import android.view.Gravity
 import android.view.View
@@ -72,18 +71,6 @@ class TeacherActivity : AppCompatActivity() {
     private var capturedImageUri: Uri? = null
 
     private val activityScope = CoroutineScope(Dispatchers.Main + Job())
-
-    private val speechLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == RESULT_OK && result.data != null) {
-            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            if (!matches.isNullOrEmpty()) {
-                val spokenText = matches[0]
-                askTeacher(spokenText, useBoardImage = false, customImageB64 = null)
-            }
-        }
-    }
 
     private val cameraLauncher = registerForActivityResult(
         ActivityResultContracts.TakePicture()
@@ -322,18 +309,22 @@ class TeacherActivity : AppCompatActivity() {
     override fun onResume() { super.onResume(); TeacherLink.visible = true; refreshLesson() }
     override fun onPause() { TeacherLink.visible = false; super.onPause() }
 
+    // 2 जनवरी 2027 (मालिक: "टीचर मोड में माइक पर टैप करो तो Google वाला खुलता है - DK के अंदर वाला ही खुले"): DK STT ([DkMic])
+    private val dkMic by lazy {
+        DkMic(this,
+            onText = { t -> showStatus("सुन रहा हूँ: $t") },
+            onDone = { t, note ->
+                showStatus("")
+                if (t.isNotBlank()) askTeacher(t, useBoardImage = false, customImageB64 = null)
+                else if (note != null) Toast.makeText(this, note, Toast.LENGTH_SHORT).show()
+            })
+    }
+
     private fun startVoiceInput() {
         stopSpeaking()                                   // बोलकर पूछना = DK का चल रहा जवाब चुप (अपनी ही आवाज़ न सुने)
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "डीके टीचर से सवाल बोलें...")
-        }
-        try {
-            speechLauncher.launch(intent)
-        } catch (e: Exception) {
-            Toast.makeText(this, "वॉयस इनपुट उपलब्ध नहीं है", Toast.LENGTH_SHORT).show()
-        }
+        val wasOn = dkMic.listening
+        if (!dkMic.toggle()) { Toast.makeText(this, "माइक की इजाज़त दें, फिर दोबारा टैप करें", Toast.LENGTH_SHORT).show(); return }
+        if (!wasOn && dkMic.listening) showStatus("${DkMicRules.STT_NAME} सुन रहा है... (रोकने के लिए माइक फिर दबाएँ)")
     }
 
     private fun askTeacher(userQuestion: String, useBoardImage: Boolean, customImageB64: String?) {
@@ -456,6 +447,7 @@ class TeacherActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        dkMic.cancel()
         DKState.unlisten(boardListener)
         TeacherLink.detach(this)
         activityScope.cancel()

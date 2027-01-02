@@ -176,7 +176,7 @@ internal fun SettingsActivity.secVoice() {
             "classic" to "बिना बीप — DK खुद सुनेगा (फ़ोन पर IndicConformer, कोई key नहीं) + जवाब DK चैट की API से",
             "google" to "Google माइक — बिना key, पर हर बार बीप आ सकती है",
             // 2 जनवरी 2027 (मालिक): नया विकल्प - ऊपर वाला Gemini Live और उसका डिफ़ॉल्ट वैसे ही
-            Transcriber.LISTEN_TINY to "DK आवाज़ (tinyasr) — फ़ोन पर ही सुनना, बिना इंटरनेट / key, Google पर कभी नहीं + जवाब DK चैट की API से"),
+            Transcriber.LISTEN_TINY to "DK STT (tinyasr) — फ़ोन पर ही सुनना, बिना इंटरनेट / key, Google पर कभी नहीं + जवाब DK चैट की API से"),
             Prefs.listenEngine(this), 2200)
         hint(box, "बिना बीप वाले मोड में आपकी बोली फ़ोन पर ही IndicConformer लिखता है (इंटरनेट / key नहीं) - मॉडल \"बातचीत का तरीका\" कार्ड से डाउनलोड करें। मॉडल न हो तो Google माइक से सुनता है।")
         switch(box, "बोलते समय पीछे का गाना/वीडियो धीमा करो (करीब 20%), जवाब के बाद धीरे-धीरे वापस", Prefs.duckMedia(this))

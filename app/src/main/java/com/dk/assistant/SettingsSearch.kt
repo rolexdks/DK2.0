@@ -30,8 +30,8 @@ object SettingsSearch {
         "update" to "अपडेट", "debug" to "डिबग लॉग", "about" to "ऐप के बारे में", "privacy" to "निजता (Privacy)",
         // 17 नवंबर 2026: DK बैकएंड का लाइसेंस
         "license" to "लाइसेंस की",
-        // 19 नवंबर 2026: फ़ोन पर बनने वाली नई आवाज़ें (Supertonic 3) - "आवाज़" के कार्ड से भी खुलता है
-        "st3" to "आवाज़ें (Supertonic 3)",
+        // 19 नवंबर 2026: फ़ोन पर बनने वाली नई DK TTS आवाज़ें (Supertonic 3) - "आवाज़" के कार्ड से भी खुलता है
+        "st3" to "DK TTS आवाज़ें (Supertonic 3)",
         // नवंबर 2026: Control Center के 6 श्रेणी कार्ड (आख़िर में, ताकि पुराने नतीजों का क्रम न बदले)
         // 20 नवंबर 2026 (मालिक): "मेरा DK" = प्रोफ़ाइल • नया DK लाइव पैनल • आवाज़ दिमाग से अलग
         "persona" to "DK का स्वभाव और मोड", "memory" to "याददाश्त और सच्चा दोस्त",
@@ -48,7 +48,7 @@ object SettingsSearch {
     val CATEGORIES: List<Pair<Triple<String, String, String>, List<String>>> = listOf(
         Triple("cat_dk", "प्रोफ़ाइल", "आपका और DK का नाम • भाषा • दिखावट • ओर्ब और चेहरा") to listOf("profile", "lang", "ui", "orb"),
         Triple("cat_live", "DK लाइव", "JARVIS • FRIDAY / VENOM • DK का स्वभाव • याददाश्त • सच्चा दोस्त") to listOf("persona", "memory"),
-        Triple("cat_voice", "आवाज़", "बोलने वाला इंजन • सुनना • वेक वर्ड • आवाज़ें (Supertonic 3) • वॉइस गार्डियन") to listOf("voice", "st3"),
+        Triple("cat_voice", "आवाज़", "बोलने वाला इंजन • सुनना (DK STT) • वेक वर्ड • DK TTS आवाज़ें (Supertonic 3) • वॉइस गार्डियन") to listOf("voice", "st3"),
         Triple("cat_brain", "AI दिमाग", "AI दिमाग • कोडिंग एजेंट • DK कंप्यूटर") to listOf("brain", "coder", "computer"),
         Triple("cat_auto", "ऑटोमेशन", "ऑटोनोमस मोड • टेम्पलेट कमांड • ऑटो रिप्लाई • Accessibility") to listOf("auto", "templates", "autoreply", "access"),
         Triple("cat_security", "सुरक्षा", "फ़ोन लॉक • टच मोड • ऐप लॉक • चेहरा पहचान • परमिशन") to listOf("phonelock", "guard", "applock", "face", "perms"),
@@ -100,7 +100,7 @@ object SettingsSearch {
         "privacy" to "privacy प्राइवेसी निजता डेटा data कहाँ जाता सुरक्षित safe लीक leak server सर्वर पूरा पन्ना",
         "keyboard" to "keyboard कीबोर्ड कीबोर्ड typing टाइपिंग voice typing बोलकर लिखें hinglish हिंग्लिश hindi हिंदी english emoji इमोजी clipboard क्लिपबोर्ड theme थीम input इनपुट gboard typewriter टाइपराइटर ghost भूत resize आकार sound आवाज़ clack",
         "livewall" to "live wallpaper लाइव वॉलपेपर wallpaper वॉलपेपर वालपेपर background बैकग्राउंड होम स्क्रीन लॉक स्क्रीन lock screen home sunrise sunset सूर्योदय सूर्यास्त सूरज चाँद चांद moon तारे stars आसमान sky",
-        "st3" to "supertonic सुपरटोनिक आवाज़ें voices महिला female offline ऑफ़लाइन फ़ोन पर tts डाउनलोड download f1 टेस्ट वाक्य"
+        "st3" to "dk tts डीके टीटीएस supertonic सुपरटोनिक आवाज़ें voices महिला female offline ऑफ़लाइन फ़ोन पर tts डाउनलोड download f1 टेस्ट वाक्य"
     )
 
     val ENTRIES: List<E> = SECTIONS.keys.map { E(it, "", "", SECTION_WORDS[it].orEmpty()) } + listOf(
@@ -150,7 +150,9 @@ object SettingsSearch {
             "agent lessons learning self reflection सीख याद memory"),
         E("brain", "एक key से सब (ऑल-राउंडर)", "सिर्फ़ एक Gemini key — DK लाइव में बात, चैट, सुनना-लिखना, Google खोज और फ़ोन के काम। कोडिंग एजेंट, स्टोरी मोड, DK कंप्यूटर, वेबसाइट के लिए इसे बंद करके अलग-अलग keys डालें"),
         E("persona", "रोमांटिक (18+)", "DK का स्वभाव में: सहमति के बाद प्यार भरी, सभ्य बात; रुको / बंद करो = तुरंत बंद", "romantic 18+ adult रोमांटिक गर्लफ्रेंड"),
-        E("voice", "आवाज़ें (फ़ोन पर बनने वाली नई आवाज़)", "महिला आवाज़ें 1-5 • डाउनलोड • टेस्ट वाक्य", "offline ऑफ़लाइन नई आवाज़ voices tts"),
+        E("voice", "आवाज़ें (फ़ोन पर बनने वाली नई आवाज़)", "महिला आवाज़ें 1-5 • डाउनलोड • टेस्ट वाक्य", "offline ऑफ़लाइन नई आवाज़ voices tts dk tts डीके टीटीएस"),
+        // 2 जनवरी 2027 (मालिक: "सुनने वाले मॉडल का नाम DK STT - सेटिंग में ढूँढ सकूँ")
+        E("voice", com.dk.assistant.speech.DkSpeechRules.NAME, "फ़ोन पर ही सुनने वाला DK का मॉडल (tinyasr) • बिना इंटरनेट / key • चैट, DK AI, टीचर, गेम का माइक", "dk stt डीके एसटीटी stt speech to text सुनना listen mic माइक tinyasr पहचान"),
         E("st3", "1. मुख्य आवाज़-मॉडल (एक बार)", "डाउनलोड / रोकें / हटाएँ • SHA-256 जाँच", "model मॉडल download डाउनलोड"),
         E("st3", "2. आवाज़ें (महिला)", "आवाज़ 1-5 • डाउनलोड करके चुनें", "voice f1 f2 f3 f4 f5 चुनें"),
         E("st3", "3. रफ़्तार, साफ़ी और टेस्ट", "रफ़्तार • कदम (steps) • टेस्ट वाक्य सुनाओ", "speed रफ़्तार steps कदम test टेस्ट"),

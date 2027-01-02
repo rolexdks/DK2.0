@@ -79,7 +79,7 @@ class DkSpeechJan02Test {
         val v = FloatArray(1600) { 0.1f }
         assertFalse(DkSpeechRules.dither(v, v.size, 3))
         assertTrue(v.all { it == 0.1f })
-        assertEquals("DK आवाज़ (tinyasr) उतर रहा है: हिंदी + English 50% (16.0 / 32.0 MB)",
+        assertEquals("DK STT उतर रहा है: हिंदी + English 50% (16.0 / 32.0 MB)",
             DkSpeechRules.progress("हिंदी + English", 16L shl 20, 32L shl 20))
     }
 
@@ -111,7 +111,7 @@ class DkSpeechJan02Test {
         assertTrue(ghost.indexOf("DkSpeech.usable(c)) { startTiny(); return }") < ghost.indexOf("TwVoice(c, cb, continuous = true).also { it.start(lang.speech) }"))
         assertTrue(kt("dkkb/DkPhotoHost.kt").contains("override fun onGhostLong()"))
         // DK लाइव: नया विकल्प, Gemini Live डिफ़ॉल्ट वैसा ही
-        assertTrue(kt("SettingsVoice.kt").contains("Transcriber.LISTEN_TINY to \"DK आवाज़ (tinyasr)"))
+        assertTrue(kt("SettingsVoice.kt").contains("Transcriber.LISTEN_TINY to \"DK STT (tinyasr)"))
         assertTrue(kt("Prefs.kt").contains("getString(\"listen_engine\", \"auto\")"))
         val svc = kt("DKAccessibilityService.kt")
         val i = svc.indexOf("Transcriber.lastWasTiny) {")

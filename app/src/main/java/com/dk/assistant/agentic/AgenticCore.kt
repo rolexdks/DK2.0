@@ -327,6 +327,10 @@ object AgenticCore {
     /** 1 जनवरी 2027 (मालिक: "जब तक काम न हो, तब तक करे - 5 बार, और हर बार बदल के"): कार्ट में न जुड़े तो कितनी बार */
     const val CART_TRIES = 5
 
+    /** कार्ट की इस कोशिश से पहले ऐप बंद करके नए सिरे से खोलो (पहले दो बार उसी स्क्रीन पर, तीसरी बार शुरू से). pure */
+    const val RESTART_TRY = 3
+    fun restartTry(n: Int): Boolean = n == RESTART_TRY
+
     /** कार्ट की पुष्टि नहीं - कोशिश [n] (1..5) का नया तरीका; हर बार अलग, वही कदम दोबारा नहीं. pure */
     fun cartWay(n: Int, want: String): String {
         val head = "NOTE: try $n of $CART_TRIES - \"$want\" is NOT in the cart yet (no 'added' message, no − 1 + on its card, cart count did not grow). The task is NOT done. " +
@@ -334,7 +338,10 @@ object AgenticCore {
         val way = when (n) {
             1 -> "close any popup, then on the search RESULTS find the card whose name matches \"$want\" and tap the 'ADD' / '+' button INSIDE that card (not a suggestion or another product)."
             2 -> "tap the matching product's picture or name to open its page, find 'Add to cart' / 'ADD' there (scroll down if needed) and tap it."
-            3 -> "tap the search box, clear it, type only \"$want\" (no price / size words), press enter, wait for the results, then tap ADD on the matching card."
+            // 2 जनवरी 2027 (मालिक: "दो बार में न हो तो तीसरी बार ऐप बंद करो, फिर से सर्च, फिर से प्रोडक्ट लाओ, फिर ऐड"): ऐप DK ने ख़ुद
+            // बंद करके नए सिरे से खोला ([restartTry]) - अब शुरू से
+            3 -> "the app was CLOSED and OPENED FRESH by the phone (home screen of the app now). Start again from the beginning: tap the app's search box, " +
+                "type only \"$want\" (no price / size words), press enter, wait for the results to load, find the card whose name matches, then tap its ADD."
             4 -> "scroll the results down and up to find another card of \"$want\" (another size / pack) and tap its ADD; if a size / option sheet opens, pick one and tap 'Add item' / 'Confirm'."
             else -> "use look to see the screen image, find the ADD / Add to cart button of \"$want\" by its position and tap it; if the app keeps failing, open the cart page and check if the item is already there."
         }

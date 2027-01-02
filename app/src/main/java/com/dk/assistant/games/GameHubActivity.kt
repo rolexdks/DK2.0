@@ -60,26 +60,30 @@ class GameHubActivity : AppCompatActivity() {
         } catch (e: Exception) { com.dk.assistant.Quiet.note(e) }
     }
 
-    override fun onDestroy() { voice?.shutdown(); voice = null; super.onDestroy() }
+    override fun onDestroy() { dkMic.cancel(); voice?.shutdown(); voice = null; super.onDestroy() }
 
     /** बनाने वाले कार्ड को फिर से बनाओ (लिखा हुआ बचा रहे) */
     fun refresh() { if (!isFinishing && !isDestroyed) render() }
 
     internal var voice: GameVoice? = null
     internal var heardInto: android.widget.EditText? = null
-    private val speech = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-        val t = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return@registerForActivityResult
-        heardInto?.setText(t); heardInto?.setSelection(t.length)
+    // 2 जनवरी 2027 (मालिक: "गेम मोड में भी Google वाला नहीं, DK का मॉडल"): DK STT ([com.dk.assistant.DkMic]) - बोलते-बोलते खाने में
+    private var micBase = ""
+    private val dkMic by lazy {
+        com.dk.assistant.DkMic(this,
+            onText = { t -> heardInto?.let { e -> val v = com.dk.assistant.DictationRules.join(micBase, t); e.setText(v); e.setSelection(v.length) } },
+            onDone = { t, note ->
+                heardInto?.let { e -> val v = com.dk.assistant.DictationRules.join(micBase, t); e.setText(v); e.setSelection(v.length) }
+                if (t.isBlank() && note != null) android.widget.Toast.makeText(this, note, android.widget.Toast.LENGTH_SHORT).show()
+            })
     }
 
-    /** 🎤: फ़ोन की अपनी बोली-पहचान (हिंदी) - जो बोला वही खाने में */
+    /** 🎤: DK STT (हिंदी) - जो बोला वही खाने में; दोबारा टैप / चुप्पी = रुको */
     internal fun listen() {
-        try {
-            speech.launch(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, UiLang.s("कैसा खेल चाहिए?")))
-        } catch (e: Exception) { com.dk.assistant.Quiet.note(e); android.widget.Toast.makeText(this, UiLang.s("इस फ़ोन पर बोलकर लिखना नहीं मिला"), android.widget.Toast.LENGTH_SHORT).show() }
+        if (!dkMic.listening) micBase = heardInto?.text?.toString()?.trim().orEmpty()
+        val wasOn = dkMic.listening
+        if (!dkMic.toggle()) { android.widget.Toast.makeText(this, UiLang.s("माइक की इजाज़त दें, फिर दोबारा टैप करें"), android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (!wasOn && dkMic.listening) android.widget.Toast.makeText(this, UiLang.s("${com.dk.assistant.DkMicRules.STT_NAME} सुन रहा है... रोकने के लिए 🎤 फिर दबाएँ"), android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun render() {

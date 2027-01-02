@@ -131,7 +131,7 @@ class SettingsActivity : AppCompatActivity() {
             // 22 नवंबर 2026 (मालिक): DK लाइव के अंदर लाइव वॉलपेपर (होम + लॉक स्क्रीन, इंटरनेट से डाउनलोड)
             "livewall" -> { title.text = "लाइव वॉलपेपर"; secLiveWall() }
             "keyboard" -> { title.text = "DK Typewriter Keyboard"; secKeyboard() }   // 9 दिसंबर 2026 (मालिक): पुराने कीबोर्ड की जगह टाइपराइटर कीबोर्ड
-            "st3" -> { title.text = "आवाज़ें (Supertonic 3)"; secSt3() }
+            "st3" -> { title.text = "DK TTS आवाज़ें (Supertonic 3)"; secSt3() }
             "orb" -> { title.text = "ओर्ब और चेहरा"; secOrb(); secIsland() }   // 29 नवंबर 2026: DK Core की अलग सेटिंग हटी - Core ORB "ओर्ब का आकार" में
             "ui" -> { title.text = "दिखावट"; secTheme(); secUi() }   // 25 नवंबर 2026: Theme भी यहीं (सबसे ऊपर)
             "theme" -> { title.text = "Theme"; secTheme() }   // 23 नवंबर 2026: Soft Clay की 8 थीम
@@ -176,7 +176,7 @@ class SettingsActivity : AppCompatActivity() {
             Triple("voice", "आवाज़", "बोलने वाला इंजन (Live • Gemini TTS) • सुनना"),
             Triple("persona", "DK का स्वभाव और मोड", "JARVIS • FRIDAY / VENOM • DK का स्वभाव (${DkPersona.get(this).title}) • रोमांटिक • संबोधन"),
             Triple("memory", "याददाश्त और सच्चा दोस्त", "Memory (याददाश्त) • इनकॉग्निटो • पुरानी बातचीत • सच्चा दोस्त"),
-            Triple("st3", "आवाज़ें (Supertonic 3)", "फ़ोन पर बनने वाली आवाज़ें • डाउनलोड • रफ़्तार • टेस्ट"),
+            Triple("st3", "DK TTS आवाज़ें (Supertonic 3)", "फ़ोन पर बनने वाली आवाज़ें • डाउनलोड • रफ़्तार • टेस्ट"),
             Triple("orb", "ओर्ब और चेहरा", "पृथ्वी, गैलेक्सी, एटम, छल्ला, पुरुष/महिला HD चेहरा"),
             Triple("access", "Accessibility", (Setup.a11yMark(this) + when { Setup.accessibilityOn() -> "चालू"; Setup.enabledInSettings(this) -> "रुका है"; else -> "बंद" }) + " • फ़ोन कंट्रोल • हमेशा सुनना • कॉल • बैटरी • ड्राइविंग मोड • इवेंट ट्रिगर"),
             Triple("phonelock", "फ़ोन लॉक / अनलॉक", (if (PhoneLockStore.lockOn(this) || PhoneLockStore.unlockOn(this)) "✓ चालू" else "✗ बंद") + " • \"हे DK फोन लॉक करो\" • अपना नाम और वाक्य • PIN / पैटर्न"),

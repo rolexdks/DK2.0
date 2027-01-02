@@ -162,6 +162,13 @@ internal suspend fun GeminiLive.chainOne(item: TaskQueue.Item, attempt: Int, why
     if (taskQueue?.stopped == true || !TaskVerify.checks(item)) return wl(raw)
     val o = TaskQueue.outcome(raw)
     if (o.needsUser != null) return wl(raw)
+    // 2 जनवरी 2027 (मालिक: "Maps में रास्ता आए तो रुके, Start दबाए, जाँचे - तभी अगला काम"): नेविगेशन वाला Maps काम = लोड होने तक रुको,
+    // Directions / Start ख़ुद दबाओ, नेविगेशन का पर्दा दिखे तब जाँच ([MapsGo]). न दिखे = जाँच FAIL -> दूसरा तरीका (कतार की कोशिश 2 / 3)
+    if (item.domain == "maps" && MapsStart.wantsStart(item.text)) {
+        val started = try { MapsGo.ensure(svc) { log(it) } } catch (e: CancellationException) { throw e } catch (e: Exception) { Quiet.note(e); false }
+        log("Maps Start: \"${item.text.take(30)}\" (कोशिश $attempt) -> ${if (started) "नेविगेशन चालू" else "शुरू नहीं दिखा"}")
+        if (taskQueue?.stopped == true) return wl(raw)
+    }
     val c = TaskVerify.check(svc, item, snap)
     val out = TaskChain.apply(raw, o.ok, c)
     log("जाँच: \"${item.text.take(30)}\" (कोशिश $attempt) -> ${c.verdict}${if (c.proof.isBlank()) "" else " - " + c.proof}")

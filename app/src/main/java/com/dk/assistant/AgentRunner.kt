@@ -93,6 +93,24 @@ class AgentRunner(
             System.currentTimeMillis() - p.getLong("at", 0L) < com.dk.assistant.agentic.SameApp.LAST_MS }
     } catch (e: Exception) { Quiet.note(e); null }
 
+    /**
+     * 2 जनवरी 2027 (मालिक: "कार्ट में दो बार में न जुड़े तो ऐप क्लोज़ करो, फिर से सर्च करो, फिर से प्रोडक्ट लाओ"): दुकान वाला ऐप
+     * होम पर भेजकर उसी ऐप को नए सिरे से (पुराना task साफ़ - CLEAR_TASK) खोलो, लोड होने दो. DK / लॉन्चर / खाली पैकेज = कुछ नहीं
+     */
+    private suspend fun freshShop(pkg: String) {
+        if (pkg.isBlank() || pkg.startsWith("com.dk.assistant") || pkg.contains("launcher") || pkg.contains("systemui")) return
+        val i = try { svc.packageManager.getLaunchIntentForPackage(pkg) } catch (e: Exception) { Quiet.note(e); null } ?: return
+        trace("कार्ट-जाँच", "दो बार में नहीं जुड़ा - ऐप बंद करके नए सिरे से खोल रहा हूँ ($pkg)")
+        stepLine(if (dkFemaleVoice()) "ऐप बंद करके फिर से खोल रही हूँ, शुरू से सर्च करूँगी।" else "ऐप बंद करके फिर से खोल रहा हूँ, शुरू से सर्च करूँगा।")
+        try { svc.perform(JSONObject().put("type", "home")) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Quiet.note(e) }
+        delay(700)
+        try {
+            svc.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        } catch (e: Exception) { Quiet.note(e); return }
+        svc.waitSettle("", true, 6000)
+        delay(1200)
+    }
+
     private fun saveCartItem(pkg: String, item: String) = try {
         if (pkg.isNotBlank() && com.dk.assistant.agent.core.AppAgent.queryOk(item, ""))
             svc.getSharedPreferences(LAST_CART, android.content.Context.MODE_PRIVATE).edit()
@@ -1810,6 +1828,8 @@ class AgentRunner(
                 if (!ok && cartTries < com.dk.assistant.agentic.AgenticCore.CART_TRIES && step < MAX_STEPS) {
                     cartTries++
                     trace("कार्ट-जाँच", "पुष्टि नहीं - कोशिश $cartTries/${com.dk.assistant.agentic.AgenticCore.CART_TRIES}, नया तरीका")
+                    // 2 जनवरी 2027 (मालिक): दो बार उसी स्क्रीन पर नहीं हुआ = तीसरी बार ऐप बंद करके नए सिरे से (फिर सर्च, फिर प्रोडक्ट, फिर ADD)
+                    if (com.dk.assistant.agentic.AgenticCore.restartTry(cartTries)) freshShop(svc.currentPackage())
                     results.append(com.dk.assistant.agentic.AgenticCore.cartWay(cartTries, searchTerm.ifBlank { com.dk.assistant.agent.core.AppAgent.cleanQuery(goal) }))
                     svc.waitSettle(prevPkg, opensApp)
                     feedback = "USER GOAL (same task, continue): $goal" + ownNote + "\nRESULTS OF YOUR LAST ACTIONS:\n$results" + agNote

@@ -25,7 +25,7 @@ import com.dk.assistant.voice.st3.St3Text
 object St3VoiceEngine : VoiceEngine {
     const val ID = "st3_offline"
     override val id = ID
-    override val title = "DK ऑफ़लाइन आवाज़ (फ़ोन पर बनती है)"
+    override val title = "DK TTS - ऑफ़लाइन आवाज़ (फ़ोन पर बनती है)"   // 2 जनवरी 2027 (मालिक): नाम DK TTS
     override val note = "इंटरनेट के बिना, फ़ोन पर ही • महिला आवाज़ें 1-5 • मॉडल \"आवाज़ें खोलें\" से डाउनलोड • न चले तो Gemini TTS"
     override val split = true
     override val defaultOn = false

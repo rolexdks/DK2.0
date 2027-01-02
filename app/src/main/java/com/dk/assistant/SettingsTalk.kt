@@ -50,7 +50,7 @@ internal fun SettingsActivity.secTalk() {
         hint(box, "अलग-अलग तरीके में: आपकी आवाज़ पहले स्क्रीन पर लिखी जाती है (आपका संदेश), वही text Gemini को जाता है, जवाब text में आता है और DK की आवाज़ (Gemini की आवाज़, न चले तो फ़ोन की आवाज़) में बोला जाता है. DK बोल रहा हो और आप बीच में बोलें तो DK तुरंत रुकता है और आपकी नई बात सुनता है. स्क्रीन पर दिखता है: सुन रहा है / सोच रहा है / बोल रहा है.")
 
         label(box, "आपकी बोली कौन लिखे")
-        val stts = listOf(TalkPrefs.STT_SHERPA to "IndicConformer - फ़ोन पर ही, हिंदी + English, बोलते-बोलते (इंटरनेट / key नहीं)",
+        val stts = listOf(TalkPrefs.STT_SHERPA to "DK STT / IndicConformer - फ़ोन पर ही, हिंदी + English, बोलते-बोलते (इंटरनेट / key नहीं)",
             TalkPrefs.STT_ANDROID to "Android की पहचान (Google - Android 13+)")
         radios(box, stts, TalkPrefs.stt(this), TALK_STT_RADIO).setOnCheckedChangeListener { _, id ->
             stts.getOrNull(id - TALK_STT_RADIO)?.let { TalkPrefs.setStt(this, it.first); refresh() }
