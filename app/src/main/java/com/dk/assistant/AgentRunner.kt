@@ -83,6 +83,16 @@ class AgentRunner(
             com.dk.assistant.agentic.SameApp.cartGoal(goal, com.dk.assistant.agent.core.AppAgent.cleanQuery(goal)) else null
     } catch (e: Exception) { Quiet.note(e); null }
 
+    /**
+     * 2 जनवरी 2027 (मालिक: "कोई भी काम बोलूँ तो एजेंटिक मोड अपने-आप ऑन, काम खत्म / नॉर्मल बातचीत = बंद"):
+     * DK लाइव का phone_task (speak=false) हमेशा काम; बाकी [looksLikePhoneTask] / कोडिंग. बातचीत और कोई काम न चल रहा = बंद.
+     */
+    private fun autoAgentic(command: String, speak: Boolean, following: Boolean) {
+        val task = !speak || looksLikePhoneTask(command.lowercase()) || codingTask(command) != null
+        if (task) com.dk.assistant.agentic.AgenticMode.autoOn(svc, true)
+        else com.dk.assistant.agentic.AgenticMode.autoOff(svc, taskRunning = following)
+    }
+
     /** 1 जनवरी 2027 (issue #811): वही टैप बार-बार की गिनती (हर काम पर नई) */
     private val repeatTap = com.dk.assistant.agentic.RepeatTap()
 
@@ -157,6 +167,7 @@ class AgentRunner(
         // 30 नवंबर 2026 (मालिक): चैट में YouTube लिंक = पूरी समरी; "स्क्रिप्ट दो" = पूरा बोला हुआ हिंदी में
         YtBrief.linkDefault = YtBrief.linkMode(Prefs.str(svc, "yt_link_mode", "text"))   // सिर्फ़ लिंक = पूरा टेक्स्ट (समरी तभी जब कहें)
         val yt = YtBrief.request(command)
+        autoAgentic(command, speak, prev != null)   // 2 जनवरी 2027 (मालिक): काम = एजेंटिक मोड अपने-आप ऑन, बातचीत = बंद
         val j = scope.launch {
             if (prev != null && kotlinx.coroutines.withTimeoutOrNull(FOLLOW_WAIT_MS) { prev.join() } == null) prev.cancel()
             // 21 दिसंबर 2026 (मालिक: "DK वर्क लॉग"): स्क्रीन वाला बड़ा काम = हर कदम + क्यों रुका (बातचीत / छोटा काम दर्ज नहीं होता)
@@ -167,6 +178,7 @@ class AgentRunner(
                 if (job === coroutineContext[Job]) {
                     autoS?.let { com.dk.assistant.auto.AutoLog.add(svc, "काम खत्म: ${it.plan.task.take(80)}") }
                     autoS = null; brain.override = null
+                    com.dk.assistant.agentic.AgenticMode.autoOff(svc)   // 2 जनवरी 2027: काम खत्म = अपने-आप वाला एजेंटिक मोड बंद
                     DKState.set(Mode.IDLE); silent = false; currentGoal = null; speaker.offlineFirst = false
                     com.dk.assistant.caption.CaptionBus.workOnly = false
                 }

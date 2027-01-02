@@ -474,6 +474,7 @@ internal suspend fun GeminiLive.phoneTaskOne(req: String, queued: Boolean = fals
         (LocalRouter.isCartGoal(req) || com.dk.assistant.agentic.SameApp.addItem(req))) note = (note + com.dk.assistant.agentic.AgenticCore.sameAppNote(fg)).trim()
     // 31 दिसंबर 2026 (मालिक: "काम दर काम बताए - ऐप ओपन कर रहा हूँ, सर्च कर रहा हूँ; जो हो रहा है वही बोले"): एजेंटिक मोड में
     // हर असली कदम DK लाइव को जाता है, वह अपनी आवाज़ में बोलता है (पहले से बनी क्लिप नहीं); काम जितना समय ले, लेने दो
+    com.dk.assistant.agentic.AgenticMode.autoOn(svc, true)   // 2 जनवरी 2027 (मालिक): काम आया = एजेंटिक मोड अपने-आप ऑन (खत्म पर AgentRunner बंद करता है)
     val agentic = com.dk.assistant.agentic.AgenticMode.on(svc)
     if (com.dk.assistant.agentic.WorkFlow.opensSite(req)) note = (note + "\nWhen the website is open, end with a short report of what the page shows " +
         "(site name, main headings, menus, buttons, search box, forms) so the owner can say what to do next.").trim()
