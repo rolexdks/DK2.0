@@ -28,12 +28,12 @@ class KbLagJan02Test {
     }
 
     @Test fun fixAnswerRefreshesAfterLearn() {
-        assertEquals("hello", p.fix("helo"))
-        assertEquals("hello", p.fix("helo"))
-        p.learn(null, "helo")
-        assertEquals(null, p.fix("helo"))
-        p.forget("helo")
-        assertEquals("hello", p.fix("helo"))
+        assertEquals("world", p.fix("wrold"))
+        assertEquals("world", p.fix("wrold"))
+        p.learn(null, "wrold")
+        assertEquals(null, p.fix("wrold"))
+        p.forget("wrold")
+        assertEquals("world", p.fix("wrold"))
     }
 
     @Test fun manyKeysStayFast() {
