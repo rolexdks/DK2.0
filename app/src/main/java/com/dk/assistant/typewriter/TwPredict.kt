@@ -15,6 +15,11 @@ class TwPredict(base: List<String>) {
     private val words = ArrayList<String>()
     /** 2 जनवरी 2027 (मालिक: "कीबोर्ड टैप पर लैग"): [words] के छोटे अक्षर पहले से - हर बटन पर 11 हज़ार बार lowercase() नहीं */
     private val lower = ArrayList<String>()
+    /** शब्दकोश बदला तो बढ़े ([fix] का पिछला जवाब तभी तक) */
+    private var ver = 0
+    private var fixWord: String? = null
+    private var fixVer = -1
+    private var fixOut: String? = null
     private val user = HashMap<String, Int>()
     private val pairs = HashMap<String, HashMap<String, Int>>()
     /**
@@ -48,6 +53,7 @@ class TwPredict(base: List<String>) {
         rank[k.lowercase()] = words.size
         words.add(k)
         lower.add(k.lowercase())
+        ver++
     }
 
     val userCount: Int get() = user.size
@@ -96,6 +102,12 @@ class TwPredict(base: List<String>) {
      * शुरुआत भी न हो, या गलती पक्की हो (पास वाला बटन / उलटे अक्षर / don't जैसे). वरना null - पूरा होने वाले शब्द ही दिखें.
      */
     fun fix(word: String): String? {
+        // 2 जनवरी 2027: एक ही बटन पर suggest + DkWords दोनों पूछते हैं - वही शब्द, शब्दकोश न बदला = पिछला जवाब
+        if (word == fixWord && ver == fixVer) return fixOut
+        return fixNow(word).also { fixWord = word; fixVer = ver; fixOut = it }
+    }
+
+    private fun fixNow(word: String): String? {
         val c = correction(word) ?: return null
         val l = word.lowercase()
         if (CONTRACT.containsKey(l) || l == "i") return c
@@ -217,6 +229,7 @@ class TwPredict(base: List<String>) {
         val w = word.trim().lowercase()
         if (w.length < 2 || w.length > MAX_WORD || w.any { it.isDigit() }) return
         user[w] = (user[w] ?: 0) + 1
+        ver++
         val p = prev?.trim()?.lowercase().orEmpty()
         if (p.isNotEmpty() && p.length <= MAX_WORD) pairs.getOrPut(p) { HashMap() }.let { it[w] = (it[w] ?: 0) + 1 }
         prune()
@@ -224,12 +237,13 @@ class TwPredict(base: List<String>) {
 
     fun forget(word: String) {
         val w = word.lowercase()
+        ver++
         user.remove(w)
         pairs.remove(w)
         pairs.values.forEach { it.remove(w) }
     }
 
-    fun clear() { user.clear(); pairs.clear() }
+    fun clear() { user.clear(); pairs.clear(); ver++ }
 
     private fun prune() {
         if (user.size > MAX_USER) user.entries.sortedBy { it.value }.take(user.size - MAX_USER * 9 / 10).forEach { user.remove(it.key) }
@@ -243,6 +257,7 @@ class TwPredict(base: List<String>) {
     }
 
     fun import(s: String) {
+        ver++
         for (line in s.lineSequence()) {
             val f = line.split('\t')
             when {
