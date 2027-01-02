@@ -2,7 +2,6 @@ package com.dk.assistant.speech
 
 import android.content.Context
 import com.dk.assistant.DKLog
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,7 +20,7 @@ import java.util.zip.GZIPInputStream
  */
 object TinyModels {
     private val http by lazy {
-        OkHttpClient.Builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+        com.dk.assistant.NetFix.builder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
     }
 
     fun dir(c: Context): File = File(c.filesDir, "tinyasr").apply { mkdirs() }
