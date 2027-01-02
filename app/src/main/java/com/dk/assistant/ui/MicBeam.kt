@@ -28,6 +28,14 @@ class MicBeam private constructor(private val host: View, private val fallbackRa
     private val ring = RingDrawable()
     private var anim: ValueAnimator? = null
 
+    /** घूमने वाला animator चालू? (टेस्ट) */
+    internal val spinning get() = anim?.isStarted == true
+
+    /** रोशनी का कोण (टेस्ट में सीधे घुमाकर देखने को) */
+    internal var angle: Float
+        get() = ring.angle
+        set(v) { ring.angle = v }
+
     /** अभी दिख रहा है? */
     var shown = false
         private set

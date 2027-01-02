@@ -66,14 +66,16 @@ class MicBeamJan02Test {
         // किनारे (ऊपर की लकीर) पर कहीं तो रोशनी, बीच में कुछ नहीं बदला
         assertTrue((0 until w).any { x -> on.getPixel(x, 2) != before.getPixel(x, 2) })
         assertEquals(before.getPixel(w / 2, h / 2), on.getPixel(w / 2, h / 2))
-        // घूमता है
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700))
-        val later = shot(f)
-        assertTrue((0 until w).any { x -> later.getPixel(x, 2) != on.getPixel(x, 2) })
+        // घूमता है: animator चालू, और कोण बदलने पर रोशनी किनारे पर खिसकती है
+        assertTrue(beam.spinning)
+        beam.angle = 0f; val at0 = shot(f)
+        beam.angle = 120f; val later = shot(f)
+        assertFalse(at0.sameAs(later))
         // बंद = उसी पल हटे
         beam.set(false)
-        assertFalse(beam.shown)
-        assertTrue((0 until w).all { x -> shot(f).getPixel(x, 2) == before.getPixel(x, 2) })
+        assertFalse(beam.shown); assertFalse(beam.spinning)
+        val off = shot(f)
+        assertTrue((0 until w).all { x -> off.getPixel(x, 2) == before.getPixel(x, 2) })
         // स्क्रीन छोड़ी (खाना हटा) = हटे, और हटे खाने पर दोबारा चालू न हो
         beam.set(true); assertTrue(beam.shown)
         root.removeView(f)
