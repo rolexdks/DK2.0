@@ -104,6 +104,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private lateinit var chatList: LinearLayout
     lateinit var input: EditText; private set
     private lateinit var inputBox: LinearLayout
+    /** 2 जनवरी 2027: 🎤 सच में सुन रहा हो तब इस डिब्बे पर घूमती रोशनी ([com.dk.assistant.ui.MicBeam]) */
+    private var beam: com.dk.assistant.ui.MicBeam? = null
     private lateinit var modelPill: TextView
     private lateinit var micBtn: FrameLayout
     private lateinit var micIcon: ImageView
@@ -756,6 +758,8 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         row.addView(micBtn, LinearLayout.LayoutParams(d(44f), d(44f)))
         inputBox.addView(row, LinearLayout.LayoutParams(-1, -2))
         parent.addView(inputBox, LinearLayout.LayoutParams(-1, -2).apply { setMargins(d(12f), d(6f), d(12f), d(12f)) })
+        beam?.set(false)
+        beam = com.dk.assistant.ui.MicBeam.on(inputBox, com.dk.assistant.ui.ClayCard.RADIUS_DP)
         micOrSend()
     }
 
@@ -830,7 +834,10 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
         // 21 नवंबर 2026: पहले फ़ोन पर Sherpa-ONNX (बोलते-बोलते, बिना नेट / key), न चले तो Android/Google (InlineDictation, पहले जैसा)
         val dd = com.dk.assistant.SherpaDictation.pick(c,
             onText = { t -> input.setText(DkaiHomeCore.joinDictation(dictBase, t)); input.setSelection(input.text.length) },
-            onLevel = { lv -> dictBtn.scaleX = 1f + lv * 0.25f; dictBtn.scaleY = dictBtn.scaleX },
+            onLevel = { lv ->
+                dictBtn.scaleX = 1f + lv * 0.25f; dictBtn.scaleY = dictBtn.scaleX
+                if (dictation != null) beam?.set(true)   // आवाज़ आने लगी = सच में सुन रहा
+            },
             onEnd = { msg -> if (msg != null) toast(msg); finishDictation(send = false) },
             phone = { t, l, e -> InlineDictation(c, onText = t, onLevel = l, onEnd = e) })
         dictation = dd
@@ -846,6 +853,7 @@ class DkaiScreen(val activity: ComponentActivity, val host: DkaiHost) {
     private fun finishDictation(send: Boolean) {
         val dd = dictation ?: return
         dictation = null
+        beam?.set(false)   // रुका / गलती = उसी पल घेरा हटे
         val t = try { dd.stop() } catch (_: Exception) { "" }
         if (t.isNotBlank()) { input.setText(DkaiHomeCore.joinDictation(dictBase, t)); input.setSelection(input.text.length) }
         dictBtn.setImageDrawable(DkaiIcon(DkaiIcon.Kind.MIC, DkaiTheme.GRAY)); dictBtn.background = null
