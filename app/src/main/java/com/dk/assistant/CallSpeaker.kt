@@ -15,6 +15,13 @@ import android.os.Build
  * Bluetooth headset / असली फ़ोन कॉल = [BtAudio] / फ़ोन का अपना रास्ता, यह हाथ नहीं लगाता.
  */
 object CallSpeakerRule {
+    /**
+     * 2 जनवरी 2027 (मालिक: "Bluetooth पर बीच में बोलूँ तो DK तुरंत रुकता है, फ़ोन के speaker पर नहीं रुकता"). जड़: Bluetooth पर
+     * [BtAudio] कॉल वाला रास्ता लगाता है (फ़ोन का echo-cancel DK की अपनी आवाज़ माइक से हटाता है), speaker पर यह सेटिंग डिफ़ॉल्ट
+     * बंद थी (और स्क्रीन से छुपी भी) = DK की गूँज आपकी आवाज़ जितनी तेज़ -> "यूज़र है?" की सीमा कभी पार नहीं होती. अब डिफ़ॉल्ट चालू.
+     */
+    const val DEFAULT_ON = true
+
     /** कॉल-mode स्पीकर लगाएँ? */
     fun want(prefOn: Boolean, bt: Boolean, phoneCall: Boolean): Boolean = prefOn && !bt && !phoneCall
 
@@ -33,7 +40,7 @@ object CallSpeaker {
 
     private fun log(m: String) = DKLog.d("कॉल-mode स्पीकर: $m")
 
-    fun prefOn(c: Context): Boolean = Prefs.bool(c, LiveSmooth.PREF_CALL_SPEAKER, false)
+    fun prefOn(c: Context): Boolean = Prefs.bool(c, LiveSmooth.PREF_CALL_SPEAKER, CallSpeakerRule.DEFAULT_ON)
 
     private fun phoneCall(m: AudioManager) = try { m.mode == AudioManager.MODE_IN_CALL || m.mode == AudioManager.MODE_RINGTONE } catch (_: Exception) { false }
 
@@ -60,6 +67,7 @@ object CallSpeaker {
             } else { m.isSpeakerphoneOn = true; true }
             if (!ok) { m.mode = prevMode; log("फ़ोन ने speaker को बात का डिवाइस नहीं बनाने दिया - पहले जैसा (media)"); return false }
             active = true
+            VolumeKeep.raiseCallVoice(m)
             log("चालू - echo-cancel पक्का (फ़ोन का माइक + speaker कॉल वाले तरीके पर)")
         } catch (e: Exception) {
             log("नहीं लगा: ${e.message}"); try { m.mode = prevMode } catch (e: Exception) { Quiet.note(e) }

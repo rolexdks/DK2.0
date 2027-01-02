@@ -54,7 +54,7 @@ object DkSettings {
         Item("opener", "ऐप खोलते ही DK खुद बात शुरू करे", "profile", "friend_opener", true,
             listOf("खुद बात शुरू", "अभिवादन", "greeting", "ग्रीटिंग", "हालचाल")),
         // नवंबर 2026 (Live जाँच): बिना रुके बातचीत की सेटिंग्स - बोलकर भी बदल सकें
-        Item("call_speaker", "कॉल-mode स्पीकर (पक्का echo-cancel)", "voice", LiveSmooth.PREF_CALL_SPEAKER, false,
+        Item("call_speaker", "कॉल-mode स्पीकर (पक्का echo-cancel)", "voice", LiveSmooth.PREF_CALL_SPEAKER, CallSpeakerRule.DEFAULT_ON,
             listOf("कॉल मोड स्पीकर", "कॉल-mode", "call mode", "echo cancel", "इको कैंसल", "गूँज हटाओ")),
         Item("smart_vad", "स्मार्ट VAD (शोर को बात न माने)", "voice", LiveSmooth.PREF_SMART_VAD, true,
             listOf("स्मार्ट vad", "smart vad", "स्मार्ट वैड", "शोर को बात", "vad")),

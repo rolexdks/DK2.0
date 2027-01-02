@@ -200,9 +200,9 @@ internal fun SettingsActivity.secVoice() {
                 .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(LiveStay.PREF_TEXT_RESCUE, on) } }
             hint(b, "डिफ़ॉल्ट बंद। चालू करने पर बातचीत के बीच text जाता है, जिससे Live का connection (1011) कट सकता है। अगली Live बातचीत से लागू।")
             // नवंबर 2026 (Live जाँच): बिना रुके, बिना अटके बातचीत
-            switch(b, "कॉल-mode स्पीकर: पक्का echo-cancel, DK बोलते समय टोकते ही रुके", Prefs.bool(this, LiveSmooth.PREF_CALL_SPEAKER, false))
+            switch(b, "कॉल-mode स्पीकर: पक्का echo-cancel, DK बोलते समय टोकते ही रुके", Prefs.bool(this, LiveSmooth.PREF_CALL_SPEAKER, CallSpeakerRule.DEFAULT_ON))
                 .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(LiveSmooth.PREF_CALL_SPEAKER, on) } }
-            hint(b, "डिफ़ॉल्ट बंद। चालू करने पर DK लाइव फ़ोन को कॉल वाले तरीके पर speaker चलाता है - फ़ोन DK की अपनी आवाज़ माइक से हटा देता है, इसलिए आप बीच में बोलें तो DK करीब 0.2 सेकंड में रुकता है। कुछ फ़ोनों पर आवाज़ थोड़ी धीमी लग सकती है (तब call volume बढ़ाएँ)। अगली बार DK लाइव शुरू होने पर लागू।")
+            hint(b, "डिफ़ॉल्ट चालू (Bluetooth जैसा टोकना speaker पर भी)। DK लाइव फ़ोन को कॉल वाले तरीके पर speaker चलाता है - फ़ोन DK की अपनी आवाज़ माइक से हटा देता है, इसलिए आप बीच में बोलें तो DK करीब 0.2 सेकंड में रुकता है। कुछ फ़ोनों पर आवाज़ थोड़ी धीमी लग सकती है (तब call volume बढ़ाएँ)। अगली बार DK लाइव शुरू होने पर लागू।")
             switch(b, "हल्के tools (तेज़ पहला जवाब)", Prefs.bool(this, LiveSmooth.PREF_SLIM_TOOLS, true))
                 .setOnCheckedChangeListener { _, on -> Prefs.edit(this) { putBoolean(LiveSmooth.PREF_SLIM_TOOLS, on) } }
             hint(b, "डिफ़ॉल्ट चालू। रोज़ के काम (फ़ोन, खोज, WhatsApp, कॉल…) सीधे; बाकी (कोडिंग, वेबसाइट, गेम, सोशल…) एक dk_agent के पीछे - सारे काम पहले जैसे चलते हैं।")

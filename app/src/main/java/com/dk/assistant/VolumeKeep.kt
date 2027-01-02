@@ -44,6 +44,12 @@ object VolumeKeep {
         }
     }
 
+    /**
+     * 2 जनवरी 2027: कॉल-mode स्पीकर अब डिफ़ॉल्ट चालू - DK की आवाज़ कॉल वाले वॉल्यूम पर बजती है; वह कम हो तो फुल
+     * (मालिक का नियम: कॉल की आवाज़ कम हो तो अपने-आप फुल, कभी कम नहीं). मीडिया वॉल्यूम नहीं छूता.
+     */
+    fun raiseCallVoice(am: AudioManager) = keepMedia(am) { raise(am, AudioManager.STREAM_VOICE_CALL, true, "कॉल की आवाज़ (कॉल-mode स्पीकर)") }
+
     private fun raise(am: AudioManager, stream: Int, allowed: Boolean, name: String) {
         try {
             val cur = am.getStreamVolume(stream); val max = am.getStreamMaxVolume(stream)

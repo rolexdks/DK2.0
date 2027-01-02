@@ -45,6 +45,8 @@ internal suspend fun GeminiLive.phoneTask(given: String): String {
         log("कतार: नया काम आख़िर में जोड़ा (\"${req.take(30)}\", अब $n बाक़ी)")
         return TaskQueue.addedNote(n)
     }
+    // 2 जनवरी 2027 (मालिक): फ़ोन का काम चल रहा + बीच में दूसरा काम = पहले पूछो "पहले ये करूँ या अभी वाला पूरा करके?" ([cutIn])
+    cutIn(req)?.let { return it }
     // 21 नवंबर 2026 (मालिक): "DK स्कैन खोलो" Gemini ने phone_task में भेजा = DK लेंस ही (ऐप नहीं खोलना). बिना बोले पीछे वाला
     LensCmd.parse(req)?.let { c ->
         log("DK स्कैन: phone_task से कैमरा (${LensCmd.facing(c)}, on=${c.on})")
