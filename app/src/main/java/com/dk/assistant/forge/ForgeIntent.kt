@@ -24,6 +24,9 @@ object ForgeIntent {
     private val QUESTION_ANY = listOf("kaise bana", "kaise banate", "kaise banaye", "कैसे बना", "how to", "how do", "how can")
     /** ये काम कोडिंग टीम/ऐप/दूसरी जगह के हैं - Forge नहीं */
     private val NOT_FORGE = listOf("coding", "कोडिंग", "github", "repo", "pull request", "कोडिंग एजेंट", "apk", "screenshot", "स्क्रीनशॉट")
+    /** 2 जनवरी 2027 (मालिक, वीडियो): "Lovable / Wix / Vercel पर वेबसाइट बनाओ" = उसी साइट पर (फ़ोन एजेंट), DK का अपना Forge नहीं */
+    private val OTHER_BUILDER = listOf("lovable", "लवेबल", "लवबल", "vercel", "वर्सल", "netlify", "नेटलिफाई", " wix ", "विक्स", "wordpress", "वर्डप्रेस",
+        "webflow", "framer", "bolt.new", "replit", " canva ", "कैनवा", "blogger", "google sites", "shopify", "hostinger")
 
     /** मेल खाए तो वेबसाइट का विवरण (साफ़ किया हुआ), नहीं तो null */
     fun extract(text: String?): String? {
@@ -35,6 +38,7 @@ object ForgeIntent {
         val verb = words.any { it in VERB_WORDS } || VERB_HINDI.any { low.contains(it) }
         if (!verb) return null
         if (NOT_FORGE.any { low.contains(it) }) return null
+        if (OTHER_BUILDER.any { low.contains(it) }) return null
         if (isQuestion(raw, low, words)) return null
         return raw.trimEnd('.', '।', '!', ' ').ifBlank { null }
     }

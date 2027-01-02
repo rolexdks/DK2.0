@@ -836,6 +836,89 @@ class AgentRunner(
         return ans.isNotBlank() && com.dk.assistant.agent.core.ConfirmGate.isYes(ans)
     }
 
+    /** 2 जनवरी 2027: मिशन चल रहा है (उसके कदम दोबारा मिशन नहीं बनते, चैट में "आप" लाइन नहीं) */
+    @Volatile private var inMission = false
+
+    /** true = मिशन (जुड़े हुए कई कदम) पूरा चलाया और रिपोर्ट दी ([com.dk.assistant.agentic.Mission]) */
+    private suspend fun runMission(goal: String, note: String): Boolean {
+        val M = com.dk.assistant.agentic.Mission
+        if (inMission || inLayered || note.contains("THIS IS ONE TASK FROM A LIST") || note.contains("MISSION MODE") || !M.detect(goal)) return false
+        inMission = true
+        DKState.set(Mode.WORKING)
+        com.dk.assistant.agentic.AgenticMode.autoOn(svc, true)
+        val female = dkFemaleVoice()
+        val myJob = coroutineContext[Job]
+        try {
+            DKState.hint("काम की योजना बना रहा हूँ…")
+            val runner = com.dk.assistant.agentic.MissionRun(
+                ai = { sys, p -> kotlinx.coroutines.withTimeoutOrNull(if (sys == M.PLAN_SYSTEM) M.PLAN_WAIT_MS else M.VERIFY_WAIT_MS) { brain.quickText(sys, p) } },
+                runStep = { s, n -> missionStep(s, n) },
+                forge = { s, c -> missionForge(s, c) },
+                screen = { val sc = svc.readScreen(); sc.packageName to sc.text },
+                progress = { chips, line ->
+                    DKState.hint(chips); TaskStatus.step(M.STATUS_KEY, line)
+                    com.dk.assistant.caption.CaptionBus.dk(line)
+                    WL.note(WLC.AGENT, "मिशन", "$chips • $line")
+                },
+                log = { DKLog.d(it); trace("मिशन", it) },
+                stopped = { myJob?.isActive == false }
+            )
+            val steps = runner.plan(goal)
+            if (steps.size < 2) { DKLog.d("मिशन: एक ही कदम निकला - आम रास्ता"); return false }
+            TaskStatus.start(M.STATUS_KEY, "DK मिशन (${steps.size} कदम)", "DK mission (${steps.size} connected steps)", goal.take(160))
+            DKState.addQuiet(M.planText(runner.title, steps) + "\n\n" + M.chips(steps, emptyList(), 0))
+            if (!silent) speaker.speakQuick(M.startLine(steps.size, female)) else stepSink?.invoke(M.startLine(steps.size, female))
+            val out = runner.run(goal, steps)
+            val name = try { NameRule.bare(Prefs.userName(svc)) } catch (e: Exception) { Quiet.note(e); "" }
+            val full = M.report(name, out.results, steps.size, out.carry, out.stopped) + "\n\n" + M.chips(steps, out.results, -1)
+            val spoken = M.spoken(name, out.results, steps.size, out.stopped)
+            M.lastSpoken = spoken
+            val allOk = out.results.size == steps.size && out.results.all { it.ok } && !out.stopped
+            TaskStatus.end(M.STATUS_KEY, when { out.stopped -> TaskStatus.State.CANCELLED; allOk -> TaskStatus.State.DONE; else -> TaskStatus.State.NOT_DONE }, spoken)
+            WL.said(WLC.AGENT, full)
+            if (out.results.none { it.ok }) { DKState.replyFailed(full); WL.fail(WLC.AGENT, spoken) } else DKState.reply(full)
+            com.dk.assistant.caption.CaptionBus.finish(allOk, spoken)
+            if (!silent) speaker.speak(spoken)
+            return true
+        } finally {
+            inMission = false
+        }
+    }
+
+    /** मिशन का एक स्क्रीन-कदम: आम एजेंट (सारी रोकें वैसी ही - पैसा, बैंक OTP, कैप्चा) + नोट. (सफल?, आख़िरी बात) */
+    private suspend fun missionStep(s: com.dk.assistant.agentic.Mission.Step, note: String): Pair<Boolean, String> {
+        val before = DKState.lastReply
+        val failBefore = DKState.failedAt
+        stepLine("कदम ${s.n}: ${s.chip}")
+        val done = kotlinx.coroutines.withTimeoutOrNull(com.dk.assistant.agentic.Mission.STEP_WAIT_MS) { execute(s.goal, note); true } ?: false
+        val said = DKState.lastReply.takeIf { it != before }.orEmpty()
+        return (done && DKState.failedAt == failBefore) to (if (done) said else "समय सीमा में पूरा नहीं हुआ. $said".trim())
+    }
+
+    /** मिशन: DK खुद वेबसाइट लिखे (Forge), फिर HTML फ़ोन के Download/DK में (ताकि GitHub / Vercel / Netlify पर अपलोड हो सके) */
+    private suspend fun missionForge(s: com.dk.assistant.agentic.Mission.Step, c: com.dk.assistant.agentic.Mission.Carry): Pair<Boolean, String> {
+        val fc = com.dk.assistant.forge.ForgeController
+        stepLine("कदम ${s.n}: वेबसाइट खुद बना रहा हूँ")
+        val prompt = (s.goal + if (c.empty()) "" else "\n" + c.text()).take(3000)
+        val r = fc.start(svc, prompt)
+        if (r !is com.dk.assistant.forge.ForgeController.StartResult.Started) return false to r.message
+        val st = kotlinx.coroutines.withTimeoutOrNull(10 * 60_000L) {
+            while (true) {
+                val v = fc.state.value
+                if (v.phase == com.dk.assistant.forge.ForgePhase.DONE || v.phase == com.dk.assistant.forge.ForgePhase.FAILED ||
+                    v.phase == com.dk.assistant.forge.ForgePhase.CANCELLED) return@withTimeoutOrNull v
+                delay(1000)
+            }
+            @Suppress("UNREACHABLE_CODE") null
+        } ?: return false to "वेबसाइट 10 मिनट में नहीं बनी"
+        val f = st.file
+        if (st.phase != com.dk.assistant.forge.ForgePhase.DONE || f == null || !f.exists()) return false to (st.error ?: "वेबसाइट नहीं बनी")
+        val path = try { withContext(Dispatchers.IO) { LiveSave.toDownloads(svc, "index_" + f.name, "text/html", f.readBytes()) } }
+            catch (e: Exception) { return false to "HTML फ़ाइल सेव नहीं हुई: ${e.message}" }
+        c.files.add(path)
+        return true to "वेबसाइट बन गई, HTML फ़ाइल $path में सेव की (${f.length() / 1024} KB)"
+    }
+
     /** परतों वाली कतार अभी चल रही है (उसके काम दोबारा नहीं बाँटे जाते) */
     @Volatile private var inLayered = false
 
@@ -961,7 +1044,7 @@ class AgentRunner(
         // 31 दिसंबर 2026 (मालिक: "जो सच में बोल रहा हूँ, वही लिखा आए"): DK लाइव से आया काम = Gemini का छोटा किया वाक्य -
         // पट्टी में मालिक की बात की जगह नहीं दिखता, और मालिक के अपने शब्द (पहले से) हर कदम पर एजेंट के साथ ([com.dk.assistant.agentic.OwnerNote])
         val ownNote = if (silent) com.dk.assistant.agentic.OwnerNote.text(DKState.userTurns(), System.currentTimeMillis()) else ""
-        DKState.user(goal, caption = !silent)
+        if (!inMission) DKState.user(goal, caption = !silent)   // 2 जनवरी 2027: मिशन का कदम = मालिक की बात नहीं (चैट में अलग "आप" लाइन नहीं)
         sameAppGoal(goal)?.let { g -> DKLog.d("उसी ऐप में अगला सामान: \"${goal.take(40)}\" = कार्ट वाला काम"); note = (note + "\nOWNER SAID: " + goal).trim(); goal = g }   // 1 जनवरी 2027 (मालिक): "एक रेड बुल भी ऐड कर दो"
         if (com.dk.assistant.agentic.MoneyLock.asksMoney(goal)) { DKLog.d("पैसे की रोक: पैसे भेजने / भुगतान की बात - मना"); say(com.dk.assistant.agentic.MoneyLock.REFUSE); return }   // 1 जनवरी 2027 (मालिक): पैसे की पक्की रोक
         // 31 दिसंबर 2026 (मालिक): "DK एजेंटिक मोड ऑन / बंद करो" = तुरंत, बिना दो बार पूछे (लाइसेंस न हो = साफ़ बताओ)
@@ -994,6 +1077,9 @@ class AgentRunner(
         // Settings में चालू हो तभी; key नहीं / AI न चले = false -> पुराना रास्ता वैसा ही. (कतार से पहले - एक वेबसाइट का काम टूटे नहीं)
         // 22 दिसंबर 2026: जुड़े कनेक्टर (Gmail, Calendar, Zepto MCP...) की बात = वेब / शॉपिंग / कतार वाले एजेंट नहीं, सीधे कनेक्टर ([connFirst])
         val connEarly = connFirst(goal, note)
+        // 2 जनवरी 2027 (मालिक, वीडियो): जुड़े हुए कई कदम (कई ऐप / साइट, या वेबसाइट बनाकर कहीं डालना) = मिशन मोड -
+        // योजना, हर कदम अगले को सामान (link / फ़ाइल) देता, हर कदम दो बार जाँच, आख़िर में पूरी रिपोर्ट ([com.dk.assistant.agentic.Mission])
+        if (runMission(goal, note)) return
         if (runWebAgent(goal, note)) return
         if (runLayered(goal, note)) return
         // 19 दिसंबर 2026 (मालिक: शॉपिंग / ग्रोसरी / फूड): Settings में चालू हो तभी - सही ऐप, खोज + फ़िल्टर, Vision से नतीजा,
