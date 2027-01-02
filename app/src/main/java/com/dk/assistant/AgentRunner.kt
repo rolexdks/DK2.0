@@ -530,7 +530,8 @@ class AgentRunner(
                 // 2 जनवरी 2027 (मालिक: "सुझाव वाले प्रोडक्ट का ऐड दबाकर बोलता है हो गया - देखकर ऐड करे, फिर जाँचे वही जुड़ा"):
                 // सबूत 1 = उसी मुख्य बटन की जगह "− 1 +" / "Go to cart" (दो बार पढ़कर). नहीं तो गिनती बढ़ी + कार्ट खोलकर इसी प्रोडक्ट का नाम
                 val here = svc.pageAddedAt(rc) && run { delay(500); svc.pageAddedAt(rc) }
-                val grew = !here && com.dk.assistant.agent.core.ShopQuery.cartGrew(cartBefore, before, svc.readScreen().text)
+                val after = if (here) "" else svc.readScreen().text
+                val grew = !here && com.dk.assistant.agent.core.ShopQuery.cartGrew(cartBefore, before, after)
                 val ok = here || (grew && (card.name.isBlank() || cartPageSee(card.name) != false))
                 trace("प्रोडक्ट-पेज", if (here) "उसी बटन पर − 1 + / Go to cart दिखा (दो बार)" else if (ok) "गिनती बढ़ी + कार्ट में यही प्रोडक्ट"
                     else if (grew) "गिनती बढ़ी पर कार्ट में \"${card.name.take(30)}\" नहीं दिखा" else "Add to cart दबाया, पुष्टि नहीं दिखी")
